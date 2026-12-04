@@ -4,7 +4,7 @@
   <img src="assets/banner.png" alt="Minimal Code Editor Banner" width="100%" />
 </p>
 
-> **The Fluent, Modeless Code Editor for Linux**  
+> **The Fluent, Modeless Code Editor for Linux & Windows**  
 > *Crafted by indiedev*  
 > Blends the blazing speed, low resource usage, and keyboard ergonomics of the terminal with the modeless simplicity, authentic aesthetics, and visual power of modern IDEs.
 
@@ -17,18 +17,20 @@
 3. **Authentic File & Folder Icons**: Vivid logo colors across tabs and sidebar explorer (Python `#ffd43b`, Markdown `#519aba`, Shell `#4ebd54`, Configs `#e5c07b`, golden folders), with live color persistence across theme changes.
 4. **Code Spell Checker & Dictionary**: Integrated spell engine with camelCase support, quick suggestion popup, and one-click user dictionary expansion (`Ctrl+.`).
 5. **Interactive Menus**:
-   - **Color Themes** (`Ctrl+K Ctrl+T`): Handcrafted palettes (*Dark Magic*, *Cyber Aurora*, *Medieval*, *Nocturne*) with live preview.
+   - **Color Themes** (`Ctrl+K Ctrl+T`): Handcrafted palettes (*Dark Magic*, *Aurora*, *Nocturne*) with live preview.
    - **Font & Appearance** (`Ctrl+Shift+K+T`): Interactive GUI font family, font size, line-spacing, and boldness settings.
    - **Keyboard Shortcuts** (`Ctrl+P` / `Ctrl+Shift+P`): Clean, searchable cheatsheet with breathable sections.
 6. **Integrated Terminal Drawer**: Sliding bottom terminal (`Ctrl+``) with git branch prompt and automatic file opening delegation to the parent editor.
 7. **Multi-Cursor & Line Manipulation**: VS Code-compatible multi-selection (`Ctrl+D`), line moving (`Alt+Up/Down`), line duplicating (`Alt+Shift+Up/Down`), and block comments (`Shift+Alt+A`).
-8. **Linux-Native GUI & Terminal Dual Mode**: Launch in pure terminal mode in any terminal emulator, or launch with frosted glass transparency and smooth animations via Neovide (`minimal --gui`).
+8. **Dual Mode (Terminal & Neovide GUI)**: Launch in terminal mode (`minimal` on Linux, `minimal --tui` in Windows Terminal) or frosted-glass Neovide GUI (`minimal --gui` on Linux, default `minimal` on Windows so every keybind works natively).
 
 ---
 
-## 🚀 One-Line Installation (Linux OS)
+## 🚀 One-Line Installation
 
-Minimal is packaged and optimized specifically for Linux distributions (Ubuntu, Debian, Arch Linux, Manjaro, Fedora, openSUSE, Alpine, Void).
+### Linux OS
+
+Minimal supports Arch Linux, Ubuntu, Debian, Manjaro, Fedora, openSUSE, Alpine, and Void.
 
 Run this one-liner in your terminal:
 
@@ -38,13 +40,33 @@ curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/i
 
 *(Or using `wget`: `wget -qO- https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.sh | bash`)*
 
+### Windows 10 / 11
+
+Runs completely isolated under `%LOCALAPPDATA%\minimal*` without altering your PowerShell `$PROFILE`, CMD settings, or any existing `%LOCALAPPDATA%\nvim` config.
+
+Run in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.ps1 | iex
+```
+
+*(Or after cloning: `powershell -ExecutionPolicy Bypass -File .\install.ps1`)*
+
 ### Installing from Cloned Repository
 
 ```bash
+# Linux
 git clone https://github.com/utkarshIsAProgrammer/minimal.git
 cd minimal
 chmod +x install.sh
 ./install.sh
+```
+
+```powershell
+# Windows (PowerShell)
+git clone https://github.com/utkarshIsAProgrammer/minimal.git
+cd minimal
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 ---
@@ -63,6 +85,9 @@ minimal src/main.py
 
 # Launch in Neovide GUI mode (frosted glass & smooth animations)
 minimal --gui
+
+# Launch inside Windows Terminal / PowerShell (`--tui`, Windows only)
+minimal --tui
 
 # Display help and version
 minimal --help
@@ -97,19 +122,23 @@ minimal --version
 
 ## 🧹 Clean Uninstallation
 
-If you ever wish to remove Minimal, run:
+**Linux:**
 
 ```bash
 ./uninstall.sh
-```
-
-Or non-interactively:
-
-```bash
+# Or non-interactively:
 ./uninstall.sh --yes
 ```
 
-This safely purges all configurations, application links, desktop entries, and plugin caches, leaving your host system completely clean.
+**Windows (PowerShell):**
+
+```powershell
+.\uninstall.ps1
+# Or non-interactively:
+.\uninstall.ps1 -Yes
+```
+
+This safely purges all Minimal configurations, shortcuts, PATH entries, and plugin caches while leaving your host system and any existing Neovim config completely untouched.
 
 ---
 

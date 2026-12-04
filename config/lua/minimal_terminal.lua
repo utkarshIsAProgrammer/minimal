@@ -1,0 +1,842 @@
+-- =============================================================================
+-- MINIMAL CODE EDITOR - INTEGRATED TERMINAL DRAWER & LINE MOVERS
+-- =============================================================================
+local M = {}
+if _G._minimal_terminal_loaded then return M end
+_G._minimal_terminal_loaded = true
+
+local find_editor_win = _G.find_editor_win
+
+-- 17. Built-in VS Code-style Bottom Terminal Drawer (bash with Git Profile & Multiple Tabs)
+_G.term_instances = {}
+_G.active_term_idx = 1
+local term_win = nil
+_G.get_term_win = function() return term_win end
+_G.set_term_height = function(h) term_height = tonumber(h) or 24; _G.term_height = term_height end
+local term_height = 24
+_G.term_height = 24
+_G.sidebar_width = 24
+
+local function is_valid_win(w) return w and vim.api.nvim_win_is_valid(w) end
+local function is_valid_buf(b) return b and vim.api.nvim_buf_is_valid(b) end
+
+local function persist_terminal_height(h)
+  if not h or h < 4 then return end
+  term_height = h
+  _G.term_height = h
+  if _G.FontEngine and _G.FontEngine.get_config and _G.FontEngine.save_config then
+    local ok, cfg = pcall(_G.FontEngine.get_config)
+    if ok and cfg then
+      cfg.terminal = cfg.terminal or {}
+      if cfg.terminal.height ~= h then
+        cfg.terminal.height = h
+        pcall(_G.FontEngine.save_config, cfg)
+      end
+    end
+  else
+    local state_file = vim.fn.stdpath("state") .. "/font_config.json"
+    pcall(function()
+      local content = vim.fn.readfile(state_file)
+      local data = vim.fn.json_decode(table.concat(content, "\n")) or {}
+      data.terminal = data.terminal or {}
+      if data.terminal.height ~= h then
+        data.terminal.height = h
+        vim.fn.writefile({ vim.fn.json_encode(data) }, state_file)
+      end
+    end)
+  end
+end
+_G.persist_terminal_height = persist_terminal_height
+
+_G.resize_sidebar = function(delta)
+  local ok_t, api = pcall(require, "nvim-tree.api")
+  if not ok_t or not api.tree or not pcall(api.tree.is_visible) or not api.tree.is_visible() then
+    return
+  end
+  local tw = api.tree.winid()
+  if not tw or not vim.api.nvim_win_is_valid(tw) then
+    local ok_v, view = pcall(require, "nvim-tree.view")
+    if ok_v and view.get_winnr then
+      tw = view.get_winnr()
+    end
+  end
+  if not tw or not vim.api.nvim_win_is_valid(tw) then return end
+  local cur_w = vim.api.nvim_win_get_width(tw)
+  local new_w = math.max(16, math.min(90, cur_w + delta))
+  _G.sidebar_width = new_w
+
+  local ok_v, view = pcall(require, "nvim-tree.view")
+  if ok_v and view.resize then
+    pcall(view.resize, new_w)
+  else
+    pcall(vim.api.nvim_win_set_width, tw, new_w)
+  end
+
+  if _G.FontEngine and _G.FontEngine.save_config then
+    local cfg = _G.FontEngine.get_config()
+    if cfg and cfg.sidebar then
+      cfg.sidebar.width = new_w
+      pcall(_G.FontEngine.save_config, cfg)
+    end
+  end
+end
+
+_G.resize_terminal = function(delta)
+  if not is_valid_win(term_win) then return end
+  local cur_h = vim.api.nvim_win_get_height(term_win)
+  local max_h = math.floor((vim.o.lines or 40) * 0.8)
+  local new_h = math.max(4, math.min(max_h, cur_h + delta))
+  pcall(vim.api.nvim_win_set_height, term_win, new_h)
+  persist_terminal_height(new_h)
+end
+
+_G.handle_alt_left = function()
+  local ok_t, api = pcall(require, "nvim-tree.api")
+  if ok_t and api.tree and pcall(api.tree.is_visible) and api.tree.is_visible() then
+    _G.resize_sidebar(-2)
+    return
+  end
+  local cur_win = vim.api.nvim_get_current_win()
+  local cur_buf = vim.api.nvim_win_get_buf(cur_win)
+  if vim.bo[cur_buf].buftype == "terminal" or cur_win == term_win then
+    _G.resize_terminal(-2)
+  end
+end
+
+_G.handle_alt_right = function()
+  local ok_t, api = pcall(require, "nvim-tree.api")
+  if ok_t and api.tree and pcall(api.tree.is_visible) and api.tree.is_visible() then
+    _G.resize_sidebar(2)
+    return
+  end
+  local cur_win = vim.api.nvim_get_current_win()
+  local cur_buf = vim.api.nvim_win_get_buf(cur_win)
+  if vim.bo[cur_buf].buftype == "terminal" or cur_win == term_win then
+    _G.resize_terminal(2)
+  end
+end
+
+_G.move_line_down = function()
+  local cur_win = vim.api.nvim_get_current_win()
+  local cur_buf = vim.api.nvim_win_get_buf(cur_win)
+  if vim.bo[cur_buf].buftype == "terminal" or cur_win == term_win then
+    _G.resize_terminal(-2)
+    return
+  end
+  if not _G.is_editable_buffer(cur_buf) then return end
+
+  local m = vim.fn.mode()
+  local total = vim.api.nvim_buf_line_count(cur_buf)
+  if m:match("[vV\22sS\19]") then
+    if m:match("[sS\19]") then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
+    end
+    local vstart = vim.fn.getpos("v")[2]
+    local vcur = vim.fn.getcurpos()[2]
+    local r1 = math.min(vstart, vcur)
+    local r2 = math.max(vstart, vcur)
+    if r2 < total then
+      local block = vim.api.nvim_buf_get_lines(cur_buf, r1 - 1, r2, false)
+      local target = vim.api.nvim_buf_get_lines(cur_buf, r2, r2 + 1, false)[1]
+      local new_lines = { target }
+      for _, l in ipairs(block) do table.insert(new_lines, l) end
+      pcall(vim.api.nvim_buf_set_lines, cur_buf, r1 - 1, r2 + 1, false, new_lines)
+      vim.cmd("normal! \27")
+      pcall(vim.api.nvim_win_set_cursor, cur_win, { r1 + 1, 0 })
+      vim.cmd("normal! V")
+      pcall(vim.api.nvim_win_set_cursor, cur_win, { r2 + 1, 0 })
+    end
+  else
+    local cur = vim.api.nvim_win_get_cursor(cur_win)
+    local row, col = cur[1], cur[2]
+    if row < total then
+      local lines = vim.api.nvim_buf_get_lines(cur_buf, row - 1, row + 1, false)
+      pcall(vim.api.nvim_buf_set_lines, cur_buf, row - 1, row + 1, false, { lines[2], lines[1] })
+      pcall(vim.api.nvim_win_set_cursor, cur_win, { row + 1, math.min(col, #(lines[1] or "")) })
+    end
+  end
+end
+
+_G.move_line_up = function()
+  local cur_win = vim.api.nvim_get_current_win()
+  local cur_buf = vim.api.nvim_win_get_buf(cur_win)
+  if vim.bo[cur_buf].buftype == "terminal" or cur_win == term_win then
+    _G.resize_terminal(2)
+    return
+  end
+  if not _G.is_editable_buffer(cur_buf) then return end
+
+  local m = vim.fn.mode()
+  if m:match("[vV\22sS\19]") then
+    if m:match("[sS\19]") then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
+    end
+    local vstart = vim.fn.getpos("v")[2]
+    local vcur = vim.fn.getcurpos()[2]
+    local r1 = math.min(vstart, vcur)
+    local r2 = math.max(vstart, vcur)
+    if r1 > 1 then
+      local target = vim.api.nvim_buf_get_lines(cur_buf, r1 - 2, r1 - 1, false)[1]
+      local block = vim.api.nvim_buf_get_lines(cur_buf, r1 - 1, r2, false)
+      local new_lines = {}
+      for _, l in ipairs(block) do table.insert(new_lines, l) end
+      table.insert(new_lines, target)
+      pcall(vim.api.nvim_buf_set_lines, cur_buf, r1 - 2, r2, false, new_lines)
+      vim.cmd("normal! \27")
+      pcall(vim.api.nvim_win_set_cursor, cur_win, { r1 - 1, 0 })
+      vim.cmd("normal! V")
+      pcall(vim.api.nvim_win_set_cursor, cur_win, { r2 - 1, 0 })
+    end
+  else
+    local cur = vim.api.nvim_win_get_cursor(cur_win)
+    local row, col = cur[1], cur[2]
+    if row > 1 then
+      local lines = vim.api.nvim_buf_get_lines(cur_buf, row - 2, row, false)
+      pcall(vim.api.nvim_buf_set_lines, cur_buf, row - 2, row, false, { lines[2], lines[1] })
+      pcall(vim.api.nvim_win_set_cursor, cur_win, { row - 1, math.min(col, #(lines[2] or "")) })
+    end
+  end
+end
+
+_G.copy_line_down = function()
+  local cur_win = vim.api.nvim_get_current_win()
+  local cur_buf = vim.api.nvim_win_get_buf(cur_win)
+  if not _G.is_editable_buffer(cur_buf) then return end
+
+  local m = vim.fn.mode()
+  if m:match("[vV\22sS\19]") then
+    if m:match("[sS\19]") then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
+    end
+    local vstart = vim.fn.getpos("v")[2]
+    local vcur = vim.fn.getcurpos()[2]
+    local r1 = math.min(vstart, vcur)
+    local r2 = math.max(vstart, vcur)
+    local block = vim.api.nvim_buf_get_lines(cur_buf, r1 - 1, r2, false)
+    local count = #block
+    pcall(vim.api.nvim_buf_set_lines, cur_buf, r2, r2, false, block)
+    vim.cmd("normal! \27")
+    pcall(vim.api.nvim_win_set_cursor, cur_win, { r2 + 1, 0 })
+    vim.cmd("normal! V")
+    pcall(vim.api.nvim_win_set_cursor, cur_win, { r2 + count, 0 })
+  else
+    local cur = vim.api.nvim_win_get_cursor(cur_win)
+    local row, col = cur[1], cur[2]
+    local line = vim.api.nvim_buf_get_lines(cur_buf, row - 1, row, false)[1] or ""
+    pcall(vim.api.nvim_buf_set_lines, cur_buf, row, row, false, { line })
+    pcall(vim.api.nvim_win_set_cursor, cur_win, { row + 1, col })
+  end
+end
+
+_G.copy_line_up = function()
+  local cur_win = vim.api.nvim_get_current_win()
+  local cur_buf = vim.api.nvim_win_get_buf(cur_win)
+  if not _G.is_editable_buffer(cur_buf) then return end
+
+  local m = vim.fn.mode()
+  if m:match("[vV\22sS\19]") then
+    if m:match("[sS\19]") then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
+    end
+    local vstart = vim.fn.getpos("v")[2]
+    local vcur = vim.fn.getcurpos()[2]
+    local r1 = math.min(vstart, vcur)
+    local r2 = math.max(vstart, vcur)
+    local block = vim.api.nvim_buf_get_lines(cur_buf, r1 - 1, r2, false)
+    local count = #block
+    pcall(vim.api.nvim_buf_set_lines, cur_buf, r1 - 1, r1 - 1, false, block)
+    vim.cmd("normal! \27")
+    pcall(vim.api.nvim_win_set_cursor, cur_win, { r1 + count, 0 })
+    vim.cmd("normal! V")
+    pcall(vim.api.nvim_win_set_cursor, cur_win, { r2 + count, 0 })
+  else
+    local cur = vim.api.nvim_win_get_cursor(cur_win)
+    local row, col = cur[1], cur[2]
+    local line = vim.api.nvim_buf_get_lines(cur_buf, row - 1, row, false)[1] or ""
+    pcall(vim.api.nvim_buf_set_lines, cur_buf, row - 1, row - 1, false, { line })
+    pcall(vim.api.nvim_win_set_cursor, cur_win, { row, col })
+  end
+end
+
+_G.handle_alt_up = function()
+  _G.move_line_up()
+end
+
+_G.handle_alt_down = function()
+  _G.move_line_down()
+end
+
+local function clean_terminal_instances()
+  local valid = {}
+  for _, inst in ipairs(_G.term_instances) do
+    if is_valid_buf(inst.buf) then
+      table.insert(valid, inst)
+    end
+  end
+  _G.term_instances = valid
+  if _G.active_term_idx > #_G.term_instances then
+    _G.active_term_idx = math.max(1, #_G.term_instances)
+  end
+end
+
+_G.close_terminal_by_index = function(idx)
+  clean_terminal_instances()
+  idx = tonumber(idx)
+  if not idx or idx < 1 or idx > #_G.term_instances then return end
+
+  local target_inst = _G.term_instances[idx]
+  if not target_inst then return end
+
+  local dead_buf = target_inst.buf
+  table.remove(_G.term_instances, idx)
+
+  if #_G.term_instances == 0 then
+    local ed = find_editor_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      vim.api.nvim_set_current_win(ed)
+    end
+    if is_valid_win(term_win) then
+      pcall(vim.api.nvim_win_close, term_win, true)
+      term_win = nil
+    end
+    _G.active_term_idx = 1
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      vim.cmd("startinsert")
+    end
+  else
+    if _G.active_term_idx >= idx then
+      _G.active_term_idx = math.max(1, _G.active_term_idx - 1)
+    end
+    local next_inst = _G.term_instances[_G.active_term_idx]
+    if next_inst and is_valid_buf(next_inst.buf) and is_valid_win(term_win) then
+      vim.api.nvim_win_set_buf(term_win, next_inst.buf)
+      vim.cmd("startinsert")
+    end
+  end
+
+  if is_valid_buf(dead_buf) then
+    pcall(vim.cmd, "silent! bdelete! " .. dead_buf)
+  end
+
+  if is_valid_win(term_win) then
+    vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+  end
+end
+
+_G.kill_active_terminal = function()
+  clean_terminal_instances()
+  if #_G.term_instances == 0 then
+    local ed = find_editor_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      vim.api.nvim_set_current_win(ed)
+    end
+    if is_valid_win(term_win) then
+      pcall(vim.api.nvim_win_close, term_win, true)
+      term_win = nil
+    end
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      vim.cmd("startinsert")
+    end
+    return
+  end
+  _G.close_terminal_by_index(_G.active_term_idx)
+end
+
+_G.click_close_terminal = function(minwid, clicks, button, mods)
+  vim.schedule(function()
+    _G.close_terminal_by_index(minwid)
+  end)
+end
+
+_G.click_select_terminal = function(minwid, clicks, button, mods)
+  vim.schedule(function()
+    minwid = tonumber(minwid)
+    if minwid and minwid >= 1 and minwid <= #_G.term_instances then
+      _G.active_term_idx = minwid
+      local inst = _G.term_instances[minwid]
+      if inst and is_valid_buf(inst.buf) and is_valid_win(term_win) then
+        vim.api.nvim_win_set_buf(term_win, inst.buf)
+        vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+        vim.cmd("startinsert")
+      end
+    end
+  end)
+end
+
+_G.terminal_winbar = function()
+  clean_terminal_instances()
+  if #_G.term_instances == 0 then return "" end
+
+  local parts = {}
+
+  for i, inst in ipairs(_G.term_instances) do
+    local is_active = (i == _G.active_term_idx)
+    local tab_hl = is_active and "%#BufferLineBufferSelected#" or "%#BufferLineBackground#"
+    local close_hl = is_active and "%#BufferLineCloseButtonSelected#" or "%#BufferLineCloseButton#"
+
+    local tab_str = string.format(
+      "%s%%%d@v:lua._G.click_select_terminal@   %d: %s  %%X%s%%%d@v:lua._G.click_close_terminal@󰅖 %%X%%#WinBar#",
+      tab_hl, i, i, inst.name or "Git Bash",
+      close_hl, i
+    )
+    table.insert(parts, tab_str)
+  end
+
+  table.insert(parts, "%#WinBar#%=")
+
+  return table.concat(parts, " ")
+end
+
+local function update_terminal_title()
+  if is_valid_win(term_win) then
+    vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+  end
+end
+
+_G.autosave_all_modified = function(force)
+  if not force and _G.minimal_autosave_enabled == false then return end
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(b)
+      and vim.bo[b].modified
+      and vim.bo[b].buftype == ""
+      and vim.bo[b].modifiable
+      and not vim.bo[b].readonly
+      and not vim.b[b].is_picker
+    then
+      local name = vim.api.nvim_buf_get_name(b)
+      if name ~= "" and (vim.fn.filereadable(name) == 1 or vim.fn.filewritable(vim.fn.fnamemodify(name, ":h")) == 2) then
+        pcall(vim.api.nvim_buf_call, b, function()
+          pcall(vim.cmd, "silent! noautocmd write")
+        end)
+      end
+    end
+  end
+end
+
+_G.new_terminal = function()
+  if vim.g.minimal_mc_active and _G.handle_escape then
+    pcall(_G.handle_escape)
+  end
+  _G.autosave_all_modified()
+  clean_terminal_instances()
+  local ed = find_editor_win()
+  local new_buf = vim.api.nvim_create_buf(false, true)
+
+  vim.b[new_buf].is_picker = true
+  if not is_valid_win(term_win) then
+    if ed then vim.api.nvim_set_current_win(ed) end
+    vim.cmd("botright " .. term_height .. "split")
+    term_win = vim.api.nvim_get_current_win()
+  else
+    vim.api.nvim_set_current_win(term_win)
+  end
+
+  vim.api.nvim_win_set_buf(term_win, new_buf)
+
+  local cmd
+  if vim.fn.has("win32") == 1 then
+    local shell_pref = "auto"
+    local st_file = vim.fn.stdpath("state") .. "/font_config.json"
+    if vim.fn.filereadable(st_file) == 1 then
+      local ok_fc, fc_raw = pcall(vim.fn.readfile, st_file)
+      if ok_fc and fc_raw and #fc_raw > 0 then
+        local ok_jd, fc_data = pcall(vim.fn.json_decode, table.concat(fc_raw, "\n"))
+        if ok_jd and type(fc_data) == "table" and fc_data.terminal_shell then
+          shell_pref = fc_data.terminal_shell
+        end
+      end
+    end
+    if shell_pref == "bash" and vim.fn.executable("bash.exe") == 1 then
+      cmd = { "bash.exe", "-l", "-i" }
+    elseif shell_pref == "cmd" or (shell_pref == "auto" and vim.fn.executable("pwsh.exe") ~= 1 and vim.fn.executable("powershell.exe") ~= 1) then
+      cmd = { "cmd.exe" }
+    elseif (shell_pref == "pwsh" or shell_pref == "auto") and vim.fn.executable("pwsh.exe") == 1 then
+      cmd = { "pwsh.exe", "-NoLogo" }
+    elseif vim.fn.executable("powershell.exe") == 1 then
+      cmd = { "powershell.exe", "-NoLogo" }
+    else
+      cmd = { "cmd.exe" }
+    end
+  else
+    local rc_file = vim.fn.stdpath("config") .. "/terminal_rc.sh"
+    if vim.fn.filereadable(rc_file) == 0 then
+      local fallback_rc = vim.fn.expand("~/.config/nvim/terminal_rc.sh")
+      if vim.fn.filereadable(fallback_rc) == 1 then
+        rc_file = fallback_rc
+      end
+    end
+    local bash_hist = vim.fn.expand("~/.bash_history")
+    cmd = {
+      "/usr/bin/env",
+      "-u", "KITTY_PID",
+      "-u", "KITTY_WINDOW_ID",
+      "-u", "KITTY_PUBLIC_KEY",
+      "-u", "KITTY_INSTALLATION_DIR",
+      "-u", "TERMINFO",
+      "-u", "STARSHIP_SHELL",
+      "-u", "ZDOTDIR",
+      "-u", "ZSH_AUTOSUGGEST_STRATEGY",
+      "SHELL=/bin/bash",
+      "HISTFILE=" .. bash_hist,
+      "TERM=xterm-256color",
+      "COLORTERM=truecolor",
+      "HYDE_ACTIVATED=1",
+      "/bin/bash", "--rcfile", rc_file, "-i",
+    }
+  end
+  vim.fn.termopen(cmd)
+  vim.b[new_buf].is_picker = nil
+  vim.bo[new_buf].modified = false
+  vim.cmd("startinsert")
+
+  vim.wo[term_win].number = false
+  vim.wo[term_win].relativenumber = false
+  vim.wo[term_win].signcolumn = "no"
+  vim.wo[term_win].spell = false
+
+  -- Mouse selection support: allow click-drag, double-click, and triple-click to select text in Visual/Select mode.
+  -- Only return to Terminal mode on a plain single click (when no selection was created).
+  vim.keymap.set({ "n", "v", "s", "x" }, "<LeftMouse>", function()
+    _G._minimal_term_selecting = true
+    _G._minimal_term_dragging = false
+    return "<LeftMouse>"
+  end, { buffer = new_buf, expr = true, silent = true, desc = "Position or Anchor Selection in Terminal" })
+
+  vim.keymap.set({ "n", "v", "s", "x" }, "<LeftDrag>", function()
+    _G._minimal_term_selecting = true
+    _G._minimal_term_dragging = true
+    return "<LeftDrag>"
+  end, { buffer = new_buf, expr = true, silent = true, desc = "Drag Select Text in Terminal" })
+
+  vim.keymap.set({ "v", "s", "x" }, "<LeftRelease>", function()
+    _G._minimal_term_selecting = false
+    _G._minimal_term_dragging = false
+    return "<LeftRelease>"
+  end, { buffer = new_buf, expr = true, silent = true, desc = "Keep Terminal Selection Active" })
+
+  vim.keymap.set("n", "<LeftRelease>", function()
+    local was_drag = _G._minimal_term_dragging
+    _G._minimal_term_selecting = false
+    _G._minimal_term_dragging = false
+    if not was_drag then
+      vim.schedule(function()
+        if vim.api.nvim_buf_is_valid(new_buf)
+          and vim.api.nvim_get_current_buf() == new_buf
+          and vim.fn.mode() == "n"
+        then
+          pcall(vim.cmd, "startinsert")
+        end
+      end)
+    end
+    return "<LeftRelease>"
+  end, { buffer = new_buf, expr = true, silent = true, desc = "Focus Terminal on Plain Click" })
+
+  -- Terminal Copy / Paste: Ctrl+Shift+C (copy selection) and Ctrl+Shift+V (paste)
+  for _, copy_lhs in ipairs({ "<C-S-c>", "<C-S-C>" }) do
+    vim.keymap.set({ "s", "x", "v" }, copy_lhs, function()
+      local m = vim.fn.mode()
+      if m == "s" or m == "S" or m == "\19" then
+        vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
+      end
+      pcall(vim.cmd, 'normal! "+y')
+      pcall(vim.cmd, "startinsert")
+    end, { buffer = new_buf, nowait = true, silent = true, desc = "Copy Terminal Selection" })
+  end
+  for _, paste_lhs in ipairs({ "<C-S-v>", "<C-S-V>" }) do
+    vim.keymap.set("t", paste_lhs, '<C-\\><C-n>"+pi', { buffer = new_buf, nowait = true, silent = true, desc = "Paste into Terminal" })
+  end
+
+  -- Safety: Any key typed in Normal mode in terminal immediately enters Terminal mode and sends key (never modifiable is off error)
+  for c = 32, 126 do
+    local ch = string.char(c)
+    vim.keymap.set("n", ch, function()
+      vim.cmd("startinsert")
+      local chan = vim.bo[new_buf].channel
+      if chan and chan > 0 then
+        pcall(vim.api.nvim_chan_send, chan, ch)
+      end
+    end, { buffer = new_buf, nowait = true, silent = true })
+  end
+  for _, k in ipairs({ "<CR>", "<BS>", "<Tab>", "<Esc>", "<Space>" }) do
+    vim.keymap.set("n", k, function()
+      vim.cmd("startinsert")
+      local seq = (k == "<CR>" and "\r") or (k == "<BS>" and "\x7f") or (k == "<Tab>" and "\t") or (k == "<Esc>" and "\x1b") or " "
+      local chan = vim.bo[new_buf].channel
+      if chan and chan > 0 then
+        pcall(vim.api.nvim_chan_send, chan, seq)
+      end
+    end, { buffer = new_buf, nowait = true, silent = true })
+  end
+
+  -- Pane resize keys in terminal buffer
+  vim.keymap.set("t", "<M-Left>", _G.handle_alt_left, { buffer = new_buf, silent = true })
+  vim.keymap.set("t", "<A-Left>", _G.handle_alt_left, { buffer = new_buf, silent = true })
+  vim.keymap.set("t", "<M-Right>", _G.handle_alt_right, { buffer = new_buf, silent = true })
+  vim.keymap.set("t", "<A-Right>", _G.handle_alt_right, { buffer = new_buf, silent = true })
+  vim.keymap.set("t", "<M-Up>", _G.handle_alt_up, { buffer = new_buf, silent = true })
+  vim.keymap.set("t", "<A-Up>", _G.handle_alt_up, { buffer = new_buf, silent = true })
+  vim.keymap.set("t", "<M-Down>", _G.handle_alt_down, { buffer = new_buf, silent = true })
+  vim.keymap.set("t", "<A-Down>", _G.handle_alt_down, { buffer = new_buf, silent = true })
+
+  -- Smart word navigation and word deletion inside integrated Bash terminal
+  local function send_term(seq)
+    local chan = vim.bo[new_buf].channel
+    if chan and chan > 0 then
+      pcall(vim.api.nvim_chan_send, chan, seq)
+    end
+  end
+  vim.keymap.set("t", "<C-Left>", function() send_term("\x1b[1;5D") end, { buffer = new_buf, nowait = true, silent = true })
+  vim.keymap.set("t", "<C-Right>", function() send_term("\x1b[1;5C") end, { buffer = new_buf, nowait = true, silent = true })
+  vim.keymap.set("t", "<C-BS>", function() send_term("\x1b\x7f") end, { buffer = new_buf, nowait = true, silent = true })
+  vim.keymap.set("t", "<C-BackSpace>", function() send_term("\x1b\x7f") end, { buffer = new_buf, nowait = true, silent = true })
+  vim.keymap.set("t", "<M-BS>", function() send_term("\x1b\x7f") end, { buffer = new_buf, nowait = true, silent = true })
+  vim.keymap.set("t", "<M-BackSpace>", function() send_term("\x1b\x7f") end, { buffer = new_buf, nowait = true, silent = true })
+  vim.keymap.set("t", "<C-Del>", function() send_term("\x1bd") end, { buffer = new_buf, nowait = true, silent = true })
+  vim.keymap.set("t", "<C-Delete>", function() send_term("\x1bd") end, { buffer = new_buf, nowait = true, silent = true })
+  vim.keymap.set("t", "<M-Del>", function() send_term("\x1bd") end, { buffer = new_buf, nowait = true, silent = true })
+  vim.keymap.set("t", "<M-Delete>", function() send_term("\x1bd") end, { buffer = new_buf, nowait = true, silent = true })
+  vim.keymap.set("t", "<C-Home>", function() send_term("\x01") end, { buffer = new_buf, nowait = true, silent = true })
+  vim.keymap.set("t", "<C-End>", function() send_term("\x05") end, { buffer = new_buf, nowait = true, silent = true })
+
+  local inst_idx = #_G.term_instances + 1
+  table.insert(_G.term_instances, { buf = new_buf, name = "Git Bash" })
+  _G.active_term_idx = inst_idx
+
+  vim.api.nvim_create_autocmd("TermClose", {
+    buffer = new_buf,
+    callback = function()
+      vim.schedule(function()
+        pcall(vim.cmd, "silent! bdelete! " .. new_buf)
+        clean_terminal_instances()
+        if #_G.term_instances == 0 then
+          local ed = find_editor_win()
+          if ed and vim.api.nvim_win_is_valid(ed) then
+            vim.api.nvim_set_current_win(ed)
+          end
+          if is_valid_win(term_win) then
+            pcall(vim.api.nvim_win_close, term_win, true)
+            term_win = nil
+          end
+          _G.active_term_idx = 1
+          if ed and vim.api.nvim_win_is_valid(ed) then
+            vim.cmd("startinsert")
+          end
+        else
+          if is_valid_win(term_win) then
+            local active = _G.term_instances[_G.active_term_idx]
+            if active and is_valid_buf(active.buf) then
+              vim.api.nvim_win_set_buf(term_win, active.buf)
+            end
+            update_terminal_title()
+          end
+        end
+      end)
+    end,
+  })
+
+  update_terminal_title()
+  vim.cmd("startinsert")
+end
+
+-- Strictly disable spell checking in all terminal windows and instances, and ensure terminal mode
+vim.api.nvim_create_autocmd({ "TermOpen", "TermEnter", "BufEnter" }, {
+  callback = function(args)
+    if args.buf and vim.api.nvim_buf_is_valid(args.buf) and vim.bo[args.buf].buftype == "terminal" then
+      if _G.restore_sidebar_cursor then _G.restore_sidebar_cursor() end
+      pcall(function()
+        vim.wo.spell = false
+      end)
+      if vim.fn.mode() == "n" and not _G._minimal_term_selecting then
+        vim.schedule(function()
+          local cur_win = vim.api.nvim_get_current_win()
+          if vim.api.nvim_win_is_valid(cur_win) then
+            local b = vim.api.nvim_win_get_buf(cur_win)
+            if vim.bo[b].buftype == "terminal" and vim.fn.mode() == "n" and not _G._minimal_term_selecting then
+              pcall(vim.cmd, "startinsert")
+            end
+          end
+        end)
+      end
+    end
+  end,
+})
+
+_G.term_next = function()
+  if vim.g.minimal_mc_active and _G.handle_escape then
+    pcall(_G.handle_escape)
+  end
+  clean_terminal_instances()
+  if #_G.term_instances <= 1 then return end
+  _G.active_term_idx = (_G.active_term_idx % #_G.term_instances) + 1
+  local inst = _G.term_instances[_G.active_term_idx]
+  if inst and is_valid_buf(inst.buf) and is_valid_win(term_win) then
+    vim.api.nvim_win_set_buf(term_win, inst.buf)
+    update_terminal_title()
+    vim.cmd("startinsert")
+  end
+end
+
+_G.term_prev = function()
+  if vim.g.minimal_mc_active and _G.handle_escape then
+    pcall(_G.handle_escape)
+  end
+  clean_terminal_instances()
+  if #_G.term_instances <= 1 then return end
+  _G.active_term_idx = _G.active_term_idx - 1
+  if _G.active_term_idx < 1 then _G.active_term_idx = #_G.term_instances end
+  local inst = _G.term_instances[_G.active_term_idx]
+  if inst and is_valid_buf(inst.buf) and is_valid_win(term_win) then
+    vim.api.nvim_win_set_buf(term_win, inst.buf)
+    update_terminal_title()
+    vim.cmd("startinsert")
+  end
+end
+
+vim.api.nvim_create_autocmd("WinResized", {
+  callback = function()
+    if is_valid_win(term_win) then
+      local h = vim.api.nvim_win_get_height(term_win)
+      if h and h > 2 and h ~= term_height then
+        persist_terminal_height(h)
+      end
+    end
+  end,
+})
+
+_G.toggle_terminal = function()
+  if vim.g.minimal_mc_active and _G.handle_escape then
+    pcall(_G.handle_escape)
+  end
+  _G.autosave_all_modified()
+  clean_terminal_instances()
+  if is_valid_win(term_win) then
+    local h = vim.api.nvim_win_get_height(term_win)
+    if h and h > 2 then
+      persist_terminal_height(h)
+    end
+
+    local cur_win = vim.api.nvim_get_current_win()
+    if cur_win == term_win then
+      local closed_win = term_win
+      term_win = nil
+      local ed = find_editor_win()
+      if ed and vim.api.nvim_win_is_valid(ed) then
+        vim.api.nvim_set_current_win(ed)
+      end
+      if vim.api.nvim_win_is_valid(closed_win) then
+        pcall(vim.api.nvim_win_hide, closed_win)
+      end
+      vim.cmd("startinsert")
+      vim.schedule(function() if _G.enforce_buffer_mode then _G.enforce_buffer_mode() end end)
+    else
+      vim.api.nvim_set_current_win(term_win)
+      vim.cmd("startinsert")
+    end
+    return
+  end
+
+  if #_G.term_instances == 0 then
+    _G.new_terminal()
+  else
+    local inst = _G.term_instances[_G.active_term_idx] or _G.term_instances[1]
+    if not inst or not is_valid_buf(inst.buf) then
+      _G.new_terminal()
+      return
+    end
+
+    local ed = find_editor_win()
+    if ed then vim.api.nvim_set_current_win(ed) end
+
+    vim.cmd("botright " .. term_height .. "split")
+    term_win = vim.api.nvim_get_current_win()
+    vim.api.nvim_win_set_buf(term_win, inst.buf)
+    vim.wo[term_win].number = false
+    vim.wo[term_win].relativenumber = false
+    vim.wo[term_win].signcolumn = "no"
+    vim.wo[term_win].spell = false
+    update_terminal_title()
+    vim.cmd("startinsert")
+  end
+end
+
+_G.open_file_from_terminal = function(file_path)
+  if not file_path or file_path == "" then return "ERR" end
+  _G.autosave_all_modified()
+  vim.schedule(function()
+    local ed = find_editor_win()
+    if not ed or not is_valid_win(ed) then
+      if is_valid_win(term_win) then
+        vim.api.nvim_set_current_win(term_win)
+        vim.cmd("aboveleft split")
+      else
+        vim.cmd("enew")
+      end
+      ed = vim.api.nvim_get_current_win()
+    end
+
+    -- If target is a directory, change directory and reload tree root
+    if vim.fn.isdirectory(file_path) == 1 then
+      pcall(vim.cmd.cd, file_path)
+      if package.loaded["nvim-tree"] then
+        local ok_t, t_api = pcall(require, "nvim-tree.api")
+        if ok_t and t_api.tree and t_api.tree.change_root then
+          pcall(t_api.tree.change_root, file_path)
+          pcall(t_api.tree.reload)
+        end
+      end
+      return
+    end
+
+    -- If parent directories do not exist yet, create them automatically so compilers/builds/watchers find them
+    local parent_dir = vim.fs.dirname(file_path)
+    if parent_dir and parent_dir ~= "" and vim.fn.isdirectory(parent_dir) == 0 then
+      pcall(vim.fn.mkdir, parent_dir, "p")
+    end
+
+    if ed and is_valid_win(ed) then
+      vim.api.nvim_win_call(ed, function()
+        local ok_edit = pcall(vim.cmd.edit, vim.fn.fnameescape(file_path))
+        if not ok_edit then
+          vim.cmd("enew")
+          pcall(vim.cmd.edit, vim.fn.fnameescape(file_path))
+        end
+        local cur_buf = vim.api.nvim_get_current_buf()
+        if (vim.uv or vim.loop).fs_stat(file_path) then
+          vim.b[cur_buf].was_on_disk = true
+        end
+      end)
+    end
+
+    if package.loaded["nvim-tree"] then
+      local ok_t, t_api = pcall(require, "nvim-tree.api")
+      if ok_t and t_api.tree and pcall(t_api.tree.is_visible) and t_api.tree.is_visible() then
+        pcall(t_api.tree.find_file, file_path)
+      end
+    end
+
+    -- Keep terminal drawer focused in terminal mode so user can continue running commands without pause or stuck cursor
+    if is_valid_win(term_win) then
+      vim.api.nvim_set_current_win(term_win)
+      vim.cmd("startinsert")
+    end
+  end)
+  return "OK"
+end
+
+_G.focus_editor_from_terminal = function()
+  vim.schedule(function()
+    if vim.fn.mode() == "t" then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>", true, false, true), "nx", false)
+    end
+    local ed = find_editor_win()
+    if ed and is_valid_win(ed) then
+      vim.api.nvim_set_current_win(ed)
+      vim.cmd("startinsert")
+    end
+  end)
+  return "OK"
+end
+
+
+M.toggle = _G.toggle_terminal
+return M

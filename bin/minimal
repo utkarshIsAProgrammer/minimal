@@ -37,24 +37,37 @@ if [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
   echo "  minimal                     Launch editor (Homescreen / Current folder)"
   echo "  minimal <file>              Open or create file (e.g. minimal main.py)"
   echo "  minimal <directory>         Open directory in editor"
+  echo "  minimal --diff <f1> <f2>    Compare two files side-by-side"
   echo "  minimal --gui [args...]     Launch in Neovide GUI mode"
   echo "  minimal --version           Show version information"
   echo "  minimal --help              Show this help message"
   echo ""
   echo "Keybindings & Features:"
-  echo "  • Ctrl+S                    Save file"
+  echo "  • Ctrl+S                    Save file (Auto-Import & Format)"
   echo "  • Ctrl+N                    New file"
-  echo "  • Ctrl+P                    Command / Keybindings panel"
+  echo "  • Ctrl+P                    Quick Open (>Commands, @Symbols, :Line)"
+  echo "  • Ctrl+Shift+P              Command Palette"
+  echo "  • Ctrl+F / Ctrl+H           Find / Find & Replace in file"
+  echo "  • Ctrl+Shift+F              Search & Replace in project"
   echo "  • Ctrl+B                    Toggle sidebar file explorer"
   echo "  • Ctrl+\`                   Toggle integrated terminal drawer"
+  echo "  • Ctrl+\\                    Split editor right"
+  echo "  • F12 / Shift+F12           Go to Definition / Find References"
   echo "  • Ctrl+K Ctrl+T             Open Color Themes menu"
   echo "  • Ctrl+Shift+K+T            Open Font & Appearance settings"
   echo "  • Alt+Up / Alt+Down         Move current line up or down"
   echo "  • Alt+Shift+Up / Down       Copy current line up or down"
   echo "  • Ctrl+D                    Multi-cursor / multi-selection"
   echo "  • Shift+Alt+A               Toggle multi-line block comment"
-  echo "  • Ctrl+.                    Spell check suggestion & dictionary"
+  echo "  • Ctrl+.                    Quick Fix, Auto-Import & Spell Check"
   exit 0
+fi
+
+# Diff mode flag
+DIFF_MODE=false
+if [ "$1" = "--diff" ] || [ "$1" = "-d" ]; then
+  DIFF_MODE=true
+  shift
 fi
 
 # Forward file opens if called inside the integrated terminal drawer
@@ -94,6 +107,10 @@ if [ "$#" -eq 1 ] && [ -d "$1" ]; then
 fi
 
 # Launch in Neovide GUI if available and requested, otherwise terminal Neovim
+NVIM_EXTRA_ARGS=()
+if [ "$DIFF_MODE" = true ]; then
+  NVIM_EXTRA_ARGS+=(-d)
+fi
 if [ "$LAUNCH_GUI" = true ] && command -v neovide >/dev/null 2>&1; then
   export NEOVIDE_APP_ID="minimal"
   export NEOVIDE_WM_CLASS="minimal"
@@ -106,7 +123,11 @@ if [ "$LAUNCH_GUI" = true ] && command -v neovide >/dev/null 2>&1; then
   if [ -f "$ICON_PATH" ]; then
     NEOVIDE_ARGS+=(--icon "$ICON_PATH")
   fi
-  exec neovide "${NEOVIDE_ARGS[@]}" "$@"
+  if [ "$DIFF_MODE" = true ]; then
+    exec neovide "${NEOVIDE_ARGS[@]}" -- -d "$@"
+  else
+    exec neovide "${NEOVIDE_ARGS[@]}" "$@"
+  fi
 else
-  exec nvim "$@"
+  exec nvim "${NVIM_EXTRA_ARGS[@]}" "$@"
 fi

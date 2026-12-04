@@ -1,0 +1,38 @@
+-- =============================================================================
+-- MINIMAL CODE EDITOR - POST-PAINT RUNTIME ORCHESTRATOR
+-- =============================================================================
+local M = {}
+
+function M.boot_after_paint()
+  if M._booted then return end
+  M._booted = true
+
+  -- Ensure themes & fonts apply cleanly (preserving saved colorscheme & guifont)
+  local themes = require("minimal_themes")
+  local active_id = themes.ThemeEngine.get_active_theme()
+  themes.ThemeEngine.apply_theme(active_id)
+  pcall(themes.FontEngine.apply_config, themes.FontEngine.get_config())
+
+  -- Load UI chrome (NvimTree, bufferline, rainbow indent blocks, session)
+  local chrome = require("minimal_chrome")
+  pcall(chrome.init)
+
+  -- Load full editing keymaps, multi-cursor, and laptop keyboard safety
+  require("minimal_keys")
+
+  -- Reapply persisted user prefs after modules are ready
+  if _G.apply_minimal_prefs then
+    pcall(_G.apply_minimal_prefs)
+  end
+
+  -- Install floating vim.ui.input / vim.ui.select overrides
+  pcall(function()
+    require("minimal_ui").install_vim_ui()
+  end)
+
+  if _G.reapply_all_icon_colors then
+    vim.schedule(_G.reapply_all_icon_colors)
+  end
+end
+
+return M

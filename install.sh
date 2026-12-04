@@ -308,7 +308,73 @@ provision_plugins() {
     nvim --headless -c "silent! mkspell! $CONFIG_DIR/spell/en.utf-8.add" -c "qall!" 2>/dev/null || true
   fi
 
+  # Ensure Tree-sitter queries directory is a real directory (not a symlink)
+  if [ -L "$DATA_DIR/site/queries" ]; then
+    rm -f "$DATA_DIR/site/queries"
+  fi
+  mkdir -p "$DATA_DIR/site/queries"
+
   log_success "All 20 editor plugins ready."
+}
+
+# 6b. Provision Language Tools (Java JDTLS, Tree-sitter CLI & Core Parsers)
+provision_language_tools() {
+  log_info "Provisioning multi-language syntax & LSP support..."
+
+  if ! command -v tree-sitter &>/dev/null && command -v npm &>/dev/null; then
+    log_step "Installing tree-sitter-cli via npm for universal syntax parsers..."
+    npm install -g --prefix "$HOME/.local" tree-sitter-cli --quiet 2>/dev/null || true
+  fi
+
+  if command -v java &>/dev/null && ! command -v jdtls &>/dev/null; then
+    local jdtls_dir="$DATA_DIR/lsp/jdtls"
+    if [ ! -x "$jdtls_dir/bin/jdtls" ]; then
+      log_step "Installing Eclipse JDT Language Server (jdtls) for Java..."
+      mkdir -p "$jdtls_dir"
+      local jdtls_url="https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz"
+      if command -v curl &>/dev/null; then
+        curl -fsSL "$jdtls_url" | tar -xz -C "$jdtls_dir" 2>/dev/null || true
+      elif command -v wget &>/dev/null; then
+        wget -qO- "$jdtls_url" | tar -xz -C "$jdtls_dir" 2>/dev/null || true
+      fi
+    fi
+    if [ -x "$jdtls_dir/bin/jdtls" ]; then
+      ln -sf "$jdtls_dir/bin/jdtls" "$BIN_DIR/jdtls"
+      log_success "Java LSP (jdtls) installed."
+    fi
+  fi
+
+  if command -v npm &>/dev/null; then
+    local missing_npm_lsp=()
+    command -v yaml-language-server &>/dev/null || missing_npm_lsp+=("yaml-language-server")
+    command -v tailwindcss-language-server &>/dev/null || missing_npm_lsp+=("@tailwindcss/language-server")
+    if [ ${#missing_npm_lsp[@]} -gt 0 ]; then
+      log_step "Installing ${missing_npm_lsp[*]} via npm..."
+      npm install -g --prefix "$HOME/.local" "${missing_npm_lsp[@]}" --quiet 2>/dev/null || true
+    fi
+  fi
+
+  if command -v go &>/dev/null; then
+    if ! command -v helm_ls &>/dev/null; then
+      log_step "Installing helm_ls (Kubernetes/Helm LSP) via go..."
+      go install github.com/mrjosh/helm-ls@latest 2>/dev/null || true
+      [ -f "$HOME/go/bin/helm-ls" ] && ln -sf "$HOME/go/bin/helm-ls" "$BIN_DIR/helm_ls"
+    fi
+    if ! command -v sqls &>/dev/null; then
+      log_step "Installing sqls (PostgreSQL/SQL LSP) via go..."
+      go install github.com/sqls-server/sqls@latest 2>/dev/null || true
+      [ -f "$HOME/go/bin/sqls" ] && ln -sf "$HOME/go/bin/sqls" "$BIN_DIR/sqls"
+    fi
+  fi
+
+  if command -v tree-sitter &>/dev/null; then
+    log_step "Pre-installing core Tree-sitter language parsers..."
+    NVIM_APPNAME=minimal nvim --headless \
+      -c "lua vim.opt.runtimepath:prepend('$OPT_PLUGINS_DIR/nvim-treesitter'); local ok, ts = pcall(require, 'nvim-treesitter'); if ok then ts.setup({ install_dir = '$DATA_DIR/site' }); local t = ts.install({ 'java', 'javadoc', 'python', 'javascript', 'typescript', 'tsx', 'c', 'cpp', 'go', 'gomod', 'gosum', 'gowork', 'gotmpl', 'helm', 'rust', 'lua', 'bash', 'html', 'css', 'json', 'yaml', 'toml', 'sql', 'properties', 'requirements', 'erlang', 'ruby', 'php', 'c_sharp', 'kotlin', 'swift', 'dart', 'zig', 'scala', 'haskell', 'elixir', 'markdown', 'markdown_inline', 'dockerfile', 'xml', 'vue', 'svelte' }); if t and t.pwait then pcall(function() t:pwait(180000) end) end end" \
+      -c "qall!" 2>/dev/null || true
+  fi
+
+  log_success "Multi-language tooling verification complete."
 }
 
 # 7. Ensure Essential Formatters
@@ -424,7 +490,7 @@ finish() {
   echo -e "    • ${BOLD}Ctrl+N${RESET}        New file (dot icon in tabs for unsaved buffer)"
   echo -e "    • ${BOLD}Ctrl+B${RESET}        Toggle sidebar file explorer"
   echo -e "    • ${BOLD}Ctrl+\`${RESET}        Toggle bottom integrated terminal drawer"
-  echo -e "    • ${BOLD}Ctrl+K Ctrl+T${RESET} Color themes picker (darkmagic, cyberaurora, medieval, nocturne)"
+  echo -e "    • ${BOLD}Ctrl+K Ctrl+T${RESET} Color themes picker (darkmagic, cyberaurora, nocturne)"
   echo -e "    • ${BOLD}Ctrl+Shift+K+T${RESET} Font & Settings picker"
   echo -e "    • ${BOLD}Ctrl+P${RESET}        Keybindings cheatsheet & commands"
   echo -e "    • ${BOLD}Ctrl+D${RESET}        Multi-cursor & multi-selection"
@@ -445,6 +511,7 @@ main() {
   sync_repository
   deploy_config
   provision_plugins
+  provision_language_tools
   provision_formatters
   install_launcher
   install_desktop_integration

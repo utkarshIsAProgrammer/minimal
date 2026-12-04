@@ -120,6 +120,15 @@ M.extension_overrides = {
   cc = { icon = "", color = P.azure, name = "Cpp" },
   cs = { icon = "", color = P.iris, name = "Cs" },
   java = { icon = "", color = P.rose, name = "Java" },
+  jar = { icon = "", color = P.coral, name = "Jar" },
+  class = { icon = "", color = P.amber, name = "JavaClass" },
+  gradle = { icon = "", color = P.mint, name = "Gradle" },
+  groovy = { icon = "", color = P.aurora, name = "Groovy" },
+  scala = { icon = "", color = P.rose, name = "Scala" },
+  sc = { icon = "", color = P.rose, name = "ScalaScript" },
+  clj = { icon = "", color = P.emerald, name = "Clojure" },
+  cljs = { icon = "", color = P.aurora, name = "ClojureScript" },
+  cljc = { icon = "", color = P.mint, name = "ClojureCommon" },
   kt = { icon = "", color = P.iris, name = "Kotlin" },
   kts = { icon = "", color = P.iris, name = "KotlinScript" },
   swift = { icon = "", color = P.coral, name = "Swift" },
@@ -128,9 +137,44 @@ M.extension_overrides = {
   php = { icon = "", color = P.iris, name = "Php" },
   ex = { icon = "", color = P.iris, name = "Elixir" },
   exs = { icon = "", color = P.iris, name = "Elixir" },
+  erl = { icon = "", color = P.rose, name = "Erlang" },
+  hrl = { icon = "", color = P.blossom, name = "ErlangHeader" },
+  fs = { icon = "", color = P.aurora, name = "FSharp" },
+  fsx = { icon = "", color = P.aurora, name = "FSharpScript" },
+  fsi = { icon = "", color = P.azure, name = "FSharpSig" },
+  hs = { icon = "", color = P.iris, name = "Haskell" },
+  lhs = { icon = "", color = P.iris, name = "LitHaskell" },
+  ml = { icon = "", color = P.coral, name = "OCaml" },
+  mli = { icon = "", color = P.amber, name = "OCamlInterface" },
+  jl = { icon = "", color = P.iris, name = "Julia" },
+  r = { icon = "󰟔", color = P.azure, name = "R" },
+  pl = { icon = "", color = P.aurora, name = "Perl" },
+  pm = { icon = "", color = P.aurora, name = "PerlModule" },
   zig = { icon = "", color = P.amber, name = "Zig" },
   nim = { icon = "", color = P.amber, name = "Nim" },
   nix = { icon = "", color = P.aurora, name = "Nix" },
+  gleam = { icon = "󰦥", color = P.blossom, name = "Gleam" },
+  odin = { icon = "󰆦", color = P.azure, name = "Odin" },
+  v = { icon = "", color = P.azure, name = "Vlang" },
+  d = { icon = "", color = P.rose, name = "Dlang" },
+  elm = { icon = "", color = P.aurora, name = "Elm" },
+  purs = { icon = "", color = P.starlight, name = "PureScript" },
+  rkt = { icon = "󰘧", color = P.rose, name = "Racket" },
+  scm = { icon = "󰘧", color = P.iris, name = "Scheme" },
+  lisp = { icon = "󰘧", color = P.amber, name = "Lisp" },
+  f90 = { icon = "󱈚", color = P.iris, name = "Fortran" },
+  f95 = { icon = "󱈚", color = P.iris, name = "Fortran" },
+  m = { icon = "", color = P.aurora, name = "ObjC" },
+  mm = { icon = "", color = P.aurora, name = "ObjCpp" },
+  asm = { icon = "", color = P.coral, name = "Asm" },
+  s = { icon = "", color = P.coral, name = "Asm" },
+  sol = { icon = "", color = P.azure, name = "Solidity" },
+  proto = { icon = "󰿘", color = P.mint, name = "Proto" },
+  glsl = { icon = "󰆧", color = P.mint, name = "GLSL" },
+  wgsl = { icon = "󰆧", color = P.aurora, name = "WGSL" },
+  tex = { icon = "", color = P.emerald, name = "LaTeX" },
+  bib = { icon = "󱉟", color = P.amber, name = "BibTeX" },
+  typ = { icon = "", color = P.aurora, name = "Typst" },
 
   sh = { icon = "", color = P.emerald, name = "Sh" },
   bash = { icon = "", color = P.emerald, name = "Bash" },
@@ -153,6 +197,12 @@ M.extension_overrides = {
   toml = { icon = "", color = P.coral, name = "Toml" },
   xml = { icon = "", color = P.coral, name = "Xml" },
   sql = { icon = "", color = P.mint, name = "Sql" },
+  pgsql = { icon = "", color = P.azure, name = "Postgres" },
+  psql = { icon = "", color = P.azure, name = "Psql" },
+  mongodb = { icon = "", color = P.emerald, name = "MongoDB" },
+  bson = { icon = "", color = P.emerald, name = "Bson" },
+  redis = { icon = "", color = P.rose, name = "Redis" },
+  avsc = { icon = "󱀫", color = P.amber, name = "KafkaAvro" },
   db = { icon = "", color = P.mint, name = "Db" },
   sqlite = { icon = "", color = P.aurora, name = "Sqlite" },
   csv = { icon = "", color = P.emerald, name = "Csv" },
@@ -220,6 +270,45 @@ M.filename_overrides = {
   ["Makefile"] = { icon = "", color = P.amber, name = "Makefile" },
   ["makefile"] = { icon = "", color = P.amber, name = "Makefile" },
   ["CMakeLists.txt"] = { icon = "", color = P.azure, name = "CMakeLists" },
+  ["compile_commands.json"] = { icon = "", color = P.azure, name = "CompileCommands" },
+  ["pyproject.toml"] = { icon = "", color = P.amber, name = "PyprojectToml" },
+  ["uv.lock"] = { icon = "", color = P.iris, name = "UvLock" },
+  ["go.work"] = { icon = "", color = P.mint, name = "GoWork" },
+  ["mongod.conf"] = { icon = "", color = P.emerald, name = "MongodConf" },
+  ["mongodb.conf"] = { icon = "", color = P.emerald, name = "MongodbConf" },
+  ["postgresql.conf"] = { icon = "", color = P.azure, name = "PostgresqlConf" },
+  ["pg_hba.conf"] = { icon = "", color = P.azure, name = "PgHbaConf" },
+  ["pg_service.conf"] = { icon = "", color = P.azure, name = "PgServiceConf" },
+  [".pgpass"] = { icon = "", color = P.amber, name = "PgPass" },
+  ["postgres-language-server.jsonc"] = { icon = "", color = P.azure, name = "PostgresLsp" },
+  ["redis.conf"] = { icon = "", color = P.rose, name = "RedisConf" },
+  ["sentinel.conf"] = { icon = "", color = P.rose, name = "SentinelConf" },
+  ["valkey.conf"] = { icon = "", color = P.rose, name = "ValkeyConf" },
+  ["rabbitmq.conf"] = { icon = "󰢩", color = P.coral, name = "RabbitmqConf" },
+  ["advanced.config"] = { icon = "󰢩", color = P.coral, name = "RabbitmqAdv" },
+  ["enabled_plugins"] = { icon = "󰢩", color = P.amber, name = "RabbitmqPlugins" },
+  ["definitions.json"] = { icon = "󰢩", color = P.coral, name = "RabbitmqDefs" },
+  ["server.properties"] = { icon = "󱀫", color = P.coral, name = "KafkaServer" },
+  ["consumer.properties"] = { icon = "󱀫", color = P.amber, name = "KafkaConsumer" },
+  ["producer.properties"] = { icon = "󱀫", color = P.emerald, name = "KafkaProducer" },
+  ["kraft.properties"] = { icon = "󱀫", color = P.iris, name = "KafkaKraft" },
+  ["chart.yaml"] = { icon = "󱃾", color = P.azure, name = "HelmChart" },
+  ["Chart.yaml"] = { icon = "󱃾", color = P.azure, name = "HelmChart" },
+  ["Chart.lock"] = { icon = "󱃾", color = P.slate, name = "HelmChartLock" },
+  ["values.yaml"] = { icon = "󱃾", color = P.aurora, name = "HelmValues" },
+  ["kustomization.yaml"] = { icon = "󱃾", color = P.azure, name = "Kustomize" },
+  ["kustomization.yml"] = { icon = "󱃾", color = P.azure, name = "Kustomize" },
+  ["helmfile.yaml"] = { icon = "󱃾", color = P.aurora, name = "Helmfile" },
+  ["helmfile.yml"] = { icon = "󱃾", color = P.aurora, name = "Helmfile" },
+  ["skaffold.yaml"] = { icon = "󱃾", color = P.mint, name = "Skaffold" },
+  ["kubeconfig"] = { icon = "󱃾", color = P.azure, name = "Kubeconfig" },
+  ["pom.xml"] = { icon = "", color = P.coral, name = "MavenPom" },
+  ["build.gradle"] = { icon = "", color = P.mint, name = "BuildGradle" },
+  ["build.gradle.kts"] = { icon = "", color = P.iris, name = "BuildGradleKts" },
+  ["settings.gradle"] = { icon = "", color = P.mint, name = "SettingsGradle" },
+  ["settings.gradle.kts"] = { icon = "", color = P.iris, name = "SettingsGradleKts" },
+  ["gradlew"] = { icon = "", color = P.emerald, name = "Gradlew" },
+  ["mvnw"] = { icon = "", color = P.emerald, name = "Mavenw" },
   ["README.md"] = { icon = "", color = P.azure, name = "Readme" },
   ["readme.md"] = { icon = "", color = P.azure, name = "Readme" },
   ["README"] = { icon = "", color = P.azure, name = "Readme" },
@@ -461,61 +550,106 @@ local HL_COLOR_GROUPS = {
   MinimalFolderSand = P.sand,
 }
 
+local LIGHT_PALETTE_MAP = {
+  [P.starlight:lower()] = "#16191f",
+  [P.slate:lower()] = "#374151",
+  [P.slate_open:lower()] = "#16191f",
+  [P.muted:lower()] = "#525b68",
+  [P.azure:lower()] = "#0052cc",
+  [P.aurora:lower()] = "#003d99",
+  [P.mint:lower()] = "#00695c",
+  [P.emerald:lower()] = "#0e6b27",
+  [P.lime:lower()] = "#1f6b24",
+  [P.amber:lower()] = "#944a00",
+  [P.coral:lower()] = "#c83700",
+  [P.rose:lower()] = "#d1152c",
+  [P.blossom:lower()] = "#9c149a",
+  [P.iris:lower()] = "#6d28d9",
+  [P.sand:lower()] = "#9a3400",
+}
+
+local function adapt_hex_for_bg(hex)
+  if type(hex) ~= "string" then return hex end
+  local clean = hex:lower()
+  if vim.o.background ~= "light" then
+    return clean
+  end
+  if LIGHT_PALETTE_MAP[clean] then
+    return LIGHT_PALETTE_MAP[clean]
+  end
+  local r, g, b = hex_to_rgb(clean)
+  if not r then return clean end
+  return string.format("#%02x%02x%02x", math.floor(r * 0.58), math.floor(g * 0.58), math.floor(b * 0.58))
+end
+
 local dynamic_color_hl = {}
 local function get_hl_for_hex(hex)
   local c = (type(hex) == "string" and hex:match("^#%x%x%x%x%x%x$")) and hex:lower() or P.starlight:lower()
   local grp = dynamic_color_hl[c]
+  local fg = adapt_hex_for_bg(c)
   if not grp then
     grp = "MinimalIconHex_" .. c:sub(2)
     dynamic_color_hl[c] = grp
-    vim.api.nvim_set_hl(0, grp, { fg = c })
+    vim.api.nvim_set_hl(0, grp, { fg = fg })
   else
     local cur = vim.api.nvim_get_hl(0, { name = grp })
     if not cur or not cur.fg then
-      vim.api.nvim_set_hl(0, grp, { fg = c })
+      vim.api.nvim_set_hl(0, grp, { fg = fg })
     end
   end
   return grp
 end
 
 function M.apply_highlights()
+  local is_light = (vim.o.background == "light")
   for group, fg in pairs(HL_COLOR_GROUPS) do
-    vim.api.nvim_set_hl(0, group, { fg = fg })
+    vim.api.nvim_set_hl(0, group, { fg = adapt_hex_for_bg(fg) })
   end
   for hex, grp in pairs(dynamic_color_hl) do
-    vim.api.nvim_set_hl(0, grp, { fg = hex })
+    vim.api.nvim_set_hl(0, grp, { fg = adapt_hex_for_bg(hex) })
   end
 
-  vim.api.nvim_set_hl(0, "NvimTreeFolderIcon", { fg = P.slate })
-  vim.api.nvim_set_hl(0, "NvimTreeClosedFolderIcon", { fg = P.slate })
-  vim.api.nvim_set_hl(0, "NvimTreeOpenedFolderIcon", { fg = P.slate_open })
-  vim.api.nvim_set_hl(0, "NvimTreeEmptyFolderIcon", { fg = P.muted })
-  vim.api.nvim_set_hl(0, "NvimTreeSymlinkFolderIcon", { fg = P.aurora })
-  vim.api.nvim_set_hl(0, "NvimTreeFolderArrowClosed", { fg = P.muted })
-  vim.api.nvim_set_hl(0, "NvimTreeFolderArrowOpen", { fg = P.slate })
-  vim.api.nvim_set_hl(0, "NvimTreeIndentMarker", { fg = "#4b5263" })
+  if is_light then
+    local ok_dev, devicons = pcall(require, "nvim-web-devicons")
+    if ok_dev and devicons.get_icons then
+      for _, meta in pairs(devicons.get_icons() or {}) do
+        if type(meta) == "table" and meta.name and meta.color then
+          vim.api.nvim_set_hl(0, "DevIcon" .. meta.name, { fg = adapt_hex_for_bg(meta.color) })
+        end
+      end
+    end
+  end
 
-  vim.api.nvim_set_hl(0, "NvimTreeFileIcon", { fg = P.starlight })
-  vim.api.nvim_set_hl(0, "DevIconDefault", { fg = P.starlight })
-  vim.api.nvim_set_hl(0, "NvimTreeGitDirtyIcon", { fg = P.amber })
-  vim.api.nvim_set_hl(0, "NvimTreeGitStagedIcon", { fg = P.emerald })
-  vim.api.nvim_set_hl(0, "NvimTreeGitNewIcon", { fg = P.emerald })
-  vim.api.nvim_set_hl(0, "NvimTreeGitDeletedIcon", { fg = P.rose })
-  vim.api.nvim_set_hl(0, "NvimTreeGitRenamedIcon", { fg = P.iris })
-  vim.api.nvim_set_hl(0, "NvimTreeGitIgnoredIcon", { fg = P.muted })
-  vim.api.nvim_set_hl(0, "NvimTreeGitDirty", { fg = P.amber, bold = true })
-  vim.api.nvim_set_hl(0, "NvimTreeGitStaged", { fg = P.emerald, bold = true })
-  vim.api.nvim_set_hl(0, "NvimTreeGitNew", { fg = P.emerald, bold = true })
-  vim.api.nvim_set_hl(0, "NvimTreeGitDeleted", { fg = P.rose })
-  vim.api.nvim_set_hl(0, "NvimTreeGitRenamed", { fg = P.iris })
-  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticErrorFileHLGroup", { fg = P.rose, bold = true })
-  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticWarnFileHLGroup", { fg = P.amber, bold = true })
-  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticInfoFileHLGroup", { fg = P.azure, bold = true })
-  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticHintFileHLGroup", { fg = P.mint, bold = true })
-  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticErrorIconHLGroup", { fg = P.rose })
-  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticWarnIconHLGroup", { fg = P.amber })
-  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticInfoIconHLGroup", { fg = P.azure })
-  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticHintIconHLGroup", { fg = P.mint })
+  vim.api.nvim_set_hl(0, "NvimTreeFolderIcon", { fg = adapt_hex_for_bg(P.slate) })
+  vim.api.nvim_set_hl(0, "NvimTreeClosedFolderIcon", { fg = adapt_hex_for_bg(P.slate) })
+  vim.api.nvim_set_hl(0, "NvimTreeOpenedFolderIcon", { fg = adapt_hex_for_bg(P.slate_open) })
+  vim.api.nvim_set_hl(0, "NvimTreeEmptyFolderIcon", { fg = adapt_hex_for_bg(P.muted) })
+  vim.api.nvim_set_hl(0, "NvimTreeSymlinkFolderIcon", { fg = adapt_hex_for_bg(P.aurora) })
+  vim.api.nvim_set_hl(0, "NvimTreeFolderArrowClosed", { fg = adapt_hex_for_bg(P.muted) })
+  vim.api.nvim_set_hl(0, "NvimTreeFolderArrowOpen", { fg = adapt_hex_for_bg(P.slate) })
+  vim.api.nvim_set_hl(0, "NvimTreeIndentMarker", { fg = is_light and "#cfc9bc" or "#4b5263" })
+
+  vim.api.nvim_set_hl(0, "NvimTreeFileIcon", { fg = adapt_hex_for_bg(P.starlight) })
+  vim.api.nvim_set_hl(0, "DevIconDefault", { fg = adapt_hex_for_bg(P.starlight) })
+  vim.api.nvim_set_hl(0, "NvimTreeGitDirtyIcon", { fg = adapt_hex_for_bg(P.amber) })
+  vim.api.nvim_set_hl(0, "NvimTreeGitStagedIcon", { fg = adapt_hex_for_bg(P.emerald) })
+  vim.api.nvim_set_hl(0, "NvimTreeGitNewIcon", { fg = adapt_hex_for_bg(P.emerald) })
+  vim.api.nvim_set_hl(0, "NvimTreeGitDeletedIcon", { fg = adapt_hex_for_bg(P.rose) })
+  vim.api.nvim_set_hl(0, "NvimTreeGitRenamedIcon", { fg = adapt_hex_for_bg(P.iris) })
+  vim.api.nvim_set_hl(0, "NvimTreeGitIgnoredIcon", { fg = adapt_hex_for_bg(P.muted) })
+  vim.api.nvim_set_hl(0, "NvimTreeGitDirty", { fg = adapt_hex_for_bg(P.amber), bold = true })
+  vim.api.nvim_set_hl(0, "NvimTreeGitStaged", { fg = adapt_hex_for_bg(P.emerald), bold = true })
+  vim.api.nvim_set_hl(0, "NvimTreeGitNew", { fg = adapt_hex_for_bg(P.emerald), bold = true })
+  vim.api.nvim_set_hl(0, "NvimTreeGitDeleted", { fg = adapt_hex_for_bg(P.rose) })
+  vim.api.nvim_set_hl(0, "NvimTreeGitRenamed", { fg = adapt_hex_for_bg(P.iris) })
+  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticErrorFileHLGroup", { fg = adapt_hex_for_bg(P.rose), bold = true })
+  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticWarnFileHLGroup", { fg = adapt_hex_for_bg(P.amber), bold = true })
+  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticInfoFileHLGroup", { fg = adapt_hex_for_bg(P.azure), bold = true })
+  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticHintFileHLGroup", { fg = adapt_hex_for_bg(P.mint), bold = true })
+  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticErrorIconHLGroup", { fg = adapt_hex_for_bg(P.rose) })
+  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticWarnIconHLGroup", { fg = adapt_hex_for_bg(P.amber) })
+  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticInfoIconHLGroup", { fg = adapt_hex_for_bg(P.azure) })
+  vim.api.nvim_set_hl(0, "NvimTreeDiagnosticHintIconHLGroup", { fg = adapt_hex_for_bg(P.mint) })
 end
 
 function M.setup_devicons()

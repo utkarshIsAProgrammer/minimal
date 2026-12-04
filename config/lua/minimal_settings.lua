@@ -1,0 +1,1441 @@
+-- =============================================================================
+-- MINIMAL CODE EDITOR - SETTINGS MENU
+-- Big, airy, single-list Settings UI with clean category tabs & live search
+-- =============================================================================
+local M = {}
+
+local CATEGORIES = {
+  "Editor",
+  "Formatting",
+  "Intelligence",
+  "Files",
+  "Explorer",
+  "Terminal",
+  "Appearance",
+  "All",
+}
+
+local function restore_editor_focus(ed)
+  vim.schedule(function()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      local b = vim.api.nvim_win_get_buf(ed)
+      local ft = vim.bo[b].filetype
+      local bt = vim.bo[b].buftype
+      if ft ~= "NvimTree" and not vim.b[b].is_picker then
+        pcall(vim.api.nvim_set_current_win, ed)
+        if bt == "" and ft ~= "minimal_home" and not vim.b[b].is_homescreen then
+          pcall(vim.cmd, "startinsert")
+        end
+        return
+      end
+    end
+    local fallback = _G.find_editor_win and _G.find_editor_win()
+    if fallback and vim.api.nvim_win_is_valid(fallback) then
+      pcall(vim.api.nvim_set_current_win, fallback)
+      local fb = vim.api.nvim_win_get_buf(fallback)
+      if vim.bo[fb].buftype == "" and vim.bo[fb].filetype ~= "minimal_home" and not vim.b[fb].is_homescreen then
+        pcall(vim.cmd, "startinsert")
+      end
+    end
+  end)
+end
+
+local function pref_item(spec)
+  local key = spec.pref_key
+  local apply_opts = spec.apply_opts or {}
+  local is_num = (spec.kind == "number")
+  return {
+    id = spec.id,
+    category = spec.category,
+    label = spec.label,
+    desc = spec.desc,
+    kind = spec.kind,
+    options = spec.options,
+    min = spec.min,
+    max = spec.max,
+    step = spec.step,
+    unit = spec.unit,
+    get = function()
+      local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+      return p[key]
+    end,
+    set = function(val)
+      _G.minimal_prefs = _G.minimal_prefs or {}
+      if is_num and spec.round then
+        val = spec.round(val)
+      end
+      _G.minimal_prefs[key] = val
+      if key == "lineNumbers" then
+        _G.minimal_prefs.relativenumber = (val == "relative")
+      end
+      if _G.save_minimal_prefs then _G.save_minimal_prefs() end
+      if _G.apply_minimal_prefs then _G.apply_minimal_prefs(apply_opts) end
+    end,
+    is_modified = function()
+      local defs = _G.minimal_default_prefs or {}
+      local cur = (_G.minimal_prefs or defs)[key]
+      local def_v = defs[key]
+      if def_v == nil or cur == nil then return false end
+      if is_num then
+        return math.abs((tonumber(cur) or 0) - (tonumber(def_v) or 0)) > 0.001
+      end
+      return cur ~= def_v
+    end,
+    reset = function()
+      if _G.reset_minimal_prefs then
+        _G.reset_minimal_prefs(key)
+      end
+    end,
+  }
+end
+
+local function font_cfg()
+  if _G.FontEngine and _G.FontEngine.get_config then
+    return _G.FontEngine.get_config()
+  end
+  return {
+    target = 1,
+    editor = { family = "CaskaydiaCove Nerd Font", size = "11.5", weight = "regular", bold = false, line_space = 0 },
+    sidebar = { scale = 2, width = 24, icon_padding = " ", indent_width = 2, chevron_style = 1, git_badge = 1 },
+    terminal = { height = 24, shell = "auto", line_space = 0 },
+  }
+end
+
+local function save_font_cfg(cfg)
+  if not _G.FontEngine then return end
+  if _G.FontEngine.save_config then _G.FontEngine.save_config(cfg) end
+  if _G.FontEngine.apply_config then _G.FontEngine.apply_config(cfg) end
+end
+
+local function build_schema()
+  return {
+    -- EDITOR
+    pref_item({
+      id = "editor.tabSize",
+      category = "Editor",
+      label = "Tab Size",
+      desc = "Number of spaces inserted per indentation level.",
+      kind = "number",
+      min = 1,
+      max = 8,
+      step = 1,
+      unit = "spaces",
+      pref_key = "tabSize",
+      apply_opts = { apply_indent_open = true },
+    }),
+    pref_item({
+      id = "editor.insertSpaces",
+      category = "Editor",
+      label = "Insert Spaces",
+      desc = "Use spaces instead of tab characters when indenting.",
+      kind = "bool",
+      pref_key = "insertSpaces",
+      apply_opts = { apply_indent_open = true },
+    }),
+    pref_item({
+      id = "editor.detectIndentation",
+      category = "Editor",
+      label = "Detect Indentation",
+      desc = "Automatically match existing file indentation on open.",
+      kind = "bool",
+      pref_key = "detectIndentation",
+    }),
+    pref_item({
+      id = "editor.wordWrap",
+      category = "Editor",
+      label = "Word Wrap",
+      desc = "Wrap long lines cleanly inside the editor viewport.",
+      kind = "bool",
+      pref_key = "wrap",
+    }),
+    pref_item({
+      id = "editor.lineNumbers",
+      category = "Editor",
+      label = "Line Numbers",
+      desc = "Display sequential, relative distance, or hidden line numbers.",
+      kind = "enum",
+      options = {
+        { value = "on", label = "On" },
+        { value = "relative", label = "Relative" },
+        { value = "off", label = "Off" },
+      },
+      pref_key = "lineNumbers",
+    }),
+    pref_item({
+      id = "editor.cursorStyle",
+      category = "Editor",
+      label = "Cursor Style",
+      desc = "Choose vertical bar, solid block, or underline cursor.",
+      kind = "enum",
+      options = {
+        { value = "line", label = "Line" },
+        { value = "block", label = "Block" },
+        { value = "underline", label = "Underline" },
+      },
+      pref_key = "cursorStyle",
+    }),
+    pref_item({
+      id = "editor.cursorBlinking",
+      category = "Editor",
+      label = "Cursor Blinking",
+      desc = "Animate cursor blinking while editing.",
+      kind = "bool",
+      pref_key = "cursorBlinking",
+    }),
+    pref_item({
+      id = "editor.cursorLineHighlight",
+      category = "Editor",
+      label = "Highlight Current Line",
+      desc = "Subtly highlight the active line under your cursor.",
+      kind = "bool",
+      pref_key = "cursorLineHighlight",
+    }),
+    pref_item({
+      id = "editor.scrollOff",
+      category = "Editor",
+      label = "Scroll Padding Lines",
+      desc = "Minimum visible context lines kept above and below the cursor.",
+      kind = "number",
+      min = 0,
+      max = 15,
+      step = 1,
+      unit = "lines",
+      pref_key = "scrollOff",
+    }),
+    pref_item({
+      id = "editor.mouseSupport",
+      category = "Editor",
+      label = "Mouse Support",
+      desc = "Enable clicking tabs, selecting text, and wheel scrolling.",
+      kind = "bool",
+      pref_key = "mouseSupport",
+    }),
+    pref_item({
+      id = "editor.indentGuides",
+      category = "Editor",
+      label = "Indent Guides",
+      desc = "Draw vertical guide lines for nested blocks.",
+      kind = "bool",
+      pref_key = "indent_guides",
+    }),
+    pref_item({
+      id = "editor.rainbowIndentBlocks",
+      category = "Editor",
+      label = "7-Color Rainbow Indent Blocks",
+      desc = "Highlight the 7 indentation levels with tinted background blocks.",
+      kind = "bool",
+      pref_key = "rainbowIndentBlocks",
+    }),
+    pref_item({
+      id = "editor.rainbowBrackets",
+      category = "Editor",
+      label = "Rainbow Bracket Pairs",
+      desc = "Colorize matching parentheses, brackets, and braces by depth.",
+      kind = "bool",
+      pref_key = "rainbowBrackets",
+    }),
+    pref_item({
+      id = "editor.breadcrumbs",
+      category = "Editor",
+      label = "Breadcrumbs",
+      desc = "Show current file and symbol path above editor windows.",
+      kind = "bool",
+      pref_key = "breadcrumbs",
+    }),
+    pref_item({
+      id = "editor.stickyScope",
+      category = "Editor",
+      label = "Sticky Scope Header",
+      desc = "Display enclosing function or class name at top when Breadcrumbs are off.",
+      kind = "bool",
+      pref_key = "stickyScope",
+    }),
+    pref_item({
+      id = "editor.spellCheckCode",
+      category = "Editor",
+      label = "Spell Check in Comments",
+      desc = "Check spelling inside code comments while ignoring identifiers.",
+      kind = "bool",
+      pref_key = "spell_in_code",
+    }),
+    pref_item({
+      id = "editor.spellCheckProse",
+      category = "Editor",
+      label = "Spell Check in Prose",
+      desc = "Automatically check spelling in Markdown and text documents.",
+      kind = "bool",
+      pref_key = "spell_in_prose",
+    }),
+
+    -- FORMATTING
+    pref_item({
+      id = "editor.formatOnSave",
+      category = "Formatting",
+      label = "Format On Save",
+      desc = "Automatically format the document when saving.",
+      kind = "bool",
+      pref_key = "formatOnSave",
+    }),
+    pref_item({
+      id = "editor.autoImportsOnSave",
+      category = "Formatting",
+      label = "Organize Imports On Save",
+      desc = "Add missing imports and sort import statements on save.",
+      kind = "bool",
+      pref_key = "autoImportsOnSave",
+    }),
+    pref_item({
+      id = "files.trimTrailingWhitespace",
+      category = "Formatting",
+      label = "Trim Trailing Whitespace",
+      desc = "Remove trailing spaces from every line when saving.",
+      kind = "bool",
+      pref_key = "trimTrailingWhitespaceOnSave",
+    }),
+    pref_item({
+      id = "files.insertFinalNewline",
+      category = "Formatting",
+      label = "Insert Final Newline",
+      desc = "Ensure saved files end with a trailing newline.",
+      kind = "bool",
+      pref_key = "insertFinalNewline",
+    }),
+    pref_item({
+      id = "editor.autoClosingBrackets",
+      category = "Formatting",
+      label = "Auto Closing Pairs",
+      desc = "Automatically insert closing brackets and quotes as you type.",
+      kind = "bool",
+      pref_key = "autoClosingBrackets",
+    }),
+    pref_item({
+      id = "editor.surroundSelection",
+      category = "Formatting",
+      label = "Surround Selection",
+      desc = "Wrap selected text when pressing quotes or bracket keys.",
+      kind = "bool",
+      pref_key = "surroundSelection",
+    }),
+
+    -- INTELLIGENCE
+    pref_item({
+      id = "editor.autoComplete",
+      category = "Intelligence",
+      label = "Auto Completion",
+      desc = "Show LSP, snippet, and path completions while typing.",
+      kind = "bool",
+      pref_key = "autoComplete",
+    }),
+    pref_item({
+      id = "diagnostics.inlineText",
+      category = "Intelligence",
+      label = "Inline Diagnostics",
+      desc = "Show concise error and warning hints at the end of lines.",
+      kind = "bool",
+      pref_key = "inline_diagnostics",
+    }),
+    pref_item({
+      id = "diagnostics.level",
+      category = "Intelligence",
+      label = "Diagnostic Severity",
+      desc = "Minimum severity shown for inline hints, signs, and underlines.",
+      kind = "enum",
+      options = {
+        { value = "all", label = "All" },
+        { value = "warn", label = "Warnings & Errors" },
+        { value = "error", label = "Errors Only" },
+      },
+      pref_key = "diagnosticLevel",
+    }),
+    pref_item({
+      id = "diagnostics.updateInInsert",
+      category = "Intelligence",
+      label = "Live Diagnostics While Typing",
+      desc = "Refresh diagnostics continuously during insert mode.",
+      kind = "bool",
+      pref_key = "diagnosticsInInsert",
+    }),
+    pref_item({
+      id = "editor.signColumn",
+      category = "Intelligence",
+      label = "Gutter Sign Column",
+      desc = "Width of the left gutter for diagnostics and Git indicators.",
+      kind = "enum",
+      options = {
+        { value = "yes:1", label = "1 Column" },
+        { value = "yes:2", label = "2 Columns" },
+        { value = "auto", label = "Auto" },
+        { value = "no", label = "Hidden" },
+      },
+      pref_key = "signColumn",
+    }),
+
+    -- FILES
+    pref_item({
+      id = "files.autoSave",
+      category = "Files",
+      label = "Auto Save",
+      desc = "Save named files automatically after delay, focus change, or off.",
+      kind = "enum",
+      options = {
+        { value = "afterDelay", label = "After Delay" },
+        { value = "onFocusChange", label = "On Focus Change" },
+        { value = "off", label = "Off" },
+      },
+      pref_key = "autoSave",
+    }),
+    pref_item({
+      id = "files.autoSaveDelayMs",
+      category = "Files",
+      label = "Auto Save Delay",
+      desc = "Delay after typing stops before auto-saving.",
+      kind = "number",
+      min = 500,
+      max = 10000,
+      step = 250,
+      unit = "ms",
+      pref_key = "autoSaveDelayMs",
+    }),
+    pref_item({
+      id = "files.autoReload",
+      category = "Files",
+      label = "Auto Reload Files",
+      desc = "Reload clean buffers when modified externally on disk.",
+      kind = "bool",
+      pref_key = "autoReload",
+    }),
+    pref_item({
+      id = "workbench.restoreSession",
+      category = "Files",
+      label = "Restore Previous Session",
+      desc = "Reopen previously active workspace files on startup.",
+      kind = "bool",
+      pref_key = "restoreSession",
+    }),
+    pref_item({
+      id = "files.largeFileLimitMB",
+      category = "Files",
+      label = "Large File Threshold",
+      desc = "Skip heavy syntax and LSP features above this file size.",
+      kind = "number",
+      min = 0.5,
+      max = 20,
+      step = 0.5,
+      unit = "MB",
+      round = function(v) return math.floor(v * 10 + 0.5) / 10 end,
+      pref_key = "largeFileLimitMB",
+    }),
+
+    -- EXPLORER
+    pref_item({
+      id = "explorer.showOnStartup",
+      category = "Explorer",
+      label = "Open Explorer On Launch",
+      desc = "Automatically open the file tree sidebar at startup.",
+      kind = "bool",
+      pref_key = "explorerShowOnStartup",
+    }),
+    pref_item({
+      id = "explorer.showHiddenFiles",
+      category = "Explorer",
+      label = "Show Hidden Files",
+      desc = "Display dotfiles such as .env and .gitignore in the sidebar.",
+      kind = "bool",
+      pref_key = "explorerShowHidden",
+    }),
+    pref_item({
+      id = "explorer.openOnSingleClick",
+      category = "Explorer",
+      label = "Open Files on Single Click",
+      desc = "Open clicked files immediately instead of only focusing the sidebar.",
+      kind = "bool",
+      pref_key = "explorerOpenOnSingleClick",
+    }),
+    pref_item({
+      id = "explorer.compactIcons",
+      category = "Explorer",
+      label = "Compact File & Folder Icons",
+      desc = "Use compact Nerd Font Mono icons instead of oversized proportional glyphs.",
+      kind = "bool",
+      pref_key = "compactIcons",
+      apply_opts = { apply_font = true },
+    }),
+    pref_item({
+      id = "workbench.showTopTabBar",
+      category = "Explorer",
+      label = "Show Open File Tabs",
+      desc = "Display open file tabs along the top of the editor.",
+      kind = "bool",
+      pref_key = "showTopTabBar",
+    }),
+    {
+      id = "explorer.scalePreset",
+      category = "Explorer",
+      label = "Sidebar Density Preset",
+      desc = "Quickly adjust sidebar width, icon padding, and tree indentation together.",
+      kind = "enum",
+      options = function()
+        local out = {}
+        local presets = (_G.FontEngine and _G.FontEngine.scale_presets) or { { id = "standard", name = "Standard" } }
+        for idx, sc in ipairs(presets) do
+          table.insert(out, { value = idx, label = sc.id:sub(1, 1):upper() .. sc.id:sub(2) })
+        end
+        return out
+      end,
+      get = function() return tonumber(font_cfg().sidebar.scale) or 2 end,
+      set = function(val)
+        local c = font_cfg()
+        local presets = _G.FontEngine and _G.FontEngine.scale_presets or {}
+        local p = presets[val]
+        c.sidebar.scale = val
+        if p then
+          c.sidebar.width = p.width
+          c.sidebar.icon_padding = p.padding
+          c.sidebar.indent_width = p.indent
+        end
+        save_font_cfg(c)
+      end,
+      is_modified = function() return (tonumber(font_cfg().sidebar.scale) or 2) ~= 2 end,
+      reset = function()
+        local c = font_cfg()
+        c.sidebar.scale = 2
+        c.sidebar.width = 24
+        c.sidebar.icon_padding = " "
+        c.sidebar.indent_width = 2
+        save_font_cfg(c)
+      end,
+    },
+    {
+      id = "explorer.iconPadding",
+      category = "Explorer",
+      label = "Icon Padding",
+      desc = "Space between file/folder icons and names in the sidebar.",
+      kind = "enum",
+      options = {
+        { value = "", label = "None" },
+        { value = " ", label = "1 Space" },
+        { value = "  ", label = "2 Spaces" },
+        { value = "   ", label = "3 Spaces" },
+      },
+      get = function() return tostring(font_cfg().sidebar.icon_padding or " ") end,
+      set = function(val)
+        local c = font_cfg()
+        c.sidebar.icon_padding = tostring(val)
+        save_font_cfg(c)
+      end,
+      is_modified = function() return tostring(font_cfg().sidebar.icon_padding or " ") ~= " " end,
+      reset = function()
+        local c = font_cfg()
+        c.sidebar.icon_padding = " "
+        save_font_cfg(c)
+      end,
+    },
+    {
+      id = "explorer.width",
+      category = "Explorer",
+      label = "Sidebar Width",
+      desc = "Width of the file explorer sidebar.",
+      kind = "number",
+      min = 16,
+      max = 50,
+      step = 2,
+      unit = "cols",
+      get = function() return tonumber(font_cfg().sidebar.width) or 24 end,
+      set = function(val)
+        local c = font_cfg()
+        c.sidebar.width = val
+        save_font_cfg(c)
+      end,
+      is_modified = function() return (tonumber(font_cfg().sidebar.width) or 24) ~= 24 end,
+      reset = function()
+        local c = font_cfg()
+        c.sidebar.width = 24
+        save_font_cfg(c)
+      end,
+    },
+    {
+      id = "explorer.indentWidth",
+      category = "Explorer",
+      label = "Tree Indent Width",
+      desc = "Indentation width per folder level in the sidebar.",
+      kind = "number",
+      min = 1,
+      max = 4,
+      step = 1,
+      unit = "sp",
+      get = function() return tonumber(font_cfg().sidebar.indent_width) or 2 end,
+      set = function(val)
+        local c = font_cfg()
+        c.sidebar.indent_width = val
+        save_font_cfg(c)
+      end,
+      is_modified = function() return (tonumber(font_cfg().sidebar.indent_width) or 2) ~= 2 end,
+      reset = function()
+        local c = font_cfg()
+        c.sidebar.indent_width = 2
+        save_font_cfg(c)
+      end,
+    },
+    {
+      id = "explorer.chevronStyle",
+      category = "Explorer",
+      label = "Folder Arrows",
+      desc = "Chevron style used beside folders in the sidebar.",
+      kind = "enum",
+      options = function()
+        local out = {}
+        local styles = (_G.FontEngine and _G.FontEngine.chevron_styles) or { { id = "sleek", name = "Minimalist Sleek" } }
+        for idx, s in ipairs(styles) do
+          table.insert(out, { value = idx, label = s.name:gsub(" %(.*", "") })
+        end
+        return out
+      end,
+      get = function() return tonumber(font_cfg().sidebar.chevron_style) or 1 end,
+      set = function(val)
+        local c = font_cfg()
+        c.sidebar.chevron_style = val
+        save_font_cfg(c)
+      end,
+      is_modified = function() return (tonumber(font_cfg().sidebar.chevron_style) or 1) ~= 1 end,
+      reset = function()
+        local c = font_cfg()
+        c.sidebar.chevron_style = 1
+        save_font_cfg(c)
+      end,
+    },
+    {
+      id = "explorer.gitBadgeStyle",
+      category = "Explorer",
+      label = "Git Status Badges",
+      desc = "Indicator style for modified and untracked files in explorer.",
+      kind = "enum",
+      options = function()
+        local out = {}
+        local styles = (_G.FontEngine and _G.FontEngine.git_badge_styles) or { { id = "dot", name = "Badge Dot" } }
+        for idx, s in ipairs(styles) do
+          table.insert(out, { value = idx, label = s.name:gsub(" %(.*", "") })
+        end
+        return out
+      end,
+      get = function() return tonumber(font_cfg().sidebar.git_badge) or 1 end,
+      set = function(val)
+        local c = font_cfg()
+        c.sidebar.git_badge = val
+        save_font_cfg(c)
+      end,
+      is_modified = function() return (tonumber(font_cfg().sidebar.git_badge) or 1) ~= 1 end,
+      reset = function()
+        local c = font_cfg()
+        c.sidebar.git_badge = 1
+        save_font_cfg(c)
+      end,
+    },
+
+    -- TERMINAL
+    {
+      id = "terminal.height",
+      category = "Terminal",
+      label = "Terminal Drawer Height",
+      desc = "Default row height when opening the integrated terminal.",
+      kind = "number",
+      min = 8,
+      max = 40,
+      step = 2,
+      unit = "rows",
+      get = function() return tonumber(font_cfg().terminal.height) or 24 end,
+      set = function(val)
+        local c = font_cfg()
+        c.terminal.height = val
+        save_font_cfg(c)
+      end,
+      is_modified = function() return (tonumber(font_cfg().terminal.height) or 24) ~= 24 end,
+      reset = function()
+        local c = font_cfg()
+        c.terminal.height = 24
+        save_font_cfg(c)
+      end,
+    },
+    {
+      id = "terminal.shell",
+      category = "Terminal",
+      label = "Default Shell",
+      desc = "Shell executable used for new integrated terminal tabs.",
+      kind = "enum",
+      options = function()
+        local out = {}
+        local shells = (_G.FontEngine and _G.FontEngine.terminal_shells) or { { id = "auto", name = "Auto-Detect" } }
+        for _, sh in ipairs(shells) do
+          table.insert(out, { value = sh.id, label = sh.id })
+        end
+        return out
+      end,
+      get = function() return tostring(font_cfg().terminal.shell or "auto") end,
+      set = function(val)
+        local c = font_cfg()
+        c.terminal.shell = tostring(val)
+        save_font_cfg(c)
+      end,
+      is_modified = function() return tostring(font_cfg().terminal.shell or "auto") ~= "auto" end,
+      reset = function()
+        local c = font_cfg()
+        c.terminal.shell = "auto"
+        save_font_cfg(c)
+      end,
+    },
+    {
+      id = "terminal.lineSpacing",
+      category = "Terminal",
+      label = "Terminal Line Spacing",
+      desc = "Vertical line padding inside Neovide terminal buffers.",
+      kind = "number",
+      min = -2,
+      max = 8,
+      step = 1,
+      unit = "px",
+      get = function() return tonumber(font_cfg().terminal.line_space) or 0 end,
+      set = function(val)
+        local c = font_cfg()
+        c.terminal.line_space = val
+        save_font_cfg(c)
+      end,
+      is_modified = function() return (tonumber(font_cfg().terminal.line_space) or 0) ~= 0 end,
+      reset = function()
+        local c = font_cfg()
+        c.terminal.line_space = 0
+        save_font_cfg(c)
+      end,
+    },
+
+    -- APPEARANCE
+    {
+      id = "workbench.colorTheme",
+      category = "Appearance",
+      label = "Color Theme",
+      desc = "Cycle themes with Left/Right or press Enter for Theme Picker.",
+      kind = "theme",
+      options = function()
+        local out = {}
+        local list = (_G.ThemeEngine and _G.ThemeEngine.themes) or {}
+        for _, t in ipairs(list) do
+          table.insert(out, { value = t.id, label = t.name })
+        end
+        return out
+      end,
+      get = function()
+        if _G.ThemeEngine and _G.ThemeEngine.get_active_theme then
+          return _G.ThemeEngine.get_active_theme()
+        end
+        return vim.g.colors_name or "onedark"
+      end,
+      set = function(val)
+        if _G.ThemeEngine then
+          if _G.ThemeEngine.apply_theme then pcall(_G.ThemeEngine.apply_theme, val) end
+          if _G.ThemeEngine.save_active_theme then pcall(_G.ThemeEngine.save_active_theme, val) end
+        end
+      end,
+      open_picker = function()
+        if _G.open_theme_picker then _G.open_theme_picker() end
+      end,
+      is_modified = function() return false end,
+      reset = function()
+        if _G.ThemeEngine then
+          pcall(_G.ThemeEngine.apply_theme, "onedark")
+          pcall(_G.ThemeEngine.save_active_theme, "onedark")
+        end
+      end,
+    },
+    {
+      id = "editor.fontFamily",
+      category = "Appearance",
+      label = "Font Family",
+      desc = "Press Enter to choose from installed system fonts in Neovide.",
+      kind = "font",
+      get = function() return tostring(font_cfg().editor.family or "CaskaydiaCove Nerd Font") end,
+      set = function(_) end,
+      open_picker = function()
+        if _G.open_font_picker then _G.open_font_picker() end
+      end,
+      is_modified = function()
+        return tostring(font_cfg().editor.family or "") ~= "CaskaydiaCove Nerd Font"
+      end,
+      reset = function()
+        local c = font_cfg()
+        c.editor.family = "CaskaydiaCove Nerd Font"
+        save_font_cfg(c)
+      end,
+    },
+    {
+      id = "editor.fontSize",
+      category = "Appearance",
+      label = "Font Size",
+      desc = "Global Neovide font size across editor, tabs, and sidebar.",
+      kind = "enum",
+      options = function()
+        local out = {}
+        local sizes = (_G.FontEngine and _G.FontEngine.font_sizes) or { "11", "11.5", "12" }
+        for _, sz in ipairs(sizes) do
+          table.insert(out, { value = sz, label = sz .. " pt" })
+        end
+        return out
+      end,
+      get = function() return tostring(font_cfg().editor.size or "11.5") end,
+      set = function(val)
+        local c = font_cfg()
+        c.editor.size = tostring(val)
+        save_font_cfg(c)
+      end,
+      is_modified = function() return tostring(font_cfg().editor.size or "11.5") ~= "11.5" end,
+      reset = function()
+        local c = font_cfg()
+        c.editor.size = "11.5"
+        save_font_cfg(c)
+      end,
+    },
+    {
+      id = "editor.fontWeight",
+      category = "Appearance",
+      label = "Font Weight",
+      desc = "Typography weight in Neovide GUI windows.",
+      kind = "enum",
+      options = function()
+        local out = {}
+        local wts = (_G.FontEngine and _G.FontEngine.font_weights) or { { id = "regular", name = "Regular" } }
+        for _, w in ipairs(wts) do
+          table.insert(out, { value = w.id, label = w.name:gsub(" %(.*", "") })
+        end
+        return out
+      end,
+      get = function() return tostring(font_cfg().editor.weight or "regular") end,
+      set = function(val)
+        local c = font_cfg()
+        c.editor.weight = tostring(val)
+        c.editor.bold = (val == "bold")
+        save_font_cfg(c)
+      end,
+      is_modified = function() return tostring(font_cfg().editor.weight or "regular") ~= "regular" end,
+      reset = function()
+        local c = font_cfg()
+        c.editor.weight = "regular"
+        c.editor.bold = false
+        save_font_cfg(c)
+      end,
+    },
+    {
+      id = "editor.lineSpacing",
+      category = "Appearance",
+      label = "Editor Line Spacing",
+      desc = "Extra vertical pixel spacing between code lines in Neovide.",
+      kind = "number",
+      min = -2,
+      max = 12,
+      step = 1,
+      unit = "px",
+      get = function() return tonumber(font_cfg().editor.line_space) or 0 end,
+      set = function(val)
+        local c = font_cfg()
+        c.editor.line_space = val
+        save_font_cfg(c)
+      end,
+      is_modified = function() return (tonumber(font_cfg().editor.line_space) or 0) ~= 0 end,
+      reset = function()
+        local c = font_cfg()
+        c.editor.line_space = 0
+        save_font_cfg(c)
+      end,
+    },
+    pref_item({
+      id = "workbench.dimBackdrop",
+      category = "Appearance",
+      label = "Dim Popup Backdrop",
+      desc = "Dim editor background while floating menus are open.",
+      kind = "bool",
+      pref_key = "dimMenuBackdrop",
+    }),
+    pref_item({
+      id = "neovide.opacity",
+      category = "Appearance",
+      label = "Window Opacity",
+      desc = "Frosted background transparency when using Neovide.",
+      kind = "number",
+      min = 0.4,
+      max = 1.0,
+      step = 0.05,
+      round = function(v) return math.floor(v * 100 + 0.5) / 100 end,
+      pref_key = "neovideOpacity",
+    }),
+  }
+end
+
+local function format_value(item)
+  local v = item.get()
+  if item.kind == "bool" then
+    return v and "On" or "Off"
+  elseif item.kind == "number" then
+    local s = tostring(v)
+    if item.unit and item.unit ~= "" then
+      return s .. " " .. item.unit
+    end
+    return s
+  elseif item.kind == "enum" or item.kind == "theme" then
+    local opts = type(item.options) == "function" and item.options() or (item.options or {})
+    for _, o in ipairs(opts) do
+      if o.value == v then
+        return o.label
+      end
+    end
+    return tostring(v or "")
+  elseif item.kind == "font" then
+    return tostring(v or "")
+  end
+  return tostring(v or "")
+end
+
+local function adjust_item(item, dir, close_and_run_picker)
+  if not item then return end
+  if item.kind == "bool" then
+    item.set(dir == 0 and (not item.get()) or (dir > 0))
+  elseif item.kind == "number" then
+    local step = item.step or 1
+    local cur = tonumber(item.get()) or item.min or 0
+    local delta = (dir < 0) and -step or step
+    local nxt = cur + delta
+    if dir == 0 and nxt > item.max then
+      nxt = item.min
+    else
+      nxt = math.max(item.min, math.min(item.max, nxt))
+    end
+    item.set(nxt)
+  elseif item.kind == "enum" or item.kind == "theme" then
+    if dir == 0 and item.open_picker then
+      close_and_run_picker(item.open_picker)
+      return
+    end
+    local opts = type(item.options) == "function" and item.options() or (item.options or {})
+    if #opts == 0 then return end
+    local cur = item.get()
+    local cur_i = 1
+    for i, o in ipairs(opts) do
+      if o.value == cur then
+        cur_i = i
+        break
+      end
+    end
+    local step = (dir < 0) and -1 or 1
+    local nxt_i = ((cur_i - 1 + step) % #opts) + 1
+    item.set(opts[nxt_i].value)
+  elseif item.kind == "font" then
+    if item.open_picker then
+      close_and_run_picker(item.open_picker)
+    end
+  end
+end
+
+local active_close_fn = nil
+
+function M.is_open()
+  return active_close_fn ~= nil
+end
+
+function M.reset_all()
+  if _G.reset_minimal_prefs then
+    _G.reset_minimal_prefs()
+  end
+  local c = font_cfg()
+  c.editor = { family = "CaskaydiaCove Nerd Font", size = "11.5", weight = "regular", bold = false, line_space = 0 }
+  c.sidebar = { scale = 2, width = 24, icon_padding = " ", indent_width = 2, chevron_style = 1, git_badge = 1 }
+  c.terminal = { height = 24, shell = "auto", line_space = 0 }
+  save_font_cfg(c)
+  if _G.ThemeEngine then
+    pcall(_G.ThemeEngine.apply_theme, "onedark")
+    pcall(_G.ThemeEngine.save_active_theme, "onedark")
+  end
+  vim.notify("All settings reset to defaults", vim.log.levels.INFO)
+end
+
+function M.open(initial_cat)
+  if active_close_fn then
+    pcall(active_close_fn)
+    return
+  end
+
+  local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+  local schema = build_schema()
+  local cat_idx = 1
+  if type(initial_cat) == "string" and initial_cat ~= "" then
+    for i, c in ipairs(CATEGORIES) do
+      if c:lower() == initial_cat:lower() then
+        cat_idx = i
+        break
+      end
+    end
+  end
+
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.b[buf].is_picker = true
+  vim.bo[buf].buftype = "nofile"
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].undolevels = -1
+
+  local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
+  local width = math.min(90, math.max(66, math.floor(ui.width * 0.70)))
+  if width > ui.width - 4 then width = math.max(52, ui.width - 4) end
+  local height = math.min(28, math.max(18, math.floor(ui.height * 0.70)))
+  if height > ui.height - 4 then height = math.max(14, ui.height - 4) end
+  local row = math.max(1, math.floor((ui.height - height) / 2.5))
+  local col = math.max(1, math.floor((ui.width - width) / 2))
+
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    row = row,
+    col = col,
+    width = width,
+    height = height,
+    style = "minimal",
+    border = "rounded",
+    title = " Settings ",
+    title_pos = "center",
+    zindex = 55,
+  })
+  vim.cmd("stopinsert")
+  vim.wo[win].number = false
+  vim.wo[win].relativenumber = false
+  vim.wo[win].signcolumn = "no"
+  vim.wo[win].foldcolumn = "0"
+  vim.wo[win].cursorline = false
+  vim.wo[win].wrap = false
+  vim.wo[win].list = false
+  vim.wo[win].spell = false
+  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  pcall(function() vim.wo[win].winblend = 6 end)
+
+  local closed = false
+  local function close_fn()
+    if closed then return end
+    closed = true
+    active_close_fn = nil
+    if _G.clear_active_menu then _G.clear_active_menu(close_fn) end
+    if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
+    if win and vim.api.nvim_win_is_valid(win) then
+      pcall(vim.api.nvim_win_close, win, true)
+    end
+    restore_editor_focus(ed)
+  end
+  active_close_fn = close_fn
+  if _G.register_active_menu then _G.register_active_menu(close_fn, win) end
+  if _G.set_picker_cursor then pcall(_G.set_picker_cursor, "MenuCursorHidden") end
+
+  local function close_and_run_picker(fn)
+    close_fn()
+    vim.schedule(fn)
+  end
+
+  local sb = nil
+  local filtered = {}
+  local selected = 1
+  local scroll_top = 1
+  local tab_bounds = {}
+  local row_item_map = {}
+
+  -- Clean spaced layout:
+  -- Line 1: Search input + item count
+  -- Line 2: space
+  -- Line 3: Category tabs (pure text, no boxes)
+  -- Line 4: space
+  -- Lines 5 .. (height - 2): Single-line settings rows
+  -- Line (height - 1): space above description
+  -- Line (height): Quiet 1-line description for focused setting
+  local header_rows = 4
+  local footer_rows = 2
+  local list_rows = math.max(6, height - header_rows - footer_rows)
+  local visible_slots = list_rows
+
+  local function refilter()
+    local q = sb and sb.text:lower() or ""
+    local cur_cat = (q ~= "") and "All" or CATEGORIES[cat_idx]
+    local prev_id = filtered[selected] and filtered[selected].id or nil
+    filtered = {}
+    for _, item in ipairs(schema) do
+      local cat_ok = (cur_cat == "All") or (item.category == cur_cat)
+      if cat_ok then
+        if q == ""
+          or item.label:lower():find(q, 1, true)
+          or item.id:lower():find(q, 1, true)
+          or item.category:lower():find(q, 1, true)
+          or item.desc:lower():find(q, 1, true)
+        then
+          table.insert(filtered, item)
+        end
+      end
+    end
+    selected = 1
+    if prev_id then
+      for i, it in ipairs(filtered) do
+        if it.id == prev_id then
+          selected = i
+          break
+        end
+      end
+    end
+    if selected > #filtered then selected = math.max(1, #filtered) end
+    if scroll_top > math.max(1, #filtered - visible_slots + 1) then
+      scroll_top = math.max(1, #filtered - visible_slots + 1)
+    end
+  end
+
+  local function clamp_scroll()
+    if #filtered == 0 then
+      selected = 1
+      scroll_top = 1
+      return
+    end
+    selected = math.max(1, math.min(#filtered, selected))
+    if selected < scroll_top then
+      scroll_top = selected
+    elseif selected > scroll_top + visible_slots - 1 then
+      scroll_top = selected - visible_slots + 1
+    end
+  end
+
+  local function render()
+    if closed or not vim.api.nvim_buf_is_valid(buf) then return end
+    clamp_scroll()
+
+    local lines = {}
+    local spans = {}
+    tab_bounds = {}
+    row_item_map = {}
+
+    local pad_side = 3
+    local margin = string.rep(" ", pad_side)
+    local inner_w = math.max(36, width - (pad_side * 2))
+
+    -- Line 1: Search + count
+    local search_prompt = "❯ "
+    local count_right = string.format("%d/%d", selected, #filtered)
+    if #filtered == 0 then count_right = "0" end
+    local search_text = sb and sb.get_display_line(search_prompt, "Filter...") or (search_prompt .. "▏")
+    local max_s_w = math.max(20, inner_w - vim.fn.strdisplaywidth(count_right) - 2)
+    if vim.fn.strdisplaywidth(search_text) > max_s_w then
+      search_text = vim.fn.strcharpart(search_text, 0, max_s_w - 2) .. ".."
+    end
+    local h_gap = math.max(2, inner_w - vim.fn.strdisplaywidth(search_text) - vim.fn.strdisplaywidth(count_right))
+    local h_line = margin .. search_text .. string.rep(" ", h_gap) .. count_right
+    table.insert(lines, h_line)
+    table.insert(spans, { #lines, pad_side, pad_side + #search_prompt, "FolderPickerSearch" })
+    if sb and sb.text == "" then
+      table.insert(spans, { #lines, pad_side + #search_prompt, pad_side + #search_text, "Comment" })
+    end
+    table.insert(spans, { #lines, #h_line - #count_right, #h_line, "Comment" })
+
+    -- Line 2: space below search
+    table.insert(lines, "")
+
+    -- Line 3: Clean category tabs (zero background boxes)
+    local is_searching = (sb and sb.text ~= "")
+    if is_searching then
+      local s_banner = margin .. string.format("Matching %d of %d", #filtered, #schema)
+      table.insert(lines, s_banner)
+      table.insert(spans, { #lines, pad_side, #s_banner, "Comment" })
+    else
+      local tab_line = margin
+      local tab_hls = {}
+      for idx_c, cat in ipairs(CATEGORIES) do
+        local is_cur = (idx_c == cat_idx)
+        local s_col = #tab_line
+        tab_line = tab_line .. cat
+        local e_col = #tab_line
+        table.insert(tab_bounds, { idx = idx_c, s_col = s_col, e_col = e_col })
+        table.insert(tab_hls, { s_col, e_col, is_cur and "FolderPickerSearch" or "Comment" })
+        if idx_c < #CATEGORIES then
+          tab_line = tab_line .. "   "
+        end
+      end
+      table.insert(lines, tab_line)
+      for _, th in ipairs(tab_hls) do
+        table.insert(spans, { #lines, th[1], th[2], th[3] })
+      end
+    end
+
+    -- Line 4: space below tabs
+    table.insert(lines, "")
+
+    -- Lines 5 .. height-2: Crisp single-line setting rows
+    if #filtered == 0 then
+      local empty_msg = margin .. "No matching settings"
+      table.insert(lines, empty_msg)
+      table.insert(spans, { #lines, pad_side, #empty_msg, "Comment" })
+    else
+      local last_i = math.min(#filtered, scroll_top + visible_slots - 1)
+      for idx_i = scroll_top, last_i do
+        local it = filtered[idx_i]
+        local is_sel = (idx_i == selected)
+        local is_mod = it.is_modified and it.is_modified()
+
+        local val_str = format_value(it)
+        local val_pill
+        if it.kind == "bool" then
+          val_pill = (it.get() == true) and "On" or "Off"
+        elseif it.kind == "font" or it.kind == "theme" then
+          val_pill = val_str .. " ›"
+        else
+          val_pill = val_str
+        end
+        if is_mod then
+          val_pill = "● " .. val_pill
+        end
+
+        local sel_marker = is_sel and " ▎ " or "   "
+        local max_title_w = math.max(16, inner_w - vim.fn.strdisplaywidth(val_pill) - 3)
+        local title_txt = it.label
+        if vim.fn.strdisplaywidth(title_txt) > max_title_w then
+          title_txt = vim.fn.strcharpart(title_txt, 0, max_title_w - 2) .. ".."
+        end
+        local pad_mid = math.max(2, width - pad_side - #sel_marker - vim.fn.strdisplaywidth(title_txt) - vim.fn.strdisplaywidth(val_pill))
+        local main_line = sel_marker .. title_txt .. string.rep(" ", pad_mid) .. val_pill .. " "
+
+        table.insert(lines, main_line)
+        local main_lnum = #lines
+        local val_col_start = #sel_marker + #title_txt + pad_mid
+        row_item_map[main_lnum] = { idx = idx_i, val_col = val_col_start }
+
+        if is_sel then
+          table.insert(spans, { main_lnum, 1, #main_line, "FolderPickerSelected" })
+        else
+          table.insert(spans, { main_lnum, #sel_marker, #sel_marker + #title_txt, "Normal" })
+          local val_hl = "Special"
+          if it.kind == "bool" then
+            val_hl = (it.get() == true) and "DiagnosticOk" or "Comment"
+          end
+          if is_mod then
+            table.insert(spans, { main_lnum, val_col_start, val_col_start + 3, "DiagnosticWarn" })
+            table.insert(spans, { main_lnum, val_col_start + 3, #main_line, val_hl })
+          else
+            table.insert(spans, { main_lnum, val_col_start, #main_line, val_hl })
+          end
+        end
+      end
+    end
+
+    while #lines < header_rows + list_rows do
+      table.insert(lines, "")
+    end
+
+    -- Space above active setting description
+    table.insert(lines, "")
+
+    -- Quiet 1-line description for the active setting (zero footer shortcut clutter)
+    local sel_item = filtered[selected]
+    local desc_txt = sel_item and sel_item.desc or ""
+    if vim.fn.strdisplaywidth(desc_txt) > inner_w then
+      desc_txt = vim.fn.strcharpart(desc_txt, 0, inner_w - 3) .. "..."
+    end
+    local foot_line = margin .. desc_txt
+    table.insert(lines, foot_line)
+    table.insert(spans, { #lines, pad_side, #foot_line, "Comment" })
+
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    vim.bo[buf].modifiable = false
+
+    local ns = vim.api.nvim_create_namespace("MinimalSettingsUI")
+    vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+    for _, sp in ipairs(spans) do
+      pcall(vim.api.nvim_buf_add_highlight, buf, ns, sp[4], sp[1] - 1, sp[2], sp[3])
+    end
+
+    if _G.refresh_floating_window_border then
+      pcall(_G.refresh_floating_window_border, win)
+    end
+  end
+
+  sb = _G.make_searchbar("", function()
+    refilter()
+    render()
+  end)
+  _G.bind_searchbar_keys(buf, sb)
+
+  local function step_sel(delta)
+    if #filtered == 0 then return end
+    selected = ((selected - 1 + delta) % #filtered) + 1
+    render()
+  end
+
+  local function scroll_view(delta)
+    if #filtered == 0 then return end
+    local max_top = math.max(1, #filtered - visible_slots + 1)
+    scroll_top = math.max(1, math.min(max_top, scroll_top + delta))
+    if selected < scroll_top then
+      selected = scroll_top
+    elseif selected > scroll_top + visible_slots - 1 then
+      selected = scroll_top + visible_slots - 1
+    end
+    render()
+  end
+
+  local function modify_sel(dir)
+    local item = filtered[selected]
+    if not item then return end
+    adjust_item(item, dir, close_and_run_picker)
+    if not closed then
+      render()
+    end
+  end
+
+  local function switch_category(delta)
+    if sb and sb.text ~= "" then
+      sb.text = ""
+      sb.pos = 1
+    end
+    cat_idx = ((cat_idx - 1 + delta) % #CATEGORIES) + 1
+    refilter()
+    render()
+  end
+
+  local modes = { "n", "i", "s", "v" }
+  vim.keymap.set(modes, "<Up>", function() step_sel(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-p>", function() step_sel(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<Down>", function() step_sel(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-n>", function() step_sel(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<PageUp>", function() step_sel(-visible_slots) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<PageDown>", function() step_sel(visible_slots) end, { buffer = buf, nowait = true })
+
+  vim.keymap.set(modes, "<Left>", function() modify_sel(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<Right>", function() modify_sel(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<CR>", function() modify_sel(0) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-Space>", function() modify_sel(0) end, { buffer = buf, nowait = true })
+
+  vim.keymap.set(modes, "<Tab>", function() switch_category(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<S-Tab>", function() switch_category(-1) end, { buffer = buf, nowait = true })
+  for i = 1, #CATEGORIES do
+    vim.keymap.set(modes, "<M-" .. i .. ">", function()
+      if sb and sb.text ~= "" then
+        sb.text = ""
+        sb.pos = 1
+      end
+      cat_idx = i
+      refilter()
+      render()
+    end, { buffer = buf, nowait = true })
+  end
+
+  vim.keymap.set(modes, "<M-r>", function()
+    local item = filtered[selected]
+    if item and item.reset then
+      item.reset()
+      render()
+      vim.notify("Reset " .. item.label .. " to default", vim.log.levels.INFO)
+    end
+  end, { buffer = buf, nowait = true })
+
+  vim.keymap.set(modes, "<M-R>", function()
+    M.reset_all()
+    refilter()
+    render()
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<M-S-r>", function()
+    M.reset_all()
+    refilter()
+    render()
+  end, { buffer = buf, nowait = true })
+
+  vim.keymap.set(modes, "<LeftMouse>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if not ok_m or not mp then return end
+    if mp.winid ~= win then
+      close_fn()
+      return
+    end
+    local col0 = math.max(0, (mp.column or 1) - 1)
+    if mp.line == 3 and not (sb and sb.text ~= "") then
+      for _, tb in ipairs(tab_bounds) do
+        if col0 >= tb.s_col and col0 < tb.e_col then
+          cat_idx = tb.idx
+          refilter()
+          render()
+          return
+        end
+      end
+      return
+    end
+    local info = row_item_map[mp.line]
+    if info then
+      selected = info.idx
+      if col0 >= info.val_col then
+        local item = filtered[selected]
+        if item and (item.kind == "number" or item.kind == "enum" or item.kind == "theme") and col0 < info.val_col + 4 then
+          modify_sel(-1)
+        else
+          modify_sel(0)
+        end
+      else
+        render()
+      end
+    end
+  end, { buffer = buf, nowait = true })
+
+  vim.keymap.set(modes, "<2-LeftMouse>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == win and row_item_map[mp.line] then
+      selected = row_item_map[mp.line].idx
+      modify_sel(0)
+    end
+  end, { buffer = buf, nowait = true })
+
+  vim.keymap.set(modes, "<ScrollWheelUp>", function() scroll_view(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelDown>", function() scroll_view(1) end, { buffer = buf, nowait = true })
+
+  vim.keymap.set(modes, "<Esc>", close_fn, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-c>", close_fn, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-,>", close_fn, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<M-,>", close_fn, { buffer = buf, nowait = true })
+  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+
+  refilter()
+  render()
+
+  M._last_instance = {
+    get_filtered = function() return filtered end,
+    get_selected = function() return selected, filtered[selected] end,
+    get_category = function() return CATEGORIES[cat_idx] end,
+    set_category = function(idx_or_name)
+      if sb and sb.text ~= "" then
+        sb.text = ""
+        sb.pos = 1
+      end
+      if type(idx_or_name) == "number" then
+        cat_idx = math.max(1, math.min(#CATEGORIES, idx_or_name))
+      elseif type(idx_or_name) == "string" then
+        for i, c in ipairs(CATEGORIES) do
+          if c:lower() == idx_or_name:lower() then cat_idx = i break end
+        end
+      end
+      refilter()
+      render()
+    end,
+    set_query = function(q)
+      if sb then
+        sb.set_text(q or "")
+      else
+        refilter()
+        render()
+      end
+    end,
+    select_id = function(id)
+      for i, it in ipairs(filtered) do
+        if it.id == id then
+          selected = i
+          render()
+          return it
+        end
+      end
+      return nil
+    end,
+    adjust = modify_sel,
+    scroll = scroll_view,
+    close = close_fn,
+    buf = buf,
+    win = win,
+  }
+end
+
+return M
