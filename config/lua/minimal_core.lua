@@ -931,6 +931,7 @@ local function show_spotlight_dimmer(current_win)
     spotlight_dim_buf = vim.api.nvim_create_buf(false, true)
     vim.bo[spotlight_dim_buf].buftype = "nofile"
     vim.bo[spotlight_dim_buf].bufhidden = "hide"
+    vim.b[spotlight_dim_buf].is_spotlight_dimmer = true
   end
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
@@ -1446,7 +1447,7 @@ end
 
 -- Keys & Actions
 for _, name in ipairs({
-  "save_file", "quit_minimal", "handle_escape",
+  "save_file", "quit_minimal", "handle_escape", "dismiss_active_popups",
   "multicursor_add_next", "multicursor_select_all",
   "indent_line_or_selection", "toggle_block_comment",
   "delete_line", "move_word_left", "move_word_right",

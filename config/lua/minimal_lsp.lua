@@ -1147,15 +1147,48 @@ local function ensure_completion_and_snippets()
           end,
           "fallback",
         },
-        ["<Esc>"] = { "hide", "fallback" },
+        ["<Esc>"] = {
+          function()
+            if _G.dismiss_active_popups and _G.dismiss_active_popups() then
+              return true
+            end
+          end,
+          "hide",
+          "hide_documentation",
+          "hide_signature",
+          "fallback",
+        },
       },
     })
   end
 end
 
+local function apply_blink_buffer_keymaps(buf)
+  if not package.loaded["blink.cmp"] then return end
+  local target_buf = buf or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(target_buf) or target_buf ~= vim.api.nvim_get_current_buf() then return end
+  if vim.bo[target_buf].buftype ~= "" or not vim.bo[target_buf].modifiable then return end
+  local ok_cfg, bcfg = pcall(require, "blink.cmp.config")
+  local ok_km, bkm = pcall(require, "blink.cmp.keymap")
+  local ok_ap, bap = pcall(require, "blink.cmp.keymap.apply")
+  if ok_cfg and ok_km and ok_ap and bcfg.enabled() then
+    bap.keymap_to_current_buffer(bkm.get_mappings(bcfg.keymap, "default"))
+  end
+end
+
 vim.api.nvim_create_autocmd("InsertEnter", {
   once = true,
-  callback = ensure_completion_and_snippets,
+  callback = function(ev)
+    ensure_completion_and_snippets()
+    vim.schedule(function()
+      apply_blink_buffer_keymaps(ev.buf)
+    end)
+  end,
+})
+vim.api.nvim_create_autocmd({ "BufEnter", "LspAttach" }, {
+  callback = function(ev)
+    apply_blink_buffer_keymaps(ev.buf)
+  end,
 })
 vim.api.nvim_create_autocmd("LspAttach", {
   callback = function(args)
@@ -1534,6 +1567,7 @@ _G.show_hover_doc = function()
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "wipe"
+  vim.b[buf].is_hover_popup = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
 

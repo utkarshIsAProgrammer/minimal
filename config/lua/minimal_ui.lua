@@ -515,6 +515,7 @@ function M.notify(msg, level, _opts)
       vim.bo[toast_buf].buftype = "nofile"
       vim.bo[toast_buf].bufhidden = "wipe"
       vim.bo[toast_buf].undolevels = -1
+      vim.b[toast_buf].is_toast = true
     end
     vim.bo[toast_buf].modifiable = true
     pcall(vim.api.nvim_buf_set_lines, toast_buf, 0, -1, false, { display })

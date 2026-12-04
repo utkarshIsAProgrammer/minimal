@@ -1866,7 +1866,105 @@ end
 map({ "i", "n", "v", "s" }, "<C-w>", function() _G.close_buffer() end, { desc = "Close Active File" })
 map({ "i", "n", "v", "s", "t" }, "<C-q>", _G.quit_minimal, { desc = "Quit Notepad" })
 
+local function collect_dismissible_floats()
+  local cur_win = vim.api.nvim_get_current_win()
+  local cur_buf = vim.api.nvim_win_is_valid(cur_win) and vim.api.nvim_win_get_buf(cur_win) or nil
+  local cur_is_modal = cur_buf and vim.api.nvim_buf_is_valid(cur_buf) and (vim.b[cur_buf].is_picker or vim.b[cur_buf].is_renaming)
+  if cur_is_modal or _G.active_menu_close_fn ~= nil then
+    return {}
+  end
+
+  local wins = {}
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(w) and w ~= cur_win then
+      local cfg = vim.api.nvim_win_get_config(w)
+      if cfg and cfg.relative and cfg.relative ~= "" then
+        local wbuf = vim.api.nvim_win_get_buf(w)
+        local wft = vim.api.nvim_buf_is_valid(wbuf) and vim.bo[wbuf].filetype or ""
+        local is_protected = vim.b[wbuf].is_toast
+          or vim.b[wbuf].is_spotlight_dimmer
+          or vim.b[wbuf].is_picker
+          or vim.b[wbuf].is_renaming
+          or wft == "color-picker"
+        if not is_protected then
+          table.insert(wins, w)
+        end
+      end
+    end
+  end
+  return wins
+end
+
+_G.dismiss_active_popups = function()
+  local has_blink = false
+  local blink_menu_open = false
+  local blink_doc_open = false
+  local blink_sig_open = false
+
+  if package.loaded["blink.cmp"] then
+    local ok_b, b = pcall(require, "blink.cmp")
+    if ok_b and b then
+      has_blink = true
+      local ok_menu, menu = pcall(require, "blink.cmp.completion.windows.menu")
+      local ok_doc, doc = pcall(require, "blink.cmp.completion.windows.documentation")
+      local ok_sig, sig = pcall(require, "blink.cmp.signature.window")
+      blink_menu_open = (b.is_visible and pcall(b.is_visible) and b.is_visible())
+        or (ok_menu and menu and menu.win and menu.win.is_open and menu.win:is_open())
+        or false
+      blink_doc_open = (ok_doc and doc and doc.win and doc.win.is_open and doc.win:is_open()) or false
+      blink_sig_open = (b.is_signature_visible and b.is_signature_visible())
+        or (ok_sig and sig and sig.win and sig.win.is_open and sig.win:is_open())
+        or false
+    end
+  end
+
+  local pum_open = (vim.fn.pumvisible() == 1)
+  local float_wins = collect_dismissible_floats()
+  local dismissed = blink_menu_open or blink_doc_open or blink_sig_open or pum_open or (#float_wins > 0)
+
+  if not dismissed then
+    return false
+  end
+
+  -- Schedule window/menu closure so calling from an expr=true keymap (blink.cmp) never hits Neovim textlock (E565)
+  vim.schedule(function()
+    if has_blink then
+      local ok_b, b = pcall(require, "blink.cmp")
+      if ok_b and b then
+        if blink_menu_open or blink_doc_open then
+          local ok_tr, tr = pcall(require, "blink.cmp.completion.trigger")
+          local ok_menu, menu = pcall(require, "blink.cmp.completion.windows.menu")
+          local ok_doc, doc = pcall(require, "blink.cmp.completion.windows.documentation")
+          if ok_tr and tr and tr.hide then pcall(tr.hide) end
+          if b.hide then pcall(b.hide) end
+          if b.hide_documentation then pcall(b.hide_documentation) end
+          if ok_menu and menu and menu.close then pcall(menu.close) end
+          if ok_doc and doc and doc.close then pcall(doc.close) end
+        end
+        if blink_sig_open then
+          local ok_str, str = pcall(require, "blink.cmp.signature.trigger")
+          local ok_sig, sig = pcall(require, "blink.cmp.signature.window")
+          if ok_str and str and str.hide then pcall(str.hide) end
+          if b.hide_signature then pcall(b.hide_signature) end
+          if ok_sig and sig and sig.close then pcall(sig.close) end
+        end
+      end
+    end
+
+    if vim.fn.pumvisible() == 1 then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-e>", true, false, true), "ni", false)
+    end
+
+    for _, w in ipairs(collect_dismissible_floats()) do
+      pcall(vim.api.nvim_win_close, w, true)
+    end
+  end)
+
+  return true
+end
+
 _G.handle_escape = function()
+  local dismissed = _G.dismiss_active_popups()
   local ok_mc_mod, mc_mod = pcall(require, "multiple-cursors")
   if ok_mc_mod and mc_mod.deinit then
     pcall(mc_mod.deinit, true)
@@ -1890,8 +1988,12 @@ _G.handle_escape = function()
   if m:match("[vVsS\x16\x13]") then
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>", true, false, true), "nx", false)
   end
-  vim.cmd("nohlsearch")
-  vim.cmd("startinsert")
+  if not dismissed then
+    vim.cmd("nohlsearch")
+  end
+  if not vim.fn.mode():match("^i") then
+    vim.cmd("startinsert")
+  end
 end
 
 -- Escape: Deselects / Clears multi-cursors and search, stays in Insert Mode
