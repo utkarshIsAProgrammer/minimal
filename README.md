@@ -1,9 +1,5 @@
 # Minimal Code Editor
 
-<p align="center">
-  <img src="assets/banner.png" alt="Minimal Code Editor Banner" width="100%" />
-</p>
-
 > **The Fluent, Modeless Code Editor for Linux & Windows**  
 > *Crafted by indiedev*  
 > Blends the blazing speed, low resource usage, and keyboard ergonomics of the terminal with the modeless simplicity, authentic aesthetics, and visual power of modern IDEs.
