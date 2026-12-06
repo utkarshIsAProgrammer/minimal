@@ -296,6 +296,15 @@ _G.minimal_default_prefs = {
   dimMenuBackdrop = false,
   neovideOpacity = 0.78,
   smoothMotion = true,
+  smoothMotionStrength = "flowing", -- "subtle" | "flowing" | "instant"
+  cursorVfxMode = "", -- "" | "sonicboom" | "railgun" | "pixiedust" | "torpedo" | "ripple" | "wireframe"
+  -- Productivity
+  focusMode = false,
+  zenDim = false,
+  restoreCursorPosition = true,
+  -- Editing QoL
+  formatOnType = false,
+  formatOnPaste = false,
 }
 
 _G.minimal_prefs = vim.deepcopy(_G.minimal_default_prefs)
@@ -407,6 +416,8 @@ _G.apply_minimal_prefs = function(opts)
 
   _G.minimal_autosave_enabled = (p.autoSave ~= "off")
   _G.spotlight_dimmer_enabled = (p.dimMenuBackdrop == true)
+  if _G.apply_focus_mode then pcall(_G.apply_focus_mode, p.focusMode == true) end
+  if _G.apply_zen_dim then pcall(_G.apply_zen_dim, p.zenDim == true) end
   if vim.g.neovide then
     pcall(function()
       vim.g.neovide_opacity = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 0.78))
@@ -724,7 +735,8 @@ _G.get_minimal_statusline = function()
   local buf = vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(buf) then return "" end
   local ft = vim.bo[buf].filetype
-  if ft == "NvimTree" or ft == "minimal_home" or vim.bo[buf].buftype == "nofile" then
+  local bt = vim.bo[buf].buftype
+  if ft == "NvimTree" or ft == "minimal_home" or bt == "nofile" or bt == "terminal" then
     return "%#StatusLine#  %="
   end
 
@@ -770,11 +782,14 @@ _G.hide_sidebar_cursor = function()
   if vim.bo[cur_buf].filetype ~= "NvimTree" then return end
 
   pcall(function()
-    local cur_line_hl = vim.api.nvim_get_hl(0, { name = "CursorLine", link = false })
-    local bg_col = cur_line_hl.bg or cur_line_hl.background
+    local cur_line_hl = vim.api.nvim_get_hl(0, { name = "NvimTreeCursorLine", link = false })
+    if not (cur_line_hl and (cur_line_hl.bg or cur_line_hl.background)) then
+      cur_line_hl = vim.api.nvim_get_hl(0, { name = "CursorLine", link = false })
+    end
+    local bg_col = cur_line_hl and (cur_line_hl.bg or cur_line_hl.background)
     local hex = bg_col and string.format("#%06x", bg_col) or "#2a2e38"
-    vim.api.nvim_set_hl(0, "SidebarCursorHidden", { blend = 100, nocombine = true, fg = hex, bg = hex })
-    vim.opt.guicursor = "n-v-c-sm:block-SidebarCursorHidden/lSidebarCursorHidden-blinkoff0,i-ci-ve:ver25-blinkon500-blinkoff500,r-cr-o:hor20,t:block-blinkon500-blinkoff500"
+    vim.api.nvim_set_hl(0, "SidebarCursor", { nocombine = true, fg = hex, bg = hex })
+    vim.opt.guicursor = "n-v-c-sm:block-SidebarCursor/lSidebarCursor-blinkoff0,i-ci-ve:ver25-blinkon500-blinkoff500,r-cr-o:hor20,t:block-blinkon500-blinkoff500"
     sidebar_cursor_hidden = true
   end)
 end
@@ -1446,18 +1461,8 @@ if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end
 _G.apply_neovide_instant_settings = function()
   if not vim.g.neovide then return end
   local p = _G.minimal_prefs or {}
-  if p.smoothMotion ~= false then
-    vim.g.neovide_cursor_animation_length = 0.12
-    vim.g.neovide_cursor_short_animation_length = 0.08
-    vim.g.neovide_cursor_trail_size = 6
-    vim.g.neovide_cursor_vfx_mode = ""
-    vim.g.neovide_cursor_animate_in_insert_mode = true
-    vim.g.neovide_cursor_animate_command_line = true
-    vim.g.neovide_scroll_animation_length = 0.18
-    vim.g.neovide_scroll_animation_far_lines = 30
-    vim.g.neovide_position_animation_length = 0.15
-    vim.g.neovide_hide_mouse_when_typing = false
-  else
+  local strength = p.smoothMotionStrength or "flowing"
+  if p.smoothMotion == false or strength == "instant" then
     vim.g.neovide_cursor_animation_length = 0
     vim.g.neovide_cursor_short_animation_length = 0
     vim.g.neovide_cursor_trail_size = 0
@@ -1467,6 +1472,20 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_scroll_animation_length = 0
     vim.g.neovide_scroll_animation_far_lines = 0
     vim.g.neovide_position_animation_length = 0
+    vim.g.neovide_hide_mouse_when_typing = false
+  else
+    local subtle = (strength == "subtle")
+    vim.g.neovide_cursor_animation_length = subtle and 0.06 or 0.12
+    vim.g.neovide_cursor_short_animation_length = subtle and 0.04 or 0.08
+    vim.g.neovide_cursor_trail_size = subtle and 3 or 6
+    vim.g.neovide_cursor_vfx_mode = ""
+    vim.g.neovide_cursor_antialiasing = true
+    vim.g.neovide_cursor_smooth_blink = true
+    vim.g.neovide_cursor_animate_in_insert_mode = true
+    vim.g.neovide_cursor_animate_command_line = true
+    vim.g.neovide_scroll_animation_length = subtle and 0.09 or 0.18
+    vim.g.neovide_scroll_animation_far_lines = subtle and 30 or 9999
+    vim.g.neovide_position_animation_length = subtle and 0.08 or 0.15
     vim.g.neovide_hide_mouse_when_typing = false
   end
 end
@@ -1486,6 +1505,42 @@ if vim.g.neovide then
 end
 
 pcall(_G.apply_minimal_prefs)
+
+-- Format on paste: format document after a paste when enabled.
+local _orig_paste = vim.paste
+vim.paste = function(...)
+  local ok = _orig_paste(...)
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  if p.formatOnPaste then
+    vim.schedule(function()
+      vim.schedule(function()
+        pcall(_G.format_buffer, { bufnr = vim.api.nvim_get_current_buf(), silent = true, timeout_ms = 1500, skip_auto_imports = true })
+      end)
+    end)
+  end
+  return ok
+end
+
+-- Restore last cursor position on file reopen (gated by preference).
+vim.api.nvim_create_autocmd("BufReadPost", {
+  pattern = "*",
+  callback = function(args)
+    local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+    if p.restoreCursorPosition == false then return end
+    local b = args.buf
+    if not b or not vim.api.nvim_buf_is_valid(b) then return end
+    if vim.bo[b].buftype ~= "" then return end
+    if vim.b[b].minimal_large_file then return end
+    vim.schedule(function()
+      if not vim.api.nvim_buf_is_valid(b) then return end
+      local mark = vim.api.nvim_buf_get_mark(b, '"')
+      if mark and mark[1] > 0 and mark[1] <= vim.api.nvim_buf_line_count(b) then
+        pcall(vim.api.nvim_win_set_cursor, 0, { mark[1], mark[2] })
+        pcall(vim.cmd, "normal! zv")
+      end
+    end)
+  end,
+})
 
 -- =============================================================================
 -- Lazy Proxies & Event-Driven Subsystem Triggers (Zero Startup Bloat)

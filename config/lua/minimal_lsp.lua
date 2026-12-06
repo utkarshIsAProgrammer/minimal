@@ -1247,6 +1247,19 @@ vim.api.nvim_create_autocmd("LspAttach", {
     ensure_completion_and_snippets()
   end,
 })
+-- On-type formatting (LSP) when Format On Type is enabled.
+vim.api.nvim_create_autocmd("LspAttach", {
+  callback = function(args)
+    local client = args.data and args.data.client_id and vim.lsp.get_client_by_id(args.data.client_id)
+    local bufnr = args.buf
+    if not client or not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
+    local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+    if p.formatOnType == false then return end
+    if client.supports_method and client:supports_method("textDocument/onTypeFormatting") then
+      pcall(vim.lsp.on_type_formatting.enable, true, { client_id = client.id, bufnr = bufnr })
+    end
+  end,
+})
 vim.schedule(ensure_completion_and_snippets)
 vim.api.nvim_create_autocmd("VimEnter", {
   once = true,

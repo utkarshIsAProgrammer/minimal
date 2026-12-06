@@ -52,6 +52,7 @@ verify_linux() {
 # Process CLI flags
 CLEAN_INSTALL=false
 DOCTOR=false
+CHECK=false
 for arg in "$@"; do
   case "$arg" in
     --clean|-c)
@@ -60,13 +61,17 @@ for arg in "$@"; do
     --doctor|-D)
       DOCTOR=true
       ;;
+    --check)
+      CHECK=true
+      ;;
     --help|-h)
       echo "Minimal Linux Installer"
       echo "Usage: ./install.sh [options]"
       echo ""
       echo "Options:"
       echo "  --clean, -c   Clean install (removes existing Minimal cache and config)"
-      echo "  --doctor, -D  Report on installed components (plugins, LSPs, formatters)"
+      echo "  --doctor, -D  Self-heal: report and attempt to repair missing components"
+      echo "  --check       Verify all 26 plugins + LSPs + formatters; report missing (no install)"
       echo "  --help, -h    Display this help message"
       exit 0
       ;;
@@ -559,11 +564,65 @@ finish() {
   fi
 }
 
+# Check: read-only verification of all 26 plugins + LSPs + formatters
+run_check() {
+  log_info "Minimal Check — verifying all components"
+  local data_dir="${HOME}/.local/share/minimal"
+  local opt_dir="${data_dir}/site/pack/plugins/opt"
+  local start_dir="${data_dir}/site/pack/plugins/start"
+  local missing=0
+
+  local expected_plugins=(
+    "bufferline.nvim" "nvim-tree.lua" "nvim-web-devicons"
+    "cmp-buffer" "cmp_luasnip" "cmp-nvim-lsp" "cmp-nvim-lua" "cmp-path"
+    "color-picker.nvim" "conform.nvim" "emmet-vim" "friendly-snippets"
+    "indent-blankline.nvim" "LuaSnip" "multiple-cursors.nvim" "nvim-autopairs"
+    "nvim-cmp" "nvim-colorizer.lua" "nvim-lspconfig" "nvim-treesitter"
+    "gitsigns.nvim" "rainbow-delimiters.nvim" "lazydev.nvim" "nvim-lint"
+    "ts-comments.nvim" "nvim-ts-autotag"
+  )
+  for pname in "${expected_plugins[@]}"; do
+    if [ -d "$start_dir/$pname" ] || [ -d "$opt_dir/$pname" ]; then
+      : # present
+    else
+      log_warn "Missing plugin: $pname"
+      missing=$((missing+1))
+    fi
+  done
+
+  local lsps="pyright-langserver typescript-language-server lua-language-server gopls rust-analyzer vscode-json-language-server yaml-language-server vscode-html-language-server vscode-css-language-server"
+  for l in $lsps; do
+    if ! command -v "$l" &>/dev/null; then log_warn "Missing LSP: $l"; missing=$((missing+1)); fi
+  done
+
+  local fmts="prettier stylua shfmt goimports ruff"
+  for f in $fmts; do
+    if ! command -v "$f" &>/dev/null; then log_warn "Missing formatter: $f"; missing=$((missing+1)); fi
+  done
+
+  if [ "$missing" -eq 0 ]; then
+    log_success "All components present."
+    exit 0
+  else
+    log_error "$missing component(s) missing."
+    exit 1
+  fi
+}
+
 main() {
   print_banner
   verify_linux
+  if [ "$CHECK" = true ]; then
+    run_check
+    exit 0
+  fi
   if [ "$DOCTOR" = true ]; then
     run_doctor
+    # self-heal: attempt to provision missing components
+    provision_plugins
+    provision_language_tools
+    provision_formatters
+    log_success "Self-heal complete."
     exit 0
   fi
   ensure_dependencies

@@ -102,7 +102,7 @@ vim.defer_fn(function()
         show_end = false,
       },
       exclude = {
-        filetypes = { "minimal_home", "NvimTree", "help" },
+        filetypes = { "minimal_home", "help" },
         buftypes = { "terminal", "nofile" },
       },
     })
@@ -2111,6 +2111,63 @@ _G.toggle_zen_mode = function()
   end
 end
 vim.api.nvim_create_user_command("ZenMode", function() _G.toggle_zen_mode() end, {})
+
+-- Focus Mode: hide sidebar/tabs/terminal (persisted preference).
+_G.focus_mode_saved = _G.focus_mode_saved or { active = false }
+_G.apply_focus_mode = function(enabled)
+  enabled = (enabled == true)
+  local st = _G.focus_mode_saved
+  if enabled == st.active then return end
+  local ok_t, api = pcall(require, "nvim-tree.api")
+  if enabled then
+    st.showtabline = vim.o.showtabline
+    st.was_tree_open = (ok_t and api.tree.is_visible()) or false
+    st.active = true
+    if st.was_tree_open and ok_t then pcall(api.tree.close) end
+    vim.opt.showtabline = 0
+    if _G.close_terminal_drawer then pcall(_G.close_terminal_drawer) end
+  else
+    vim.opt.showtabline = st.showtabline or 2
+    if st.was_tree_open and ok_t then pcall(api.tree.open, { focus = false }) end
+    st.active = false
+  end
+end
+
+_G.toggle_focus_mode = function()
+  local p = _G.minimal_prefs or {}
+  p.focusMode = not (p.focusMode == true)
+  if _G.save_minimal_prefs then _G.save_minimal_prefs() end
+  _G.apply_focus_mode(p.focusMode == true)
+  if _G.apply_minimal_prefs then pcall(_G.apply_minimal_prefs) end
+  vim.notify("Focus Mode: " .. (p.focusMode and "ON" or "OFF"), vim.log.levels.INFO)
+end
+vim.api.nvim_create_user_command("FocusMode", function() _G.toggle_focus_mode() end, {})
+
+-- Zen Dim: dim inactive editor windows.
+_G.apply_zen_dim = function(enabled)
+  enabled = (enabled == true)
+  local is_light = (vim.o.background == "light")
+  if enabled then
+    local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+    local bg = norm.bg
+    local fg = norm.fg
+    local function mixhex(h, t, toward)
+      if not h then return nil end
+      local r = math.floor(h / 65536) % 256
+      local g = math.floor(h / 256) % 256
+      local b = h % 256
+      local tr, tg, tb = toward, toward, toward
+      return (math.floor(r*(1-t)+tr*t) * 65536) + (math.floor(g*(1-t)+tg*t) * 256) + math.floor(b*(1-t)+tb*t)
+    end
+    local toward = is_light and 255 or 0
+    local dimbg = bg and mixhex(bg, 0.18, toward) or nil
+    local dimfg = fg and mixhex(fg, 0.25, toward) or nil
+    local ok = pcall(vim.api.nvim_set_hl, 0, "NormalNC", { bg = dimbg, fg = dimfg })
+    if not ok then pcall(vim.api.nvim_set_hl, 0, "NormalNC", { link = "Normal" }) end
+  else
+    pcall(vim.api.nvim_set_hl, 0, "NormalNC", { link = "Normal" })
+  end
+end
 
 -- B. In-Editor Live Markdown Preview (Ctrl+K Ctrl+V / Alt+P) - lazy-loaded via minimal_markdown
 

@@ -20,6 +20,16 @@ _G.sidebar_width = 24
 local function is_valid_win(w) return w and vim.api.nvim_win_is_valid(w) end
 local function is_valid_buf(b) return b and vim.api.nvim_buf_is_valid(b) end
 
+local function sync_statusline_with_terminal()
+  local p = _G.minimal_prefs or {}
+  local base = (p.showStatusBar == false) and 0 or 2
+  if is_valid_win(term_win) then
+    vim.o.laststatus = 0
+  else
+    vim.o.laststatus = base
+  end
+end
+
 local function persist_terminal_height(h)
   if not h or h < 4 then return end
   term_height = h
@@ -319,7 +329,7 @@ _G.close_terminal_by_index = function(idx)
   end
 
   if is_valid_win(term_win) then
-    vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+    vim.wo[term_win].winbar = nil
   end
 end
 
@@ -356,7 +366,7 @@ _G.click_select_terminal = function(minwid, clicks, button, mods)
       local inst = _G.term_instances[minwid]
       if inst and is_valid_buf(inst.buf) and is_valid_win(term_win) then
         vim.api.nvim_win_set_buf(term_win, inst.buf)
-        vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+        vim.wo[term_win].winbar = nil
         vim.cmd("startinsert")
       end
     end
@@ -389,7 +399,7 @@ end
 
 local function update_terminal_title()
   if is_valid_win(term_win) then
-    vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+    vim.wo[term_win].winbar = nil
   end
 end
 
@@ -428,7 +438,7 @@ _G.rename_terminal_tab = function()
           end
         end
         if term_win and vim.api.nvim_win_is_valid(term_win) then
-          vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+          vim.wo[term_win].winbar = nil
         end
       end)
     end)
@@ -482,7 +492,7 @@ _G.rename_terminal_tab = function()
         end
       end
       if term_win and vim.api.nvim_win_is_valid(term_win) then
-        vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+        vim.wo[term_win].winbar = nil
       end
     end)
   end
@@ -587,7 +597,8 @@ _G.new_terminal = function()
     vim.api.nvim_set_current_win(term_win)
   end
 
-  vim.api.nvim_win_set_buf(term_win, new_buf)
+    vim.api.nvim_win_set_buf(term_win, new_buf)
+    sync_statusline_with_terminal()
 
   local cmd
   if vim.fn.has("win32") == 1 then
@@ -919,6 +930,12 @@ vim.api.nvim_create_autocmd("WinResized", {
   end,
 })
 
+vim.api.nvim_create_autocmd("WinClosed", {
+  callback = function()
+    vim.schedule(sync_statusline_with_terminal)
+  end,
+})
+
 _G.close_terminal_drawer = function()
   clean_terminal_instances()
   if is_valid_win(term_win) then
@@ -990,6 +1007,7 @@ _G.toggle_terminal = function()
     vim.cmd("botright " .. term_height .. "split")
     term_win = vim.api.nvim_get_current_win()
     vim.api.nvim_win_set_buf(term_win, inst.buf)
+    sync_statusline_with_terminal()
     vim.wo[term_win].number = false
     vim.wo[term_win].relativenumber = false
     vim.wo[term_win].signcolumn = "no"

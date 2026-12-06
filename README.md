@@ -10,12 +10,12 @@
 
 1. **Modeless Editing**: Start typing immediately without mode friction. Text buffers operate in permanent insert mode like VS Code or Zed, while sidebars, menus, and pickers respond instantly to intuitive keys.
 2. **Minimal Homescreen**: A bold ASCII dashboard on startup featuring quick keyboard shortcuts (New File, Open Folder, Themes, Fonts, Shortcuts, Terminal) and recent file jump.
-3. **Authentic File & Folder Icons**: Six hand-tuned, good-looking icon themes (**Signature**, **Vivid**, **Aurora**, **Ember**, **Ocean**, **Mono**) with logo colors across tabs and the sidebar explorer, switchable live without restarting.
+3. **Authentic File & Folder Icons**: Nine hand-tuned, good-looking icon themes (**Signature**, **Vivid**, **Aurora**, **Ember**, **Ocean**, **Mono**, **Sunset**, **Forest**, **Rose**) with logo colors across tabs and the sidebar explorer, switchable live without restarting.
 4. **Code Spell Checker & Dictionary**: Integrated spell engine with camelCase support, quick suggestion popup, and one-click user dictionary expansion (`Ctrl+.`).
 5. **Interactive Menus**:
    - **Color Themes** (`Ctrl+K Ctrl+T`): Handcrafted palettes (*Dark Magic*, *Aurora*, *Nocturne*, and more) with live preview.
    - **Font & Appearance** (`Ctrl+Shift+K+T`): Interactive GUI font family, font size, line-spacing, and boldness settings.
-   - **Settings** (`Ctrl+,`): A searchable, category-tabbed menu for every editor, formatting, intelligence, file, explorer, terminal, and appearance option.
+   - **Settings** (`Ctrl+,`): A searchable, category-tabbed menu for every editor, formatting, intelligence, file, explorer, terminal, and appearance option (including Smooth Motion strength, Focus/Zen toggles, cursor position restore, and format/indent preferences).
    - **Keyboard Shortcuts** (`Ctrl+P` / `Ctrl+Shift+P`): Clean, searchable cheatsheet with breathable sections.
 6. **Integrated Terminal Drawer**: Sliding bottom terminal (`Ctrl+``) with git branch prompt and automatic file opening delegation to the parent editor.
 7. **Multi-Cursor & Line Manipulation**: VS Code-compatible multi-selection (`Ctrl+D`), line moving (`Alt+Up/Down`), line duplicating (`Alt+Shift+Up/Down`), and block comments (`Shift+Alt+A`).

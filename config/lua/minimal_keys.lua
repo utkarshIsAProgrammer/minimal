@@ -92,6 +92,20 @@ local function prev_word_col(line, col)
   end
 end
 
+local function has_nonspace_after(line, col)
+  for i = col + 1, #line do
+    if not line:sub(i, i):match("%s") then return true end
+  end
+  return false
+end
+
+local function last_nonspace_col(line)
+  for i = #line, 1, -1 do
+    if not line:sub(i, i):match("%s") then return i - 1 end
+  end
+  return 0
+end
+
 _G.move_word_right = function()
   local cursor = vim.api.nvim_win_get_cursor(0)
   local row, col = cursor[1], cursor[2]
@@ -99,6 +113,9 @@ _G.move_word_right = function()
   local next_col = next_word_col(line, col)
   if next_col then
     vim.api.nvim_win_set_cursor(0, { row, next_col })
+  elseif has_nonspace_after(line, col) then
+    -- Letters remain on this line: go to the last one instead of the next line.
+    vim.api.nvim_win_set_cursor(0, { row, last_nonspace_col(line) })
   else
     local count = vim.api.nvim_buf_line_count(0)
     if row < count then
@@ -691,26 +708,40 @@ map({ "i", "n", "s", "x" }, "<C-c>", copy_action, { desc = "Copy Selection or Cu
 map({ "i", "n", "s", "x" }, "<C-x>", cut_action, { desc = "Cut Selection or Current Line" })
 
 -- Paste (Ctrl+V) — safe in all modes (never triggers Normal-mode redo <C-r>)
+local function _schedule_format_after_paste()
+  local p = _G.minimal_prefs or {}
+  if not p.formatOnPaste then return end
+  vim.schedule(function()
+    vim.schedule(function()
+      pcall(_G.format_buffer, { bufnr = vim.api.nvim_get_current_buf(), silent = true, timeout_ms = 1500, skip_auto_imports = true })
+    end)
+  end)
+end
+
 map("i", "<C-v>", function()
   if _G.is_editable_buffer(0) then
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-r><C-o>+", true, false, true), "n", false)
+    _schedule_format_after_paste()
   end
 end, { desc = "Paste Clipboard" })
 map("n", "<C-v>", function()
   if _G.is_editable_buffer(0) then
     pcall(vim.cmd, 'normal! "+p')
     pcall(vim.cmd, "startinsert")
+    _schedule_format_after_paste()
   end
 end, { desc = "Paste Clipboard" })
 map("s", "<C-v>", function()
   if _G.is_editable_buffer(0) then
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<C-g>"+p<cmd>startinsert<cr>', true, false, true), "n", false)
+    _schedule_format_after_paste()
   end
 end, { desc = "Paste Over Selection" })
 map("x", "<C-v>", function()
   if _G.is_editable_buffer(0) then
     pcall(vim.cmd, 'normal! "+p')
     pcall(vim.cmd, "startinsert")
+    _schedule_format_after_paste()
   end
 end, { desc = "Paste Over Selection" })
 
@@ -1817,6 +1848,72 @@ map({ "i", "n", "v", "s" }, "<C-~>", _G.toggle_terminal, { desc = "Toggle Built-
 map("t", "<C-~>", "<C-\\><C-n><cmd>lua _G.toggle_terminal()<cr>", { desc = "Toggle Built-in Terminal" })
 map({ "i", "n", "v", "s" }, "<C-j>", _G.toggle_terminal, { desc = "Toggle Built-in Terminal" })
 map("t", "<C-j>", "<C-\\><C-n><cmd>lua _G.toggle_terminal()<cr>", { desc = "Toggle Built-in Terminal" })
+
+-- Duplicate line / selection (Ctrl+Shift+D)
+_G.duplicate_line_or_selection = function()
+  local mode = vim.fn.mode()
+  if mode:match("[vV]") or mode == "\22" then
+    local s = vim.fn.line("'<")
+    local e = vim.fn.line("'>")
+    if s <= 0 or e < s then s = vim.fn.line("."); e = s end
+    local lines = vim.api.nvim_buf_get_lines(0, s - 1, e, false)
+    vim.api.nvim_buf_set_lines(0, e, e, false, lines)
+  else
+    local row = vim.api.nvim_win_get_cursor(0)[1]
+    local col = vim.api.nvim_win_get_cursor(0)[2]
+    local line = vim.api.nvim_buf_get_lines(0, row - 1, row, false)[1] or ""
+    vim.api.nvim_buf_set_lines(0, row, row, false, { line })
+    pcall(vim.api.nvim_win_set_cursor, 0, { row + 1, col })
+  end
+end
+map({ "i", "n", "v", "s" }, "<C-S-d>", _G.duplicate_line_or_selection, { desc = "Duplicate Line or Selection" })
+map({ "i", "n", "v", "s" }, "<C-S-D>", _G.duplicate_line_or_selection, { desc = "Duplicate Line or Selection" })
+
+-- Surround with... picker (Ctrl+K S)
+_G.surround_with = function()
+  local pairs = {
+    { "(", ")" }, { "[", "]" }, { "{", "}" },
+    { "<", ">" }, { '"', '"' }, { "'", "'" }, { "`", "`" },
+  }
+  local labels = { "() Parentheses", "[] Brackets", "{} Braces", "<> Angles", '"" Double quotes', "'' Single quotes", "`` Backticks" }
+  vim.ui.select(labels, { prompt = "Surround with..." }, function(choice, idx)
+    if not choice then return end
+    local open, close = pairs[idx][1], pairs[idx][2]
+    local mode = vim.fn.mode()
+    if mode:match("[vV]") or mode == "\22" then
+      local startpos = vim.fn.getpos("'<")
+      local endpos = vim.fn.getpos("'>")
+      local sr, sc = startpos[2] - 1, math.max(0, startpos[3] - 1)
+      local er, ec = endpos[2] - 1, endpos[3] - 1
+      if sr < 0 or er < 0 then return end
+      if er < sr or (er == sr and ec < sc) then sr, er, sc, ec = er, sr, ec, sc end
+      local line = vim.api.nvim_buf_get_lines(0, er, er + 1, false)[1] or ""
+      local after = math.min(ec + 1, #line)
+      if #line == 0 then after = 0 end
+      vim.api.nvim_buf_set_text(0, er, after, er, after, { close })
+      vim.api.nvim_buf_set_text(0, sr, sc, sr, sc, { open })
+      vim.cmd("startinsert")
+    else
+      local row = vim.api.nvim_win_get_cursor(0)[1]
+      local col = vim.api.nvim_win_get_cursor(0)[2]
+      local line = vim.api.nvim_get_current_line()
+      local left = line:sub(1, col)
+      local s, e = left:find("[%w_]+$"), col
+      local right = line:sub(col + 1)
+      local _, re = right:find("^[%w_]+")
+      if s then
+        local ws = s - 1
+        local we = col + (re or 0)
+        local word = line:sub(s, we)
+        vim.api.nvim_buf_set_text(0, row - 1, ws, row - 1, we, { open .. word .. close })
+        pcall(vim.api.nvim_win_set_cursor, 0, { row, we + #open })
+      end
+      vim.cmd("startinsert")
+    end
+  end)
+end
+map({ "i", "n", "v", "s" }, "<C-k>s", _G.surround_with, { desc = "Surround With..." })
+map({ "i", "n", "v", "s" }, "<C-k>S", _G.surround_with, { desc = "Surround With..." })
 
 -- Multiple Terminal Instances: Alt+N T creates a new terminal instance
 map({ "i", "n", "v", "s", "t" }, "<M-n>t", _G.new_terminal, { desc = "New Terminal Instance" })
