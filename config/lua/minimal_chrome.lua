@@ -1250,9 +1250,12 @@ if ok_bufferline then
     if name == "" or name == "/" then name = cwd end
 
     local branch = ""
-    local ok, result = pcall(vim.fn.system, "git -C " .. vim.fn.shellescape(cwd) .. " rev-parse --abbrev-ref HEAD 2>/dev/null")
-    if ok and result and result ~= "" then
-      branch = "   " .. vim.trim(result)
+    local is_git = (vim.fn.system("git -C " .. vim.fn.shellescape(cwd) .. " rev-parse --is-inside-work-tree 2>/dev/null") or ""):match("true")
+    if is_git then
+      local ok, result = pcall(vim.fn.system, "git -C " .. vim.fn.shellescape(cwd) .. " rev-parse --abbrev-ref HEAD 2>/dev/null")
+      if ok and result and result ~= "" then
+        branch = "   " .. vim.trim(result)
+      end
     end
 
     local sw = (_G.sidebar_width or 24) - 4
@@ -1343,6 +1346,11 @@ if ok_bufferline then
 
   _G.refresh_sidebar_header = function()
     _G.setup_bufferline_with_header(_G.sidebar_header_text())
+    -- Git-colored header when inside a repo
+    local cwd = vim.fn.getcwd()
+    local is_git = (vim.fn.system("git -C " .. vim.fn.shellescape(cwd) .. " rev-parse --is-inside-work-tree 2>/dev/null") or ""):match("true")
+    local fg = is_git and ((vim.o.background == "light") and "#2f7d4f" or "#7ee787") or ((vim.o.background == "light") and "#2c313c" or "#ffffff")
+    pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = fg, bold = true })
   end
 
   _G.setup_bufferline_with_header(_G.sidebar_header_text())

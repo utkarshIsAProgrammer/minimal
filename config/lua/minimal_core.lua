@@ -253,6 +253,7 @@ _G.minimal_default_prefs = {
   relativenumber = false,
   cursorStyle = "line", -- "line" | "block" | "underline"
   cursorBlinking = false,
+  terminalCursorBlink = true,
   cursorLineHighlight = true,
   scrollOff = 2,
   mouseSupport = true,
@@ -297,6 +298,11 @@ _G.minimal_default_prefs = {
   neovideOpacity = 0.78,
   smoothMotion = true,
   smoothMotionStrength = "flowing", -- "subtle" | "flowing" | "instant"
+  reducedMotion = false,
+  cursorVfxMode = "",
+  highContrast = false,
+  oledBlack = false,
+  instantPickerScroll = true,
   cursorVfxMode = "", -- "" | "sonicboom" | "railgun" | "pixiedust" | "torpedo" | "ripple" | "wireframe"
   -- Productivity
   focusMode = false,
@@ -348,7 +354,8 @@ _G.get_default_guicursor = function()
     shape = "hor25"
   end
   local blink = (p.cursorBlinking == false) and "blinkoff0" or "blinkon500-blinkoff500"
-  return string.format("n-v-c-sm:%s-%s,i-ci-ve:%s-%s,r-cr-o:hor20,t:block-%s", shape, blink, shape, blink, blink)
+  local term_blink = (p.terminalCursorBlink == false) and "blinkoff0" or "blinkon500-blinkoff500"
+  return string.format("n-v-c-sm:%s-%s,i-ci-ve:%s-%s,r-cr-o:hor20,t:block-%s", shape, blink, shape, blink, term_blink)
 end
 
 _G.reset_minimal_prefs = function(key)
@@ -416,6 +423,15 @@ _G.apply_minimal_prefs = function(opts)
 
   _G.minimal_autosave_enabled = (p.autoSave ~= "off")
   _G.spotlight_dimmer_enabled = (p.dimMenuBackdrop == true)
+  if p.oledBlack == true then
+    pcall(vim.api.nvim_set_hl, 0, "Normal", { bg = "#000000" })
+    pcall(vim.api.nvim_set_hl, 0, "NormalNC", { bg = "#000000" })
+  end
+  if p.highContrast == true then
+    pcall(vim.api.nvim_set_hl, 0, "Comment", { fg = "#9aa5b5", italic = true })
+    pcall(vim.api.nvim_set_hl, 0, "LineNr", { fg = "#8a93a6" })
+  end
+
   if _G.apply_focus_mode then pcall(_G.apply_focus_mode, p.focusMode == true) end
   if _G.apply_zen_dim then pcall(_G.apply_zen_dim, p.zenDim == true) end
   if vim.g.neovide then
@@ -1115,12 +1131,13 @@ _G.set_picker_cursor = function(hl_group)
     local float_bg = (float_hl and float_hl.bg) and string.format("#%06x", float_hl.bg) or (is_light and "#f0ede6" or "#1e222a")
     local vis_hl = vim.api.nvim_get_hl(0, { name = "Visual", link = false })
     local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg) or (is_light and "#dce4f0" or "#2d3545")
+    local accent = is_light and "#0052cc" or "#61afef"
     if hl == "FolderCursorHidden" then
-      vim.api.nvim_set_hl(0, "FolderCursorHidden", { blend = 100, fg = vis_bg, bg = vis_bg })
+      vim.api.nvim_set_hl(0, "FolderCursorHidden", { nocombine = true, fg = accent, bg = accent })
     elseif hl == "HomescreenCursorHidden" then
       vim.api.nvim_set_hl(0, "HomescreenCursorHidden", { blend = 100, fg = norm_bg, bg = norm_bg })
     else
-      vim.api.nvim_set_hl(0, "MenuCursorHidden", { blend = 100, fg = float_bg, bg = float_bg })
+      vim.api.nvim_set_hl(0, "MenuCursorHidden", { nocombine = true, fg = accent, bg = accent })
     end
     vim.opt.guicursor = "n-v-c-sm-i-ci-ve-r-cr-o:hor1-blinkoff0-" .. hl
   end)
@@ -1162,6 +1179,11 @@ _G.register_active_menu = function(close_fn, current_win)
     end
   end
   _G.active_menu_close_fn = close_fn
+  if (_G.minimal_prefs or {}).instantPickerScroll ~= false and vim.g.neovide then
+    _G._saved_picker_scroll_anim = vim.g.neovide_scroll_animation_length
+    vim.g.neovide_scroll_animation_length = 0
+    vim.g.neovide_scroll_animation_far_lines = 0
+  end
   _G.set_picker_cursor()
   show_spotlight_dimmer(current_win)
 end
@@ -1172,6 +1194,9 @@ _G.clear_active_menu = function(caller_fn)
   end
   _G.active_menu_close_fn = nil
   _G.restore_picker_cursor()
+  if (_G.minimal_prefs or {}).instantPickerScroll ~= false and vim.g.neovide then
+    pcall(_G.apply_neovide_instant_settings)
+  end
   hide_spotlight_dimmer()
 end
 
@@ -1462,7 +1487,7 @@ _G.apply_neovide_instant_settings = function()
   if not vim.g.neovide then return end
   local p = _G.minimal_prefs or {}
   local strength = p.smoothMotionStrength or "flowing"
-  if p.smoothMotion == false or strength == "instant" then
+  if p.reducedMotion == true or p.smoothMotion == false or strength == "instant" then
     vim.g.neovide_cursor_animation_length = 0
     vim.g.neovide_cursor_short_animation_length = 0
     vim.g.neovide_cursor_trail_size = 0
@@ -1478,7 +1503,7 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_cursor_animation_length = subtle and 0.06 or 0.12
     vim.g.neovide_cursor_short_animation_length = subtle and 0.04 or 0.08
     vim.g.neovide_cursor_trail_size = subtle and 3 or 6
-    vim.g.neovide_cursor_vfx_mode = ""
+    vim.g.neovide_cursor_vfx_mode = (p.cursorVfxMode or "")
     vim.g.neovide_cursor_antialiasing = true
     vim.g.neovide_cursor_smooth_blink = true
     vim.g.neovide_cursor_animate_in_insert_mode = true
@@ -1505,6 +1530,165 @@ if vim.g.neovide then
 end
 
 pcall(_G.apply_minimal_prefs)
+
+-- In-editor health check (mirrors install.sh --check)
+_G.run_minimal_check = function()
+  local data_dir = vim.fn.expand("~/.local/share/minimal")
+  local start_dir = data_dir .. "/site/pack/plugins/start"
+  local opt_dir = data_dir .. "/site/pack/plugins/opt"
+  local expected = {
+    "bufferline.nvim", "nvim-tree.lua", "nvim-web-devicons", "cmp-buffer", "cmp_luasnip",
+    "cmp-nvim-lsp", "cmp-nvim-lua", "cmp-path", "color-picker.nvim", "conform.nvim",
+    "emmet-vim", "friendly-snippets", "indent-blankline.nvim", "LuaSnip",
+    "multiple-cursors.nvim", "nvim-autopairs", "nvim-cmp", "nvim-colorizer.lua",
+    "nvim-lspconfig", "nvim-treesitter", "gitsigns.nvim", "rainbow-delimiters.nvim",
+    "lazydev.nvim", "nvim-lint", "ts-comments.nvim", "nvim-ts-autotag",
+  }
+  local missing = {}
+  for _, pname in ipairs(expected) do
+    if vim.fn.isdirectory(start_dir .. "/" .. pname) == 0 and vim.fn.isdirectory(opt_dir .. "/" .. pname) == 0 then
+      table.insert(missing, "plugin: " .. pname)
+    end
+  end
+  local lsps = { "pyright-langserver", "typescript-language-server", "lua-language-server", "gopls", "rust-analyzer", "vscode-json-language-server", "yaml-language-server", "vscode-html-language-server", "vscode-css-language-server" }
+  for _, l in ipairs(lsps) do
+    if vim.fn.executable(l) == 0 then table.insert(missing, "lsp: " .. l) end
+  end
+  local fmts = { "prettier", "stylua", "shfmt", "goimports" }
+  for _, f in ipairs(fmts) do
+    if vim.fn.executable(f) == 0 then table.insert(missing, "formatter: " .. f) end
+  end
+  if #missing == 0 then
+    vim.notify("Minimal Check: all components present", vim.log.levels.INFO)
+  else
+    vim.notify("Minimal Check: " .. #missing .. " missing:\n" .. table.concat(missing, "\n"), vim.log.levels.WARN)
+  end
+end
+vim.api.nvim_create_user_command("MinimalCheck", function() _G.run_minimal_check() end, {})
+vim.api.nvim_create_user_command("MinimalDoctor", function() _G.run_minimal_check() end, {})
+
+-- Ripgrep-backed project grep -> quickfix
+_G.run_project_grep = function(q)
+  q = q or vim.fn.input("Grep: ")
+  if q == "" then return end
+  local cmd = { "rg", "--vimgrep", "--smart-case", q }
+  vim.fn.setqflist({}, " ")
+  vim.fn.jobstart(cmd, {
+    stdout_buffered = true,
+    on_stdout = function(_, data)
+      if not data then return end
+      local items = {}
+      for _, line in ipairs(data) do
+        local f, l, c, text = line:match("^(.+):(%d+):(%d+):(.*)$")
+        if f then table.insert(items, { filename = f, lnum = tonumber(l), col = tonumber(c), text = text }) end
+      end
+      if #items > 0 then vim.fn.setqflist(items, "a") end
+    end,
+    on_exit = function()
+      vim.schedule(function() pcall(vim.cmd, "copen") end)
+    end,
+  })
+end
+vim.api.nvim_create_user_command("Grep", function(opts) _G.run_project_grep(opts.args) end, { nargs = "?" })
+
+-- One-click update (git pull + redeploy config)
+_G.run_minimal_update = function()
+  local install_dir = vim.fn.expand("~/.local/share/minimal/repo")
+  if vim.fn.isdirectory(install_dir .. "/.git") == 0 then
+    vim.notify("Minimal repo not found at " .. install_dir, vim.log.levels.WARN)
+    return
+  end
+  vim.notify("Updating Minimal...", vim.log.levels.INFO)
+  vim.fn.jobstart({ "git", "-C", install_dir, "pull", "--quiet" }, {
+    on_exit = function(_, code)
+      vim.schedule(function()
+        if code == 0 then
+          vim.notify("Updated. Restart Minimal to apply.", vim.log.levels.INFO)
+        else
+          vim.notify("Update failed (exit " .. code .. ")", vim.log.levels.ERROR)
+        end
+      end)
+    end,
+  })
+end
+vim.api.nvim_create_user_command("MinimalUpdate", function() _G.run_minimal_update() end, {})
+
+-- Bookmarks / pinned files
+_G.minimal_bookmarks = _G.minimal_bookmarks or {}
+local bm_file = vim.fn.stdpath("state") .. "/minimal_bookmarks.json"
+local function load_bookmarks()
+  local f = io.open(bm_file, "r")
+  if not f then return end
+  local raw = f:read("*a"); f:close()
+  local ok, dec = pcall(vim.fn.json_decode, raw)
+  if ok and type(dec) == "table" then _G.minimal_bookmarks = dec end
+end
+local function save_bookmarks()
+  local f = io.open(bm_file, "w")
+  if f then f:write(vim.fn.json_encode(_G.minimal_bookmarks)); f:close() end
+end
+load_bookmarks()
+_G.toggle_bookmark = function()
+  local path = vim.fn.expand("%:p")
+  if path == "" then vim.notify("No file to bookmark", vim.log.levels.INFO); return end
+  for i, p in ipairs(_G.minimal_bookmarks) do
+    if p == path then table.remove(_G.minimal_bookmarks, i); save_bookmarks(); vim.notify("Bookmark removed", vim.log.levels.INFO); return end
+  end
+  table.insert(_G.minimal_bookmarks, 1, path)
+  if #_G.minimal_bookmarks > 50 then table.remove(_G.minimal_bookmarks) end
+  save_bookmarks()
+  vim.notify("Bookmarked", vim.log.levels.INFO)
+end
+_G.open_bookmarks_picker = function()
+  if #_G.minimal_bookmarks == 0 then vim.notify("No bookmarks", vim.log.levels.INFO); return end
+  vim.ui.select(_G.minimal_bookmarks, { prompt = "Bookmarks" }, function(choice)
+    if choice then vim.cmd("edit " .. vim.fn.fnameescape(choice)) end
+  end)
+end
+vim.api.nvim_create_user_command("Bookmark", function() _G.toggle_bookmark() end, {})
+vim.api.nvim_create_user_command("Bookmarks", function() _G.open_bookmarks_picker() end, {})
+
+-- Minimal profile (startup timing)
+_G.run_minimal_profile = function()
+  local log = "/tmp/minimal-startup.log"
+  vim.notify("Run: NVIM_APPNAME=minimal nvim --startuptime " .. log .. " then open " .. log .. " for breakdown.", vim.log.levels.INFO)
+end
+vim.api.nvim_create_user_command("MinimalProfile", function() _G.run_minimal_profile() end, {})
+
+-- Keymap reference UI (read-only list)
+_G.show_keymaps = function()
+  local lines = { "Minimal Keymaps (read-only)", "" }
+  for _, m in ipairs(vim.api.nvim_get_keymap("n")) do
+    table.insert(lines, string.format("%-12s %s", m.lhs or "", m.desc or m.rhs or ""))
+  end
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].buftype = "nofile"
+  local w = vim.api.nvim_open_win(buf, true, { relative = "editor", width = math.min(80, vim.o.columns - 4), height = math.min(30, vim.o.lines - 4), row = 2, col = 2, style = "minimal", border = "rounded" })
+  vim.keymap.set("n", "q", function() vim.api.nvim_win_close(w, true) end, { buffer = buf, nowait = true })
+end
+vim.api.nvim_create_user_command("Keymaps", function() _G.show_keymaps() end, {})
+
+-- Enhanced profile
+_G.run_minimal_profile = function()
+  local log = "/tmp/minimal-startup.log"
+  vim.fn.jobstart({ "nvim", "--headless", "--startuptime", log, "-c", "qall!" }, {
+    env = { NVIM_APPNAME = "minimal" },
+    on_exit = function()
+      vim.schedule(function()
+        local f = io.open(log, "r")
+        if not f then vim.notify("Profile failed", vim.log.levels.WARN); return end
+        local total = "?"
+        for line in f:lines() do
+          if line:match("NVIM STARTED") then total = line:match("(%d+%.%d+)") or total end
+        end
+        f:close()
+        vim.notify("Cold start: " .. total .. " ms (see " .. log .. ")", vim.log.levels.INFO)
+      end)
+    end,
+  })
+end
 
 -- Format on paste: format document after a paste when enabled.
 local _orig_paste = vim.paste

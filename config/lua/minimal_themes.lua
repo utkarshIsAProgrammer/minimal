@@ -323,7 +323,10 @@ function ThemeEngine.apply_theme(theme_id)
   vim.api.nvim_set_hl(0, "MultipleCursorsCursor", { bg = fn_fg, fg = norm_bg, bold = true })
   vim.api.nvim_set_hl(0, "MultipleCursorsLockedCursor", { bg = kw_fg, fg = norm_bg, bold = true })
   vim.api.nvim_set_hl(0, "MultipleCursorsVisual", { bg = vis_bg })
-      vim.api.nvim_set_hl(0, "MenuCursorHidden", { blend = 100, fg = float_bg, bg = float_bg })
+      vim.api.nvim_set_hl(0, "MenuCursorHidden", { nocombine = true, fg = float_bg, bg = float_bg })
+    -- Softer, lower-contrast UI surfaces
+    local subtle_sep = is_light and "#e6e9f0" or "#23262e"
+    vim.api.nvim_set_hl(0, "WinSeparator", { fg = subtle_sep, bg = "NONE" })
   vim.api.nvim_set_hl(0, "FolderCursorHidden", { blend = 100, fg = vis_bg, bg = vis_bg })
   vim.api.nvim_set_hl(0, "FolderPickerSelected", { fg = is_light and norm_fg or "#ffffff", bg = vis_bg, bold = true })
   apply_theme_picker_highlights()
@@ -493,13 +496,19 @@ _G.open_theme_picker = function()
       if active_sel > #filtered then active_sel = #filtered end
       if active_sel < 1 then active_sel = 1 end
     end
-    -- Apply preview first so palette cache/highlights are realtime for the selected theme.
+    -- Apply preview (debounced) so rapid key repeats don't thrash the colorscheme.
     if update_preview ~= false and #filtered > 0 then
       local sel = filtered[active_sel]
       if sel then
-        ThemeEngine.apply_theme(sel.id)
-        pcall(ThemeEngine.capture_palette, sel.id)
-        apply_theme_picker_highlights()
+        local sid = sel.id
+        if _G._theme_preview_timer then pcall(vim.fn.timer_stop, _G._theme_preview_timer) end
+        _G._theme_preview_timer = vim.fn.timer_start(70, function()
+          vim.schedule(function()
+            ThemeEngine.apply_theme(sid)
+            pcall(ThemeEngine.capture_palette, sid)
+            apply_theme_picker_highlights()
+          end)
+        end)
       end
     end
 

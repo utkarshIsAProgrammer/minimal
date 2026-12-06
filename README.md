@@ -15,7 +15,7 @@
 5. **Interactive Menus**:
    - **Color Themes** (`Ctrl+K Ctrl+T`): Handcrafted palettes (*Dark Magic*, *Aurora*, *Nocturne*, and more) with live preview.
    - **Font & Appearance** (`Ctrl+Shift+K+T`): Interactive GUI font family, font size, line-spacing, and boldness settings.
-   - **Settings** (`Ctrl+,`): A searchable, category-tabbed menu for every editor, formatting, intelligence, file, explorer, terminal, and appearance option (including Smooth Motion strength, Focus/Zen toggles, cursor position restore, and format/indent preferences).
+   - **Settings** (`Ctrl+,`): A searchable, category-tabbed menu for every editor, formatting, intelligence, file, explorer, terminal, and appearance option (Smooth Motion strength, Reduced Motion, Focus/Zen, restore cursor position, format/indent preferences, terminal cursor blink, cursor VFX, High Contrast/OLED Black).
    - **Keyboard Shortcuts** (`Ctrl+P` / `Ctrl+Shift+P`): Clean, searchable cheatsheet with breathable sections.
 6. **Integrated Terminal Drawer**: Sliding bottom terminal (`Ctrl+``) with git branch prompt and automatic file opening delegation to the parent editor.
 7. **Multi-Cursor & Line Manipulation**: VS Code-compatible multi-selection (`Ctrl+D`), line moving (`Alt+Up/Down`), line duplicating (`Alt+Shift+Up/Down`), and block comments (`Shift+Alt+A`).
@@ -107,6 +107,10 @@ minimal --version
 | **Ctrl+Shift+K+T** | Open Font & Appearance settings |
 | **Alt+Up** / **Alt+Down** | Move selected / current line up or down |
 | **Alt+Shift+Up** / **Down** | Duplicate current line up or down |
+| **Ctrl+Shift+D** | Duplicate line/selection |
+| **Ctrl+K S** | Surround selection |
+| **Ctrl+Shift+B** | Toggle bookmark (current file) |
+| **Ctrl+K B** | Open bookmarks picker |
 | **Ctrl+D** | Multi-cursor (select next occurrence of word) |
 | **Shift+Alt+A** | Toggle multi-line block comment |
 | **Ctrl+.** | Spell check suggestions & Add to user dictionary |
@@ -117,6 +121,20 @@ minimal --version
 | **Ctrl+W** | Close current tab |
 
 ---
+
+## 🧰 Commands
+
+| Command | Action |
+| :--- | :--- |
+| `:MinimalCheck` / `:MinimalDoctor` | Verify plugins, LSPs, and formatters are installed |
+| `:MinimalUpdate` | Pull latest Minimal and notify on completion |
+| `:MinimalProfile` | Measure cold startup time |
+| `:Grep <pattern>` | Ripgrep search across the project (quickfix) |
+| `:Bookmark` | Toggle bookmark on current file |
+| `:Bookmarks` | Open bookmarks picker |
+| `:Keymaps` | Read-only list of normal-mode keymaps |
+| `:RecentFiles` | Recent files picker |
+| `:ProjectSearch` | Project-wide search & replace panel |
 
 ## ⚙️ Settings
 
@@ -129,8 +147,8 @@ Press **Ctrl+,** (or run `:Settings`) to open a searchable, category-tabbed sett
 | **Intelligence** | Auto completion, inline diagnostics, diagnostic severity, live diagnostics while typing, sign column width |
 | **Files** | Auto save (delay / focus / off) + delay, auto reload, restore session, large-file threshold |
 | **Explorer** | Open on launch, show hidden files, single-click open, status bar, compact icons, top tab bar, terminal bar, sidebar density/width/indent, folder arrows, git badges |
-| **Terminal** | Drawer height, default shell, line spacing |
-| **Appearance** | Color theme, font family/size/weight, line spacing, icon theme, dim popup backdrop, window opacity, **Smooth Motion** |
+| **Terminal** | Drawer height, default shell, terminal cursor blink, line spacing |
+| **Appearance** | Color theme, font family/size/weight, line spacing, icon theme, dim popup backdrop, window opacity, **Smooth Motion** + strength, Reduced Motion, Instant Picker Scroll, Cursor VFX (Neovide), Focus Mode, Zen Dim, High Contrast, OLED Black |
 
 > Complex or hard-to-configure internals are intentionally kept out of the menu — the settings surface stays safe and friendly while still giving you full control over the things you actually want to change.
 
@@ -138,7 +156,7 @@ Press **Ctrl+,** (or run `:Settings`) to open a searchable, category-tabbed sett
 
 ## 🎨 Icon Themes
 
-Six good-looking themes ship built in. Switch in **Settings → Icon Theme** or **Themes & Display**:
+Nine good-looking themes ship built in. Switch in **Settings → Icon Theme**:
 
 - **Signature** — minimal outline icons (default).
 - **Vivid** — bright, colorful icons.
@@ -146,6 +164,9 @@ Six good-looking themes ship built in. Switch in **Settings → Icon Theme** or 
 - **Ember** — warm sunset-toned icons.
 - **Ocean** — deep blue/teal icons.
 - **Mono** — clean grayscale icons.
+- **Sunset** — warm amber/red icons.
+- **Forest** — green nature icons.
+- **Rose** — pink/rose icons.
 
 ---
 

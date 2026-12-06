@@ -742,6 +742,14 @@ local function build_schema()
         save_font_cfg(c)
       end,
     },
+    pref_item({
+      id = "terminal.cursorBlink",
+      category = "Terminal",
+      label = "Terminal Cursor Blink",
+      desc = "Blink the cursor in terminal buffers.",
+      kind = "bool",
+      pref_key = "terminalCursorBlink",
+    }),
     {
       id = "terminal.lineSpacing",
       category = "Terminal",
@@ -922,9 +930,6 @@ local function build_schema()
         { value = "sunset", label = "Sunset" },
         { value = "forest", label = "Forest" },
         { value = "rose", label = "Rose" },
-        { value = "sunset", label = "Sunset" },
-        { value = "forest", label = "Forest" },
-        { value = "rose", label = "Rose" },
       },
       get = function()
         local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
@@ -1012,6 +1017,38 @@ local function build_schema()
         { value = "instant", label = "Instant" },
       },
       pref_key = "smoothMotionStrength",
+    }),
+    pref_item({
+      id = "workbench.reducedMotion",
+      category = "Appearance",
+      label = "Reduced Motion",
+      desc = "Disable all cursor/scroll animations for accessibility or minimal feel.",
+      kind = "bool",
+      pref_key = "reducedMotion",
+    }),
+    pref_item({
+      id = "workbench.highContrast",
+      category = "Appearance",
+      label = "High Contrast",
+      desc = "Increase contrast for text and line numbers.",
+      kind = "bool",
+      pref_key = "highContrast",
+    }),
+    pref_item({
+      id = "workbench.oledBlack",
+      category = "Appearance",
+      label = "OLED Black",
+      desc = "Use pure black editor background (OLED-friendly).",
+      kind = "bool",
+      pref_key = "oledBlack",
+    }),
+    pref_item({
+      id = "workbench.instantPickerScroll",
+      category = "Appearance",
+      label = "Instant Picker Scroll",
+      desc = "Disable scroll animation inside menus/panels to avoid trailing selection.",
+      kind = "bool",
+      pref_key = "instantPickerScroll",
     }),
     pref_item({
       id = "workbench.cursorVfx",

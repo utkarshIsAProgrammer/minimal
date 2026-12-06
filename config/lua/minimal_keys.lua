@@ -1915,6 +1915,11 @@ end
 map({ "i", "n", "v", "s" }, "<C-k>s", _G.surround_with, { desc = "Surround With..." })
 map({ "i", "n", "v", "s" }, "<C-k>S", _G.surround_with, { desc = "Surround With..." })
 
+-- Bookmarks (Ctrl+Shift+B / Ctrl+K B)
+map({ "i", "n", "v", "s" }, "<C-S-b>", function() _G.toggle_bookmark() end, { desc = "Toggle Bookmark" })
+map({ "i", "n", "v", "s" }, "<C-k>b", function() _G.open_bookmarks_picker() end, { desc = "Open Bookmarks" })
+map({ "i", "n", "v", "s" }, "<C-k>B", function() _G.open_bookmarks_picker() end, { desc = "Open Bookmarks" })
+
 -- Multiple Terminal Instances: Alt+N T creates a new terminal instance
 map({ "i", "n", "v", "s", "t" }, "<M-n>t", _G.new_terminal, { desc = "New Terminal Instance" })
 map({ "i", "n", "v", "s", "t" }, "<M-n><M-t>", _G.new_terminal, { desc = "New Terminal Instance" })
