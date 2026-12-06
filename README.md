@@ -10,7 +10,7 @@
 
 1. **Modeless Editing**: Start typing immediately without mode friction. Text buffers operate in permanent insert mode like VS Code or Zed, while sidebars, menus, and pickers respond instantly to intuitive keys.
 2. **Minimal Homescreen**: A bold ASCII dashboard on startup featuring quick keyboard shortcuts (New File, Open Folder, Themes, Fonts, Shortcuts, Terminal) and recent file jump.
-3. **Authentic File & Folder Icons**: Four hand-tuned, good-looking icon themes (**Signature**, **Vivid**, **Aurora**, **Ember**) with logo colors across tabs and the sidebar explorer, switchable live without restarting.
+3. **Authentic File & Folder Icons**: Six hand-tuned, good-looking icon themes (**Signature**, **Vivid**, **Aurora**, **Ember**, **Ocean**, **Mono**) with logo colors across tabs and the sidebar explorer, switchable live without restarting.
 4. **Code Spell Checker & Dictionary**: Integrated spell engine with camelCase support, quick suggestion popup, and one-click user dictionary expansion (`Ctrl+.`).
 5. **Interactive Menus**:
    - **Color Themes** (`Ctrl+K Ctrl+T`): Handcrafted palettes (*Dark Magic*, *Aurora*, *Nocturne*, and more) with live preview.
@@ -138,12 +138,14 @@ Press **Ctrl+,** (or run `:Settings`) to open a searchable, category-tabbed sett
 
 ## 🎨 Icon Themes
 
-Four good-looking themes ship built in. Switch in **Settings → Icon Theme** or **Themes & Display**:
+Six good-looking themes ship built in. Switch in **Settings → Icon Theme** or **Themes & Display**:
 
 - **Signature** — minimal outline icons (default).
 - **Vivid** — bright, colorful icons.
 - **Aurora** — soft, luminous pastel icons.
 - **Ember** — warm sunset-toned icons.
+- **Ocean** — deep blue/teal icons.
+- **Mono** — clean grayscale icons.
 
 ---
 

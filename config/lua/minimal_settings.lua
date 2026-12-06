@@ -893,6 +893,8 @@ local function build_schema()
         { value = "vivid", label = "Vivid" },
         { value = "aurora", label = "Aurora" },
         { value = "ember", label = "Ember" },
+        { value = "ocean", label = "Ocean" },
+        { value = "mono", label = "Mono" },
       },
       get = function()
         local p = _G.minimal_prefs or _G.minimal_default_prefs or {}

@@ -725,49 +725,22 @@ _G.get_minimal_statusline = function()
   if not vim.api.nvim_buf_is_valid(buf) then return "" end
   local ft = vim.bo[buf].filetype
   if ft == "NvimTree" or ft == "minimal_home" or vim.bo[buf].buftype == "nofile" then
-    return "%#StatusLine#  %=" .. (vim.o.laststatus == 0 and "" or "")
+    return "%#StatusLine#  %="
   end
 
-  local is_light = (vim.o.background == "light")
   local sep = " %#StatusLineSep#│%#StatusLine# "
 
   -- Line / Col
   local line = vim.fn.line(".")
   local col = vim.fn.col(".")
   local total_lines = vim.fn.line("$")
-  local pos_part = string.format("%s %d:%d %%#StatusLineAccent#%d/%d", "%#StatusLine#", line, col, line, total_lines)
+  local pos_part = string.format("%%#StatusLine# %d:%d %%#StatusLineAccent#%d/%d", line, col, line, total_lines)
 
-  -- Encoding
-  local enc = vim.bo[buf].fileencoding ~= "" and vim.bo[buf].fileencoding or vim.o.encoding
-  local enc_part = "%#StatusLineMuted#enc:" .. enc
-
-  -- File size
-  local path = vim.api.nvim_buf_get_name(buf)
-  local size_str = ""
-  if path and path ~= "" and vim.fn.filereadable(path) == 1 then
-    local sz = vim.fn.getfsize(path)
-    if sz > 1024 * 1024 then
-      size_str = string.format("%.2fMB", sz / (1024 * 1024))
-    elseif sz > 1024 then
-      size_str = string.format("%.1fKB", sz / 1024)
-    else
-      size_str = sz .. "B"
-    end
-  end
-  local size_part = size_str ~= "" and ("%#StatusLineMuted#" .. size_str) or ""
-
-  -- Git branch
-  local branch = ""
-  local ok, res = pcall(vim.fn.system, "git -C " .. vim.fn.shellescape(vim.fn.getcwd()) .. " rev-parse --abbrev-ref HEAD 2>/dev/null")
-  if ok and res and res ~= "" then
-    branch = "%#StatusLineGit#" .. vim.trim(res) .. " "
-  end
-
+  local ft_part = (ft and ft ~= "") and ("%#StatusLineMuted#" .. ft) or ""
   local modified = vim.bo[buf].modified and "%#StatusLineModified#●" or ""
-  local ro = vim.bo[buf].readonly and "%#StatusLineMuted#RO " or ""
 
-  local left = branch .. pos_part .. sep .. enc_part .. sep .. size_part .. sep .. modified .. ro
-  local right = "%#StatusLine#%=" .. (vim.o.modifiable and "" or "%#StatusLineMuted#LOCK")
+  local left = pos_part .. sep .. ft_part .. sep .. modified
+  local right = "%#StatusLine#%="
 
   return left .. right
 end

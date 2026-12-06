@@ -51,10 +51,14 @@ verify_linux() {
 
 # Process CLI flags
 CLEAN_INSTALL=false
+DOCTOR=false
 for arg in "$@"; do
   case "$arg" in
     --clean|-c)
       CLEAN_INSTALL=true
+      ;;
+    --doctor|-D)
+      DOCTOR=true
       ;;
     --help|-h)
       echo "Minimal Linux Installer"
@@ -62,6 +66,7 @@ for arg in "$@"; do
       echo ""
       echo "Options:"
       echo "  --clean, -c   Clean install (removes existing Minimal cache and config)"
+      echo "  --doctor, -D  Report on installed components (plugins, LSPs, formatters)"
       echo "  --help, -h    Display this help message"
       exit 0
       ;;
@@ -478,6 +483,51 @@ preheat_cache() {
   log_success "Cold startup verified."
 }
 
+# Doctor: read-only health report of installed components
+run_doctor() {
+  log_info "Minimal Doctor — component health report"
+  local data_dir="${HOME}/.local/share/minimal"
+  local opt_dir="${data_dir}/site/pack/plugins/opt"
+  local start_dir="${data_dir}/site/pack/plugins/start"
+  local bin_dir="${HOME}/.local/bin"
+
+  if command -v nvim &>/dev/null; then
+    log_success "Neovim: $(nvim --version | head -n1)"
+  else
+    log_error "Neovim not found"
+  fi
+
+  local opt_count=0 start_count=0
+  [ -d "$opt_dir" ] && opt_count=$(find "$opt_dir" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')
+  [ -d "$start_dir" ] && start_count=$(find "$start_dir" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')
+  log_info "Plugins: ${start_count} start, ${opt_count} opt"
+
+  local lsps="pyright-langserver typescript-language-server lua-language-server gopls rust-analyzer vscode-json-language-server yaml-language-server vscode-html-language-server vscode-css-language-server"
+  local missing_lsp=()
+  for l in $lsps; do command -v "$l" &>/dev/null || missing_lsp+=("$l"); done
+  if [ ${#missing_lsp[@]} -eq 0 ]; then
+    log_success "All core LSP servers present"
+  else
+    log_warn "Missing LSPs: ${missing_lsp[*]}"
+  fi
+
+  local fmts="prettier stylua shfmt goimports ruff"
+  local missing_fmt=()
+  for f in $fmts; do command -v "$f" &>/dev/null || missing_fmt+=("$f"); done
+  if [ ${#missing_fmt[@]} -eq 0 ]; then
+    log_success "All core formatters present"
+  else
+    log_warn "Missing formatters: ${missing_fmt[*]}"
+  fi
+
+  if [ -x "$bin_dir/minimal" ] || [ -L "$bin_dir/minimal" ]; then
+    log_success "Launcher: $bin_dir/minimal"
+  else
+    log_warn "Launcher not found at $bin_dir/minimal"
+  fi
+  if command -v neovide &>/dev/null; then log_success "Neovide GUI available"; else log_step "Neovide not installed (terminal mode only)"; fi
+}
+
 # 10. Summary & Completion
 finish() {
   echo ""
@@ -512,6 +562,10 @@ finish() {
 main() {
   print_banner
   verify_linux
+  if [ "$DOCTOR" = true ]; then
+    run_doctor
+    exit 0
+  fi
   ensure_dependencies
   setup_paths
   sync_repository
