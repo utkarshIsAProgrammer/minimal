@@ -393,6 +393,7 @@ local LIGHT_PALETTE_MAP = {
 }
 
 local dynamic_color_hl = {}
+local adapt_hex_for_bg
 local function get_hl_for_hex(hex)
   local c = (type(hex) == "string" and hex:match("^#%x%x%x%x%x%x$")) and hex:lower() or P.white:lower()
   local grp = dynamic_color_hl[c]
@@ -421,7 +422,7 @@ local function hex_to_rgb(hex)
   return r, g, b
 end
 
-local function adapt_hex_for_bg(hex)
+adapt_hex_for_bg = function(hex)
   if type(hex) ~= "string" then return hex end
   local clean = hex:lower()
   if vim.o.background ~= "light" then

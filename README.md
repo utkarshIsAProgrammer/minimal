@@ -14,15 +14,17 @@
 
 1. **Modeless Editing**: Start typing immediately without mode friction. Text buffers operate in permanent insert mode like VS Code or Zed, while sidebars, menus, and pickers respond instantly to intuitive keys.
 2. **Minimal Homescreen**: A bold ASCII dashboard on startup featuring quick keyboard shortcuts (New File, Open Folder, Themes, Fonts, Shortcuts, Terminal) and recent file jump.
-3. **Authentic File & Folder Icons**: Vivid logo colors across tabs and sidebar explorer (Python `#ffd43b`, Markdown `#519aba`, Shell `#4ebd54`, Configs `#e5c07b`, golden folders), with live color persistence across theme changes.
+3. **Authentic File & Folder Icons**: Four hand-tuned, good-looking icon themes (**Signature**, **Vivid**, **Aurora**, **Ember**) with logo colors across tabs and the sidebar explorer, switchable live without restarting.
 4. **Code Spell Checker & Dictionary**: Integrated spell engine with camelCase support, quick suggestion popup, and one-click user dictionary expansion (`Ctrl+.`).
 5. **Interactive Menus**:
-   - **Color Themes** (`Ctrl+K Ctrl+T`): Handcrafted palettes (*Dark Magic*, *Aurora*, *Nocturne*) with live preview.
+   - **Color Themes** (`Ctrl+K Ctrl+T`): Handcrafted palettes (*Dark Magic*, *Aurora*, *Nocturne*, and more) with live preview.
    - **Font & Appearance** (`Ctrl+Shift+K+T`): Interactive GUI font family, font size, line-spacing, and boldness settings.
+   - **Settings** (`Ctrl+,`): A searchable, category-tabbed menu for every editor, formatting, intelligence, file, explorer, terminal, and appearance option.
    - **Keyboard Shortcuts** (`Ctrl+P` / `Ctrl+Shift+P`): Clean, searchable cheatsheet with breathable sections.
 6. **Integrated Terminal Drawer**: Sliding bottom terminal (`Ctrl+``) with git branch prompt and automatic file opening delegation to the parent editor.
 7. **Multi-Cursor & Line Manipulation**: VS Code-compatible multi-selection (`Ctrl+D`), line moving (`Alt+Up/Down`), line duplicating (`Alt+Shift+Up/Down`), and block comments (`Shift+Alt+A`).
-8. **Dual Mode (Terminal & Neovide GUI)**: Launch in terminal mode (`minimal` on Linux, `minimal --tui` in Windows Terminal) or frosted-glass Neovide GUI (`minimal --gui` on Linux, default `minimal` on Windows so every keybind works natively).
+8. **Smart Completion & Flows**: LSP, snippet, path, and buffer completions in a bordered menu, plus **Smooth Motion** — a flowing, animated cursor and eased viewport (Neovide) that makes navigation feel like gliding through air.
+9. **Dual Mode (Terminal & Neovide GUI)**: Launch in terminal mode (`minimal` on Linux, `minimal --tui` in Windows Terminal) or frosted-glass Neovide GUI (`minimal --gui` on Linux, default `minimal` on Windows so every keybind works natively).
 
 ---
 
@@ -117,6 +119,35 @@ minimal --version
 | **Ctrl+Delete** | Delete next word |
 | **Ctrl+Left** / **Right** | Navigate word by word |
 | **Ctrl+W** | Close current tab |
+
+---
+
+## ⚙️ Settings
+
+Press **Ctrl+,** (or run `:Settings`) to open a searchable, category-tabbed settings menu. Every option applies live and is saved automatically. Use **Left/Right** to change a value, **Enter** to open a picker, **Tab** to switch category, and **Alt+R** to reset a single setting (**Alt+Shift+R** resets everything).
+
+| Category | Highlights |
+| :--- | :--- |
+| **Editor** | Tab size, insert spaces, auto-detect indentation, word wrap, line numbers, cursor style & blinking, current-line highlight, scroll padding, mouse support, indent guides, rainbow indent blocks & brackets, breadcrumbs, sticky scope, spell check |
+| **Formatting** | Format on save, use editor indent in formatters, organize imports on save, trim trailing whitespace, final newline, auto-closing pairs, surround selection |
+| **Intelligence** | Auto completion, inline diagnostics, diagnostic severity, live diagnostics while typing, sign column width |
+| **Files** | Auto save (delay / focus / off) + delay, auto reload, restore session, large-file threshold |
+| **Explorer** | Open on launch, show hidden files, single-click open, status bar, compact icons, top tab bar, terminal bar, sidebar density/width/indent, folder arrows, git badges |
+| **Terminal** | Drawer height, default shell, line spacing |
+| **Appearance** | Color theme, font family/size/weight, line spacing, icon theme, dim popup backdrop, window opacity, **Smooth Motion** |
+
+> Complex or hard-to-configure internals are intentionally kept out of the menu — the settings surface stays safe and friendly while still giving you full control over the things you actually want to change.
+
+---
+
+## 🎨 Icon Themes
+
+Four good-looking themes ship built in. Switch in **Settings → Icon Theme** or **Themes & Display**:
+
+- **Signature** — minimal outline icons (default).
+- **Vivid** — bright, colorful icons.
+- **Aurora** — soft, luminous pastel icons.
+- **Ember** — warm sunset-toned icons.
 
 ---
 

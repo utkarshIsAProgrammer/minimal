@@ -788,11 +788,11 @@ local _sig_apply_highlights = M.apply_highlights
 local _sig_setup_devicons = M.setup_devicons
 local _sig_create_decorator = M.create_decorator
 
-local _vivid_module = nil
+local _variant_module = nil
 
 local function active_theme_module()
   if M.theme_name == "signature" then return M end
-  return _vivid_module or M
+  return _variant_module or M
 end
 
 function M.get_theme()
@@ -801,15 +801,15 @@ end
 
 function M.set_theme(name)
   if name == M.theme_name then return end
-  if name == "vivid" then
-    local ok, mod = pcall(require, "minimal_icons_vivid")
+  if name == "signature" then
+    _variant_module = nil
+  else
+    local ok, mod = pcall(require, "minimal_icons_" .. name)
     if not ok or not mod then
-      vim.notify("Vivid icon theme not available", vim.log.levels.WARN)
+      vim.notify("Icon theme '" .. name .. "' not available", vim.log.levels.WARN)
       return
     end
-    _vivid_module = mod
-  else
-    _vivid_module = nil
+    _variant_module = mod
   end
   M.theme_name = name
   M.palette = active_theme_module().palette or _sig_palette

@@ -295,6 +295,7 @@ _G.minimal_default_prefs = {
   -- Appearance
   dimMenuBackdrop = false,
   neovideOpacity = 0.78,
+  smoothMotion = true,
 }
 
 _G.minimal_prefs = vim.deepcopy(_G.minimal_default_prefs)
@@ -410,6 +411,9 @@ _G.apply_minimal_prefs = function(opts)
     pcall(function()
       vim.g.neovide_opacity = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 0.78))
     end)
+    if _G.apply_neovide_instant_settings then
+      pcall(_G.apply_neovide_instant_settings)
+    end
   end
 
   -- Apply window & buffer local options cleanly on ordinary editor windows
@@ -511,13 +515,6 @@ _G.apply_minimal_prefs = function(opts)
     update_in_insert = (p.diagnosticsInInsert == true),
     severity_sort = true,
   })
-
-  if p.autoComplete == false and package.loaded["blink.cmp"] then
-    pcall(function()
-      local b = require("blink.cmp")
-      if b.is_visible and b.is_visible() then b.hide() end
-    end)
-  end
 
   if _G.set_autopairs_enabled then
     pcall(_G.set_autopairs_enabled, p.autoClosingBrackets ~= false)
@@ -777,8 +774,11 @@ end
 
 vim.opt.statusline = "%!v:lua._G.get_minimal_statusline()"
 
--- Refresh statusline on mode / buffer changes
-_G.safe_autocmd({ "CursorMoved", "CursorMovedI", "BufEnter", "BufWritePost", "ModeChanged", "VimResized" }, {
+-- Refresh statusline on mode / buffer / resize changes only.
+-- CursorMoved/CursorMovedI are intentionally excluded: forcing redrawstatus on
+-- every cursor move is a major source of lag. Neovim already repaints the
+-- statusline during normal redraws, so line/col stays correct without it.
+_G.safe_autocmd({ "BufEnter", "BufWritePost", "ModeChanged", "VimResized" }, {
   callback = function()
     pcall(vim.cmd, "redrawstatus")
   end,
@@ -1467,19 +1467,35 @@ apply_statusline_capsule_highlights()
 
 if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end
 
--- Neovide-Specific Zero-Animation & Instant Visual Settings
+-- Neovide cursor & scroll motion. When Smooth Motion is on (default) the
+-- cursor glides and the viewport eases between positions for that "flowing"
+-- feel; when off everything is instant (zero animation).
 _G.apply_neovide_instant_settings = function()
   if not vim.g.neovide then return end
-  vim.g.neovide_cursor_animation_length = 0
-  vim.g.neovide_cursor_short_animation_length = 0
-  vim.g.neovide_cursor_trail_size = 0
-  vim.g.neovide_cursor_vfx_mode = ""
-  vim.g.neovide_cursor_animate_in_insert_mode = false
-  vim.g.neovide_cursor_animate_command_line = false
-  vim.g.neovide_scroll_animation_length = 0
-  vim.g.neovide_scroll_animation_far_lines = 0
-  vim.g.neovide_position_animation_length = 0
-  vim.g.neovide_hide_mouse_when_typing = false
+  local p = _G.minimal_prefs or {}
+  if p.smoothMotion ~= false then
+    vim.g.neovide_cursor_animation_length = 0.12
+    vim.g.neovide_cursor_short_animation_length = 0.08
+    vim.g.neovide_cursor_trail_size = 6
+    vim.g.neovide_cursor_vfx_mode = ""
+    vim.g.neovide_cursor_animate_in_insert_mode = true
+    vim.g.neovide_cursor_animate_command_line = true
+    vim.g.neovide_scroll_animation_length = 0.18
+    vim.g.neovide_scroll_animation_far_lines = 30
+    vim.g.neovide_position_animation_length = 0.15
+    vim.g.neovide_hide_mouse_when_typing = false
+  else
+    vim.g.neovide_cursor_animation_length = 0
+    vim.g.neovide_cursor_short_animation_length = 0
+    vim.g.neovide_cursor_trail_size = 0
+    vim.g.neovide_cursor_vfx_mode = ""
+    vim.g.neovide_cursor_animate_in_insert_mode = false
+    vim.g.neovide_cursor_animate_command_line = false
+    vim.g.neovide_scroll_animation_length = 0
+    vim.g.neovide_scroll_animation_far_lines = 0
+    vim.g.neovide_position_animation_length = 0
+    vim.g.neovide_hide_mouse_when_typing = false
+  end
 end
 
 if vim.g.neovide then

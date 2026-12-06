@@ -891,6 +891,8 @@ local function build_schema()
       options = {
         { value = "signature", label = "Signature" },
         { value = "vivid", label = "Vivid" },
+        { value = "aurora", label = "Aurora" },
+        { value = "ember", label = "Ember" },
       },
       get = function()
         local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
@@ -941,6 +943,14 @@ local function build_schema()
       step = 0.05,
       round = function(v) return math.floor(v * 100 + 0.5) / 100 end,
       pref_key = "neovideOpacity",
+    }),
+    pref_item({
+      id = "workbench.smoothMotion",
+      category = "Appearance",
+      label = "Smooth Motion",
+      desc = "Let the cursor glide and the viewport ease between positions for a flowing feel (Neovide).",
+      kind = "bool",
+      pref_key = "smoothMotion",
     }),
   }
 end

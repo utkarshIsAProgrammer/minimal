@@ -466,13 +466,6 @@ _G.md_wrap_text = function(prefix, suffix)
 end
 
 _G.md_smart_enter = function()
-  if package.loaded["blink.cmp"] then
-    local ok_b, blink = pcall(require, "blink.cmp")
-    if ok_b and blink.is_visible and blink.is_visible() then
-      blink.accept()
-      return
-    end
-  end
   local cur = vim.api.nvim_win_get_cursor(0)
   local row, col = cur[1], cur[2]
   local line = vim.api.nvim_get_current_line()

@@ -1802,12 +1802,6 @@ _G.show_code_actions = function()
   end
 
   if has_ca then
-    if package.loaded["blink.cmp"] then
-      pcall(function()
-        local b = require("blink.cmp")
-        if b.is_visible() then b.hide() end
-      end)
-    end
     local cur_row = vim.api.nvim_win_get_cursor(0)[1] - 1
     local line_diags = vim.diagnostic.get(bufnr, { lnum = cur_row })
     local ca_opts = { apply = true }

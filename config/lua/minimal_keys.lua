@@ -2064,61 +2064,17 @@ local function collect_dismissible_floats()
 end
 
 _G.dismiss_active_popups = function()
-  local has_blink = false
-  local blink_menu_open = false
-  local blink_doc_open = false
-  local blink_sig_open = false
-
-  if package.loaded["blink.cmp"] then
-    local ok_b, b = pcall(require, "blink.cmp")
-    if ok_b and b then
-      has_blink = true
-      local ok_menu, menu = pcall(require, "blink.cmp.completion.windows.menu")
-      local ok_doc, doc = pcall(require, "blink.cmp.completion.windows.documentation")
-      local ok_sig, sig = pcall(require, "blink.cmp.signature.window")
-      blink_menu_open = (b.is_visible and pcall(b.is_visible) and b.is_visible())
-        or (ok_menu and menu and menu.win and menu.win.is_open and menu.win:is_open())
-        or false
-      blink_doc_open = (ok_doc and doc and doc.win and doc.win.is_open and doc.win:is_open()) or false
-      blink_sig_open = (b.is_signature_visible and b.is_signature_visible())
-        or (ok_sig and sig and sig.win and sig.win.is_open and sig.win:is_open())
-        or false
-    end
-  end
-
   local pum_open = (vim.fn.pumvisible() == 1)
   local float_wins = collect_dismissible_floats()
-  local dismissed = blink_menu_open or blink_doc_open or blink_sig_open or pum_open or (#float_wins > 0)
+  local dismissed = pum_open or (#float_wins > 0)
 
   if not dismissed then
     return false
   end
 
-  -- Schedule window/menu closure so calling from an expr=true keymap (blink.cmp) never hits Neovim textlock (E565)
+  -- Schedule closure so calling from an expr=true keymap never hits Neovim
+  -- textlock (E565).
   vim.schedule(function()
-    if has_blink then
-      local ok_b, b = pcall(require, "blink.cmp")
-      if ok_b and b then
-        if blink_menu_open or blink_doc_open then
-          local ok_tr, tr = pcall(require, "blink.cmp.completion.trigger")
-          local ok_menu, menu = pcall(require, "blink.cmp.completion.windows.menu")
-          local ok_doc, doc = pcall(require, "blink.cmp.completion.windows.documentation")
-          if ok_tr and tr and tr.hide then pcall(tr.hide) end
-          if b.hide then pcall(b.hide) end
-          if b.hide_documentation then pcall(b.hide_documentation) end
-          if ok_menu and menu and menu.close then pcall(menu.close) end
-          if ok_doc and doc and doc.close then pcall(doc.close) end
-        end
-        if blink_sig_open then
-          local ok_str, str = pcall(require, "blink.cmp.signature.trigger")
-          local ok_sig, sig = pcall(require, "blink.cmp.signature.window")
-          if ok_str and str and str.hide then pcall(str.hide) end
-          if b.hide_signature then pcall(b.hide_signature) end
-          if ok_sig and sig and sig.close then pcall(sig.close) end
-        end
-      end
-    end
-
     if vim.fn.pumvisible() == 1 then
       vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-e>", true, false, true), "ni", false)
     end
