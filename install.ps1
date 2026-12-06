@@ -165,27 +165,32 @@ Write-Ok "Configuration deployed."
 # 5. Provision Plugins into opt/ (matches Linux lazy-loaded setup)
 Write-Info "Provisioning plugins into $OptDir..."
 $Plugins = @(
-  "Saghen/blink.cmp",
   "akinsho/bufferline.nvim",
-  "ziontee113/color-picker.nvim",
-  "stevearc/conform.nvim",
-  "mattn/emmet-vim",
-  "rafamadriz/friendly-snippets",
-  "lewis6991/gitsigns.nvim",
-  "lukas-reineke/indent-blankline.nvim",
-  "folke/lazydev.nvim",
-  "L3MON4D3/LuaSnip",
-  "brenton-leighton/multiple-cursors.nvim",
-  "windwp/nvim-autopairs",
-  "norcalli/nvim-colorizer.lua",
-  "mfussenegger/nvim-lint",
-  "neovim/nvim-lspconfig",
   "nvim-tree/nvim-tree.lua",
-  "nvim-treesitter/nvim-treesitter",
-  "windwp/nvim-ts-autotag",
   "nvim-tree/nvim-web-devicons",
+  "hrsh7th/nvim-cmp",
+  "hrsh7th/cmp-buffer",
+  "hrsh7th/cmp-path",
+  "hrsh7th/cmp-nvim-lsp",
+  "hrsh7th/cmp-nvim-lua",
+  "saadparwaiz1/cmp_luasnip",
+  "L3MON4D3/LuaSnip",
+  "rafamadriz/friendly-snippets",
+  "windwp/nvim-autopairs",
+  "mattn/emmet-vim",
+  "windwp/nvim-ts-autotag",
+  "folke/ts-comments.nvim",
+  "mfussenegger/nvim-lint",
+  "folke/lazydev.nvim",
+  "stevearc/conform.nvim",
+  "lewis6991/gitsigns.nvim",
   "HiPhish/rainbow-delimiters.nvim",
-  "folke/ts-comments.nvim"
+  "lukas-reineke/indent-blankline.nvim",
+  "norcalli/nvim-colorizer.lua",
+  "ziontee113/color-picker.nvim",
+  "brenton-leighton/multiple-cursors.nvim",
+  "neovim/nvim-lspconfig",
+  "nvim-treesitter/nvim-treesitter"
 )
 
 foreach ($repo in $Plugins) {
@@ -194,30 +199,6 @@ foreach ($repo in $Plugins) {
   if (-not (Test-Path $dest)) {
     Write-Step "Cloning $repo..."
     & git clone --depth 1 "https://github.com/$repo.git" $dest --quiet
-  }
-}
-
-# Fetch prebuilt Windows Rust fuzzy DLL for blink.cmp so completions run at native speed
-$BlinkDir = Join-Path $OptDir "blink.cmp"
-$BlinkRelDir = Join-Path $BlinkDir "target\release"
-$BlinkDll = Join-Path $BlinkRelDir "libblink_cmp_fuzzy.dll"
-if ((Test-Path $BlinkDir) -and (-not (Test-Path $BlinkDll))) {
-  Write-Step "Fetching blink.cmp Windows Rust fuzzy library..."
-  if (-not (Test-Path $BlinkRelDir)) { New-Item -ItemType Directory -Path $BlinkRelDir -Force | Out-Null }
-  $ArchPattern = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "aarch64-pc-windows-msvc\.dll$" } else { "x86_64-pc-windows-msvc\.dll$" }
-  try {
-    $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/Saghen/blink.cmp/releases/latest" -Headers @{ "User-Agent" = "Minimal-Installer" } -TimeoutSec 15
-    $asset = $rel.assets | Where-Object { $_.name -match $ArchPattern } | Select-Object -First 1
-    if ($asset -and $asset.browser_download_url) {
-      Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $BlinkDll -UseBasicParsing -TimeoutSec 30
-      $verFile = Join-Path $BlinkRelDir "version"
-      if (Test-Path $verFile) { Remove-Item -Force $verFile -ErrorAction SilentlyContinue }
-      Write-Ok "Installed blink.cmp Windows native fuzzy matcher."
-    } else {
-      Write-Warn "No matching Windows DLL asset found; blink.cmp will use Lua fallback."
-    }
-  } catch {
-    Write-Warn "Could not download blink.cmp DLL (will use Lua fallback): $($_.Exception.Message)"
   }
 }
 

@@ -68,6 +68,16 @@ rm -rf "$HOME/.local/state/minimal"
 rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/minimal"
 echo -e "  ${GREEN}✔${RESET} Purged data, plugins, and cache"
 
+# 3b. Remove tool symlinks the installer created (only if they are symlinks,
+# so a user's own real binaries in ~/.local/bin are never deleted).
+for tool in nvim jdtls helm_ls sqls shfmt goimports; do
+  link="$HOME/.local/bin/$tool"
+  if [ -L "$link" ]; then
+    rm -f "$link"
+    echo -e "  ${GREEN}✔${RESET} Removed tool symlink: $link"
+  fi
+done
+
 # 4. Remove Desktop Integration & Icons
 APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 if [ -f "$APP_DIR/minimal.desktop" ]; then

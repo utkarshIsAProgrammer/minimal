@@ -263,6 +263,12 @@ provision_plugins() {
     "norcalli/nvim-colorizer.lua"
     "neovim/nvim-lspconfig"
     "nvim-treesitter/nvim-treesitter"
+    "lewis6991/gitsigns.nvim"
+    "HiPhish/rainbow-delimiters.nvim"
+    "folke/lazydev.nvim"
+    "mfussenegger/nvim-lint"
+    "folke/ts-comments.nvim"
+    "windwp/nvim-ts-autotag"
   )
 
   for item in "${opt_plugins[@]}"; do
@@ -314,7 +320,7 @@ provision_plugins() {
   fi
   mkdir -p "$DATA_DIR/site/queries"
 
-  log_success "All 20 editor plugins ready."
+  log_success "All editor plugins ready."
 }
 
 # 6b. Provision Language Tools (Java JDTLS, Tree-sitter CLI & Core Parsers)
