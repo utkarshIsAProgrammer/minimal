@@ -316,3 +316,23 @@ hl("RainbowOrangeBg", { bg = "#2b1022" })
 hl("RainbowGreenBg", { bg = "#0f2b1d" })
 hl("RainbowVioletBg", { bg = "#290f2b" })
 hl("RainbowCyanBg", { bg = "#2b1219" })
+
+-- Expose a compact main-color palette for theme selectors/previews
+do
+  local function pick(keys)
+    for _, k in ipairs(keys) do
+      if type(c[k]) == "string" then return c[k] end
+    end
+    return nil
+  end
+  vim.g.minimal_theme_palette = {
+    "#0c0712",
+    "#fce7f3",
+    "#f472b6",
+    "#ec4899",
+    "#fbcfe8",
+    "#c084fc",
+    "#fbbf24",
+    "#34d399",
+  }
+end

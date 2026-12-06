@@ -474,3 +474,23 @@ hl("dbui_tables", { fg = c.cyan, bold = true })
 hl("NotificationInfo", { fg = c.info })
 hl("NotificationWarning", { fg = c.warn })
 hl("NotificationError", { fg = c.error })
+
+-- Expose a compact main-color palette for theme selectors/previews
+do
+  local function pick(keys)
+    for _, k in ipairs(keys) do
+      if type(c[k]) == "string" then return c[k] end
+    end
+    return nil
+  end
+  vim.g.minimal_theme_palette = {
+    "#07070f",
+    "#e2ebf5",
+    "#00e5ff",
+    "#bf7af0",
+    "#38ef7d",
+    "#ffd166",
+    "#ff5ea0",
+    "#ff9f43",
+  }
+end

@@ -338,6 +338,13 @@ _G.reapply_all_icon_colors = function()
   pcall(vim.cmd, "redrawtabline")
 end
 
+_G.minimal_icons_set_theme = function(name)
+  local ok_icons, minimal_icons = pcall(require, "minimal_icons")
+  if ok_icons and minimal_icons.set_theme then
+    minimal_icons.set_theme(name or "signature")
+  end
+end
+
 _G.notify_lsp_watched_file = function(filepath, change_type)
   if not filepath or filepath == "" then return end
   local uri = vim.uri_from_fname(filepath)
@@ -528,6 +535,8 @@ _G.ensure_ui_chrome = function()
   local ok_icons, minimal_icons = pcall(require, "minimal_icons")
   if ok_icons then
     minimal_icons.setup_devicons()
+    local saved_theme = (_G.minimal_prefs or {}).iconTheme or "signature"
+    minimal_icons.set_theme(saved_theme)
   end
   local ok_tree, tree = pcall(require, "nvim-tree")
   if ok_tree then
@@ -923,6 +932,70 @@ _G.ensure_ui_chrome = function()
     vim.api.nvim_set_hl(0, "NvimTreeGitNew", { fg = add_c, bold = true })
     vim.api.nvim_set_hl(0, "NvimTreeGitDeleted", { fg = err_c })
     vim.api.nvim_set_hl(0, "NvimTreeGitRenamed", { fg = ren_c })
+
+    -- Sidebar selection/cursor line: derived from the active theme (mix of
+    -- Normal background and an accent) so it changes per theme, but shifted
+    -- so it is never identical to the editor's Visual selection color.
+    local function hex_to_rgb(h)
+      h = (h or ""):gsub("#", "")
+      if #h ~= 6 then return nil end
+      return tonumber(h:sub(1,2),16), tonumber(h:sub(3,4),16), tonumber(h:sub(5,6),16)
+    end
+    local function rgb_to_hex(r,g,b)
+      r = math.max(0, math.min(255, math.floor(r+0.5)))
+      g = math.max(0, math.min(255, math.floor(g+0.5)))
+      b = math.max(0, math.min(255, math.floor(b+0.5)))
+      return string.format("#%02x%02x%02x", r, g, b)
+    end
+    local function mix(h1, h2, t)
+      local r1,g1,b1 = hex_to_rgb(h1)
+      local r2,g2,b2 = hex_to_rgb(h2)
+      if not r1 or not r2 then return h1 end
+      return rgb_to_hex(r1*(1-t)+r2*t, g1*(1-t)+g2*t, b1*(1-t)+b2*t)
+    end
+
+    local vis_hl = vim.api.nvim_get_hl(0, { name = "Visual", link = false })
+    local norm_hl = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+    local fn_hl = vim.api.nvim_get_hl(0, { name = "Function", link = false })
+    local kw_hl = vim.api.nvim_get_hl(0, { name = "Keyword", link = false })
+    local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg) or (is_light and "#dce4f0" or "#3e4451")
+    local norm_bg = (norm_hl and norm_hl.bg) and string.format("#%06x", norm_hl.bg) or (is_light and "#f6f4ef" or "#1e222a")
+    local norm_fg = (norm_hl and norm_hl.fg) and string.format("#%06x", norm_hl.fg) or (is_light and "#1e2430" or "#e2ebf5")
+    local accent = (fn_hl and fn_hl.fg) and string.format("#%06x", fn_hl.fg)
+      or (kw_hl and kw_hl.fg) and string.format("#%06x", kw_hl.fg)
+      or (is_light and "#2468c8" or "#61afef")
+
+    -- Theme-aware tint: very subtle nudge of Normal bg toward the accent color
+    -- so the sidebar selection stays light and not distracting.
+    local sidebar_sel_bg = mix(norm_bg, accent, is_light and 0.06 or 0.08)
+    -- Guarantee it is not identical to the editor Visual selection color.
+    if sidebar_sel_bg:lower() == vis_bg:lower() then
+      sidebar_sel_bg = mix(norm_bg, accent, is_light and 0.12 or 0.14)
+    end
+    -- If still too close, fall back to a clearly distinct but light shifted tint.
+    if sidebar_sel_bg:lower() == vis_bg:lower() then
+      sidebar_sel_bg = is_light and "#eef2f7" or "#252a33"
+    end
+
+    vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
+    vim.api.nvim_set_hl(0, "NvimTreeCursorLineNr", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
+    pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursor", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
+    pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFile", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
+    pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFileHL", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
+
+    -- Terminal tab winbar highlights (theme-aware, distinct from editor selection).
+    local term_sel_bg = mix(norm_bg, accent, is_light and 0.22 or 0.30)
+    local term_bg = mix(norm_bg, norm_fg, is_light and 0.06 or 0.10)
+    local term_fg = is_light and "#354052" or "#a0aab8"
+    local term_sel_fg = is_light and "#111827" or "#f0f4f8"
+    -- keep selected terminal tab clearly different from editor Visual
+    if term_sel_bg:lower() == vis_bg:lower() then
+      term_sel_bg = mix(norm_bg, accent, is_light and 0.34 or 0.42)
+    end
+    vim.api.nvim_set_hl(0, "MinimalTermTabSelected", { bg = term_sel_bg, fg = term_sel_fg, bold = true })
+    vim.api.nvim_set_hl(0, "MinimalTermTab", { bg = term_bg, fg = term_fg })
+    vim.api.nvim_set_hl(0, "MinimalTermTabCloseSel", { bg = term_sel_bg, fg = is_light and "#b42334" or "#f38ba8" })
+    vim.api.nvim_set_hl(0, "MinimalTermTabClose", { bg = term_bg, fg = term_fg })
   end
   _G.apply_nvimtree_theme_highlights()
   if _G.reapply_all_icon_colors then
@@ -1149,101 +1222,143 @@ if ok_bufferline then
     local mod_fg = hex(warn_h, "fg", is_light and "#944a00" or "#fab387")
     local sep_fg = hex(border_h, "fg", is_light and "#dce2ec" or "#1c1f26")
 
+    -- Sidebar header text color (theme-aware)
+    local sidebar_header_fg = is_light and "#2c313c" or "#ffffff"
+
     return {
       fill = { bg = bar_bg },
-      background = { fg = muted_fg, bg = tab_bg },
-      buffer_visible = { fg = muted_fg, bg = tab_bg },
-      buffer_selected = { fg = is_light and norm_fg or "#ffffff", bg = sel_bg, bold = true, italic = false, underline = false },
-      close_button = { fg = muted_fg, bg = tab_bg },
-      close_button_visible = { fg = muted_fg, bg = tab_bg },
-      close_button_selected = { fg = close_sel_fg, bg = sel_bg },
-      modified = { fg = mod_fg, bg = tab_bg },
-      modified_visible = { fg = mod_fg, bg = tab_bg },
-      modified_selected = { fg = mod_fg, bg = sel_bg },
-      tab_selected = { fg = norm_fg, bg = sel_bg, bold = true },
-      separator = { fg = bar_bg, bg = tab_bg },
-      separator_selected = { fg = bar_bg, bg = sel_bg },
+      background = { fg = muted_fg, bg = "NONE" },
+      buffer_visible = { fg = muted_fg, bg = "NONE" },
+      buffer_selected = { fg = is_light and norm_fg or "#ffffff", bg = "NONE", bold = true, italic = false, underline = false },
+      close_button = { fg = muted_fg, bg = "NONE" },
+      close_button_visible = { fg = muted_fg, bg = "NONE" },
+      close_button_selected = { fg = close_sel_fg, bg = "NONE" },
+      modified = { fg = mod_fg, bg = "NONE" },
+      modified_visible = { fg = mod_fg, bg = "NONE" },
+      modified_selected = { fg = mod_fg, bg = "NONE" },
+      tab_selected = { fg = norm_fg, bg = "NONE", bold = true },
+      separator = { fg = bar_bg, bg = "NONE" },
+      separator_selected = { fg = bar_bg, bg = "NONE" },
       offset_separator = { fg = sep_fg, bg = bar_bg },
-      indicator_selected = { fg = accent_fg, bg = sel_bg },
+      indicator_selected = { fg = accent_fg, bg = "NONE" },
     }
   end
 
-  bufferline.setup({
-    options = {
-      mode = "buffers",
-      style_preset = bufferline.style_preset.default,
-      themable = true,
-      numbers = "none",
-      close_command = function(bufnr) _G.close_buffer(bufnr) end,
-      right_mouse_command = nil,
-      left_mouse_command = function(bufnr)
-        local ed = find_editor_win()
-        if ed then vim.api.nvim_set_current_win(ed) end
-        if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
-          pcall(vim.api.nvim_set_current_buf, bufnr)
-          pcall(vim.cmd, "startinsert")
-        end
-      end,
-      middle_mouse_command = function(bufnr) _G.close_buffer(bufnr) end,
-      indicator = {
-        style = "none",
-      },
-      buffer_close_icon = "󰅖",
-      modified_icon = "●",
-      close_icon = "",
-      left_trunc_marker = "‹",
-      right_trunc_marker = "›",
-      max_name_length = 22,
-      max_prefix_length = 12,
-      tab_size = 16,
-      diagnostics = false,
-      offsets = {
-        {
-          filetype = "NvimTree",
-          text = "  Explorer",
-          highlight = "Directory",
-          text_align = "left",
-          separator = true,
+  _G.sidebar_header_text = function()
+    local cwd = vim.fn.getcwd()
+    local name = vim.fn.fnamemodify(cwd, ":t")
+    if name == "" or name == "/" then name = cwd end
+
+    local branch = ""
+    local ok, result = pcall(vim.fn.system, "git -C " .. vim.fn.shellescape(cwd) .. " rev-parse --abbrev-ref HEAD 2>/dev/null")
+    if ok and result and result ~= "" then
+      branch = "   " .. vim.trim(result)
+    end
+
+    local sw = (_G.sidebar_width or 24) - 4
+    local total = vim.fn.strdisplaywidth(name) + vim.fn.strdisplaywidth(branch)
+    local pad = math.max(1, sw - total)
+    return name .. string.rep(" ", pad) .. branch
+  end
+
+  _G.setup_bufferline_with_header = function(header_text)
+    bufferline.setup({
+      options = {
+        mode = "buffers",
+        style_preset = bufferline.style_preset.default,
+        themable = true,
+        numbers = "none",
+        close_command = function(bufnr) _G.close_buffer(bufnr) end,
+        right_mouse_command = nil,
+        left_mouse_command = function(bufnr)
+          local ed = find_editor_win()
+          if ed then vim.api.nvim_set_current_win(ed) end
+          if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
+            pcall(vim.api.nvim_set_current_buf, bufnr)
+            pcall(vim.cmd, "startinsert")
+          end
+        end,
+        middle_mouse_command = function(bufnr) _G.close_buffer(bufnr) end,
+        indicator = {
+          style = "none",
         },
+        buffer_close_icon = "󰅖",
+        modified_icon = "●",
+        close_icon = "",
+        left_trunc_marker = "‹",
+        right_trunc_marker = "›",
+        max_name_length = 40,
+        max_prefix_length = 12,
+        tab_size = 34,
+        diagnostics = false,
+        offsets = {
+          {
+            filetype = "NvimTree",
+            text = header_text,
+            highlight = "sidebar_header",
+            text_align = "left",
+            separator = true,
+          },
+        },
+        color_icons = true,
+        get_element_icon = function(element)
+          local fname = vim.fn.fnamemodify(element.path, ":t")
+          local ext = vim.fn.fnamemodify(element.path, ":e")
+          local ok_m, m_icons = pcall(require, "minimal_icons")
+          if ok_m then
+            return m_icons.resolve_file_icon(fname, ext, element.filetype)
+          end
+          local ok_d, d = pcall(require, "nvim-web-devicons")
+          if not ok_d then return end
+          local icon, hl = d.get_icon(fname, ext, { default = true })
+          return icon, hl or "DevIconDefault"
+        end,
+        show_buffer_icons = true,
+        show_buffer_close_icons = true,
+        show_close_icon = false,
+        show_tab_indicators = true,
+        persist_buffer_sort = true,
+        separator_style = "none",
+        enforce_regular_tabs = false,
+        always_show_bufferline = true,
+        auto_toggle_bufferline = false,
+        hover = {
+          enabled = true,
+          delay = 200,
+          reveal = { "close" },
+        },
+        custom_filter = function(buf_number)
+          local bt = vim.bo[buf_number].buftype
+          local ft = vim.bo[buf_number].filetype
+          local is_home = vim.b[buf_number].is_homescreen or (ft == "minimal_home")
+          if bt == "terminal" or ft == "NvimTree" or is_home then
+            return false
+          end
+          return true
+        end,
       },
-      color_icons = true,
-      get_element_icon = function(element)
-        local fname = vim.fn.fnamemodify(element.path, ":t")
-        local ext = vim.fn.fnamemodify(element.path, ":e")
-        local ok_m, m_icons = pcall(require, "minimal_icons")
-        if ok_m then
-          return m_icons.resolve_file_icon(fname, ext, element.filetype)
-        end
-        local ok_d, d = pcall(require, "nvim-web-devicons")
-        if not ok_d then return end
-        local icon, hl = d.get_icon(fname, ext, { default = true })
-        return icon, hl or "DevIconDefault"
-      end,
-      show_buffer_icons = true,
-      show_buffer_close_icons = true,
-      show_close_icon = false,
-      show_tab_indicators = true,
-      persist_buffer_sort = true,
-      separator_style = "thin",
-      enforce_regular_tabs = false,
-      always_show_bufferline = true,
-      auto_toggle_bufferline = false,
-      hover = {
-        enabled = true,
-        delay = 200,
-        reveal = { "close" },
-      },
-      custom_filter = function(buf_number)
-        local bt = vim.bo[buf_number].buftype
-        local ft = vim.bo[buf_number].filetype
-        local is_home = vim.b[buf_number].is_homescreen or (ft == "minimal_home")
-        if bt == "terminal" or ft == "NvimTree" or is_home then
-          return false
-        end
-        return true
-      end,
-    },
-    highlights = get_bufferline_theme_highlights,
+      highlights = get_bufferline_theme_highlights,
+    })
+  end
+
+  _G.refresh_sidebar_header = function()
+    _G.setup_bufferline_with_header(_G.sidebar_header_text())
+  end
+
+  _G.setup_bufferline_with_header(_G.sidebar_header_text())
+
+  -- Refresh sidebar header (cwd basename + git branch) on directory/focus changes
+  local header_refresh_timer = nil
+  vim.api.nvim_create_autocmd({ "DirChanged", "VimEnter", "BufEnter", "FocusGained" }, {
+    callback = function()
+      if header_refresh_timer then
+        pcall(function() header_refresh_timer:stop(); header_refresh_timer:close() end)
+      end
+      header_refresh_timer = vim.defer_fn(function()
+        _G.refresh_sidebar_header()
+        header_refresh_timer = nil
+      end, 300)
+    end,
   })
 
   -- Sync BufferLine & slim separators with the active theme (light or dark)
@@ -1267,6 +1382,7 @@ if ok_bufferline then
     vim.api.nvim_set_hl(0, "WinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
     vim.api.nvim_set_hl(0, "VertSplit", { fg = sep_fg, bg = "NONE", bold = false })
     vim.api.nvim_set_hl(0, "NvimTreeWinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
+    vim.api.nvim_set_hl(0, "sidebar_header", { fg = sidebar_header_fg, bold = true })
   end
 
   vim.api.nvim_create_autocmd({ "ColorScheme", "VimEnter" }, {

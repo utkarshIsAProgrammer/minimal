@@ -9,23 +9,41 @@ local packadd_safe = _G.packadd_safe
 local find_editor_win = _G.find_editor_win
 
 -- 13. Word Navigation & Deletion Helpers
+-- All column math uses 0-indexed columns (nvim_win_set_cursor convention):
+--   col = 0  -> cursor before first char
+--   col = N  -> cursor after Nth char (0-indexed), before char at index N
+
+-- Move cursor to end of current/next word.
+-- Returns 0-indexed column AFTER the last char of the word (exclusive selection end).
 local function next_word_col(line, col)
-  if col >= #line then return nil end
   local len = #line
-  local idx = col + 1
-  local ch = line:sub(idx, idx)
-  if ch:match("%s") then
-    while idx <= len and line:sub(idx, idx):match("%s") do idx = idx + 1 end
-  elseif ch:match("[%w_]") then
-    while idx <= len and line:sub(idx, idx):match("[%w_]") do idx = idx + 1 end
-    while idx <= len and line:sub(idx, idx):match("%s") do idx = idx + 1 end
-  else
-    while idx <= len and not line:sub(idx, idx):match("[%w_]") and not line:sub(idx, idx):match("%s") do idx = idx + 1 end
-    while idx <= len and line:sub(idx, idx):match("%s") do idx = idx + 1 end
+  local idx = col + 1  -- 1-indexed char at/after cursor
+
+  -- Skip whitespace at/after cursor
+  while idx <= len and line:sub(idx, idx):match("%s") do
+    idx = idx + 1
   end
-  local target = idx - 1
-  if target > len then target = len end
-  return target
+  if idx > len then return nil end
+
+  local ch = line:sub(idx, idx)
+  if ch:match("[%w_]") then
+    -- We're on a word: skip to end of word
+    while idx <= len and line:sub(idx, idx):match("[%w_]") do
+      idx = idx + 1
+    end
+    return idx - 1  -- 0-indexed col after last word char
+  else
+    -- We're on a symbol: skip the symbol run
+    while idx <= len and not line:sub(idx, idx):match("[%w_]") and not line:sub(idx, idx):match("%s") do
+      idx = idx + 1
+    end
+    -- Skip whitespace after symbol
+    while idx <= len and line:sub(idx, idx):match("%s") do
+      idx = idx + 1
+    end
+    if idx > len then return nil end
+    return idx - 1
+  end
 end
 
 _G.delete_word_backward_str = function(str)
@@ -38,23 +56,40 @@ _G.delete_word_backward_str = function(str)
   end
 end
 
+-- Move cursor to start of current/previous word.
+-- Returns 0-indexed column BEFORE the first char of the word.
 local function prev_word_col(line, col)
   if col <= 0 then return nil end
-  local idx = col
+  local idx = col  -- 1-indexed char just before cursor
+
+  -- Skip whitespace backwards
   while idx > 0 and line:sub(idx, idx):match("%s") do
     idx = idx - 1
   end
   if idx <= 0 then return 0 end
-  local is_word = line:sub(idx, idx):match("[%w_]") ~= nil
-  while idx > 0 do
-    local c = line:sub(idx, idx)
-    if is_word then
-      if c:match("[%w_]") then idx = idx - 1 else break end
-    else
-      if not c:match("[%w_]") and not c:match("%s") then idx = idx - 1 else break end
+
+  if line:sub(idx, idx):match("[%w_]") then
+    -- We're on a word: skip to start of word
+    while idx > 0 and line:sub(idx, idx):match("[%w_]") do
+      idx = idx - 1
     end
+    return idx  -- 0-indexed col before first word char
+  else
+    -- We're on a symbol: skip the symbol run backwards
+    while idx > 0 and not line:sub(idx, idx):match("[%w_]") and not line:sub(idx, idx):match("%s") do
+      idx = idx - 1
+    end
+    -- Skip whitespace backwards
+    while idx > 0 and line:sub(idx, idx):match("%s") do
+      idx = idx - 1
+    end
+    if idx <= 0 then return 0 end
+    -- Skip word chars backwards to find start of previous word
+    while idx > 0 and line:sub(idx, idx):match("[%w_]") do
+      idx = idx - 1
+    end
+    return idx  -- 0-indexed col before first word char
   end
-  return idx
 end
 
 _G.move_word_right = function()
@@ -85,6 +120,64 @@ _G.move_word_left = function()
     end
   end
 end
+
+-- Word-selection motions for visual mode.
+-- Works with vim.opt.selection = "exclusive" (default):
+--   selection = [anchor, cursor), cursor is exclusive end.
+-- select_word_right: cursor moves to end of next word (after last char).
+-- select_word_left:  cursor moves to start of prev word (before first char).
+_G.select_word_right = function()
+  local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+  local line = vim.api.nvim_get_current_line()
+  local idx = col + 1
+  while idx <= #line and line:sub(idx, idx):match("%s") do idx = idx + 1 end
+  if idx > #line then return end
+  if line:sub(idx, idx):match("[%w_]") then
+    while idx <= #line and line:sub(idx, idx):match("[%w_]") do idx = idx + 1 end
+  else
+    idx = idx + 1
+  end
+  -- With exclusive selection: cursor at idx-1 (0-indexed col after last word char)
+  -- gives selection [anchor, idx-1) = all chars up to but not including idx-1.
+  -- Wait: exclusive means [anchor, cursor). To include char at position p, cursor must be p+1.
+  -- idx is 1-indexed position after last word char. So 0-indexed cursor = idx-1.
+  -- That puts cursor ON the last char, not after it. For exclusive, we need cursor = idx (1-indexed) = idx (0-indexed after conversion).
+  -- Actually: idx is 1-indexed. char at line:sub(idx, idx) is the first char AFTER the word.
+  -- 0-indexed column = idx - 1 puts cursor before that char = after last word char. ✓
+  vim.api.nvim_win_set_cursor(0, { row, math.min(idx - 1, #line) })
+end
+
+_G.select_word_left = function()
+  local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+  local line = vim.api.nvim_get_current_line()
+  if col <= 0 then return end
+  local idx = col  -- 1-indexed char just before cursor
+
+  -- Skip whitespace backwards
+  while idx > 0 and line:sub(idx, idx):match("%s") do idx = idx - 1 end
+  if idx <= 0 then return end
+
+  -- idx is at last non-whitespace char before cursor
+  if line:sub(idx, idx):match("[%w_]") then
+    -- Skip word chars backwards to find word start
+    while idx > 0 and line:sub(idx, idx):match("[%w_]") do idx = idx - 1 end
+    -- idx is 0-indexed col before first word char
+    vim.api.nvim_win_set_cursor(0, { row, idx })
+  else
+    -- On a symbol: skip symbol run backwards
+    while idx > 0 and not line:sub(idx, idx):match("[%w_]") and not line:sub(idx, idx):match("%s") do idx = idx - 1 end
+    -- Skip whitespace backwards
+    while idx > 0 and line:sub(idx, idx):match("%s") do idx = idx - 1 end
+    if idx <= 0 then
+      vim.api.nvim_win_set_cursor(0, { row, 0 })
+    else
+      -- Skip word chars backwards
+      while idx > 0 and line:sub(idx, idx):match("[%w_]") do idx = idx - 1 end
+      vim.api.nvim_win_set_cursor(0, { row, idx })
+    end
+  end
+end
+
 
 local function delete_word_backward()
   if not _G.is_editable_buffer(0) then return end
@@ -365,31 +458,59 @@ local function step_back_one_char(lnum, col)
   return 1
 end
 
+local function step_forward_one_char(lnum, col)
+  local line = vim.api.nvim_buf_get_lines(0, lnum - 1, lnum, false)[1] or ""
+  if #line == 0 then return col end
+  local char_idx = vim.fn.charidx(line, col - 1)
+  local next_idx = vim.fn.byteidx(line, char_idx + 1) + 1
+  if next_idx <= col then
+    next_idx = col + 1
+  end
+  if next_idx > #line + 1 then next_idx = #line + 1 end
+  return next_idx
+end
+
+-- Convert an exclusive visual selection to an inclusive one WITHOUT leaving
+-- visual mode. Leaving/re-entering visual mode (Esc + v) desyncs the
+-- multiple-cursors plugin, which reads the selection synchronously.
+local function step_forward_one_char(lnum, col)
+  local line = vim.api.nvim_buf_get_lines(0, lnum - 1, lnum, false)[1] or ""
+  if #line == 0 then return col end
+  local char_idx = vim.fn.charidx(line, col - 1)
+  local next_idx = vim.fn.byteidx(line, char_idx + 1) + 1
+  if next_idx <= col then
+    next_idx = col + 1
+  end
+  if next_idx > #line + 1 then next_idx = #line + 1 end
+  return next_idx
+end
+
+-- Convert an exclusive visual selection to an inclusive one WITHOUT leaving
+-- visual mode. Leaving/re-entering visual mode (Esc + v) desyncs the
+-- multiple-cursors plugin, which reads the selection synchronously.
 local function normalize_to_inclusive_visual()
   local m = vim.fn.mode()
-  if m == "v" or m == "V" then
-    if vim.o.selection == "exclusive" then
-      local vpos = vim.fn.getpos("v")
-      local cpos = vim.fn.getcurpos()
-      local v_lnum, v_col = vpos[2], vpos[3]
-      local c_lnum, c_col = cpos[2], cpos[3]
-      if c_lnum > v_lnum or (c_lnum == v_lnum and c_col > v_col) then
-        if c_col > 1 then
-          c_col = step_back_one_char(c_lnum, c_col)
-        end
-      elseif v_lnum > c_lnum or (v_lnum == c_lnum and v_col > c_col) then
-        if v_col > 1 then
-          v_col = step_back_one_char(v_lnum, v_col)
-        end
-      end
-      vim.opt.selection = "inclusive"
-      vim.cmd("normal! \27")
-      vim.fn.cursor({ v_lnum, v_col, 0, v_col })
-      vim.cmd("normal! v")
-      vim.fn.cursor({ c_lnum, c_col, 0, c_col })
-    else
-      vim.opt.selection = "inclusive"
+  if m ~= "v" and m ~= "V" then return end
+  if vim.o.selection == "inclusive" then return end
+  local vpos = vim.fn.getpos("v")
+  local cpos = vim.fn.getcurpos()
+  local v_lnum, v_col = vpos[2], vpos[3]
+  local c_lnum, c_col = cpos[2], cpos[3]
+  local forward = (c_lnum > v_lnum) or (c_lnum == v_lnum and c_col > v_col)
+  vim.opt.selection = "inclusive"
+  if forward then
+    -- cursor is one-past-end in exclusive mode; pull it back one char
+    if c_col > 1 then
+      c_col = step_back_one_char(c_lnum, c_col)
     end
+    vim.api.nvim_win_set_cursor(0, { c_lnum, c_col - 1 })
+  else
+    -- backward selection: anchor (v) is the exclusive end; extend it forward
+    -- one char so the last char is included, staying in visual mode via o-swap.
+    vim.cmd("normal! o")
+    local new_v_col = step_forward_one_char(v_lnum, v_col)
+    vim.api.nvim_win_set_cursor(0, { v_lnum, new_v_col - 1 })
+    vim.cmd("normal! o")
   end
 end
 
@@ -495,7 +616,20 @@ _G.multicursor_select_all = function()
 end
 
 -- 19. Keybindings & Complete Keyboard Safety
-local map = vim.keymap.set
+local _orig_map = vim.keymap.set
+local map = function(modes, lhs, rhs, opts)
+  opts = opts or {}
+  if type(rhs) == "function" then
+    local orig_cb = rhs
+    rhs = function(...)
+      local ok, err = pcall(orig_cb, ...)
+      if not ok then
+        -- swallow silently
+      end
+    end
+  end
+  return _orig_map(modes, lhs, rhs, opts)
+end
 
 -- Ctrl+C and Ctrl+X Line/Selection Behavior
 local function copy_action()
@@ -1260,14 +1394,13 @@ map("s", "<C-Right>", function()
 end, { desc = "Exit Selection and Jump Word Right" })
 
 -- Word Selection (Ctrl+Shift+Right / Ctrl+Shift+Left)
-map("i", "<C-S-Right>", "<C-o>v<cmd>lua _G.move_word_right()<cr><C-g>", { desc = "Select Word Right" })
-map("s", "<C-S-Right>", "<C-g><cmd>lua _G.move_word_right()<cr><C-g>", { desc = "Select Word Right" })
-map("i", "<C-S-Left>", "<C-o>v<cmd>lua _G.move_word_left()<cr><C-g>", { desc = "Select Word Left" })
-map("s", "<C-S-Left>", "<C-g><cmd>lua _G.move_word_left()<cr><C-g>", { desc = "Select Word Left" })
+map("i", "<C-S-Right>", "<C-o>v<cmd>lua _G.select_word_right()<cr><C-g>", { desc = "Select Word Right" })
+map("s", "<C-S-Right>", "<C-g><cmd>lua _G.select_word_right()<cr><C-g>", { desc = "Select Word Right" })
+map("i", "<C-S-Left>", "<C-o>v<cmd>lua _G.select_word_left()<cr><C-g>", { desc = "Select Word Left" })
+map("s", "<C-S-Left>", "<C-g><cmd>lua _G.select_word_left()<cr><C-g>", { desc = "Select Word Left" })
 
 -- Word Deletion (Ctrl+Backspace & Ctrl+Delete across all modes)
 map({ "i", "n", "s" }, "<C-BS>", delete_word_backward, { desc = "Delete Word Backward" })
-map({ "i", "n", "s" }, "<C-BackSpace>", delete_word_backward, { desc = "Delete Word Backward" })
 map({ "i", "n", "s" }, "<C-BackSpace>", delete_word_backward, { desc = "Delete Word Backward" })
 map({ "i", "n", "s" }, "<M-BS>", delete_word_backward, { desc = "Delete Word Backward" })
 map({ "i", "n", "s" }, "<M-BackSpace>", delete_word_backward, { desc = "Delete Word Backward" })
@@ -1389,8 +1522,8 @@ end, { desc = "Find & Replace in File" })
 
 -- Quick Open (Ctrl+P), Command Palette (Ctrl+Shift+P), Document Symbols (Ctrl+Shift+O)
 map({ "i", "n", "v", "s", "t" }, "<C-p>", function() _G.open_file_finder("") end, { desc = "Quick Open Files & Commands" })
-map({ "i", "n", "v", "s", "t" }, "<C-S-p>", function() _G.open_file_finder(">") end, { desc = "Command Palette" })
-map({ "i", "n", "v", "s", "t" }, "<C-S-P>", function() _G.open_file_finder(">") end, { desc = "Command Palette" })
+map({ "i", "n", "v", "s", "t" }, "<C-S-p>", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, { desc = "Keyboard Shortcuts (All Keybinds)" })
+map({ "i", "n", "v", "s", "t" }, "<C-S-P>", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, { desc = "Keyboard Shortcuts (All Keybinds)" })
 map({ "i", "n", "v", "s" }, "<C-S-o>", function() _G.open_file_finder("@") end, { desc = "Go to Symbol in File" })
 map({ "i", "n", "v", "s" }, "<C-S-O>", function() _G.open_file_finder("@") end, { desc = "Go to Symbol in File" })
 
@@ -1509,7 +1642,14 @@ map({ "i", "n", "v", "s" }, "<M-Enter>", function() _G.show_code_actions() end, 
 map({ "i", "n", "v", "s" }, "<A-Enter>", function() _G.show_code_actions() end, { desc = "Quick-Fix & Code Actions" })
 
 -- Instant Symbol Rename (F2 / Ctrl+Shift+R)
-map({ "i", "n", "v", "s" }, "<F2>", function() _G.rename_symbol() end, { desc = "Rename Symbol" })
+map({ "i", "n", "v", "s", "t" }, "<F2>", function()
+  local cur = vim.api.nvim_get_current_buf()
+  if cur and vim.api.nvim_buf_is_valid(cur) and vim.bo[cur].buftype == "terminal" and _G.rename_terminal_tab then
+    _G.rename_terminal_tab()
+  else
+    _G.rename_symbol()
+  end
+end, { desc = "Rename Symbol / Terminal Tab" })
 map({ "i", "n", "v", "s" }, "<C-S-r>", function() _G.rename_symbol() end, { desc = "Rename Symbol" })
 map({ "i", "n", "v", "s" }, "<C-S-R>", function() _G.rename_symbol() end, { desc = "Rename Symbol" })
 
@@ -1527,10 +1667,10 @@ map({ "i", "n", "v", "s", "t" }, "<C-k><C-V>", function() _G.toggle_markdown_pre
 map({ "i", "n", "v", "s", "t" }, "<C-k>V", function() _G.toggle_markdown_preview() end, { desc = "Markdown Live Preview" })
 
 -- Theme Picker (Ctrl+K Ctrl+T / Ctrl+K t) Like VS Code
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-t>", _G.open_theme_picker, { desc = "Color Theme Picker" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>t", _G.open_theme_picker, { desc = "Color Theme Picker" })
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-T>", _G.open_theme_picker, { desc = "Color Theme Picker" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>T", _G.open_theme_picker, { desc = "Color Theme Picker" })
+map({ "i", "n", "v", "s", "t" }, "<C-k><C-t>", function() if _G.open_theme_picker then _G.open_theme_picker() end end, { desc = "Color Theme Picker" })
+map({ "i", "n", "v", "s", "t" }, "<C-k>t", function() if _G.open_theme_picker then _G.open_theme_picker() end end, { desc = "Color Theme Picker" })
+map({ "i", "n", "v", "s", "t" }, "<C-k><C-T>", function() if _G.open_theme_picker then _G.open_theme_picker() end end, { desc = "Color Theme Picker" })
+map({ "i", "n", "v", "s", "t" }, "<C-k>T", function() if _G.open_theme_picker then _G.open_theme_picker() end end, { desc = "Color Theme Picker" })
 
 -- Desktop Fonts Picker (Ctrl+Shift+K+T / Ctrl+Shift+K t / Ctrl+K Ctrl+Shift+T)
 for _, pfx in ipairs({ "<C-S-k>", "<C-S-K>" }) do
@@ -1547,10 +1687,11 @@ map({ "i", "n", "v", "s", "t" }, "<C-k><C-o>", _G.open_folder_picker, { desc = "
 map({ "i", "n", "v", "s", "t" }, "<C-k>o", _G.open_folder_picker, { desc = "Open Folder" })
 map({ "i", "n", "v", "s", "t" }, "<C-k><C-O>", _G.open_folder_picker, { desc = "Open Folder" })
 map({ "i", "n", "v", "s", "t" }, "<C-k>O", _G.open_folder_picker, { desc = "Open Folder" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>", "<nop>", { desc = "Chord Prefix (No Digraph)" })
 
 -- Keyboard Shortcuts Panel (Ctrl+Shift+P is now Command Palette; shortcuts sheet available via :Keybindings or Command Palette)
 vim.api.nvim_create_user_command("Keybindings", function() _G.open_keybindings_panel() end, {})
+vim.api.nvim_create_user_command("ThemePicker", function() if _G.open_theme_picker then _G.open_theme_picker() end end, {})
+vim.api.nvim_create_user_command("Themes", function() if _G.open_theme_picker then _G.open_theme_picker() end end, {})
 
 -- Interactive Settings Menu (Ctrl+, / Alt+, / :Settings / :Preferences)
 _G.open_settings_menu = function(category)
@@ -1600,6 +1741,7 @@ end
 map({ "i", "n", "v", "s" }, "<C-S-m>", function() _G.open_problems_panel() end, { desc = "Open Problems Panel" })
 map({ "i", "n", "v", "s" }, "<C-S-M>", function() _G.open_problems_panel() end, { desc = "Open Problems Panel" })
 map({ "i", "n", "v", "s" }, "<C-S-g>", function() _G.open_git_panel() end, { desc = "Open Git Changes Panel" })
+map({ "i", "n", "v", "s" }, "<C-S-t>", function() if _G.open_todo_panel then _G.open_todo_panel() end end, { desc = "Open Todo Panel" })
 map({ "i", "n", "v", "s" }, "<C-S-G>", function() _G.open_git_panel() end, { desc = "Open Git Changes Panel" })
 vim.api.nvim_create_user_command("Problems", function(opts)
   _G.open_problems_panel(opts and opts.args == "file" and { scope = "file" } or nil)
@@ -1685,11 +1827,6 @@ map({ "i", "n", "v", "s", "t" }, "<M-K>", _G.kill_active_terminal, { desc = "Kil
 map({ "i", "n", "v", "s", "t" }, "<M-S-k>", _G.kill_active_terminal, { desc = "Kill Active Terminal Instance" })
 map({ "i", "n", "v", "s", "t" }, "<M-S-K>", _G.kill_active_terminal, { desc = "Kill Active Terminal Instance" })
 
--- Visual Color Picker: Alt+C / Ctrl+Shift+C opens interactive colorpicker (color-picker.nvim)
-map({ "i", "n", "v", "s" }, "<M-c>", _G.open_color_picker, { desc = "Visual Color Picker" })
-map({ "i", "n", "v", "s" }, "<C-S-c>", _G.open_color_picker, { desc = "Visual Color Picker" })
-map({ "i", "n", "v", "s" }, "<C-S-C>", _G.open_color_picker, { desc = "Visual Color Picker" })
-
 -- Smart PageDown and PageUp Navigation (VS Code behavior)
 map({ "i", "n", "v", "s" }, "<PageDown>", _G.smart_page_down, { desc = "Smart Page Down" })
 map({ "i", "n", "v", "s" }, "<PgDn>", _G.smart_page_down, { desc = "Smart Page Down" })
@@ -1728,8 +1865,39 @@ map({ "n", "i", "s", "v" }, "<C-S-l>", _G.multicursor_select_all, { desc = "Sele
 map({ "n", "i", "s", "v" }, "<C-S-L>", _G.multicursor_select_all, { desc = "Select All Occurrences (Multi-Edit)" })
 map({ "n", "i", "s", "v" }, "<C-k><C-d>", "<cmd>MultipleCursorsJumpNextMatch<cr>", { desc = "Skip Match and Jump to Next" })
 
-map({ "n", "i", "s", "v" }, "<C-LeftMouse>", "<cmd>MultipleCursorsMouseAddDelete<cr>", { desc = "Add/Remove Cursor at Mouse Click" })
-map({ "n", "i", "s", "v" }, "<M-LeftMouse>", "<cmd>MultipleCursorsMouseAddDelete<cr>", { desc = "Add/Remove Cursor at Mouse Click" })
+-- Alt+Click / Ctrl+Click: Add or remove cursor at mouse position (VS Code parity)
+-- Uses the multiple-cursors plugin API directly for reliability.
+_G.mc_mouse_add_cursor = function()
+  ensure_multicursor()
+  local mp = vim.fn.getmousepos()
+  if not mp or mp.winid <= 0 or not vim.api.nvim_win_is_valid(mp.winid) then return end
+  local target_buf = vim.api.nvim_win_get_buf(mp.winid)
+  local target_bt = vim.bo[target_buf].buftype
+  local target_ft = vim.bo[target_buf].filetype
+  if target_bt == "terminal" then return end
+  if target_ft == "NvimTree" then
+    pcall(vim.api.nvim_set_current_win, mp.winid)
+    return
+  end
+  pcall(vim.api.nvim_set_current_win, mp.winid)
+  if mp.line > 0 then
+    local col = math.max(0, (mp.column or 1) - 1)
+    pcall(vim.api.nvim_win_set_cursor, mp.winid, { mp.line, col })
+  end
+  -- Toggle cursor at this position using multiple-cursors
+  local ok, mcp = pcall(require, "multiple-cursors")
+  if ok then
+    pcall(vim.cmd, "MultipleCursorsMouseAddDelete")
+  else
+    -- Fallback: just place cursor
+    vim.cmd("startinsert")
+  end
+end
+
+map({ "n", "i", "s", "v" }, "<M-LeftMouse>", _G.mc_mouse_add_cursor, { desc = "Alt+Click: Add/Remove Cursor" })
+map({ "n", "i", "s", "v" }, "<A-LeftMouse>", _G.mc_mouse_add_cursor, { desc = "Alt+Click: Add/Remove Cursor" })
+map({ "n", "i", "s", "v" }, "<C-LeftMouse>", _G.mc_mouse_add_cursor, { desc = "Ctrl+Click: Add/Remove Cursor" })
+
 map({ "n", "v", "s", "x" }, "<M-S-i>", "<cmd>MultipleCursorsAddVisualArea<cr>", { desc = "Add Cursors to Ends of Selected Lines" })
 map({ "n", "v", "s", "x" }, "<M-S-I>", "<cmd>MultipleCursorsAddVisualArea<cr>", { desc = "Add Cursors to Ends of Selected Lines" })
 

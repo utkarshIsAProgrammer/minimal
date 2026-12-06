@@ -703,62 +703,15 @@ _G.open_quick_fix_spell = function()
 end
 
 
--- Visual Interactive Color Picker (lazy-initialized on demand)
+-- Visual Interactive Color Picker (disabled - removed per user request)
 local cp_configured = false
 local function ensure_color_picker()
-  if cp_configured then return end
-  cp_configured = true
-  packadd_safe("color-picker.nvim")
-  local ok_cp, color_picker = pcall(require, "color-picker")
-  if ok_cp then
-    color_picker.setup({
-      border = "rounded",
-      keymap = {
-        ["<Left>"] = "<Plug>ColorPickerSlider1Decrease",
-        ["<Right>"] = "<Plug>ColorPickerSlider1Increase",
-        ["<Up>"] = "k",
-        ["<Down>"] = "j",
-        ["<CR>"] = "<Plug>ColorPickerApplyColor",
-        ["<Esc>"] = "<Plug>ColorPickerCloseColorPicker",
-        ["q"] = "<Plug>ColorPickerCloseColorPicker",
-      },
-    })
-  end
+  -- disabled
 end
 
 _G.open_color_picker = function()
-  ensure_color_picker()
-  local picker_closed = false
-  local function close_cp()
-    if picker_closed then return end
-    picker_closed = true
-    if _G.clear_active_menu then
-      _G.clear_active_menu(close_cp)
-    end
-  end
-  if _G.register_active_menu then
-    _G.register_active_menu(close_cp)
-  end
-  local aug = vim.api.nvim_create_augroup("MinimalColorPickerCleanup", { clear = true })
-  vim.api.nvim_create_autocmd({ "BufWipeout", "BufUnload" }, {
-    group = aug,
-    callback = function(ev)
-      if vim.bo[ev.buf] and vim.bo[ev.buf].filetype == "color-picker" then
-        close_cp()
-        pcall(vim.api.nvim_del_augroup_by_id, aug)
-      end
-    end,
-  })
-  vim.cmd("stopinsert")
-  local ok = pcall(vim.cmd, "PickColorInsert")
-  if not ok then
-    ok = pcall(vim.cmd, "PickColor")
-  end
-  if not ok then
-    close_cp()
-  end
+  -- disabled
 end
-
 
 -- =============================================================================
 -- KEYBOARD SHORTCUTS PALETTE (Ctrl+Shift+P) WITH REAL-TIME SEARCHBAR
@@ -858,8 +811,8 @@ _G.open_keybindings_panel = function()
   vim.bo[buf].undolevels = -1
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
-  local width = math.min(66, math.max(46, ui.width - 6))
-  local height = math.min(18, math.max(8, ui.height - 6))
+  local width = math.min(96, math.max(72, ui.width - 6))
+  local height = math.min(24, math.max(10, ui.height - 6))
   local row = math.max(1, math.floor((ui.height - height) / 3))
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
@@ -923,7 +876,7 @@ _G.open_keybindings_panel = function()
       local inner_w = width - 6
       for _, it in ipairs(matches) do
         local key_str = it.key
-        local key_col_w = 18
+        local key_col_w = 24
         if #key_str > key_col_w - 1 then key_str = key_str:sub(1, key_col_w - 1) end
         local cat_str = (it.cat or ""):gsub("%s*%(.*%)", "")
         if #cat_str > 12 then cat_str = cat_str:sub(1, 12) end

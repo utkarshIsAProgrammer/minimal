@@ -393,6 +393,157 @@ local function update_terminal_title()
   end
 end
 
+-- Rename the terminal tab (integrated terminal instance) of the terminal buffer
+-- that currently has focus. Bound to F2 while focused in an active terminal.
+_G.rename_terminal_tab = function()
+  local cur_buf = vim.api.nvim_get_current_buf()
+  if not (cur_buf and vim.api.nvim_buf_is_valid(cur_buf)) then return false end
+  if vim.bo[cur_buf].buftype ~= "terminal" then return false end
+  local inst, inst_idx
+  if _G.term_instances then
+    for i, t in ipairs(_G.term_instances) do
+      if t.buf == cur_buf then inst = t; inst_idx = i; break end
+    end
+  end
+  if not inst then return false end
+  local cur_name = inst.name or "Git Bash"
+  local origin_win = vim.api.nvim_get_current_win()
+
+  -- Fallback to the standard floating prompt if the terminal window is unavailable.
+  if not (term_win and vim.api.nvim_win_is_valid(term_win)) then
+    vim.ui.input({ prompt = "Rename terminal tab: ", default = cur_name }, function(new_name)
+      if new_name and new_name ~= "" and new_name ~= cur_name then
+        inst.name = new_name
+        if vim.api.nvim_buf_is_valid(cur_buf) and vim.api.nvim_buf_get_name(cur_buf) == "" then
+          pcall(vim.api.nvim_buf_set_name, cur_buf, new_name)
+        end
+      end
+      vim.schedule(function()
+        local target = (origin_win and vim.api.nvim_win_is_valid(origin_win)) and origin_win or term_win
+        if target and vim.api.nvim_win_is_valid(target) then
+          pcall(vim.api.nvim_set_current_win, target)
+          local b = vim.api.nvim_win_get_buf(target)
+          if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "terminal" then
+            pcall(vim.cmd, "startinsert")
+          end
+        end
+        if term_win and vim.api.nvim_win_is_valid(term_win) then
+          vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+        end
+      end)
+    end)
+    return true
+  end
+
+  -- Compute the display column of the active terminal tab inside the winbar.
+  local prefix_width = 0
+  for i = 1, (inst_idx or 1) - 1 do
+    local t = _G.term_instances[i]
+    local nm = (t and t.name) or "Git Bash"
+    local tab_text = "   " .. i .. ": " .. nm .. "   "
+    prefix_width = prefix_width + vim.fn.strdisplaywidth(tab_text) + 1
+  end
+
+  local wpos = vim.api.nvim_win_get_position(term_win)
+  local float_row = math.max(0, wpos[1] - 1)
+  local float_col = wpos[2] + prefix_width
+
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.b[buf].is_picker = true
+  vim.bo[buf].buftype = "nofile"
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].swapfile = false
+
+  local width = math.max(16, #cur_name + 6)
+  local height = 1
+  local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
+  if float_col + width > ui.width then
+    float_col = math.max(0, ui.width - width - 2)
+  end
+
+  local closed = false
+  local win
+  local function close_float()
+    if closed then return end
+    closed = true
+    if win and vim.api.nvim_win_is_valid(win) then
+      pcall(vim.api.nvim_win_close, win, true)
+    end
+  end
+
+  local function restore_terminal_focus()
+    vim.schedule(function()
+      local target = (origin_win and vim.api.nvim_win_is_valid(origin_win)) and origin_win or term_win
+      if target and vim.api.nvim_win_is_valid(target) then
+        pcall(vim.api.nvim_set_current_win, target)
+        local b = vim.api.nvim_win_get_buf(target)
+        if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "terminal" then
+          pcall(vim.cmd, "startinsert")
+        end
+      end
+      if term_win and vim.api.nvim_win_is_valid(term_win) then
+        vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+      end
+    end)
+  end
+
+  win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    row = float_row,
+    col = float_col,
+    width = width,
+    height = height,
+    style = "minimal",
+    border = "rounded",
+    title = " Rename ",
+    title_pos = "center",
+    zindex = 65,
+  })
+  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  vim.cmd("stopinsert")
+
+  local render
+  local sb = _G.make_searchbar(cur_name, function() if render then render() end end)
+
+  render = function()
+    if not (win and vim.api.nvim_win_is_valid(win)) then return end
+    local disp = sb.get_display_line("", "")
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { disp })
+    vim.bo[buf].modifiable = false
+  end
+
+  _G.bind_searchbar_keys(buf, sb)
+
+  local function commit()
+    local text = vim.trim(sb.get_text())
+    close_float()
+    if text ~= "" and text ~= cur_name then
+      inst.name = text
+      if vim.api.nvim_buf_is_valid(cur_buf) and vim.api.nvim_buf_get_name(cur_buf) == "" then
+        pcall(vim.api.nvim_buf_set_name, cur_buf, text)
+      end
+    end
+    restore_terminal_focus()
+  end
+
+  local function cancel()
+    close_float()
+    restore_terminal_focus()
+  end
+
+  vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", commit, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", cancel, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", cancel, { buffer = buf, nowait = true })
+
+  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = function()
+    if not closed then cancel() end
+  end })
+
+  render()
+  return true
+end
+
 _G.autosave_all_modified = function(force)
   if not force and _G.minimal_autosave_enabled == false then return end
   for _, b in ipairs(vim.api.nvim_list_bufs()) do
@@ -414,6 +565,11 @@ _G.autosave_all_modified = function(force)
 end
 
 _G.new_terminal = function()
+  local _prefs = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  if _prefs.showTerminalBar == false then
+    vim.notify("Terminal drawer is disabled (Settings → Show Terminal Bar)", vim.log.levels.WARN)
+    return
+  end
   if vim.g.minimal_mc_active and _G.handle_escape then
     pcall(_G.handle_escape)
   end
@@ -441,8 +597,12 @@ _G.new_terminal = function()
       local ok_fc, fc_raw = pcall(vim.fn.readfile, st_file)
       if ok_fc and fc_raw and #fc_raw > 0 then
         local ok_jd, fc_data = pcall(vim.fn.json_decode, table.concat(fc_raw, "\n"))
-        if ok_jd and type(fc_data) == "table" and fc_data.terminal_shell then
-          shell_pref = fc_data.terminal_shell
+        if ok_jd and type(fc_data) == "table" then
+          if type(fc_data.terminal) == "table" and fc_data.terminal.shell then
+            shell_pref = fc_data.terminal.shell
+          elseif fc_data.terminal_shell then
+            shell_pref = fc_data.terminal_shell
+          end
         end
       end
     end
@@ -458,6 +618,21 @@ _G.new_terminal = function()
       cmd = { "cmd.exe" }
     end
   else
+    local shell_pref = "auto"
+    local st_file = vim.fn.stdpath("state") .. "/font_config.json"
+    if vim.fn.filereadable(st_file) == 1 then
+      local ok_fc, fc_raw = pcall(vim.fn.readfile, st_file)
+      if ok_fc and fc_raw and #fc_raw > 0 then
+        local ok_jd, fc_data = pcall(vim.fn.json_decode, table.concat(fc_raw, "\n"))
+        if ok_jd and type(fc_data) == "table" then
+          if type(fc_data.terminal) == "table" and fc_data.terminal.shell then
+            shell_pref = fc_data.terminal.shell
+          elseif fc_data.terminal_shell then
+            shell_pref = fc_data.terminal_shell
+          end
+        end
+      end
+    end
     local rc_file = vim.fn.stdpath("config") .. "/terminal_rc.sh"
     if vim.fn.filereadable(rc_file) == 0 then
       local fallback_rc = vim.fn.expand("~/.config/nvim/terminal_rc.sh")
@@ -466,23 +641,31 @@ _G.new_terminal = function()
       end
     end
     local bash_hist = vim.fn.expand("~/.bash_history")
-    cmd = {
-      "/usr/bin/env",
-      "-u", "KITTY_PID",
-      "-u", "KITTY_WINDOW_ID",
-      "-u", "KITTY_PUBLIC_KEY",
-      "-u", "KITTY_INSTALLATION_DIR",
-      "-u", "TERMINFO",
-      "-u", "STARSHIP_SHELL",
-      "-u", "ZDOTDIR",
-      "-u", "ZSH_AUTOSUGGEST_STRATEGY",
-      "SHELL=/bin/bash",
-      "HISTFILE=" .. bash_hist,
-      "TERM=xterm-256color",
-      "COLORTERM=truecolor",
-      "HYDE_ACTIVATED=1",
-      "/bin/bash", "--rcfile", rc_file, "-i",
-    }
+    local shell_pref2 = shell_pref
+    if shell_pref2 == "auto" then shell_pref2 = "bash" end
+    if shell_pref2 == "zsh" and vim.fn.executable("/usr/bin/zsh") == 1 then
+      cmd = { "/usr/bin/zsh", "-i" }
+    elseif shell_pref2 == "sh" and vim.fn.executable("/bin/sh") == 1 then
+      cmd = { "/bin/sh", "-i" }
+    else
+      cmd = {
+        "/usr/bin/env",
+        "-u", "KITTY_PID",
+        "-u", "KITTY_WINDOW_ID",
+        "-u", "KITTY_PUBLIC_KEY",
+        "-u", "KITTY_INSTALLATION_DIR",
+        "-u", "TERMINFO",
+        "-u", "STARSHIP_SHELL",
+        "-u", "ZDOTDIR",
+        "-u", "ZSH_AUTOSUGGEST_STRATEGY",
+        "SHELL=/bin/bash",
+        "HISTFILE=" .. bash_hist,
+        "TERM=xterm-256color",
+        "COLORTERM=truecolor",
+        "HYDE_ACTIVATED=1",
+        "/bin/bash", "--rcfile", rc_file, "-i",
+      }
+    end
   end
   vim.fn.termopen(cmd)
   vim.b[new_buf].is_picker = nil
@@ -599,7 +782,40 @@ _G.new_terminal = function()
   vim.keymap.set("t", "<C-End>", function() send_term("\x05") end, { buffer = new_buf, nowait = true, silent = true })
 
   local inst_idx = #_G.term_instances + 1
-  table.insert(_G.term_instances, { buf = new_buf, name = "Git Bash" })
+  local term_name = "Terminal"
+  do
+    local shell_pref = "auto"
+    local st_file = vim.fn.stdpath("state") .. "/font_config.json"
+    if vim.fn.filereadable(st_file) == 1 then
+      local ok_fc, fc_raw = pcall(vim.fn.readfile, st_file)
+      if ok_fc and fc_raw and #fc_raw > 0 then
+        local ok_jd, fc_data = pcall(vim.fn.json_decode, table.concat(fc_raw, "\n"))
+        if ok_jd and type(fc_data) == "table" then
+          if type(fc_data.terminal) == "table" and fc_data.terminal.shell then
+            shell_pref = tostring(fc_data.terminal.shell)
+          elseif fc_data.terminal_shell then
+            shell_pref = tostring(fc_data.terminal_shell)
+          end
+        end
+      end
+    end
+    if shell_pref == "auto" then
+      if vim.fn.has("win32") == 1 then
+        if vim.fn.executable("pwsh.exe") == 1 then shell_pref = "pwsh"
+        elseif vim.fn.executable("powershell.exe") == 1 then shell_pref = "powershell"
+        else shell_pref = "cmd" end
+      else
+        shell_pref = "bash"
+      end
+    end
+    local name_map = {
+      bash = "Bash", zsh = "Zsh", sh = "Sh",
+      pwsh = "PowerShell", powershell = "PowerShell", cmd = "Command Prompt",
+      auto = "Terminal",
+    }
+    term_name = name_map[shell_pref] or shell_pref
+  end
+  table.insert(_G.term_instances, { buf = new_buf, name = term_name })
   _G.active_term_idx = inst_idx
 
   vim.api.nvim_create_autocmd("TermClose", {
@@ -703,7 +919,31 @@ vim.api.nvim_create_autocmd("WinResized", {
   end,
 })
 
+_G.close_terminal_drawer = function()
+  clean_terminal_instances()
+  if is_valid_win(term_win) then
+    local h = vim.api.nvim_win_get_height(term_win)
+    if h and h > 2 then
+      persist_terminal_height(h)
+    end
+    local closed_win = term_win
+    term_win = nil
+    local ed = find_editor_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      pcall(vim.api.nvim_set_current_win, ed)
+    end
+    if vim.api.nvim_win_is_valid(closed_win) then
+      pcall(vim.api.nvim_win_hide, closed_win)
+    end
+  end
+end
+
 _G.toggle_terminal = function()
+  local _prefs = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  if _prefs.showTerminalBar == false then
+    vim.notify("Terminal drawer is disabled (Settings → Show Terminal Bar)", vim.log.levels.WARN)
+    return
+  end
   if vim.g.minimal_mc_active and _G.handle_escape then
     pcall(_G.handle_escape)
   end

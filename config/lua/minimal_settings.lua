@@ -70,6 +70,9 @@ local function pref_item(spec)
       end
       if _G.save_minimal_prefs then _G.save_minimal_prefs() end
       if _G.apply_minimal_prefs then _G.apply_minimal_prefs(apply_opts) end
+      local msg_val = val
+      if type(val) == "boolean" then msg_val = val and "ON" or "OFF" end
+      vim.notify(string.format("%s: %s", spec.label or key, tostring(msg_val)), vim.log.levels.INFO)
     end,
     is_modified = function()
       local defs = _G.minimal_default_prefs or {}
@@ -103,8 +106,12 @@ end
 
 local function save_font_cfg(cfg)
   if not _G.FontEngine then return end
-  if _G.FontEngine.save_config then _G.FontEngine.save_config(cfg) end
-  if _G.FontEngine.apply_config then _G.FontEngine.apply_config(cfg) end
+  _G._minimal_settings_applying = true
+  pcall(function()
+    if _G.FontEngine.save_config then _G.FontEngine.save_config(cfg) end
+    if _G.FontEngine.apply_config then _G.FontEngine.apply_config(cfg) end
+  end)
+  _G._minimal_settings_applying = false
 end
 
 local function build_schema()
@@ -139,6 +146,7 @@ local function build_schema()
       desc = "Automatically match existing file indentation on open.",
       kind = "bool",
       pref_key = "detectIndentation",
+      apply_opts = { apply_indent_open = true },
     }),
     pref_item({
       id = "editor.wordWrap",
@@ -275,6 +283,15 @@ local function build_schema()
       desc = "Automatically format the document when saving.",
       kind = "bool",
       pref_key = "formatOnSave",
+    }),
+    pref_item({
+      id = "editor.formatUseEditorIndent",
+      category = "Editor",
+      label = "Use Editor Indent in Formatters",
+      desc = "Force formatters (Prettier, Stylua, shfmt) to use the current tab size/spaces even without a project config.",
+      kind = "bool",
+      pref_key = "formatUseEditorIndent",
+      apply_opts = { apply_indent_open = true },
     }),
     pref_item({
       id = "editor.autoImportsOnSave",
@@ -452,6 +469,14 @@ local function build_schema()
       pref_key = "explorerOpenOnSingleClick",
     }),
     pref_item({
+      id = "workbench.showStatusBar",
+      category = "Explorer",
+      label = "Show Status Bar",
+      desc = "Display bottom status bar with line/col, encoding, file size, and git branch.",
+      kind = "bool",
+      pref_key = "showStatusBar",
+    }),
+    pref_item({
       id = "explorer.compactIcons",
       category = "Explorer",
       label = "Compact File & Folder Icons",
@@ -467,6 +492,15 @@ local function build_schema()
       desc = "Display open file tabs along the top of the editor.",
       kind = "bool",
       pref_key = "showTopTabBar",
+    }),
+    pref_item({
+      id = "workbench.showTerminalBar",
+      category = "Explorer",
+      label = "Show Terminal Bar",
+      desc = "Allow opening the integrated terminal drawer (Ctrl+` / Ctrl+J).",
+      kind = "bool",
+      pref_key = "showTerminalBar",
+      apply_opts = { apply_font = true },
     }),
     {
       id = "explorer.scalePreset",
@@ -647,6 +681,7 @@ local function build_schema()
         local c = font_cfg()
         c.terminal.height = val
         save_font_cfg(c)
+        if _G.FontEngine and _G.FontEngine.apply_config then pcall(_G.FontEngine.apply_config, c) end
       end,
       is_modified = function() return (tonumber(font_cfg().terminal.height) or 24) ~= 24 end,
       reset = function()
@@ -674,6 +709,7 @@ local function build_schema()
         local c = font_cfg()
         c.terminal.shell = tostring(val)
         save_font_cfg(c)
+        if _G.FontEngine and _G.FontEngine.apply_config then pcall(_G.FontEngine.apply_config, c) end
       end,
       is_modified = function() return tostring(font_cfg().terminal.shell or "auto") ~= "auto" end,
       reset = function()
@@ -697,6 +733,7 @@ local function build_schema()
         local c = font_cfg()
         c.terminal.line_space = val
         save_font_cfg(c)
+        if _G.FontEngine and _G.FontEngine.apply_config then pcall(_G.FontEngine.apply_config, c) end
       end,
       is_modified = function() return (tonumber(font_cfg().terminal.line_space) or 0) ~= 0 end,
       reset = function()
@@ -768,26 +805,28 @@ local function build_schema()
       id = "editor.fontSize",
       category = "Appearance",
       label = "Font Size",
-      desc = "Global Neovide font size across editor, tabs, and sidebar.",
-      kind = "enum",
-      options = function()
-        local out = {}
-        local sizes = (_G.FontEngine and _G.FontEngine.font_sizes) or { "11", "11.5", "12" }
-        for _, sz in ipairs(sizes) do
-          table.insert(out, { value = sz, label = sz .. " pt" })
-        end
-        return out
-      end,
-      get = function() return tostring(font_cfg().editor.size or "11.5") end,
+      desc = "Global Neovide font size across editor, tabs, and sidebar (clamped to 8–30 pt).",
+      kind = "number",
+      min = 8,
+      max = 30,
+      step = 0.5,
+      unit = "pt",
+      get = function() return tonumber(font_cfg().editor.size or "11.5") end,
       set = function(val)
         local c = font_cfg()
-        c.editor.size = tostring(val)
+        local n = tonumber(val) or 11.5
+        n = math.max(8, math.min(30, n))
+        c.editor.size = string.format(n % 1 == 0 and "%.0f" or "%.1f", n)
+        c.size = c.editor.size
         save_font_cfg(c)
       end,
-      is_modified = function() return tostring(font_cfg().editor.size or "11.5") ~= "11.5" end,
+      is_modified = function()
+        return math.abs((tonumber(font_cfg().editor.size) or 11.5) - 11.5) > 0.001
+      end,
       reset = function()
         local c = font_cfg()
         c.editor.size = "11.5"
+        c.size = "11.5"
         save_font_cfg(c)
       end,
     },
@@ -841,6 +880,46 @@ local function build_schema()
         local c = font_cfg()
         c.editor.line_space = 0
         save_font_cfg(c)
+      end,
+    },
+    {
+      id = "workbench.iconTheme",
+      category = "Appearance",
+      label = "Icon Theme",
+      desc = "Choose the file icon theme used in the sidebar and tabs.",
+      kind = "enum",
+      options = {
+        { value = "signature", label = "Signature" },
+        { value = "vivid", label = "Vivid" },
+      },
+      get = function()
+        local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+        return p.iconTheme or "signature"
+      end,
+      set = function(val)
+        _G.minimal_prefs = _G.minimal_prefs or {}
+        _G.minimal_prefs.iconTheme = val
+        if _G.save_minimal_prefs then _G.save_minimal_prefs() end
+        if _G.FontEngine and _G.FontEngine.apply_config then
+          local c = font_cfg()
+          _G.FontEngine.apply_config(c)
+        end
+        if _G.minimal_icons_set_theme then
+          _G.minimal_icons_set_theme(val)
+        end
+        vim.notify("Icon Theme: " .. val, vim.log.levels.INFO)
+      end,
+      is_modified = function()
+        local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+        return (p.iconTheme or "signature") ~= "signature"
+      end,
+      reset = function()
+        _G.minimal_prefs = _G.minimal_prefs or {}
+        _G.minimal_prefs.iconTheme = "signature"
+        if _G.save_minimal_prefs then _G.save_minimal_prefs() end
+        if _G.minimal_icons_set_theme then
+          _G.minimal_icons_set_theme("signature")
+        end
       end,
     },
     pref_item({
@@ -1009,8 +1088,22 @@ function M.open(initial_cat)
   pcall(function() vim.wo[win].winblend = 6 end)
 
   local closed = false
-  local function close_fn()
+  local function close_fn(opts)
     if closed then return end
+    if _G._minimal_settings_applying then
+      -- Re-arm close on next real leave (the one-shot autocmd was consumed).
+      if not (opts and opts._rearmed) then
+        vim.schedule(function()
+          if closed or not win or not vim.api.nvim_win_is_valid(win) then return end
+          pcall(vim.api.nvim_create_autocmd, "WinLeave", {
+            buffer = buf,
+            once = true,
+            callback = function() close_fn({ _rearmed = true }) end,
+          })
+        end)
+      end
+      return
+    end
     closed = true
     active_close_fn = nil
     if _G.clear_active_menu then _G.clear_active_menu(close_fn) end
@@ -1436,6 +1529,91 @@ function M.open(initial_cat)
     buf = buf,
     win = win,
   }
+end
+
+-- =============================================================================
+-- Export / Import Config
+-- =============================================================================
+_G.export_minimal_config = function()
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local theme = vim.g.colors_name or (ThemeEngine and ThemeEngine.get_active_theme and ThemeEngine.get_active_theme()) or ""
+  local icon_theme = (_G.minimal_prefs and _G.minimal_prefs.iconTheme) or "signature"
+  local font_family = (_G.FontEngine and _G.FontEngine.get_config and (_G.FontEngine.get_config().editor and _G.FontEngine.get_config().editor.family)) or ""
+  local font_size = (_G.FontEngine and _G.FontEngine.get_config and (_G.FontEngine.get_config().editor and _G.FontEngine.get_config().editor.size)) or ""
+
+  local data = {
+    version = 1,
+    exported = os.date("%Y-%m-%d %H:%M:%S"),
+    prefs = p,
+    theme = theme,
+    iconTheme = icon_theme,
+    font = { family = font_family, size = font_size },
+  }
+
+  local path = vim.fn.stdpath("state") .. "/minimal_config_backup.json"
+  local ok, err = pcall(function()
+    vim.fn.mkdir(vim.fn.fnamemodify(path, ":p:h"), "p")
+    local f = io.open(path, "w")
+    if f then
+      f:write(vim.fn.json_encode(data))
+      f:close()
+    end
+  end)
+  if ok then
+    vim.notify("Config exported to " .. path, vim.log.levels.INFO)
+  else
+    vim.notify("Export failed: " .. tostring(err), vim.log.levels.ERROR)
+  end
+end
+
+_G.import_minimal_config = function(path)
+  path = path or (vim.fn.stdpath("state") .. "/minimal_config_backup.json")
+  if vim.fn.filereadable(path) ~= 1 then
+    vim.notify("No config backup found at " .. path, vim.log.levels.WARN)
+    return
+  end
+  local f = io.open(path, "r")
+  if not f then
+    vim.notify("Could not read config backup", vim.log.levels.ERROR)
+    return
+  end
+  local raw = f:read("*a")
+  f:close()
+  local ok, data = pcall(vim.fn.json_decode, raw)
+  if not ok or type(data) ~= "table" then
+    vim.notify("Invalid config backup file", vim.log.levels.ERROR)
+    return
+  end
+
+  if data.prefs then
+    for k, v in pairs(data.prefs) do
+      _G.minimal_prefs = _G.minimal_prefs or {}
+      _G.minimal_prefs[k] = v
+    end
+  end
+  if data.theme then
+    pcall(vim.cmd, "colorscheme " .. data.theme)
+  end
+  if data.iconTheme and _G.minimal_icons_set_theme then
+    _G.minimal_icons_set_theme(data.iconTheme)
+  end
+  if data.font and _G.FontEngine and _G.FontEngine.apply_config then
+    local c = _G.FontEngine.get_config and _G.FontEngine.get_config() or {}
+    c.editor = c.editor or {}
+    c.editor.family = data.font.family or c.editor.family
+    c.editor.size = data.font.size or c.editor.size
+    c.family = c.editor.family
+    c.size = c.editor.size
+    _G.FontEngine.save_config(c)
+    _G.FontEngine.apply_config(c)
+  end
+
+  if _G.apply_minimal_prefs then
+    _G.apply_minimal_prefs()
+  end
+  pcall(vim.cmd, "redrawstatus")
+  pcall(vim.cmd, "redrawtabline")
+  vim.notify("Config imported from " .. path, vim.log.levels.INFO)
 end
 
 return M

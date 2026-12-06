@@ -8,6 +8,8 @@
 
 local M = {}
 
+M.theme_name = "signature"
+
 M.palette = {
   starlight = "#c0caf5",
   slate = "#788296",
@@ -512,9 +514,6 @@ local FILE_NAME_ROLES = {
   { pat = "^tailwind%.config", icon = "", fixed_color = P.mint },
   { pat = "^eslint", icon = "", fixed_color = P.iris },
   { pat = "^%.?prettier", icon = "", fixed_color = P.mint },
-  { pat = "^main%.", icon = "", use_lang_color = true },
-  { pat = "^index%.", icon = "", use_lang_color = true },
-  { pat = "^app%.", icon = "", use_lang_color = true },
   { pat = "router", icon = "", use_lang_color = true },
   { pat = "routes?", icon = "", use_lang_color = true },
   { pat = "handler", icon = "", use_lang_color = true },
@@ -627,7 +626,7 @@ function M.apply_highlights()
   vim.api.nvim_set_hl(0, "NvimTreeSymlinkFolderIcon", { fg = adapt_hex_for_bg(P.aurora) })
   vim.api.nvim_set_hl(0, "NvimTreeFolderArrowClosed", { fg = adapt_hex_for_bg(P.muted) })
   vim.api.nvim_set_hl(0, "NvimTreeFolderArrowOpen", { fg = adapt_hex_for_bg(P.slate) })
-  vim.api.nvim_set_hl(0, "NvimTreeIndentMarker", { fg = is_light and "#cfc9bc" or "#4b5263" })
+  vim.api.nvim_set_hl(0, "NvimTreeIndentMarker", { fg = is_light and "#6b7280" or "#4b5263" })
 
   vim.api.nvim_set_hl(0, "NvimTreeFileIcon", { fg = adapt_hex_for_bg(P.starlight) })
   vim.api.nvim_set_hl(0, "DevIconDefault", { fg = adapt_hex_for_bg(P.starlight) })
@@ -777,6 +776,76 @@ function M.create_decorator(api)
   end
 
   return MinimalIconDecorator
+end
+
+-- =============================================================================
+-- Icon Theme Switching
+-- =============================================================================
+local _sig_palette = M.palette
+local _sig_resolve_file_icon = M.resolve_file_icon
+local _sig_resolve_folder_icon = M.resolve_folder_icon
+local _sig_apply_highlights = M.apply_highlights
+local _sig_setup_devicons = M.setup_devicons
+local _sig_create_decorator = M.create_decorator
+
+local _vivid_module = nil
+
+local function active_theme_module()
+  if M.theme_name == "signature" then return M end
+  return _vivid_module or M
+end
+
+function M.get_theme()
+  return M.theme_name
+end
+
+function M.set_theme(name)
+  if name == M.theme_name then return end
+  if name == "vivid" then
+    local ok, mod = pcall(require, "minimal_icons_vivid")
+    if not ok or not mod then
+      vim.notify("Vivid icon theme not available", vim.log.levels.WARN)
+      return
+    end
+    _vivid_module = mod
+  else
+    _vivid_module = nil
+  end
+  M.theme_name = name
+  M.palette = active_theme_module().palette or _sig_palette
+  local t = active_theme_module()
+  if t.apply_highlights then pcall(t.apply_highlights) end
+end
+
+-- Public API: dispatch to active theme (signature = M itself)
+function M.resolve_file_icon(fname, ext, filetype)
+  local t = active_theme_module()
+  if t ~= M then return t.resolve_file_icon(fname, ext, filetype) end
+  return _sig_resolve_file_icon(fname, ext, filetype)
+end
+
+function M.resolve_folder_icon(folder_name, is_open, is_empty)
+  local t = active_theme_module()
+  if t ~= M then return t.resolve_folder_icon(folder_name, is_open, is_empty) end
+  return _sig_resolve_folder_icon(folder_name, is_open, is_empty)
+end
+
+function M.apply_highlights()
+  local t = active_theme_module()
+  if t ~= M then return t.apply_highlights() end
+  return _sig_apply_highlights()
+end
+
+function M.setup_devicons()
+  local t = active_theme_module()
+  if t ~= M then return t.setup_devicons() end
+  return _sig_setup_devicons()
+end
+
+function M.create_decorator(api)
+  local t = active_theme_module()
+  if t ~= M then return t.create_decorator(api) end
+  return _sig_create_decorator(api)
 end
 
 return M

@@ -137,18 +137,38 @@ end
 
 function M.toggle_inline_diagnostics()
   M.toggle_pref("inline_diagnostics", "Inline Diagnostics", function(val)
-    vim.diagnostic.config({
+    local level = vim.diagnostic.severity.WARN
+    local prefs = _G.minimal_prefs or {}
+    if prefs.diagnosticLevel == "error" then
+      level = vim.diagnostic.severity.ERROR
+    elseif prefs.diagnosticLevel == "all" then
+      level = vim.diagnostic.severity.HINT
+    end
+    local display = {
       virtual_text = val and {
         prefix = " · ",
         spacing = 3,
-        severity = { min = vim.diagnostic.severity.WARN },
+        severity = { min = level },
         format = function(diag)
           local msg = (diag.message or ""):gsub("%s+", " ")
           if #msg > 56 then msg = msg:sub(1, 53) .. "..." end
           return msg
         end,
       } or false,
-    })
+      signs = {
+        severity = { min = level },
+        text = {
+          [vim.diagnostic.severity.ERROR] = "●",
+          [vim.diagnostic.severity.WARN] = "●",
+          [vim.diagnostic.severity.INFO] = "·",
+          [vim.diagnostic.severity.HINT] = "·",
+        },
+      },
+      underline = { severity = { min = level } },
+      update_in_insert = (prefs.diagnosticsInInsert == true),
+      severity_sort = true,
+    }
+    vim.diagnostic.config(display)
   end)
 end
 
@@ -980,6 +1000,7 @@ local function build_command_list()
     { name = "Edit: Trim Trailing Whitespace", hint = "", run = function() M.trim_trailing_whitespace() end },
     { name = "Edit: Select All Occurrences", hint = "Ctrl+Shift+L", run = function() if _G.multicursor_select_all then _G.multicursor_select_all() end end },
     { name = "View: Problems Panel", hint = "Ctrl+Shift+M", run = function() if _G.open_problems_panel then _G.open_problems_panel() end end },
+    { name = "View: Todo Panel", hint = "Ctrl+Shift+T", run = function() if _G.open_todo_panel then _G.open_todo_panel() end end },
     { name = "Git: Open Git Changes Panel", hint = "Ctrl+Shift+G", run = function() if _G.open_git_panel then _G.open_git_panel() end end },
     { name = "Edit: Redo", hint = "Ctrl+Shift+Z", run = function() pcall(vim.cmd, "silent! redo") end },
     { name = "View: Split Editor Right", hint = "Ctrl+\\", run = function() M.split_editor(true) end },

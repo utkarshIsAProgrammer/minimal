@@ -6,6 +6,65 @@
 -- =============================================================================
 local M = {}
 
+-- Module-level TODO patterns used by both the todo panel and editor highlights
+-- Only CAPITALIZED terms are highlighted (e.g., TODO, FIXME, HACK — not "todo" or "fixme")
+M.TODO_PATTERNS = {
+  { tag = "TODO",      pat = "\\<TODO\\>",      hl = "TodoTodo",   fg = "#61afef", bg = "#1e3a5a" },
+  { tag = "FIXME",     pat = "\\<FIXME\\>",     hl = "TodoFixme",  fg = "#e06c75", bg = "#3a1e23" },
+  { tag = "HACK",      pat = "\\<HACK\\>",      hl = "TodoHack",   fg = "#d19a66", bg = "#3a2c1e" },
+  { tag = "XXX",       pat = "\\<XXX\\>",       hl = "TodoXxx",    fg = "#c678dd", bg = "#2e1e3a" },
+  { tag = "BUG",       pat = "\\<BUG\\>",       hl = "TodoBug",    fg = "#c678dd", bg = "#3a1e23" },
+  { tag = "NOTE",      pat = "\\<NOTE\\>",      hl = "TodoNote",   fg = "#56b6c2", bg = "#1e3a3a" },
+  { tag = "IMPORTANT", pat = "\\<IMPORTANT\\>", hl = "TodoImportant", fg = "#e5c07b", bg = "#3a321e" },
+  { tag = "README",    pat = "\\<README\\>",    hl = "TodoReadme", fg = "#98c379", bg = "#1e3a2e" },
+  { tag = "OPTIMIZE",  pat = "\\<OPTIMIZE\\>",  hl = "TodoOptimize", fg = "#c678dd", bg = "#2e1e3a" },
+  { tag = "REVIEW",    pat = "\\<REVIEW\\>",    hl = "TodoReview", fg = "#61afef", bg = "#1e2e3a" },
+  { tag = "SECURITY",  pat = "\\<SECURITY\\>",  hl = "TodoSecurity", fg = "#e06c75", bg = "#3a1e23" },
+  { tag = "WARN",      pat = "\\<WARN\\>",      hl = "TodoWarn", fg = "#d19a66", bg = "#3a2c1e" },
+}
+
+local todo_ns = vim.api.nvim_create_namespace("MinimalTodoHighlights")
+local todo_win_ids = {}
+
+local function setup_todo_hls()
+  for _, tp in ipairs(M.TODO_PATTERNS) do
+    pcall(vim.api.nvim_set_hl, 0, tp.hl, { fg = tp.fg, bg = tp.bg, bold = true })
+  end
+end
+
+_G.clear_todo_highlights = function()
+  for win, ids in pairs(todo_win_ids) do
+    if vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_call(win, function()
+        for _, id in ipairs(ids) do
+          pcall(vim.matchdelete, id)
+        end
+      end)
+    end
+  end
+  todo_win_ids = {}
+end
+
+_G.apply_todo_highlights = function()
+  setup_todo_hls()
+  _G.clear_todo_highlights()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(win) then
+      local buf = vim.api.nvim_win_get_buf(win)
+      if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == "" then
+        local ids = {}
+        vim.api.nvim_win_call(win, function()
+          for _, tp in ipairs(M.TODO_PATTERNS) do
+            local mid = vim.fn.matchadd(tp.hl, tp.pat)
+            table.insert(ids, mid)
+          end
+        end)
+        todo_win_ids[win] = ids
+      end
+    end
+  end
+end
+
 local function open_target_location(path, lnum, col0, ed)
   vim.schedule(function()
     if ed and vim.api.nvim_win_is_valid(ed) then
@@ -872,22 +931,409 @@ end
 -- 4. SLIM FONT FAMILY PICKER (appearance details live in minimal_settings.lua)
 -- =============================================================================
 function M.open_font_family_picker()
+  local ui_mod = require("minimal_ui")
+  -- Force-refresh the installed font list so newly installed fonts show up
+  if _G.FontEngine then
+    _G.FontEngine.cached_fonts = nil
+    local cache_path = vim.fn.stdpath("state") .. "/font_cache.json"
+    pcall(os.remove, cache_path)
+  end
   local all_fonts = _G.FontEngine and _G.FontEngine.get_installed_fonts() or { "CaskaydiaCove Nerd Font" }
   local cfg = _G.FontEngine and _G.FontEngine.get_config() or { editor = { family = "CaskaydiaCove Nerd Font" } }
   local cur_fam = cfg.editor and cfg.editor.family or "CaskaydiaCove Nerd Font"
 
-  vim.ui.select(all_fonts, {
-    prompt = "Select Font Family (Current: " .. cur_fam .. ")",
-  }, function(choice)
-    if choice and _G.FontEngine then
+  local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
+  local width = math.min(70, math.max(40, math.floor(ui.width * 0.45)))
+  local height = math.min(18, math.max(8, math.floor(ui.height * 0.45)))
+  local row = math.max(1, math.floor((ui.height - height) / 2.5))
+  local col = math.max(1, math.floor((ui.width - width) / 2))
+
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.b[buf].is_picker = true
+  vim.bo[buf].buftype = "nofile"
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].undolevels = -1
+
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    row = row,
+    col = col,
+    width = width,
+    height = height,
+    style = "minimal",
+    border = "rounded",
+    title = " Select Font Family ",
+    title_pos = "center",
+    zindex = 56,
+  })
+  vim.cmd("stopinsert")
+  vim.wo[win].number = false
+  vim.wo[win].relativenumber = false
+  vim.wo[win].signcolumn = "no"
+  vim.wo[win].foldcolumn = "0"
+  vim.wo[win].cursorline = false
+  vim.wo[win].wrap = false
+  vim.wo[win].list = false
+  vim.wo[win].spell = false
+  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  pcall(function() vim.wo[win].winblend = 6 end)
+
+  local pad_side = 3
+  local margin = string.rep(" ", pad_side)
+  local inner_w = math.max(36, width - (pad_side * 2))
+  local list_slots = math.max(4, height - 5)
+
+  local closed = false
+
+  local function close_fn()
+    if closed then return end
+    closed = true
+    if _G.clear_active_menu then _G.clear_active_menu(close_fn) end
+    if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
+    if win and vim.api.nvim_win_is_valid(win) then
+      pcall(vim.api.nvim_win_close, win, true)
+    end
+    local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      pcall(vim.api.nvim_set_current_win, ed)
+    end
+  end
+
+  if _G.register_active_menu then _G.register_active_menu(close_fn, win) end
+  if _G.set_picker_cursor then pcall(_G.set_picker_cursor, "MenuCursorHidden") end
+  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+
+  local function refilter()
+    local q = (sb and sb.text:lower() or "")
+    filtered = {}
+    for _, fam in ipairs(all_fonts) do
+      if q == "" or fam:lower():find(q, 1, true) then
+        table.insert(filtered, fam)
+      end
+    end
+    selected = 1
+    scroll_top = 1
+  end
+
+  local function render()
+    if closed or not vim.api.nvim_buf_is_valid(buf) then return end
+    if #filtered > 0 then
+      selected = math.max(1, math.min(#filtered, selected))
+      if selected < scroll_top then scroll_top = selected end
+      if selected > scroll_top + list_slots - 1 then scroll_top = selected - list_slots + 1 end
+    end
+
+    local lines = {}
+    local spans = {}
+
+    -- Search line
+    local search_prompt = " ❯ "
+    local count_right = string.format("%d/%d", selected, #filtered)
+    if #filtered == 0 then count_right = "0" end
+    local search_text = sb and sb.get_display_line(search_prompt, "Filter fonts...") or (search_prompt .. "▏")
+    local max_s_w = math.max(20, inner_w - #count_right - 2)
+    if vim.fn.strdisplaywidth(search_text) > max_s_w then
+      search_text = vim.fn.strcharpart(search_text, 0, max_s_w - 2) .. ".."
+    end
+    local h_gap = math.max(2, inner_w - vim.fn.strdisplaywidth(search_text) - #count_right)
+    local h_line = margin .. search_text .. string.rep(" ", h_gap) .. count_right
+    table.insert(lines, h_line)
+    table.insert(spans, { #lines, pad_side, pad_side + #search_prompt, "FolderPickerSearch" })
+    if sb and sb.text == "" then
+      table.insert(spans, { #lines, pad_side + #search_prompt, pad_side + #search_text, "Comment" })
+    end
+    table.insert(spans, { #lines, #h_line - #count_right, #h_line, "Comment" })
+
+    -- Spacing below search bar
+    table.insert(lines, "")
+
+    -- Font list
+    local last_i = math.min(#filtered, scroll_top + list_slots - 1)
+    if #filtered == 0 then
+      local msg = margin .. "No matching fonts"
+      table.insert(lines, msg)
+      table.insert(spans, { #lines, pad_side, #msg, "Comment" })
+    else
+      for i = scroll_top, last_i do
+        local fam = filtered[i]
+        local is_sel = (i == selected)
+        local pfx = is_sel and " ▎ " or "   "
+        local cur_mark = (fam == cur_fam) and "  ●" or ""
+        local row_txt = string.format("%s%s%s", pfx, fam, cur_mark)
+        local max_row_w = inner_w - vim.fn.strdisplaywidth(cur_mark) - 2
+        if vim.fn.strdisplaywidth(row_txt) > max_row_w then
+          row_txt = vim.fn.strcharpart(row_txt, 0, max_row_w - 2) .. "..."
+        end
+        table.insert(lines, margin .. row_txt)
+        if is_sel then
+          table.insert(spans, { #lines, pad_side + 1, pad_side + 1 + #row_txt, "FolderPickerSelected" })
+        end
+      end
+    end
+
+    local hint = " ↑/↓ preview live  •  Enter confirm  •  Esc close"
+    table.insert(lines, "")
+    table.insert(lines, margin .. hint)
+    table.insert(spans, { #lines, pad_side, pad_side + #hint, "Comment" })
+
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    vim.bo[buf].modifiable = false
+
+    local ns = vim.api.nvim_create_namespace("MinimalFontPicker")
+    vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+    for _, sp in ipairs(spans) do
+      pcall(vim.api.nvim_buf_add_highlight, buf, ns, sp[4], sp[1] - 1, sp[2], sp[3])
+    end
+  end
+
+  local function apply_current()
+    local fam = filtered[selected]
+    if not fam or fam == "" then return end
+    if _G.FontEngine then
       local c = _G.FontEngine.get_config()
-      c.editor.family = choice
-      c.family = choice
+      c.editor.family = fam
+      c.family = fam
       _G.FontEngine.save_config(c)
       _G.FontEngine.apply_config(c)
-      vim.notify("Font set to " .. choice, vim.log.levels.INFO)
+      pcall(vim.cmd, "redraw")
     end
+    render()
+  end
+
+  local function step_sel(delta)
+    if #filtered == 0 then return end
+    selected = ((selected - 1 + delta) % #filtered) + 1
+    apply_current()
+  end
+
+  sb = _G.make_searchbar("", function()
+    refilter()
+    render()
   end)
+  _G.bind_searchbar_keys(buf, sb)
+
+  local modes = { "n", "i", "s", "v" }
+  vim.keymap.set(modes, "<Up>", function() step_sel(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-p>", function() step_sel(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<Down>", function() step_sel(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-n>", function() step_sel(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<PageUp>", function()
+    if #filtered == 0 then return end
+    selected = math.max(1, selected - list_slots)
+    apply_current()
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<PageDown>", function()
+    if #filtered == 0 then return end
+    selected = math.min(#filtered, selected + list_slots)
+    apply_current()
+  end, { buffer = buf, nowait = true })
+
+  vim.keymap.set(modes, "<CR>", function()
+    close_fn()
+    local fam = filtered[selected]
+    if fam and _G.FontEngine then
+      vim.notify("Font set to " .. fam, vim.log.levels.INFO)
+    end
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-Space>", function()
+    close_fn()
+    local fam = filtered[selected]
+    if fam and _G.FontEngine then
+      vim.notify("Font set to " .. fam, vim.log.levels.INFO)
+    end
+  end, { buffer = buf, nowait = true })
+
+  vim.keymap.set(modes, "<Esc>", close_fn, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-c>", close_fn, { buffer = buf, nowait = true })
+
+  refilter()
+  render()
+end
+
+-- =============================================================================
+-- 4. TODO / FIXME / HACK PANEL
+-- =============================================================================
+_G.open_todo_panel = function()
+  local ui_mod = require("minimal_ui")
+  local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
+  local width = math.min(86, math.max(50, math.floor(ui.width * 0.62)))
+  local height = math.min(20, math.max(8, math.floor(ui.height * 0.55)))
+  local row = math.max(1, math.floor((ui.height - height) / 2.5))
+  local col = math.max(1, math.floor((ui.width - width) / 2))
+
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.b[buf].is_picker = true
+  vim.bo[buf].buftype = "nofile"
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].undolevels = -1
+
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    row = row,
+    col = col,
+    width = width,
+    height = height,
+    style = "minimal",
+    border = "rounded",
+    title = " TODO / FIXME / HACK ",
+    title_pos = "center",
+    zindex = 56,
+  })
+  vim.cmd("stopinsert")
+  vim.wo[win].number = false
+  vim.wo[win].relativenumber = false
+  vim.wo[win].signcolumn = "no"
+  vim.wo[win].foldcolumn = "0"
+  vim.wo[win].cursorline = false
+  vim.wo[win].wrap = false
+  vim.wo[win].list = false
+  vim.wo[win].spell = false
+  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  pcall(function() vim.wo[win].winblend = 6 end)
+
+  local closed = false
+  local items = {}
+  local selected = 1
+  local scroll_top = 1
+  local list_slots = math.max(4, height - 4)
+
+  local function close_fn()
+    if closed then return end
+    closed = true
+    if _G.clear_active_menu then _G.clear_active_menu(close_fn) end
+    if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
+    if win and vim.api.nvim_win_is_valid(win) then
+      pcall(vim.api.nvim_win_close, win, true)
+    end
+    local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      pcall(vim.api.nvim_set_current_win, ed)
+    end
+  end
+
+  if _G.register_active_menu then _G.register_active_menu(close_fn, win) end
+  if _G.set_picker_cursor then pcall(_G.set_picker_cursor, "MenuCursorHidden") end
+  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+
+  local TODO_PATTERNS = M.TODO_PATTERNS
+
+  local function scan()
+    items = {}
+    local bufs = vim.api.nvim_list_bufs()
+    for _, b in ipairs(bufs) do
+      if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
+        local path = vim.api.nvim_buf_get_name(b)
+        if path ~= "" and vim.fn.filereadable(path) == 1 then
+          local lines = vim.api.nvim_buf_get_lines(b, 0, -1, false)
+          for ln, line in ipairs(lines) do
+            for _, tp in ipairs(TODO_PATTERNS) do
+              local s, e = vim.fn.matchstrpos(line, tp.pat)[2], vim.fn.matchstrpos(line, tp.pat)[3]
+              if s > 0 then
+                local col_text = line:sub(s, e)
+                local rest = vim.fn.strcharpart(line, e + 1, 60)
+                table.insert(items, {
+                  buf = b, path = path, lnum = ln, col = s - 1,
+                  tag = tp.tag, hl = tp.hl,
+                  text = vim.fn.strcharpart(rest, 0, width - 40),
+                })
+                break
+              end
+            end
+          end
+        end
+      end
+    end
+    table.sort(items, function(a, b)
+      if a.path ~= b.path then return a.path < b.path end
+      return a.lnum < b.lnum
+    end)
+  end
+
+  local function render()
+    if closed or not vim.api.nvim_buf_is_valid(buf) then return end
+    scan()
+    if #items > 0 then
+      selected = math.max(1, math.min(#items, selected))
+      if selected < scroll_top then scroll_top = selected end
+      if selected > scroll_top + list_slots - 1 then scroll_top = selected - list_slots + 1 end
+    end
+
+    local lines = {}
+    local spans = {}
+    table.insert(lines, "  Tag   File:Line  Preview")
+    table.insert(spans, { #lines, 0, #"  Tag   File:Line  Preview", "Comment" })
+
+    local last_i = math.min(#items, scroll_top + list_slots - 1)
+    if #items == 0 then
+      table.insert(lines, "   No TODOs found in open files")
+      table.insert(spans, { #lines, 0, #"   No TODOs found in open files", "Comment" })
+    else
+      for i = scroll_top, last_i do
+        local it = items[i]
+        local is_sel = (i == selected)
+        local pfx = is_sel and " ▎ " or "   "
+        local short = vim.fn.fnamemodify(it.path, ":t")
+        local loc = string.format("%s:%d", short, it.lnum)
+        local row_txt = string.format("%s[%s] %s  %s", pfx, it.tag, loc, it.text)
+        if vim.fn.strdisplaywidth(row_txt) > width - 2 then
+          row_txt = vim.fn.strcharpart(row_txt, 0, width - 5) .. "..."
+        end
+        table.insert(lines, row_txt)
+        local l_idx = #lines
+        if is_sel then
+          table.insert(spans, { l_idx, 1, #row_txt, "FolderPickerSelected" })
+        end
+        -- tag highlight
+        local tag_s = #pfx + 1
+        local tag_e = tag_s + #it.tag
+        table.insert(spans, { l_idx, tag_s, tag_e, it.hl })
+      end
+    end
+
+    local hint = " ↑/↓ navigate  •  Enter jump  •  Esc close"
+    table.insert(lines, "")
+    table.insert(lines, hint)
+    table.insert(spans, { #lines, 0, #hint, "Comment" })
+
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    vim.bo[buf].modifiable = false
+
+    local ns = vim.api.nvim_create_namespace("MinimalTodoPanel")
+    vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+    for _, sp in ipairs(spans) do
+      pcall(vim.api.nvim_buf_add_highlight, buf, ns, sp[4], sp[1] - 1, sp[2], sp[3])
+    end
+  end
+
+  local function step_sel(delta)
+    if #items == 0 then return end
+    selected = ((selected - 1 + delta) % #items) + 1
+    render()
+  end
+
+  local modes = { "n", "i", "s", "v" }
+  vim.keymap.set(modes, "<Up>", function() step_sel(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-p>", function() step_sel(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<Down>", function() step_sel(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-n>", function() step_sel(1) end, { buffer = buf, nowait = true })
+
+  vim.keymap.set(modes, "<CR>", function()
+    local it = items[selected]
+    if not it then return end
+    close_fn()
+    pcall(vim.api.nvim_set_current_buf, it.buf)
+    pcall(vim.api.nvim_win_set_cursor, 0, { it.lnum, math.max(0, it.col - 1) })
+    pcall(vim.cmd, "normal! zz")
+    vim.notify("Jumped to " .. it.tag .. " in " .. vim.fn.fnamemodify(it.path, ":t"), vim.log.levels.INFO)
+  end, { buffer = buf, nowait = true })
+
+  vim.keymap.set(modes, "<Esc>", close_fn, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-c>", close_fn, { buffer = buf, nowait = true })
+
+  scan()
+  render()
 end
 
 return M

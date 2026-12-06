@@ -487,10 +487,13 @@ local function setup_lsp()
   lsp_capabilities.workspace = lsp_capabilities.workspace or {}
   lsp_capabilities.workspace.didChangeWatchedFiles = { dynamicRegistration = true }
 
-  packadd_safe("blink.cmp")
-  local ok_blink_cap, blink_cap = pcall(require, "blink.cmp")
-  if ok_blink_cap and blink_cap.get_lsp_capabilities then
-    lsp_capabilities = blink_cap.get_lsp_capabilities(lsp_capabilities)
+  -- nvim-cmp is the completion engine shipped by Minimal. Advertise its
+  -- completion capabilities to LSP servers so they return rich completion
+  -- items, including snippets and import edits.
+  packadd_safe("cmp-nvim-lsp")
+  local ok_cmp_lsp, cmp_lsp = pcall(require, "cmp_nvim_lsp")
+  if ok_cmp_lsp and cmp_lsp.default_capabilities then
+    lsp_capabilities = cmp_lsp.default_capabilities(lsp_capabilities)
   end
 
   vim.lsp.config["pyright"] = {
@@ -834,13 +837,17 @@ local function setup_lsp()
   vim.api.nvim_create_user_command("MinimalDevStack", function()
     local stacks = {
       { label = "Java", bins = { "java", "javac", "jdtls" } },
-      { label = "Go", bins = { "go", "gopls", "goimports" } },
+      { label = "Kotlin", bins = { "kotlin", "kotlin-language-server", "ktlint" } },
+      { label = "Go", bins = { "go", "gopls", "goimports", "golangci-lint" } },
       { label = "JS/TS & BullMQ", bins = { "node", "typescript-language-server", "vscode-eslint-language-server", "prettier" } },
       { label = "Python", bins = { "python3", "pyright-langserver", "ruff" } },
-      { label = "C / C++", bins = { "gcc", "clangd", "clang-format" } },
-      { label = "Rust", bins = { "rustc", "cargo", "rust-analyzer", "rustfmt" } },
-      { label = "K8s & Helm", bins = { "yaml-language-server", "helm_ls", "docker-langserver" } },
-      { label = "Postgres & SQL", bins = { "sqls", "sql-formatter", "postgres-language-server" } },
+      { label = "C / C++", bins = { "gcc", "g++", "clangd", "clang-format", "clang-tidy" } },
+      { label = "Rust", bins = { "rustc", "cargo", "rust-analyzer", "rustfmt", "clippy" } },
+      { label = "Ruby", bins = { "ruby", "ruby-lsp", "solargraph", "rubocop" } },
+      { label = "Docker", bins = { "docker", "docker-langserver", "docker-compose-langserver", "hadolint" } },
+      { label = "K8s & Helm", bins = { "yaml-language-server", "helm_ls", "kubectl" } },
+      { label = "Postgres & SQL", bins = { "psql", "sqls", "sql-formatter", "postgres-language-server", "sqlfluff" } },
+      { label = "Redis / Mongo / Cassandra", bins = { "redis-cli", "mongosh", "cqlsh" } },
     }
     local lines = { "Minimal Developer Stack Status:" }
     for _, st in ipairs(stacks) do
@@ -870,16 +877,59 @@ vim.schedule(setup_lsp)
 
 -- 11. Auto-Completions, Snippets, Auto-Pairs & Cross-File Classes (lazy-loaded on InsertEnter or 25ms after paint)
 local completion_ready = false
+local emmet_cmp_source_registered = false
 local function ensure_completion_and_snippets()
   if completion_ready then return end
   completion_ready = true
   for _, p in ipairs({
-    "nvim-autopairs", "LuaSnip", "friendly-snippets", "blink.cmp",
+    "nvim-autopairs", "LuaSnip", "friendly-snippets", "nvim-cmp",
+    "cmp-nvim-lsp", "cmp-buffer", "cmp-path", "cmp_luasnip", "cmp-nvim-lua",
     "emmet-vim", "nvim-ts-autotag", "ts-comments.nvim", "nvim-lint", "lazydev.nvim",
   }) do
     packadd_safe(p)
   end
   ok_autopairs, autopairs = pcall(require, "nvim-autopairs")
+  ok_luasnip, luasnip = pcall(require, "luasnip")
+  if ok_luasnip then
+    pcall(function()
+      luasnip.config.set_config({
+        history = true,
+        updateevents = "TextChanged,TextChangedI",
+        enable_autosnippets = true,
+      })
+    end)
+    -- friendly-snippets registers its catalog through luasnip's vscode loader.
+    -- Without this, the luasnip completion source yields zero items.
+    pcall(function()
+      local opt_fs = vim.fn.stdpath("data") .. "/site/pack/plugins/opt/friendly-snippets"
+      local start_fs = vim.fn.stdpath("data") .. "/site/pack/plugins/start/friendly-snippets"
+      local fs_path = (vim.fn.isdirectory(opt_fs) == 1) and opt_fs or start_fs
+      if vim.fn.isdirectory(fs_path) == 1 then
+        require("luasnip.loaders.from_vscode").lazy_load({ paths = { fs_path } })
+      else
+        pcall(function() require("luasnip.loaders.from_vscode").lazy_load() end)
+      end
+    end)
+    pcall(function()
+      local s = luasnip.snippet
+      local t = luasnip.text_node
+      local i = luasnip.insert_node
+      luasnip.add_snippets("markdown", {
+        s("code", { t("```"), i(1, "python"), t({ "", "" }), i(2), t({ "", "```" }) }),
+        s("todo", { t("- [ ] "), i(1, "Task description") }),
+        s("table", {
+          t("| "), i(1, "Column 1"), t(" | "), i(2, "Column 2"), t({ " |", "| :--- | :--- |", "| " }),
+          i(3, "Value 1"), t(" | "), i(4, "Value 2"), t(" |"),
+        }),
+        s("link", { t("["), i(1, "title"), t("]("), i(2, "https://"), t(")") }),
+        s("img", { t("!["), i(1, "alt text"), t("]("), i(2, "path/to/image.png"), t(")") }),
+        s("note", { t({ "> [!NOTE]", "> " }), i(1, "Note content") }),
+        s("tip", { t({ "> [!TIP]", "> " }), i(1, "Helpful tip") }),
+        s("warn", { t({ "> [!WARNING]", "> " }), i(1, "Warning details") }),
+        s("frontmatter", { t({ "---", "title: " }), i(1, "Document Title"), t({ "", "date: " }), i(2, "2026-01-01"), t({ "", "---", "" }) }),
+      })
+    end)
+  end
   if ok_autopairs then
     autopairs.setup({
       check_ts = false,
@@ -898,17 +948,6 @@ local function ensure_completion_and_snippets()
         { path = "${3rd}/luv/library", words = { "vim%.uv" } },
       },
     })
-    -- Allow lazydev's blink.cmp module-path completions even when lua_ls isn't installed
-    local ok_ld_blink, ld_blink = pcall(require, "lazydev.integrations.blink")
-    if ok_ld_blink and type(ld_blink) == "table" then
-      local orig_enabled = ld_blink.enabled
-      ld_blink.enabled = function(self)
-        if orig_enabled and orig_enabled(self) then
-          return true
-        end
-        return vim.bo.filetype == "lua" and vim.g.lazydev_enabled ~= false
-      end
-    end
   end
 
   local ok_autotag, autotag = pcall(require, "nvim-ts-autotag")
@@ -948,9 +987,23 @@ local function ensure_completion_and_snippets()
       lua = { "selene", "luacheck" },
       sh = { "shellcheck" },
       bash = { "shellcheck" },
+      zsh = { "shellcheck" },
       css = { "stylelint" },
       scss = { "stylelint" },
+      less = { "stylelint" },
       markdown = { "markdownlint" },
+      dockerfile = { "hadolint" },
+      sql = { "sqlfluff" },
+      yaml = { "yamllint" },
+      go = { "golangci-lint", "revive" },
+      rust = { "clippy" },
+      ruby = { "rubocop" },
+      kotlin = { "ktlint" },
+      java = { "checkstyle" },
+      c = { "clang-tidy", "cppcheck" },
+      cpp = { "clang-tidy", "cppcheck" },
+      terraform = { "tflint" },
+      toml = { "taplo" },
     }
     local active_by_ft = {}
     for ft, cands in pairs(candidate_linters) do
@@ -987,192 +1040,184 @@ local function ensure_completion_and_snippets()
     })
   end
 
-  ok_luasnip, luasnip = pcall(require, "luasnip")
-  if ok_luasnip then
-    luasnip.config.set_config({
-      history = true,
-      updateevents = "TextChanged,TextChangedI",
-      enable_autosnippets = true,
-    })
-    pcall(function()
-      local opt_fs = vim.fn.stdpath("data") .. "/site/pack/plugins/opt/friendly-snippets"
-      local start_fs = vim.fn.stdpath("data") .. "/site/pack/plugins/start/friendly-snippets"
-      local fs_path = (vim.fn.isdirectory(opt_fs) == 1) and opt_fs or start_fs
-      if vim.fn.isdirectory(fs_path) == 1 then
-        require("luasnip.loaders.from_vscode").lazy_load({ paths = { fs_path } })
-      else
-        local nvim_fs = vim.fn.expand("~/.local/share/nvim/site/pack/plugins/start/friendly-snippets")
-        if vim.fn.isdirectory(nvim_fs) == 1 then
-          require("luasnip.loaders.from_vscode").lazy_load({ paths = { nvim_fs } })
-        else
-          require("luasnip.loaders.from_vscode").lazy_load()
+  local ok_cmp, cmp = pcall(require, "cmp")
+  if ok_cmp and cmp.setup then
+    -- nvim-lsp / cmp-luasnip / cmp-buffer / cmp-path / cmp-nvim-lua register
+    -- themselves from their after/plugin/ files. :packadd only sources plugin/
+    -- at runtime, so those sources would stay unregistered and silently
+    -- produce no items (leaving no completion menu at all). Register every
+    -- source explicitly here; register_source/setup are idempotent by name.
+    pcall(function() require("cmp_nvim_lsp").setup() end)
+    pcall(function() cmp.register_source("luasnip", require("cmp_luasnip").new()) end)
+    pcall(function() cmp.register_source("buffer", require("cmp_buffer")) end)
+    pcall(function() cmp.register_source("path", require("cmp_path").new()) end)
+    pcall(function() cmp.register_source("nvim_lua", require("cmp_nvim_lua").new()) end)
+    -- emmet-vim provides expansion, but no nvim-cmp source. Bridge its own
+    -- snippet catalog into the completion menu so abbreviations are visible.
+    if not emmet_cmp_source_registered then
+      local registered = pcall(cmp.register_source, "emmet", {
+      is_available = function()
+        -- Vim's exists('*autoload#Func') is false until the autoload function
+        -- has been called once, so filetype is the reliable availability gate.
+        return emmet_fts[vim.bo.filetype] == true
+      end,
+      get_debug_name = function() return "emmet" end,
+      complete = function(_, params, callback)
+        local line = params.context.cursor_before_line or ""
+        local ok_start, start = pcall(vim.fn["emmet#completeTag"], 1, "")
+        if not ok_start or type(start) ~= "number" then callback({ items = {}, isIncomplete = false }); return end
+        local base = line:sub(start + 1)
+        local ok_items, labels = pcall(vim.fn["emmet#completeTag"], 0, base)
+        local items = {}
+        if ok_items and type(labels) == "table" then
+          for _, label in ipairs(labels) do
+            table.insert(items, { label = label, insertText = label, kind = cmp.lsp.CompletionItemKind.Snippet })
+          end
         end
-      end
-    end)
-
-    pcall(function()
-      local s = luasnip.snippet
-      local t = luasnip.text_node
-      local i = luasnip.insert_node
-      luasnip.add_snippets("markdown", {
-        s("code", { t("```"), i(1, "python"), t({ "", "" }), i(2), t({ "", "```" }) }),
-        s("todo", { t("- [ ] "), i(1, "Task description") }),
-        s("table", {
-          t("| "), i(1, "Column 1"), t(" | "), i(2, "Column 2"), t({ " |", "| :--- | :--- |", "| " }),
-          i(3, "Value 1"), t(" | "), i(4, "Value 2"), t(" |"),
-        }),
-        s("link", { t("["), i(1, "title"), t("]("), i(2, "https://"), t(")") }),
-        s("img", { t("!["), i(1, "alt text"), t("]("), i(2, "path/to/image.png"), t(")") }),
-        s("note", { t({ "> [!NOTE]", "> " }), i(1, "Note content") }),
-        s("tip", { t({ "> [!TIP]", "> " }), i(1, "Helpful tip") }),
-        s("warn", { t({ "> [!WARNING]", "> " }), i(1, "Warning details") }),
-        s("frontmatter", { t({ "---", "title: " }), i(1, "Document Title"), t({ "", "date: " }), i(2, "2026-01-01"), t({ "", "---", "" }) }),
+        callback({ items = items, isIncomplete = false })
+      end,
       })
-    end)
-  end
+      emmet_cmp_source_registered = registered
+    end
+    local ok_setup, err_setup = pcall(function()
+      local kind_icons = {
+        Text = "󰉿", Method = "󰆄", Function = "󰊕", Constructor = "󰆩",
+        Field = "󰏖", Variable = "󰀫", Class = "󰠱", Interface = "",
+        Module = "", Property = "󰖷", Unit = "󰑭", Value = "󰎠",
+        Enum = "", Keyword = "󰌋", Snippet = "󰃍", Color = "󰏘",
+        File = "󰈙", Reference = "󰈇", Folder = "󰉋", EnumMember = "",
+        Struct = "", Event = "", Operator = "󰆔", TypeParameter = "󰅲",
+      }
 
-  local ok_blink, blink = pcall(require, "blink.cmp")
-  if ok_blink and blink.setup then
-    blink.setup({
-      snippets = {
-        preset = ok_luasnip and "luasnip" or "default",
-      },
-      appearance = {
-        use_nvim_cmp_as_default = true,
-        nerd_font_variant = "mono",
-      },
-      fuzzy = {
-        implementation = "prefer_rust_with_warning",
-      },
-      completion = {
-        accept = {
-          auto_brackets = { enabled = true },
-        },
-        list = {
-          selection = {
-            preselect = true,
-            auto_insert = false,
-          },
-        },
-        menu = {
-          border = "rounded",
-          winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:PmenuSel,Search:None",
-          auto_show = function()
-            return not _G.minimal_prefs or _G.minimal_prefs.autoComplete ~= false
+      cmp.setup({
+        snippet = {
+          expand = function(args)
+            if ok_luasnip then luasnip.lsp_expand(args.body) end
           end,
-          auto_show_delay_ms = 0,
-          draw = {
-            treesitter = { "lsp" },
-            columns = {
-              { "kind_icon" },
-              { "label", "label_description", gap = 1 },
-              { "source_name" },
-            },
-          },
         },
-        documentation = {
-          auto_show = true,
-          auto_show_delay_ms = 50,
-          window = {
+        formatting = {
+          format = function(entry, vim_item)
+            vim_item.kind = string.format("%s %s", kind_icons[vim_item.kind] or "", vim_item.kind)
+            vim_item.menu = ({
+              nvim_lsp = "[LSP]",
+              emmet = "[Emmet]",
+              luasnip = "[Snip]",
+              buffer = "[Buf]",
+              path = "[Path]",
+              nvim_lua = "[Lua]",
+            })[entry.source.name] or ""
+            return vim_item
+          end,
+        },
+        window = {
+          completion = cmp.config.window.bordered({
             border = "rounded",
             winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:PmenuSel,Search:None",
-          },
+          }),
+          documentation = cmp.config.window.bordered({
+            border = "rounded",
+            winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:PmenuSel,Search:None",
+          }),
         },
-      },
-      signature = {
-        enabled = true,
-        window = {
-          border = "rounded",
-          winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:PmenuSel,Search:None",
+        completion = {
+          autocomplete = {
+            "TextChanged",
+            "InsertEnter",
+          },
+          completeopt = "menu,menuone,noselect",
+          keyword_length = 1,
         },
-      },
-      sources = {
-        default = { "lazydev", "emmet", "lsp", "path", "snippets", "cross_file_classes", "buffer" },
-        providers = {
-          lazydev = {
-            name = "LazyDev",
-            module = "lazydev.integrations.blink",
-            score_offset = 100,
-          },
-          emmet = {
-            name = "Emmet",
-            module = "minimal_emmet_blink",
-            score_offset = 120,
-          },
-          cross_file_classes = {
-            name = "Class",
-            module = "minimal_classes_blink",
-            score_offset = -5,
-          },
-          lsp = {
-            fallbacks = {},
-          },
-        },
-      },
-      cmdline = { enabled = false },
-      keymap = {
-        preset = "none",
-        ["<C-Space>"] = { "show", "show_documentation", "hide_documentation" },
-        ["<Up>"] = { "select_prev", "fallback" },
-        ["<Down>"] = { "select_next", "fallback" },
-        ["<C-p>"] = { "select_prev", "fallback" },
-        ["<C-n>"] = { "select_next", "fallback" },
-        ["<CR>"] = {
-          "accept",
-          function()
-            if vim.bo.filetype == "markdown" and _G.md_smart_enter then
-              _G.md_smart_enter()
-              return true
+        mapping = cmp.mapping.preset.insert({
+          ["<C-Space>"] = cmp.mapping.complete(),
+          ["<Up>"] = cmp.mapping.select_prev_item(),
+          ["<Down>"] = cmp.mapping.select_next_item(),
+          ["<C-p>"] = cmp.mapping.select_prev_item(),
+          ["<C-n>"] = cmp.mapping.select_next_item(),
+          ["<CR>"] = cmp.mapping.confirm({ select = true }),
+          ["<S-Tab>"] = cmp.mapping(function(fallback)
+            if cmp.visible() then
+              cmp.select_prev_item()
+            elseif ok_luasnip and luasnip.jumpable(-1) then
+              luasnip.jump(-1)
+            else
+              fallback()
             end
-          end,
-          "fallback",
+          end, { "i", "s" }),
+          ["<Esc>"] = cmp.mapping.abort(),
+        }),
+        sources = cmp.config.sources({
+          { name = "nvim_lsp" },
+          { name = "emmet" },
+          { name = "luasnip" },
+          {
+            name = "buffer",
+            option = {
+              get_bufnrs = function()
+                local current = vim.api.nvim_get_current_buf()
+                local ft = vim.bo[current].filetype
+                local markers = {
+                  "tsconfig.json", "jsconfig.json", "package.json", "go.mod",
+                  "Cargo.toml", "pyproject.toml", "setup.py", "composer.json",
+                  "pom.xml", "build.gradle", ".git",
+                }
+                local root = vim.fs.root(current, markers) or vim.fn.getcwd()
+                local result = {}
+                for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+                  if vim.api.nvim_buf_is_loaded(buf)
+                    and vim.bo[buf].buftype == ""
+                    and vim.bo[buf].filetype == ft
+                    and vim.api.nvim_buf_line_count(buf) < 20000
+                  then
+                    local name = vim.api.nvim_buf_get_name(buf)
+                    if name ~= "" then
+                      local buf_root = vim.fs.root(buf, markers) or vim.fn.getcwd()
+                      if buf_root == root then
+                        table.insert(result, buf)
+                      end
+                    end
+                  end
+                end
+                return #result > 0 and result or { current }
+              end,
+            },
+          },
+          { name = "path" },
+          { name = "nvim_lua" },
+        }),
+        experimental = {
+          ghost_text = true,
         },
-        ["<Tab>"] = {
-          "accept",
-          "snippet_forward",
-          function()
-            if try_emmet_expand() then
-              return true
-            end
-          end,
-          "fallback",
-        },
-        ["<S-Tab>"] = {
-          "snippet_backward",
-          function()
-            if _G.indent_line_or_selection then
-              _G.indent_line_or_selection(-1)
-              return true
-            end
-          end,
-          "fallback",
-        },
-        ["<Esc>"] = {
-          function()
-            if _G.dismiss_active_popups and _G.dismiss_active_popups() then
-              return true
-            end
-          end,
-          "hide",
-          "hide_documentation",
-          "hide_signature",
-          "fallback",
-        },
-      },
-    })
-  end
-end
+      })
 
-local function apply_blink_buffer_keymaps(buf)
-  if not package.loaded["blink.cmp"] then return end
-  local target_buf = buf or vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(target_buf) or target_buf ~= vim.api.nvim_get_current_buf() then return end
-  if vim.bo[target_buf].buftype ~= "" or not vim.bo[target_buf].modifiable then return end
-  local ok_cfg, bcfg = pcall(require, "blink.cmp.config")
-  local ok_km, bkm = pcall(require, "blink.cmp.keymap")
-  local ok_ap, bap = pcall(require, "blink.cmp.keymap.apply")
-  if ok_cfg and ok_km and ok_ap and bcfg.enabled() then
-    bap.keymap_to_current_buffer(bkm.get_mappings(bcfg.keymap, "default"))
+      -- Use buffer source for `/` and `?` (disabled by default)
+      cmp.setup.cmdline({ "/", "?" }, {
+        mapping = cmp.mapping.preset.cmdline(),
+        sources = {
+          { name = "buffer" },
+        },
+      })
+    end)
+    if not ok_setup then
+      vim.notify("Minimal nvim-cmp setup failed: " .. tostring(err_setup), vim.log.levels.ERROR)
+    end
+
+    -- Neovim 0.12 installs a default Insert-mode <Tab> mapping after init.
+    -- Install Minimal's handler after startup so it can route snippets, Emmet,
+    -- and completion in the intended order.
+    vim.keymap.set({ "i", "s" }, "<Tab>", function()
+      if ok_luasnip and luasnip.expand_or_jumpable() then
+        luasnip.expand_or_jump()
+      elseif try_emmet_expand() then
+        return
+      elseif cmp.visible() then
+        cmp.select_next_item()
+      else
+        vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Tab>", true, false, true), "n", false)
+      end
+    end, { desc = "Snippet, Emmet, or completion" })
+    vim.keymap.set("i", "<C-Space>", function()
+      cmp.complete()
+    end, { desc = "Trigger completion" })
   end
 end
 
@@ -1180,14 +1225,11 @@ vim.api.nvim_create_autocmd("InsertEnter", {
   once = true,
   callback = function(ev)
     ensure_completion_and_snippets()
-    vim.schedule(function()
-      apply_blink_buffer_keymaps(ev.buf)
-    end)
   end,
 })
 vim.api.nvim_create_autocmd({ "BufEnter", "LspAttach" }, {
   callback = function(ev)
-    apply_blink_buffer_keymaps(ev.buf)
+    ensure_completion_and_snippets()
   end,
 })
 vim.api.nvim_create_autocmd("LspAttach", {
@@ -1206,6 +1248,12 @@ vim.api.nvim_create_autocmd("LspAttach", {
   end,
 })
 vim.schedule(ensure_completion_and_snippets)
+vim.api.nvim_create_autocmd("VimEnter", {
+  once = true,
+  callback = function()
+    vim.schedule(ensure_completion_and_snippets)
+  end,
+})
 
 -- 12. Prettier, Auto-Imports & Multi-Language Formatter (conform.nvim - lazy/deferred)
 local conform_configured = false
@@ -1274,10 +1322,77 @@ local function ensure_conform()
         lsp_format = "fallback",
         timeout_ms = 3000,
       },
+      formatters = {
+        prettier = {
+          args = function(self, ctx)
+            local args = { "--stdin-filepath", "$FILENAME" }
+            local p = _G.minimal_prefs or {}
+            if p.formatUseEditorIndent == true then
+              local ts = tonumber(p.tabSize) or 2
+              table.insert(args, "--tab-width")
+              table.insert(args, tostring(ts))
+              if p.insertSpaces == false then
+                table.insert(args, "--use-tabs")
+              else
+                table.insert(args, "--no-use-tabs")
+              end
+            end
+            return args
+          end,
+        },
+        stylua = {
+          args = function(self, ctx)
+            local args = { "--search-parent-directories", "--respect-ignores", "--stdin-filepath", "$FILENAME", "-" }
+            local p = _G.minimal_prefs or {}
+            if p.formatUseEditorIndent == true then
+              local ts = tonumber(p.tabSize) or 2
+              table.insert(args, 1, "--indent-width")
+              table.insert(args, 2, tostring(ts))
+              if p.insertSpaces == false then
+                table.insert(args, 1, "--indent-type")
+                table.insert(args, 2, "Tabs")
+              else
+                table.insert(args, 1, "--indent-type")
+                table.insert(args, 2, "Spaces")
+              end
+            end
+            return args
+          end,
+        },
+        shfmt = {
+          args = function(self, ctx)
+            local args = { "-filename", "$FILENAME" }
+            local p = _G.minimal_prefs or {}
+            if p.formatUseEditorIndent == true then
+              local ts = tonumber(p.tabSize) or 2
+              table.insert(args, "-i")
+              table.insert(args, tostring(ts))
+              if p.insertSpaces == false then
+                table.insert(args, "-tabs")
+              end
+            end
+            return args
+          end,
+        },
+      },
     })
   end
 end
 vim.schedule(ensure_conform)
+
+-- Suppress noisy "command not supported" LSP errors (e.g. cssls code actions)
+local orig_exec_cmd = vim.lsp.handlers["workspace/executeCommand"]
+vim.lsp.handlers["workspace/executeCommand"] = function(err, result, ctx, config)
+  if err then
+    local msg = (type(err) == "table" and (err.message or err.data or "")) or tostring(err)
+    if type(msg) == "string" and msg:lower():find("not support") and msg:lower():find("command") then
+      return
+    end
+  end
+  if orig_exec_cmd then
+    return orig_exec_cmd(err, result, ctx, config)
+  end
+end
 
 _G.apply_lsp_code_action = function(client, action, bufnr)
   if not client or not action then return false end
@@ -1292,12 +1407,26 @@ _G.apply_lsp_code_action = function(client, action, bufnr)
   end
   if action.edit then
     pcall(vim.lsp.util.apply_workspace_edit, action.edit, client.offset_encoding or "utf-16")
-  elseif action.command and client:supports_method("workspace/executeCommand") then
+  elseif action.command then
     local cmd = type(action.command) == "table" and action.command
       or { command = action.command, arguments = action.arguments }
-    pcall(function()
-      client:request_sync("workspace/executeCommand", cmd, 1000, bufnr)
-    end)
+    local cmd_name = cmd.command
+    local provider = client.server_capabilities and client.server_capabilities.executeCommandProvider
+    local supported = nil
+    if type(provider) == "table" and type(provider.commands) == "table" and cmd_name then
+      supported = false
+      for _, c in ipairs(provider.commands) do
+        if c == cmd_name then supported = true break end
+      end
+    end
+    if supported == false then
+      return false
+    end
+    if client:supports_method("workspace/executeCommand") then
+      pcall(function()
+        client:request_sync("workspace/executeCommand", cmd, 1000, bufnr)
+      end)
+    end
   end
   return true
 end
@@ -1305,10 +1434,6 @@ end
 local function organize_lsp_imports(bufnr)
   bufnr = (bufnr and bufnr ~= 0) and bufnr or vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
-  local ft = vim.bo[bufnr].filetype
-  if ft ~= "javascript" and ft ~= "typescript" and ft ~= "javascriptreact" and ft ~= "typescriptreact" then
-    return
-  end
   local bname = vim.api.nvim_buf_get_name(bufnr)
   if not bname or bname == "" then return end
 
@@ -1376,6 +1501,70 @@ local function organize_lsp_imports(bufnr)
                 _G.apply_lsp_code_action(client, import_fixes[1], bufnr)
               end
             end
+          end
+        end
+
+        -- Organize imports removes unused imports and sorts/deduplicates the
+        -- remaining imports. TypeScript exposes this separately from adding
+        -- missing imports. ts_ls only returns these actions when the current
+        -- diagnostics are supplied in the request context, and it may return
+        -- them with a `quickfix` kind (e.g. "Remove import from ..."), so the
+        -- real diagnostics must be passed and the kind check kept broad.
+        local organize_params = vim.deepcopy(ca_params)
+        organize_params.context = {
+          diagnostics = diags,
+          only = {
+            "source.organizeImports.ts", "source.organizeImports",
+            "source.removeUnusedImports.ts", "source.sortImports.ts",
+          },
+        }
+        local ok_org, org_res = pcall(function()
+          return client:request_sync("textDocument/codeAction", organize_params, 2000, bufnr)
+        end)
+        if ok_org and org_res and type(org_res.result) == "table" then
+          for _, action in ipairs(org_res.result) do
+            local k = action.kind or ""
+            local title = action.title or ""
+            if k == "source.organizeImports.ts" or k == "source.organizeImports"
+              or k == "source.removeUnusedImports.ts" or k == "source.sortImports.ts"
+              or title == "Organize Imports" or title:match("^Remove import from ") then
+              _G.apply_lsp_code_action(client, action, bufnr)
+              break
+            end
+          end
+        end
+      end
+    elseif client:supports_method("textDocument/codeAction") then
+      -- Generic organize-imports (removes unused imports and sorts/dedups)
+      -- for every other LSP server that advertises the standard
+      -- `source.organizeImports` code action (gopls, jdtls, rust-analyzer,
+      -- clangd, etc.). Previously this only ran for TypeScript, so unused
+      -- imports were never removed in other languages.
+      local last_line = math.max(0, vim.api.nvim_buf_line_count(bufnr) - 1)
+      local last_col = #(vim.api.nvim_buf_get_lines(bufnr, last_line, last_line + 1, false)[1] or "")
+      local diags = (vim.lsp.diagnostic and vim.lsp.diagnostic.from)
+        and vim.lsp.diagnostic.from(vim.diagnostic.get(bufnr))
+        or {}
+      local org_params = {
+        textDocument = vim.lsp.util.make_text_document_params(bufnr),
+        range = {
+          start = { line = 0, character = 0 },
+          ["end"] = { line = last_line, character = last_col },
+        },
+        context = {
+          diagnostics = diags,
+          only = { "source.organizeImports", "source.removeUnusedImports" },
+        },
+      }
+      local ok_org, org_res = pcall(function()
+        return client:request_sync("textDocument/codeAction", org_params, 2000, bufnr)
+      end)
+      if ok_org and org_res and type(org_res.result) == "table" then
+        for _, action in ipairs(org_res.result) do
+          local k = action.kind or ""
+          if k == "source.organizeImports" or k == "source.removeUnusedImports" then
+            _G.apply_lsp_code_action(client, action, bufnr)
+            break
           end
         end
       end
@@ -1658,8 +1847,16 @@ _G.rename_symbol = function()
 
   local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
   local width = math.max(30, #cword + 14)
-  local row = math.floor(ui.height / 3)
-  local col = math.floor((ui.width - width) / 2)
+  -- Anchor the rename box next to the symbol being renamed (inline, like the
+  -- sidebar/terminal-tab renames) instead of a centered floating prompt.
+  local curwin = vim.api.nvim_get_current_win()
+  local cursor = vim.api.nvim_win_get_cursor(curwin)
+  local wpos = vim.api.nvim_win_get_position(curwin)
+  local row = wpos[1] + cursor[1] - 2
+  if row < 0 then row = 0 end
+  local col = wpos[2] + cursor[2]
+  if col + width > ui.width then col = math.max(0, ui.width - width - 2) end
+  if row > ui.height - 3 then row = math.max(0, ui.height - 3) end
 
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",

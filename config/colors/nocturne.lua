@@ -470,3 +470,23 @@ hl("MiniIconsOrange", { fg = c.const })
 hl("MiniIconsPurple", { fg = c.preproc })
 hl("MiniIconsRed", { fg = c.kw })
 hl("MiniIconsYellow", { fg = c.fn })
+
+-- Expose a compact main-color palette for theme selectors/previews
+do
+  local function pick(keys)
+    for _, k in ipairs(keys) do
+      if type(c[k]) == "string" then return c[k] end
+    end
+    return nil
+  end
+  vim.g.minimal_theme_palette = {
+    "#0b0709",
+    "#e2d9dd",
+    "#e09f3e",
+    "#e63946",
+    "#70c1b3",
+    "#b56576",
+    "#ff9f1c",
+    "#9d4edd",
+  }
+end
