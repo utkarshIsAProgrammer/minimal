@@ -26,7 +26,7 @@ local banner_lines = {
 
 local home_actions = {
   { key = "n", label = "New File", hint = "Ctrl+N", action = function() _G.homescreen_new_file() end },
-  { key = "p", label = "Quick Open & Commands", hint = "Ctrl+P", action = function() _G.open_file_finder() end },
+  { key = "p", label = "All Keybindings", hint = "Ctrl+P", action = function() if _G.open_keybindings_viewer then _G.open_keybindings_viewer() end end },
   { key = "o", label = "Open Folder", hint = "Ctrl+K Ctrl+O", action = function() _G.open_folder_picker() end },
   { key = "s", label = "Search Project", hint = "Ctrl+Shift+F", action = function() _G.open_project_search() end },
   { key = "b", label = "Toggle Explorer", hint = "Ctrl+B", action = function() _G.toggle_tree() end },

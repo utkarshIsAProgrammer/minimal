@@ -1611,7 +1611,7 @@ map({ "i", "n", "v", "s" }, "<C-h>", function()
 end, { desc = "Find & Replace in File" })
 
 -- Quick Open (Ctrl+P), Command Palette (Ctrl+Shift+P), Document Symbols (Ctrl+Shift+O)
-map({ "i", "n", "v", "s", "t" }, "<C-p>", function() _G.open_file_finder("") end, { desc = "Quick Open Files & Commands" })
+map({ "i", "n", "v", "s", "t" }, "<C-p>", function() if _G.open_keybindings_viewer then _G.open_keybindings_viewer() end end, { desc = "Show All Keybindings" })
 map({ "i", "n", "v", "s", "t" }, "<C-S-p>", function() if _G.open_file_finder then _G.open_file_finder(">") end end, { desc = "Command Palette" })
 map({ "i", "n", "v", "s", "t" }, "<C-S-P>", function() if _G.open_file_finder then _G.open_file_finder(">") end end, { desc = "Command Palette" })
 map({ "i", "n", "v", "s" }, "<C-S-o>", function() _G.open_file_finder("@") end, { desc = "Go to Symbol in File" })
@@ -2627,19 +2627,51 @@ _G.open_keybindings_editor = function()
   local function rebind_current()
     local e = get_entry()
     if not e then return end
-    local new_lhs = vim.fn.input("New key for '" .. e.desc .. "' (" .. e.mode .. "): ", e.lhs)
-    if new_lhs == "" or new_lhs == e.lhs then return end
-    local existing = vim.fn.maparg(new_lhs, e.mode)
-    if existing ~= "" then
-      local choice = vim.fn.confirm("Key '" .. new_lhs .. "' is already used. Replace it?", "&Yes\n&No", 2)
-      if choice ~= 1 then return end
+    local parent_win = win
+    local ibuf = vim.api.nvim_create_buf(false, true)
+    vim.bo[ibuf].buftype = "nofile"
+    vim.bo[ibuf].bufhidden = "wipe"
+    vim.bo[ibuf].swapfile = false
+    vim.api.nvim_buf_set_lines(ibuf, 0, -1, false, { e.lhs })
+    local iwidth = math.max(30, #e.lhs + 10)
+    local iwin = vim.api.nvim_open_win(ibuf, true, {
+      relative = "editor",
+      width = iwidth,
+      height = 1,
+      row = math.floor((vim.o.lines - 1) / 2),
+      col = math.floor((vim.o.columns - iwidth) / 2),
+      style = "minimal",
+      border = "rounded",
+      title = " Change key for: " .. (e.desc or "") .. " ",
+      title_pos = "center",
+    })
+    vim.wo[iwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+
+    local function close_input()
+      if vim.api.nvim_win_is_valid(iwin) then pcall(vim.api.nvim_win_close, iwin, true) end
+      if parent_win and vim.api.nvim_win_is_valid(parent_win) then pcall(vim.api.nvim_set_current_win, parent_win) end
     end
-    table.insert(_G.keybind_overrides, { mode = e.mode, old_lhs = e.lhs, new_lhs = new_lhs, rhs = e.rhs, desc = e.desc })
-    save_keybind_overrides()
-    pcall(vim.keymap.del, e.mode, e.lhs)
-    pcall(vim.keymap.set, e.mode, new_lhs, e.rhs, { desc = e.desc, silent = true })
-    vim.notify("Updated: " .. e.desc .. " -> " .. new_lhs, vim.log.levels.INFO)
-    refresh()
+
+    local function commit()
+      local new_lhs = vim.trim(vim.api.nvim_buf_get_lines(ibuf, 0, 1, false)[1] or "")
+      close_input()
+      if new_lhs == "" or new_lhs == e.lhs then return end
+      local existing = vim.fn.maparg(new_lhs, e.mode)
+      if existing ~= "" then
+        local choice = vim.fn.confirm("Key '" .. new_lhs .. "' is already used. Replace it?", "&Yes\n&No", 2)
+        if choice ~= 1 then return end
+      end
+      table.insert(_G.keybind_overrides, { mode = e.mode, old_lhs = e.lhs, new_lhs = new_lhs, rhs = e.rhs, desc = e.desc })
+      save_keybind_overrides()
+      pcall(vim.keymap.del, e.mode, e.lhs)
+      pcall(vim.keymap.set, e.mode, new_lhs, e.rhs, { desc = e.desc, silent = true })
+      vim.notify("Updated: " .. e.desc .. " -> " .. new_lhs, vim.log.levels.INFO)
+      refresh()
+    end
+
+    vim.keymap.set({ "i", "n", "s" }, "<CR>", commit, { buffer = ibuf, nowait = true, silent = true })
+    vim.keymap.set({ "i", "n", "s" }, "<Esc>", close_input, { buffer = ibuf, nowait = true, silent = true })
+    vim.cmd("startinsert")
   end
 
   local function reset_current()
