@@ -2695,19 +2695,15 @@ map("n", "<leader>tn", function() _G.run_nearest_test() end, { desc = "Run Neare
 
 
 
--- DAP (Debug Adapter Protocol) - basic integration if nvim-dap is available
-_G.dap_available = false
-local ok_dap, dap = pcall(require, "dap")
-if ok_dap then
-  _G.dap_available = true
-  _G.dap = dap
-  -- basic keybinds
-  map("n", "<F5>", function() dap.continue() end, { desc = "DAP Continue" })
-  map("n", "<F10>", function() dap.step_over() end, { desc = "DAP Step Over" })
-  map("n", "<F11>", function() dap.step_into() end, { desc = "DAP Step Into" })
-  map("n", "<F12>", function() dap.step_out() end, { desc = "DAP Step Out" })
-  map("n", "<leader>db", function() dap.toggle_breakpoint() end, { desc = "DAP Toggle Breakpoint" })
-end
+-- DAP (Debug Adapter Protocol) - lazy keybinds (dap loaded in chrome deferred)
+local function _dap() return _G.dap end
+map("n", "<F5>", function() local d=_dap(); if d then d.continue() else vim.notify("DAP not ready",vim.log.levels.WARN) end end, { desc = "DAP Continue" })
+map("n", "<F10>", function() local d=_dap(); if d then d.step_over() end end, { desc = "DAP Step Over" })
+map("n", "<F11>", function() local d=_dap(); if d then d.step_into() end end, { desc = "DAP Step Into" })
+map("n", "<S-F11>", function() local d=_dap(); if d then d.step_out() end end, { desc = "DAP Step Out" })
+map("n", "<leader>db", function() local d=_dap(); if d then d.toggle_breakpoint() end end, { desc = "DAP Toggle Breakpoint" })
+map("n", "<leader>du", function() if _G.dapui then _G.dapui.toggle() end end, { desc = "DAP UI Toggle" })
+
 vim.api.nvim_create_user_command("DapStatus", function()
   if _G.dap_available then
     vim.notify("nvim-dap is available", vim.log.levels.INFO)

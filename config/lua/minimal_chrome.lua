@@ -176,6 +176,26 @@ vim.defer_fn(function()
 end, 15)
 
 
+-- DAP + DAP UI (deferred after first paint)
+vim.defer_fn(function()
+  packadd_safe("nvim-dap")
+  packadd_safe("nvim-nio")
+  packadd_safe("nvim-dap-ui")
+  local ok_dap, dap = pcall(require, "dap")
+  local ok_ui, dapui = pcall(require, "dapui")
+  if ok_dap then
+    _G.dap = dap
+    _G.dap_available = true
+    if ok_ui then
+      _G.dapui = dapui
+      dapui.setup({})
+      dap.listeners.after.event_initialized["dapui_config"] = function() dapui.open() end
+      dap.listeners.before.event_terminated["dapui_config"] = function() dapui.close() end
+      dap.listeners.before.event_exited["dapui_config"] = function() dapui.close() end
+    end
+  end
+end, 20)
+
 -- 14. INLINE FILE/FOLDER RENAME (Seamless VS Code-style Rename on 'r')
 _G.inline_rename = function()
   local ok_t, api = pcall(require, "nvim-tree.api")
