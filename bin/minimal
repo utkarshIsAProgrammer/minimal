@@ -111,6 +111,7 @@ NVIM_EXTRA_ARGS=()
 if [ "$DIFF_MODE" = true ]; then
   NVIM_EXTRA_ARGS+=(-d)
 fi
+
 if [ "$LAUNCH_GUI" = true ] && command -v neovide >/dev/null 2>&1; then
   export NEOVIDE_APP_ID="minimal"
   export NEOVIDE_WM_CLASS="minimal"
@@ -128,6 +129,31 @@ if [ "$LAUNCH_GUI" = true ] && command -v neovide >/dev/null 2>&1; then
   else
     exec neovide "${NEOVIDE_ARGS[@]}" "$@"
   fi
-else
-  exec nvim "${NVIM_EXTRA_ARGS[@]}" "$@"
 fi
+
+# No GUI available (or not requested). If we have no TTY (launched from desktop icon),
+# re-launch inside a terminal emulator so the user actually sees the editor.
+if [ ! -t 0 ] && [ ! -t 1 ]; then
+  TERM_CMD=""
+  for t in x-terminal-emulator kitty alacritty wezterm gnome-terminal konsole xfce4-terminal foot xterm; do
+    if command -v "$t" >/dev/null 2>&1; then TERM_CMD="$t"; break; fi
+  done
+  if [ -n "$TERM_CMD" ]; then
+    case "$TERM_CMD" in
+      gnome-terminal) exec gnome-terminal -- minimal "$@" ;;
+      konsole) exec konsole -e minimal "$@" ;;
+      xfce4-terminal) exec xfce4-terminal -e "minimal $*" ;;
+      wezterm) exec wezterm start -- minimal "$@" ;;
+      foot) exec foot minimal "$@" ;;
+      *) exec "$TERM_CMD" -e minimal "$@" ;;
+    esac
+  fi
+fi
+
+# Ensure nvim exists
+if ! command -v nvim >/dev/null 2>&1; then
+  echo "Error: Neovim (nvim) is not installed. Run the Minimal installer or install neovim." >&2
+  exit 1
+fi
+
+exec nvim "${NVIM_EXTRA_ARGS[@]}" "$@"

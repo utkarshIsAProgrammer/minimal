@@ -563,6 +563,21 @@ function M.notify(msg, level, _opts)
 end
 
 function M.install_vim_ui()
+  -- Suppress noisy "No matches found" (E486) from vim.ui.open's URL search
+  -- (e.g. when opening a non-URL path from nvim-tree's system-open).
+  local orig_ui_open = vim.ui.open
+  vim.ui.open = function(target, opts)
+    local ok, err = pcall(orig_ui_open, target, opts)
+    if not ok then
+      local msg = tostring(err or "")
+      if not msg:match("No matches found") then
+        vim.notify(msg, vim.log.levels.ERROR)
+      end
+      return false, err
+    end
+    return ok, err
+  end
+
   vim.ui.input = function(opts, on_confirm)
     return M.ui_input(opts, on_confirm)
   end
