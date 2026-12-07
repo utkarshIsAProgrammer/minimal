@@ -255,6 +255,7 @@ _G.minimal_default_prefs = {
   cursorBlinking = false,
   terminalCursorBlink = true,
   cursorLineHighlight = true,
+  modalVimMode = false, -- Enable Vim Normal mode toggle (Alt+; )
   scrollOff = 2,
   mouseSupport = true,
   indent_guides = true,
@@ -835,6 +836,7 @@ vim.g.startup_done = false
 -- Automatically enter and stay locked in Insert Mode in text buffers and Terminal mode in terminal,
 -- but Normal Mode in the sidebar and floating pickers/dialogs.
 local function enforce_buffer_mode()
+  if _G.vim_mode_active then return end
   if vim.g.minimal_is_quitting or _G.active_menu_close_fn ~= nil then return end
   if vim.fn.getcmdwintype() ~= "" then return end
   local cur_mode = vim.fn.mode()
@@ -970,6 +972,48 @@ _G.packadd_safe = packadd_safe
 _G._prose_spell_fts = prose_spell_fts
 _G.ensure_code_spell = ensure_code_spell
 _G.enforce_buffer_mode = enforce_buffer_mode
+
+-- Vim-mode toggle (optional): when enabled, Alt+; drops into Normal mode for real Neovim commands.
+-- Default stays insert-only; no behavior changes unless the setting is enabled.
+_G.vim_mode_active = false
+local _blocked_ctrl_keys = { "<C-l>", "<C-o>", "<C-r>", "<C-t>", "<C-^>", "<C-@>" }
+local function _block_ctrl_keys()
+  for _, k in ipairs(_blocked_ctrl_keys) do
+    for _, m in ipairs({ "i", "s", "n", "v" }) do
+      pcall(vim.keymap.set, m, k, "<nop>", { silent = true, desc = "Blocked Unassigned Key" })
+    end
+  end
+end
+local function _unblock_ctrl_keys()
+  for _, k in ipairs(_blocked_ctrl_keys) do
+    for _, m in ipairs({ "i", "s", "n", "v" }) do
+      pcall(vim.keymap.del, m, k)
+    end
+  end
+end
+
+_G.toggle_vim_mode = function()
+  if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
+    vim.notify("Enable 'Modal Vim Mode' in Settings to use Vim keybinds (Alt+; to toggle).", vim.log.levels.INFO)
+    return
+  end
+  _G.vim_mode_active = not _G.vim_mode_active
+  if _G.vim_mode_active then
+    -- Restore colon command line and unblock ctrl keys for real Vim.
+    pcall(vim.keymap.del, "n", ":")
+    _unblock_ctrl_keys()
+    pcall(vim.cmd, "stopinsert")
+    vim.notify("Vim mode: ON. Use Neovim keys; Alt+; to return to insert.", vim.log.levels.INFO)
+  else
+    -- Re-block ctrl keys and remap colon back to insert mode.
+    _block_ctrl_keys()
+    pcall(vim.keymap.set, "n", ":", "<cmd>startinsert<cr>", {})
+    vim.notify("Vim mode: OFF (insert mode).", vim.log.levels.INFO)
+    pcall(enforce_buffer_mode)
+  end
+end
+vim.api.nvim_create_user_command("MinimalVimMode", function() _G.toggle_vim_mode() end, {})
+
 
 -- Global editor window and buffer discovery helpers
 local function find_editor_win()

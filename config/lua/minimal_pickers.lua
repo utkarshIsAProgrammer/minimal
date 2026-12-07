@@ -791,6 +791,7 @@ _G.open_keybindings_panel = function()
     { cat = "NAVIGATION & SEARCH", key = "Alt + 1 .. 9", desc = "Jump to file tab 1 .. 9" },
     { cat = "NAVIGATION & SEARCH", key = "Ctrl + W", desc = "Close active file tab" },
     { cat = "NAVIGATION & SEARCH", key = "Ctrl + G / Alt + G", desc = "Go to line / relative jump" },
+    { cat = "NAVIGATION & SEARCH", key = "Alt + ;", desc = "Toggle Modal Vim Mode (Experimental)" },
   }
 
   local col3_data = {

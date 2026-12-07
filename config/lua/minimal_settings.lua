@@ -199,6 +199,14 @@ local function build_schema()
       pref_key = "cursorLineHighlight",
     }),
     pref_item({
+      id = "editor.modalVimMode",
+      category = "Editor",
+      label = "Modal Vim Mode (Experimental)",
+      desc = "Enable a toggle (Alt+;) to enter real Neovim Normal mode with motions and commands. Default stays insert-only.",
+      kind = "bool",
+      pref_key = "modalVimMode",
+    }),
+    pref_item({
       id = "editor.scrollOff",
       category = "Editor",
       label = "Scroll Padding Lines",

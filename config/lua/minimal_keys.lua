@@ -2232,7 +2232,9 @@ _G.handle_escape = function()
 end
 
 -- Escape: Deselects / Clears multi-cursors and search, stays in Insert Mode
-map({ "i", "s", "x", "n" }, "<Esc>", _G.handle_escape, { desc = "Clear Selection / Multi-Cursors / Keep Typing" })
+if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
+  map({ "i", "s", "x", "n" }, "<Esc>", _G.handle_escape, { desc = "Clear Selection / Multi-Cursors / Keep Typing" })
+end
 
 -- Single LeftMouse click in Normal mode enters Insert mode immediately (keep native drag/select in terminals)
 map("n", "<LeftMouse>", function()
@@ -2266,8 +2268,14 @@ map({ "n", "i", "v", "s" }, "<C-->", function() _G.FontEngine.adjust_size(-1) en
 map({ "n", "i", "v", "s" }, "<C-_>", function() _G.FontEngine.adjust_size(-1) end, { desc = "Zoom Out Font Size" })
 map({ "n", "i", "v", "s" }, "<C-0>", function() _G.FontEngine.adjust_size(0) end, { desc = "Reset Font Size" })
 
--- Disable colon command line access
-map("n", ":", "<cmd>startinsert<cr>")
+-- Disable colon command line access (unless Modal Vim Mode is enabled)
+if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
+  map("n", ":", "<cmd>startinsert<cr>")
+end
+
+-- Toggle Vim Normal mode (only active when Modal Vim Mode is enabled in Settings)
+map({ "i", "n", "v", "s" }, "<M-;>", function() if _G.toggle_vim_mode then _G.toggle_vim_mode() end end, { desc = "Toggle Vim Mode" })
+map({ "i", "n", "v", "s" }, "<A-;>", function() if _G.toggle_vim_mode then _G.toggle_vim_mode() end end, { desc = "Toggle Vim Mode" })
 
 -- =============================================================================
 -- EXHAUSTIVE KEYBOARD SAFETY FOR 15.6" LAPTOPS (deferred 5ms after paint)
@@ -2283,6 +2291,10 @@ vim.defer_fn(function()
   end
 
   local all_edit_modes = { "i", "s", "n", "v" }
+  if _G.minimal_prefs and _G.minimal_prefs.modalVimMode then
+    -- In modal Vim mode, don't block keys; let Neovim/Vim handle them.
+    all_edit_modes = {}
+  end
 
   -- 1. Block unassigned Ctrl keys so they never output digraphs, registers, or control characters
   --    (Never touch <C-h>=BS/Replace, <C-i>=Tab, <C-m>=CR, <C-[>=Esc/Unindent, <C-p>=QuickOpen, <C-\>=Split)
