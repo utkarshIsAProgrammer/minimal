@@ -386,9 +386,14 @@ _G.inline_rename = function()
     border = "rounded",
     title = " Rename ",
     title_pos = "center",
+    zindex = 100,
+    focusable = true,
   })
 
   vim.wo[float_win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  vim.wo[float_win].sidescrolloff = 0
+  vim.wo[float_win].wrap = false
+  pcall(vim.api.nvim_win_set_cursor, float_win, { 1, #node.name })
 
   local function commit_rename()
     local text = vim.trim(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or "")
