@@ -2884,12 +2884,10 @@ _G.open_keybindings_editor = function()
     render()
   end, { buffer = buf, nowait = true, silent = true })
 
-_G._rebind_test = rebind_current
   render()
 end
 vim.api.nvim_create_user_command("MinimalKeybindsEditor", function() _G.open_keybindings_editor() end, {})
 vim.api.nvim_create_user_command("KeybindingsEditor", function() _G.open_keybindings_editor() end, {})
-vim.api.nvim_create_user_command("Keybindings", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, {})
 
 
 
