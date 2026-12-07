@@ -6,8 +6,6 @@
 # ==============================================================================
 set -euo pipefail
 
-banner
-
 VERSION="1.0.0"
 INSTALL_DIR="${MINIMAL_INSTALL_DIR:-$HOME/.local/share/minimal-gui}"
 BIN_DIR="$HOME/.local/bin"
@@ -42,6 +40,8 @@ ASCII
   echo -e "${RESET}${DIM}  The Fluent Code Editor — GUI Bundle Installer${RESET}"
   echo ""
 }
+
+banner
 
 # --- Platform detection ---
 ARCH="$(uname -m)"
