@@ -273,6 +273,49 @@ vim.defer_fn(function()
       }
     end
   end
+
+  -- Rust (via gdb)
+  dap.configurations.rust = {
+    {
+      type = "gdb",
+      request = "launch",
+      name = "Launch",
+      program = function()
+        return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/target/debug/", "file")
+      end,
+      cwd = "${workspaceFolder}",
+      stopAtBeginningOfMainSubprogram = false,
+    },
+  }
+
+  -- Java (jdtls + java-debug) - deferred setup on FileType java
+  vim.api.nvim_create_autocmd("FileType", {
+    pattern = "java",
+    callback = function()
+      packadd_safe("nvim-jdtls")
+      local ok_jdt, jdtls = pcall(require, "jdtls")
+      if not ok_jdt then return end
+      local root_dir = vim.fn.getcwd()
+      local ok_setup, jdtls_setup = pcall(require, "jdtls.setup")
+      if ok_setup and jdtls_setup.find_root then
+        root_dir = jdtls_setup.find_root({ ".git", "mvnw", "gradlew", "pom.xml", "build.gradle" }) or root_dir
+      end
+      local workspace = vim.fn.stdpath("data") .. "/jdtls-workspace/" .. vim.fn.fnamemodify(root_dir, ":p:h:t")
+      local cmd = { "jdtls", "-data", workspace }
+      local config = { cmd = cmd, root_dir = root_dir }
+      jdtls.start_or_attach(config)
+      vim.defer_fn(function()
+        local ok_dapmod, jdtls_dap = pcall(require, "jdtls.dap")
+        if ok_dapmod then
+          jdtls_dap.setup_dap()
+          if jdtls_dap.setup_dap_main_class_configs then
+            jdtls_dap.setup_dap_main_class_configs()
+          end
+        end
+      end, 2000)
+    end,
+    once = false,
+  })
 end, 20)
 
 -- 14. INLINE FILE/FOLDER RENAME (Seamless VS Code-style Rename on 'r')
