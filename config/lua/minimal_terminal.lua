@@ -24,16 +24,10 @@ local function sync_statusline_with_terminal()
   local p = _G.minimal_prefs or {}
   local base = (p.showStatusBar == false) and 0 or 2
   if is_valid_win(term_win) then
+    -- Always drop the status bar while the terminal drawer is open; the drawer
+    -- gets a simple straight separator line instead of a status line.
     vim.o.laststatus = 0
-    -- When the bottom status bar is disabled, hide the horizontal split
-    -- separator above the terminal so it doesn't look like a stray status line.
-    if p.showStatusBar == false then
-      pcall(function()
-        vim.wo[term_win].winhighlight = "WinSeparator:Normal,StatusLine:Normal,StatusLineNC:Normal"
-      end)
-    else
-      pcall(function() vim.wo[term_win].winhighlight = "" end)
-    end
+    pcall(function() vim.wo[term_win].winhighlight = "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal" end)
   else
     vim.o.laststatus = base
   end
@@ -407,6 +401,7 @@ end
 local function update_terminal_title()
   if is_valid_win(term_win) then
     vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+    pcall(function() vim.wo[term_win].winhighlight = "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal" end)
   end
 end
 

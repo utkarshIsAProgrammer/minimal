@@ -285,28 +285,9 @@ _G.apply_terminal_ansi_colors = function()
   pcall(vim.api.nvim_set_hl, 0, "TermCursorNC", { fg = bg or (is_dark and "#1f2335" or "#ffffff"), bg = is_dark and "#8b949e" or "#57606a" })
 end
 pcall(_G.apply_terminal_ansi_colors)
-_G.apply_high_contrast = function()
-  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
-  if p.highContrast == true then
-    local is_dark = (vim.o.background ~= "light")
-    local fg = is_dark and "#f5f7ff" or "#111111"
-    local comment = is_dark and "#b7c2d6" or "#4a5568"
-    local linenr = is_dark and "#b0bacb" or "#4b5563"
-    local cur = is_dark and "#ffffff" or "#000000"
-    pcall(vim.api.nvim_set_hl, 0, "Normal", { fg = fg })
-    pcall(vim.api.nvim_set_hl, 0, "NormalNC", { fg = fg })
-    pcall(vim.api.nvim_set_hl, 0, "Comment", { fg = comment, italic = true })
-    pcall(vim.api.nvim_set_hl, 0, "LineNr", { fg = linenr })
-    pcall(vim.api.nvim_set_hl, 0, "CursorLineNr", { fg = cur, bold = true })
-    pcall(vim.api.nvim_set_hl, 0, "NonText", { fg = linenr })
-    pcall(vim.api.nvim_set_hl, 0, "Whitespace", { fg = linenr })
-  end
-end
-pcall(_G.apply_high_contrast)
 vim.api.nvim_create_autocmd("ColorScheme", {
   callback = function()
     pcall(_G.apply_terminal_ansi_colors)
-    pcall(_G.apply_high_contrast)
   end,
 })
 
@@ -397,7 +378,6 @@ _G.minimal_default_prefs = {
   reducedMotion = false,
   screenReaderMode = false,
   cursorVfxMode = "",
-  highContrast = false,
   disableAltShortcuts = false,
   oledBlack = false,
   instantPickerScroll = true,
@@ -507,8 +487,15 @@ _G.apply_minimal_prefs = function(opts)
   vim.opt.mouse = (p.mouseSupport == false) and "" or "a"
   vim.opt.autoread = (p.autoReload ~= false)
   vim.opt.showtabline = (p.showTopTabBar == false) and 0 or 2
-  vim.opt_global.laststatus = (p.showStatusBar == false) and 0 or 2
-  vim.opt.laststatus = (p.showStatusBar == false) and 0 or 2
+  local term_open = false
+  if _G.get_term_win then
+    local tw = _G.get_term_win()
+    term_open = (tw ~= nil and vim.api.nvim_win_is_valid(tw))
+  end
+  local ls = (p.showStatusBar == false) and 0 or 2
+  if term_open then ls = 0 end
+  vim.opt_global.laststatus = ls
+  vim.opt.laststatus = ls
   vim.opt_global.showtabline = (p.showTopTabBar == false) and 0 or 2
   do
     local cb = vim.api.nvim_get_current_buf()
@@ -530,9 +517,9 @@ _G.apply_minimal_prefs = function(opts)
   end
   _G.minimal_autosave_enabled = (p.autoSave ~= "off")
   _G.spotlight_dimmer_enabled = (p.dimMenuBackdrop == true)
-  -- Reset theme-derived highlights when contrast/oled toggles change
-  if _G.minimal_last_oled ~= nil or _G.minimal_last_contrast ~= nil then
-    if (_G.minimal_last_oled ~= (p.oledBlack == true)) or (_G.minimal_last_contrast ~= (p.highContrast == true)) then
+  -- Reset theme-derived highlights when OLED toggle changes
+  if _G.minimal_last_oled ~= nil then
+    if (_G.minimal_last_oled ~= (p.oledBlack == true)) then
       if _G.ThemeEngine and _G.ThemeEngine.apply_theme then
         local t = (p.colorTheme) or "onedark"
         pcall(_G.ThemeEngine.apply_theme, t)
@@ -540,14 +527,12 @@ _G.apply_minimal_prefs = function(opts)
     end
   end
   _G.minimal_last_oled = (p.oledBlack == true)
-  _G.minimal_last_contrast = (p.highContrast == true)
   if p.oledBlack == true then
     pcall(vim.api.nvim_set_hl, 0, "Normal", { bg = "#000000" })
     pcall(vim.api.nvim_set_hl, 0, "NormalNC", { bg = "#000000" })
     pcall(vim.api.nvim_set_hl, 0, "SignColumn", { bg = "#000000" })
     pcall(vim.api.nvim_set_hl, 0, "EndOfBuffer", { bg = "#000000" })
   end
-  if _G.apply_high_contrast then pcall(_G.apply_high_contrast) end
 
   -- Editor extras
   vim.opt_global.list = (p.showWhitespace == true)

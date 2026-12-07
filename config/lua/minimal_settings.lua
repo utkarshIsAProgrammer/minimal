@@ -1084,14 +1084,6 @@ local function build_schema()
       pref_key = "screenReaderMode",
     }),
     pref_item({
-      id = "workbench.highContrast",
-      category = "Appearance",
-      label = "High Contrast",
-      desc = "Increase contrast for text and line numbers.",
-      kind = "bool",
-      pref_key = "highContrast",
-    }),
-    pref_item({
       id = "workbench.disableAltShortcuts",
       category = "Appearance",
       label = "Disable Alt Shortcuts",
