@@ -2701,7 +2701,20 @@ _G.open_keybindings_editor = function()
 
   local function rebind_current()
     local it = get_entry()
-    if not it then return end
+    if not it then
+      -- move cursor to first entry and retry
+      for ln = 1, (vim.api.nvim_buf_line_count(buf)) do
+        if index_map[ln] then
+          pcall(vim.api.nvim_win_set_cursor, win, { ln, 0 })
+          it = get_entry()
+          break
+        end
+      end
+    end
+    if not it then
+      vim.notify("Move cursor to a keybind row first.", vim.log.levels.WARN)
+      return
+    end
     local e = it.entry
 
     local parent_win = win
@@ -2829,11 +2842,11 @@ _G.open_keybindings_editor = function()
   if sb then
     -- searchbar handles its own input; keep Enter/r for actions
   end
-  vim.keymap.set("n", "q", close_panel, { buffer = buf, nowait = true, silent = true })
-  vim.keymap.set("n", "<Esc>", close_panel, { buffer = buf, nowait = true, silent = true })
-  vim.keymap.set("n", "<CR>", rebind_current, { buffer = buf, nowait = true, silent = true })
-  vim.keymap.set("n", "r", reset_current, { buffer = buf, nowait = true, silent = true })
-  vim.keymap.set("n", "R", function()
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_panel, { buffer = buf, nowait = true, silent = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_panel, { buffer = buf, nowait = true, silent = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", rebind_current, { buffer = buf, nowait = true, silent = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-r>", reset_current, { buffer = buf, nowait = true, silent = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-S-r>", function()
     _G.keybind_overrides = {}
     save_keybind_overrides()
     vim.notify("All keybind overrides cleared. Restart to restore defaults.", vim.log.levels.INFO)
