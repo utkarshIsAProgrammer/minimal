@@ -563,6 +563,28 @@ function M.notify(msg, level, _opts)
 end
 
 function M.install_vim_ui()
+  -- Intercept error messages to filter the noisy URL-search E486.
+  local orig_err_writeln = vim.api.nvim_err_writeln
+  vim.api.nvim_err_writeln = function(msg)
+    if type(msg) == "string" and msg:match("No matches found with pattern") then
+      return  -- swallow
+    end
+    return orig_err_writeln(msg)
+  end
+
+  -- Also intercept nvim_echo (used by newer Neovim for messages)
+  local orig_echo = vim.api.nvim_echo
+  vim.api.nvim_echo = function(chunks, history, opts)
+    if type(chunks) == "table" then
+      for _, chunk in ipairs(chunks) do
+        if type(chunk) == "table" and type(chunk[1]) == "string" and chunk[1]:match("No matches found with pattern") then
+          return  -- swallow
+        end
+      end
+    end
+    return orig_echo(chunks, history, opts)
+  end
+
   -- Suppress noisy "No matches found" (E486) from vim.ui.open / _get_urls' URL search
   -- (e.g. when opening a non-URL path from nvim-tree's system-open or gx).
   local orig_ui_open = vim.ui.open
