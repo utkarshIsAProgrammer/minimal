@@ -2806,8 +2806,14 @@ _G.open_keybindings_editor = function()
 
     if float_win and vim.api.nvim_win_is_valid(float_win) then
       vim.api.nvim_set_current_win(float_win)
+      vim.wo[float_win].guicursor = _G.get_default_guicursor and _G.get_default_guicursor() or vim.o.guicursor
     end
-    vim.cmd("startinsert")
+    vim.schedule(function()
+      if float_win and vim.api.nvim_win_is_valid(float_win) then
+        vim.api.nvim_set_current_win(float_win)
+        vim.cmd("startinsert")
+      end
+    end)
   end
 
   local function reset_current()
