@@ -94,18 +94,18 @@ where neovide.exe >nul 2>nul
 if %ERRORLEVEL% EQU 0 (
   if "%FORCE_TUI%"=="0" (
     if "%DIFF_MODE%"=="1" (
-      start "" neovide.exe -- -d %REMAINING%
+      start "" neovide.exe -- -u "%LOCALAPPDATA%\minimal\init.lua" -d %REMAINING%
     ) else (
-      start "" neovide.exe %REMAINING%
+      start "" neovide.exe -- -u "%LOCALAPPDATA%\minimal\init.lua" %REMAINING%
     )
     exit /b 0
   )
 )
 
 if "%DIFF_MODE%"=="1" (
-  nvim -d %REMAINING%
+  nvim -u "%LOCALAPPDATA%\minimal\init.lua" -d %REMAINING%
 ) else (
-  nvim %REMAINING%
+  nvim -u "%LOCALAPPDATA%\minimal\init.lua" %REMAINING%
 )
 exit /b %ERRORLEVEL%
 

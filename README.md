@@ -30,15 +30,56 @@ Bundles Neovim + Neovide. No system Neovim/Neovide needed. After install, run `m
 
 > Supported today: Linux x86_64 on glibc or musl distros. See "Supported platforms" below.
 
-### Other platforms
+### Other platforms — step-by-step
 
-| Platform | Method |
-|---|---|
-| Linux (system Neovim) | `bash install.sh` |
-| Linux (portable) | `bash packaging/build-portable.sh 0.1.0` |
-| Linux (GUI bundle manual) | `bash packaging/build-gui.sh 0.1.0` |
-| AppImage | `bash packaging/build-appimage.sh 0.1.0` |
-| Windows | `install.ps1` |
+**Linux (system Neovim, auto-detects distro):**
+```bash
+git clone https://github.com/utkarshIsAProgrammer/minimal.git
+cd minimal
+bash install.sh
+```
+
+**Linux (portable bundle, no system Neovim):**
+```bash
+git clone https://github.com/utkarshIsAProgrammer/minimal.git
+cd minimal
+bash packaging/build-portable.sh 0.1.0
+tar -xzf dist/minimal-0.1.0-linux-x86_64.tar.gz
+./minimal-0.1.0-linux-x86_64/minimal
+```
+
+**Linux (GUI bundle, manual):**
+```bash
+git clone https://github.com/utkarshIsAProgrammer/minimal.git
+cd minimal
+bash packaging/build-gui.sh 0.1.0
+tar -xzf dist/minimal-gui-0.1.0-linux-x86_64.tar.gz
+./minimal-gui-0.1.0-linux-x86_64/minimal
+```
+
+**Linux (AppImage):**
+```bash
+git clone https://github.com/utkarshIsAProgrammer/minimal.git
+cd minimal
+bash packaging/build-appimage.sh 0.1.0
+chmod +x dist/Minimal-*.AppImage
+./dist/Minimal-*.AppImage
+```
+
+**Windows (PowerShell):**
+```powershell
+git clone https://github.com/utkarshIsAProgrammer/minimal.git
+cd minimal
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+Then launch from Start Menu / Desktop shortcut ("Minimal") or run `minimal` in a new terminal. Keybinds work in the Neovide GUI (default on Windows).
+
+**macOS:**
+```bash
+git clone https://github.com/utkarshIsAProgrammer/minimal.git
+cd minimal
+bash install.sh   # uses Homebrew for dependencies
+```
 
 ### Uninstall
 
