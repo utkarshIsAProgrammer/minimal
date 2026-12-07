@@ -435,6 +435,7 @@ _G.open_quick_fix_spell = function()
   local row, col = cur[1], cur[2]
   local line = vim.api.nvim_get_current_line()
   local cword = vim.fn.expand("<cword>")
+  local fresh = _G.fresh()
 
   if not cword or cword == "" then
     local left_part = line:sub(1, col)
@@ -493,6 +494,23 @@ _G.open_quick_fix_spell = function()
       lsp_action = la.lsp_action,
     })
   end
+  -- Optional: Go to Definition (internal implementation) entry
+  local has_def = false
+  if fresh and cword ~= "" then
+    for _, c in ipairs(vim.lsp.get_clients({ bufnr = ed_buf })) do
+      if c.server_capabilities and c.server_capabilities.definitionProvider then
+        has_def = true
+        break
+      end
+    end
+  end
+  if has_def then
+    table.insert(actions, {
+      kind = "goto_definition",
+      label = string.format("%d. Go to Definition", #actions + 1),
+    })
+  end
+
   for _, s in ipairs(suggestions) do
     table.insert(actions, {
       kind = "replace",
@@ -626,6 +644,8 @@ _G.open_quick_fix_spell = function()
         local new_col = #(before .. action.word)
         vim.api.nvim_win_set_cursor(ed, { r, new_col })
       end
+    elseif action.kind == "goto_definition" then
+      if fresh and fresh.goto_definition then fresh.goto_definition() end
     elseif action.kind == "dict_add" then
       local sfile = vim.fn.stdpath("config") .. "/spell/en.utf-8.add"
       pcall(vim.fn.mkdir, vim.fn.fnamemodify(sfile, ":h"), "p")

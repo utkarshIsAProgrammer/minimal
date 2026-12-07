@@ -707,7 +707,7 @@ vim.opt.fillchars = {
 vim.opt.showmode = false                 -- Hide '-- INSERT --' (always typing)
 vim.opt.showcmd = false                  -- Hide command keystrokes
 vim.opt.updatetime = 150                 -- Fast diagnostics and git status updates
-vim.opt.ttimeoutlen = 5                  -- Instant Esc and Alt-key decoding (no 50ms pause)
+vim.opt.ttimeoutlen = 50                 -- Alt-key decoding (5ms was too tight for some terminals)
 vim.opt.timeoutlen = 1000                -- Comfortable chord timeout for Ctrl+K chords (VS Code style)
 vim.opt.redrawtime = 1500                -- Cap regex syntax redraw time on huge files
 vim.opt.synmaxcol = 300                  -- Prevent syntax lag on minified single-line files
@@ -746,6 +746,8 @@ vim.opt.showtabline = (_G.minimal_prefs.showTopTabBar == false) and 0 or 2
 -- Bottom status bar: line/col, encoding, file size, git branch (configurable in Settings)
 vim.opt.laststatus = (_G.minimal_prefs.showStatusBar == false) and 0 or 2
 vim.opt.cmdheight = 0
+-- Enable experimental ui2 for smoother cmdheight=0 message/command-line handling
+pcall(function() require("vim._core.ui2").enable({}) end)
 
 _G.get_minimal_statusline = function()
   local buf = vim.api.nvim_get_current_buf()

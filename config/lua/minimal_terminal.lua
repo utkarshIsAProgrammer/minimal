@@ -328,9 +328,7 @@ _G.close_terminal_by_index = function(idx)
     pcall(vim.cmd, "silent! bdelete! " .. dead_buf)
   end
 
-  if is_valid_win(term_win) then
-    vim.wo[term_win].winbar = nil
-  end
+  update_terminal_title()
 end
 
 _G.kill_active_terminal = function()
@@ -366,7 +364,7 @@ _G.click_select_terminal = function(minwid, clicks, button, mods)
       local inst = _G.term_instances[minwid]
       if inst and is_valid_buf(inst.buf) and is_valid_win(term_win) then
         vim.api.nvim_win_set_buf(term_win, inst.buf)
-        vim.wo[term_win].winbar = nil
+        update_terminal_title()
         vim.cmd("startinsert")
       end
     end
@@ -385,8 +383,8 @@ _G.terminal_winbar = function()
     local close_hl = is_active and "%#BufferLineCloseButtonSelected#" or "%#BufferLineCloseButton#"
 
     local tab_str = string.format(
-      "%s%%%d@v:lua._G.click_select_terminal@   %d: %s  %%X%s%%%d@v:lua._G.click_close_terminal@󰅖 %%X%%#WinBar#",
-      tab_hl, i, i, inst.name or "Git Bash",
+      "%s%%%d@v:lua._G.click_select_terminal@   %s  %%X%s%%%d@v:lua._G.click_close_terminal@󰅖 %%X%%#WinBar#",
+      tab_hl, i, inst.name or "Git Bash",
       close_hl, i
     )
     table.insert(parts, tab_str)
@@ -399,7 +397,7 @@ end
 
 local function update_terminal_title()
   if is_valid_win(term_win) then
-    vim.wo[term_win].winbar = nil
+    vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
   end
 end
 
@@ -438,7 +436,7 @@ _G.rename_terminal_tab = function()
           end
         end
         if term_win and vim.api.nvim_win_is_valid(term_win) then
-          vim.wo[term_win].winbar = nil
+          update_terminal_title()
         end
       end)
     end)
@@ -450,7 +448,7 @@ _G.rename_terminal_tab = function()
   for i = 1, (inst_idx or 1) - 1 do
     local t = _G.term_instances[i]
     local nm = (t and t.name) or "Git Bash"
-    local tab_text = "   " .. i .. ": " .. nm .. "   "
+    local tab_text = "   " .. nm .. "   "
     prefix_width = prefix_width + vim.fn.strdisplaywidth(tab_text) + 1
   end
 
@@ -492,7 +490,7 @@ _G.rename_terminal_tab = function()
         end
       end
       if term_win and vim.api.nvim_win_is_valid(term_win) then
-        vim.wo[term_win].winbar = nil
+        update_terminal_title()
       end
     end)
   end
@@ -687,6 +685,7 @@ _G.new_terminal = function()
   vim.wo[term_win].relativenumber = false
   vim.wo[term_win].signcolumn = "no"
   vim.wo[term_win].spell = false
+  update_terminal_title()
 
   -- Mouse selection support: allow click-drag, double-click, and triple-click to select text in Visual/Select mode.
   -- Only return to Terminal mode on a plain single click (when no selection was created).
