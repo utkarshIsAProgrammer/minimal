@@ -2803,10 +2803,16 @@ _G.open_keybindings_editor = function()
       vim.cmd("startinsert!")
     end, { buffer = buf, nowait = true })
 
-    if float_win and vim.api.nvim_win_is_valid(float_win) then
-      vim.api.nvim_set_current_win(float_win)
-      vim.cmd("startinsert")
-    end
+    -- Close on window/buffer leave (like sidebar rename)
+    vim.api.nvim_create_autocmd({ "BufLeave", "WinLeave" }, {
+      buffer = buf,
+      once = true,
+      callback = function()
+        pcall(vim.api.nvim_win_close, float_win, true)
+      end,
+    })
+
+    vim.cmd("startinsert")
   end
 
   local function reset_current()
