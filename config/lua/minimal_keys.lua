@@ -2595,7 +2595,7 @@ _G.open_keybindings_editor = function()
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " Keybindings Editor (Enter=edit r=reset R=reset-all) ",
+    title = " Keybindings Editor (Enter=edit, r=reset) ",
     title_pos = "center",
     zindex = 55,
   })
@@ -2801,15 +2801,6 @@ _G.open_keybindings_editor = function()
       vim.cmd("startinsert!")
     end, { buffer = buf, nowait = true })
 
-    -- Close on window/buffer leave
-    vim.api.nvim_create_autocmd({ "BufLeave", "WinLeave" }, {
-      buffer = buf,
-      once = true,
-      callback = function()
-        pcall(vim.api.nvim_win_close, float_win, true)
-      end,
-    })
-
     vim.cmd("startinsert")
   end
 
@@ -2844,8 +2835,11 @@ _G.open_keybindings_editor = function()
   end
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_panel, { buffer = buf, nowait = true, silent = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_panel, { buffer = buf, nowait = true, silent = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", rebind_current, { buffer = buf, nowait = true, silent = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<C-r>", reset_current, { buffer = buf, nowait = true, silent = true })
+  _G._kb_rebind = rebind_current
+  _G._kb_reset = reset_current
+  vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", "<Cmd>lua _G._kb_rebind()<CR>", { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<2-LeftMouse>", "<Cmd>lua _G._kb_rebind()<CR>", { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-r>", "<Cmd>lua _G._kb_reset()<CR>", { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-S-r>", function()
     _G.keybind_overrides = {}
     save_keybind_overrides()
@@ -2853,9 +2847,12 @@ _G.open_keybindings_editor = function()
     render()
   end, { buffer = buf, nowait = true, silent = true })
 
+_G._rebind_test = rebind_current
   render()
 end
 vim.api.nvim_create_user_command("MinimalKeybindsEditor", function() _G.open_keybindings_editor() end, {})
+vim.api.nvim_create_user_command("KeybindingsEditor", function() _G.open_keybindings_editor() end, {})
+vim.api.nvim_create_user_command("Keybindings", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, {})
 
 
 
