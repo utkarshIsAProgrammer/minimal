@@ -20,7 +20,7 @@ CACHE_DIR="${HOME}/.cache/minimal-build"
 mkdir -p "$CACHE_DIR"
 for LIBC in glibc musl; do
   SUFFIX=""; [ "$LIBC" = "musl" ] && SUFFIX="-musl"
-  NVIM_URL="https://github.com/neovim/neovim/releases/download/v0.10.4/nvim-linux-${NVIM_ARCH}${SUFFIX}.tar.gz"
+  NVIM_URL="https://github.com/neovim/neovim/releases/latest/download/nvim-linux-${NVIM_ARCH}${SUFFIX}.tar.gz"
   TAR="$CACHE_DIR/nvim-linux-${NVIM_ARCH}${SUFFIX}.tar.gz"
   if [ ! -f "$TAR" ]; then
     echo "Downloading Neovim ($LIBC)..."
