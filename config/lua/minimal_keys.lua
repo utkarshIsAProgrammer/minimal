@@ -3261,4 +3261,44 @@ vim.api.nvim_create_user_command("WorkspaceRemove", function() _G.workspace_remo
 vim.api.nvim_create_user_command("WorkspaceList", function() _G.workspace_list() end, {})
 vim.api.nvim_create_user_command("WorkspaceSwitch", function() _G.workspace_switch() end, {})
 
+-- List Alt-based shortcuts (useful when disabling Alt keybinds)
+_G.list_alt_shortcuts = function()
+  local items = {
+    "Alt+Up/Down: Move line up/down",
+    "Shift+Alt+Up/Down: Duplicate line",
+    "Alt+Left/Right: Resize sidebar / terminal",
+    "Alt+Click: Add/remove cursor",
+    "Alt+-: Jump back",
+    "Alt+1..9: Jump to tab",
+    "Alt+Shift+Left/Right: Reorder tab",
+    "Alt+M: Markdown outline",
+    "Alt+P: Markdown browser preview",
+    "Alt+X: Toggle checkbox",
+    "Alt+B/I: Bold/Italic",
+    "Alt+E/L: Wrap as code/link",
+    "Alt+O/gx: Open link",
+    "Alt+N T: New terminal tab",
+    "Shift+Alt+K: Kill terminal tab",
+    "Alt+Arrows: Resize terminal drawer",
+    "Alt+Enter: Quick fix",
+    "Alt+; : Toggle modal Vim mode",
+    "Alt+C / Ctrl+Shift+C: Color picker",
+  }
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "Alt-based shortcuts (sacrificed when disabled):", "================================================", "" } )
+  for _, it in ipairs(items) do
+    vim.api.nvim_buf_set_lines(buf, -1, -1, false, { "  " .. it })
+  end
+  vim.api.nvim_buf_set_lines(buf, -1, -1, false, { "", "Fallbacks: Ctrl+Shift+P (command palette), Ctrl+P (shortcuts), Leader+* keys." })
+  vim.bo[buf].modifiable = false
+  local width = 62
+  local height = math.min(#items + 6, vim.o.lines - 4)
+  local win = vim.api.nvim_open_win(buf, true, { relative="editor", width=width, height=height,
+    col=math.floor((vim.o.columns-width)/2), row=math.floor((vim.o.lines-height)/2),
+    style="minimal", border="rounded", title=" Alt Shortcuts ", title_pos="center", zindex=100 })
+  vim.keymap.set("n", "q", function() vim.api.nvim_win_close(win, true) end, { buffer=buf, nowait=true })
+  vim.keymap.set("n", "<Esc>", function() vim.api.nvim_win_close(win, true) end, { buffer=buf, nowait=true })
+end
+vim.api.nvim_create_user_command("AltShortcuts", function() _G.list_alt_shortcuts() end, {})
+
 return M

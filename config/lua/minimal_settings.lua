@@ -1087,7 +1087,7 @@ local function build_schema()
       id = "workbench.disableAltShortcuts",
       category = "Appearance",
       label = "Disable Alt Shortcuts",
-      desc = "Turn off Alt-based keybinds when your OS/WM grabs them (Alt+Tab, Alt+F4, etc.). Restart required.",
+      desc = "Turn off Alt-based keybinds when your OS/WM grabs them (Alt+Tab, Alt+F4, etc.). Restart required. See :AltShortcuts for the sacrificed keys and Ctrl+Shift+P / Ctrl+P for fallbacks.",
       kind = "bool",
       pref_key = "disableAltShortcuts",
     }),
@@ -1501,12 +1501,30 @@ function M.open(initial_cat)
     -- Quiet 1-line description for the active setting (zero footer shortcut clutter)
     local sel_item = filtered[selected]
     local desc_txt = sel_item and sel_item.desc or ""
-    if vim.fn.strdisplaywidth(desc_txt) > inner_w then
-      desc_txt = vim.fn.strcharpart(desc_txt, 0, inner_w - 3) .. "..."
+    -- Wrap long descriptions instead of truncating so nothing is hidden
+    local function wrap_text(txt, width)
+      local out = {}
+      local cur = ""
+      for word in txt:gmatch("%S+") do
+        if cur == "" then
+          cur = word
+        elseif vim.fn.strdisplaywidth(cur .. " " .. word) <= width then
+          cur = cur .. " " .. word
+        else
+          table.insert(out, cur)
+          cur = word
+        end
+      end
+      if cur ~= "" then table.insert(out, cur) end
+      if #out == 0 then table.insert(out, "") end
+      return out
     end
-    local foot_line = margin .. desc_txt
-    table.insert(lines, foot_line)
-    table.insert(spans, { #lines, pad_side, #foot_line, "Comment" })
+    local wrapped = wrap_text(desc_txt, inner_w)
+    for _, wline in ipairs(wrapped) do
+      local foot_line = margin .. wline
+      table.insert(lines, foot_line)
+      table.insert(spans, { #lines, pad_side, #foot_line, "Comment" })
+    end
 
     vim.bo[buf].modifiable = true
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
