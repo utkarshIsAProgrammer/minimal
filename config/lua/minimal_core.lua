@@ -611,6 +611,11 @@ _G.apply_minimal_prefs = function(opts)
         vim.g.neovide_cursor_trail_size = 0.35
       end
       vim.g.neovide_cursor_vfx_mode = (p.cursorTrail == false) and "" or (p.cursorVfxMode or "")
+      if p.fontLigatures == false then
+        vim.g.neovide_font_features = {}
+      else
+        vim.g.neovide_font_features = { "liga", "calt" }
+      end
     end)
     if _G.apply_neovide_instant_settings then
       pcall(_G.apply_neovide_instant_settings)
@@ -932,6 +937,8 @@ vim.opt.cmdheight = 0
 pcall(function() require("vim._core.ui2").enable({}) end)
 
 _G.get_minimal_statusline = function()
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local minimal = (p.statusBarItems == "minimal")
   local buf = vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(buf) then return "" end
   local ft = vim.bo[buf].filetype
@@ -966,14 +973,16 @@ _G.get_minimal_statusline = function()
 
   -- LSP
   local lsp_part = ""
-  pcall(function()
-    local clients = vim.lsp.get_clients({ bufnr = buf })
-    if #clients > 0 then
-      local names = {}
-      for _, c in ipairs(clients) do table.insert(names, c.name) end
-      lsp_part = "%#StatusLineMuted# " .. table.concat(names, ",")
-    end
-  end)
+  if not minimal then
+    pcall(function()
+      local clients = vim.lsp.get_clients({ bufnr = buf })
+      if #clients > 0 then
+        local names = {}
+        for _, c in ipairs(clients) do table.insert(names, c.name) end
+        lsp_part = "%#StatusLineMuted# " .. table.concat(names, ",")
+      end
+    end)
+  end
 
   -- Line / Col / progress
   local line = vim.fn.line(".")
@@ -982,14 +991,14 @@ _G.get_minimal_statusline = function()
   local pct = total_lines > 0 and math.floor(line / total_lines * 100) or 100
   local pos_part = string.format("%#StatusLine# %d:%d  %d%%%%", line, col, pct)
 
-  local ft_part = (ft and ft ~= "") and ("%#StatusLineMuted#" .. ft) or ""
+  local ft_part = (not minimal and ft and ft ~= "") and ("%#StatusLineMuted#" .. ft) or ""
   local enc = (vim.bo[buf].fileencoding ~= "" and vim.bo[buf].fileencoding) or vim.o.encoding
-  local enc_part = "%#StatusLineMuted#" .. (enc or "")
+  local enc_part = (not minimal) and ("%#StatusLineMuted#" .. (enc or "")) or ""
   local modified = vim.bo[buf].modified and "%#StatusLineModified# ●" or (vim.bo[buf].readonly and " " or "")
 
   local left = "%#StatusLineAccent#" .. mode_str .. sep .. git_part .. (git_part ~= "" and sep or "") .. diag_part .. (diag_part ~= "" and sep or "") .. lsp_part .. (lsp_part ~= "" and sep or "") .. ft_part
   local mid = "%#StatusLine#%="
-  local right = modified .. sep .. enc_part .. sep .. pos_part .. " "
+  local right = modified .. (enc_part ~= "" and sep or "") .. enc_part .. sep .. pos_part .. " "
 
   return left .. mid .. right
 end
@@ -2305,5 +2314,27 @@ vim.api.nvim_create_autocmd("FileChangedShell", {
     else
       vim.cmd("edit!")
     end
+  end,
+})
+
+-- closeEmptyTabs: close windows left showing an empty unnamed buffer after a delete.
+vim.api.nvim_create_autocmd("BufDelete", {
+  callback = function(ev)
+    local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+    if p.closeEmptyTabs == false then return end
+    vim.schedule(function()
+      if #vim.api.nvim_list_wins() <= 1 then return end
+      for _, win in ipairs(vim.api.nvim_list_wins()) do
+        if vim.api.nvim_win_is_valid(win) then
+          local ok, buf = pcall(vim.api.nvim_win_get_buf, win)
+          if ok and vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == "" and vim.api.nvim_buf_get_name(buf) == "" and not vim.bo[buf].modified then
+            local ft = vim.bo[buf].filetype
+            if ft ~= "NvimTree" and ft ~= "minimal_home" then
+              pcall(vim.api.nvim_win_close, win, true)
+            end
+          end
+        end
+      end
+    end)
   end,
 })

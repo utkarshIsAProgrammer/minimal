@@ -40,7 +40,28 @@ end
 
 local function open_file_in_editor(path, lnum, col0)
   if not path or path == "" then return end
-  local ed = _G.find_editor_win and _G.find_editor_win() or nil
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local ed = nil
+  if p.reuseWindow ~= false then
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(w) then
+        local cfg = vim.api.nvim_win_get_config(w)
+        if cfg.relative == "" then
+          local b = vim.api.nvim_win_get_buf(w)
+          if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" and vim.api.nvim_buf_get_name(b) == "" and not vim.bo[b].modified then
+            local ft = vim.bo[b].filetype
+            if ft ~= "NvimTree" and ft ~= "minimal_home" then
+              ed = w
+              break
+            end
+          end
+        end
+      end
+    end
+  end
+  if not ed then
+    ed = _G.find_editor_win and _G.find_editor_win() or nil
+  end
   if not ed or not vim.api.nvim_win_is_valid(ed) then
     pcall(vim.cmd, "rightbelow vsplit")
     ed = vim.api.nvim_get_current_win()

@@ -1415,7 +1415,7 @@ if ok_bufferline then
     bufferline.setup({
       options = {
         mode = "buffers",
-        style_preset = bufferline.style_preset.default,
+        style_preset = (((_G.minimal_prefs or {}).tabBarStyle == "slim") and bufferline.style_preset.minimal or bufferline.style_preset.default),
         themable = true,
         numbers = "none",
         close_command = function(bufnr) _G.close_buffer(bufnr) end,
@@ -1464,11 +1464,11 @@ if ok_bufferline then
           return icon, hl or "DevIconDefault"
         end,
         show_buffer_icons = ((_G.minimal_prefs or {}).showFileIcons ~= false),
-        show_buffer_close_icons = ((_G.minimal_prefs or {}).showTopTabBar ~= false),
+        show_buffer_close_icons = ((_G.minimal_prefs or {}).tabBarStyle ~= "slim"),
         show_close_icon = false,
         show_tab_indicators = ((_G.minimal_prefs or {}).tabBarStyle ~= "slim"),
         persist_buffer_sort = true,
-        separator_style = "none",
+        separator_style = (((_G.minimal_prefs or {}).tabBarStyle == "slim") and "thin" or "none"),
         enforce_regular_tabs = false,
         always_show_bufferline = true,
         auto_toggle_bufferline = false,
