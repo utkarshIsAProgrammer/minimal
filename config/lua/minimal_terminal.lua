@@ -503,11 +503,12 @@ _G.rename_terminal_tab = function()
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " Rename ",
+    title = " ✏  Rename Tab ",
     title_pos = "center",
     zindex = 65,
   })
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  vim.wo[win].winblend = 10
   vim.cmd("stopinsert")
 
   local render
