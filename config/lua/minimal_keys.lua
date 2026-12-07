@@ -1581,15 +1581,15 @@ map({ "i", "n", "v", "s" }, "<M-l>", function()
   local f = _G.fresh()
   if f and f.convert_case then f.convert_case(false) end
 end, { desc = "Transform to Lowercase" })
--- Fallbacks (in case the window manager intercepts Alt+U/Alt+L)
-map({ "i", "n", "v", "s" }, "<F7>", function()
+-- Comfortable fallback (VS Code style) when WM intercepts Alt+U/Alt+L
+map({ "i", "n", "v", "s" }, "<C-k><C-u>", function()
   local f = _G.fresh()
   if f and f.convert_case then f.convert_case(true) end
-end, { desc = "Transform to Uppercase (Fallback)" })
-map({ "i", "n", "v", "s" }, "<F8>", function()
+end, { desc = "Transform to Uppercase" })
+map({ "i", "n", "v", "s" }, "<C-k><C-l>", function()
   local f = _G.fresh()
   if f and f.convert_case then f.convert_case(false) end
-end, { desc = "Transform to Lowercase (Fallback)" })
+end, { desc = "Transform to Lowercase" })
 map({ "i", "n", "v", "s" }, "<C-S-b>", function()
   local f = _G.fresh()
   if f and f.block_select then return f.block_select("down") end

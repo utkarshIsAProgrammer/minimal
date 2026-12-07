@@ -753,7 +753,7 @@ _G.open_keybindings_panel = function()
     { cat = "EDITING", key = "Ctrl + Enter", desc = "Insert line below" },
     { cat = "EDITING", key = "Ctrl + Shift + Enter", desc = "Insert line above" },
     { cat = "EDITING", key = "Alt+C / Ctrl+Shift+C", desc = "Open Color Picker" },
-    { cat = "EDITING", key = "Alt+U / Alt+L", desc = "Uppercase / Lowercase" },
+    { cat = "EDITING", key = "Alt+U / Alt+L  (or Ctrl+K Ctrl+U/L)", desc = "Uppercase / Lowercase" },
     { cat = "EDITING", key = "Ctrl + .", desc = "Quick Fix & Auto-Import" },
     { cat = "EDITING", key = "Shift + Delete", desc = "Delete entire line" },
     { cat = "EDITING", key = "Ctrl + Backspace", desc = "Delete word backward" },
