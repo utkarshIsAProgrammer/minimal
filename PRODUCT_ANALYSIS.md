@@ -51,7 +51,7 @@
 | Notebooks     | Jupyter native                         | Not present                        |
 | Test runner   | Inline test UI                         | Not present                        |
 | Keybindings   | Visual editor + export                 | Edit Lua                           |
-<F9>| Onboarding    | Zero config, web trial                 | Install script + Neovim dependency |
+| Onboarding    | Zero config, web trial                 | Install script + Neovim dependency |
 | AI            | Copilot/Cursor built-in                | Not present                        |
 | Performance   | Good but heavier                       | Better (Neovim)                    |
 
