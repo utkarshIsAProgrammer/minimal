@@ -285,8 +285,29 @@ _G.apply_terminal_ansi_colors = function()
   pcall(vim.api.nvim_set_hl, 0, "TermCursorNC", { fg = bg or (is_dark and "#1f2335" or "#ffffff"), bg = is_dark and "#8b949e" or "#57606a" })
 end
 pcall(_G.apply_terminal_ansi_colors)
+_G.apply_high_contrast = function()
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  if p.highContrast == true then
+    local is_dark = (vim.o.background ~= "light")
+    local fg = is_dark and "#f5f7ff" or "#111111"
+    local comment = is_dark and "#b7c2d6" or "#4a5568"
+    local linenr = is_dark and "#b0bacb" or "#4b5563"
+    local cur = is_dark and "#ffffff" or "#000000"
+    pcall(vim.api.nvim_set_hl, 0, "Normal", { fg = fg })
+    pcall(vim.api.nvim_set_hl, 0, "NormalNC", { fg = fg })
+    pcall(vim.api.nvim_set_hl, 0, "Comment", { fg = comment, italic = true })
+    pcall(vim.api.nvim_set_hl, 0, "LineNr", { fg = linenr })
+    pcall(vim.api.nvim_set_hl, 0, "CursorLineNr", { fg = cur, bold = true })
+    pcall(vim.api.nvim_set_hl, 0, "NonText", { fg = linenr })
+    pcall(vim.api.nvim_set_hl, 0, "Whitespace", { fg = linenr })
+  end
+end
+pcall(_G.apply_high_contrast)
 vim.api.nvim_create_autocmd("ColorScheme", {
-  callback = function() pcall(_G.apply_terminal_ansi_colors) end,
+  callback = function()
+    pcall(_G.apply_terminal_ansi_colors)
+    pcall(_G.apply_high_contrast)
+  end,
 })
 
 -- Lightweight persisted Editor Preferences (0-bloat defaults)
@@ -526,11 +547,7 @@ _G.apply_minimal_prefs = function(opts)
     pcall(vim.api.nvim_set_hl, 0, "SignColumn", { bg = "#000000" })
     pcall(vim.api.nvim_set_hl, 0, "EndOfBuffer", { bg = "#000000" })
   end
-  if p.highContrast == true then
-    pcall(vim.api.nvim_set_hl, 0, "Comment", { fg = "#9aa5b5", italic = true })
-    pcall(vim.api.nvim_set_hl, 0, "LineNr", { fg = "#8a93a6" })
-    pcall(vim.api.nvim_set_hl, 0, "CursorLineNr", { fg = "#ffffff", bold = true })
-  end
+  if _G.apply_high_contrast then pcall(_G.apply_high_contrast) end
 
   -- Editor extras
   vim.opt_global.list = (p.showWhitespace == true)
