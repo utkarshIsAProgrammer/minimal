@@ -32,6 +32,7 @@ local home_actions = {
   { key = "b", label = "Toggle Explorer", hint = "Ctrl+B", action = function() _G.toggle_tree() end },
   { key = "j", label = "Toggle Terminal", hint = "Ctrl+`", action = function() _G.toggle_terminal() end },
   { key = "t", label = "Themes & Display", hint = "Ctrl+K Ctrl+T", action = function() _G.open_theme_picker() end },
+  { key = "k", label = "Keyboard Shortcuts", hint = ":Keybindings", action = function() if _G.open_keybindings_viewer then _G.open_keybindings_viewer() end end },
   { key = ",", label = "Settings", hint = "Ctrl+,", action = function() _G.open_settings_menu() end },
   { key = "q", label = "Quit Editor", hint = "Ctrl+Q", action = function() _G.quit_minimal() end },
 }
