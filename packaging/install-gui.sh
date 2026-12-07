@@ -6,14 +6,42 @@
 # ==============================================================================
 set -euo pipefail
 
+banner
+
 VERSION="1.0.0"
 INSTALL_DIR="${MINIMAL_INSTALL_DIR:-$HOME/.local/share/minimal-gui}"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="$HOME/.local/share/applications"
 ICON_DIR="$HOME/.local/share/icons"
 
-log() { echo -e "\033[1;32m[Minimal]\033[0m $*"; }
-err() { echo -e "\033[1;31m[Minimal]\033[0m $*" >&2; }
+# Colors
+BOLD="\033[1m"
+GREEN="\033[1;32m"
+CYAN="\033[1;36m"
+YELLOW="\033[1;33m"
+RED="\033[1;31m"
+DIM="\033[2m"
+RESET="\033[0m"
+
+log() { echo -e "${GREEN}▸${RESET} $*"; }
+ok()  { echo -e "${GREEN}✔${RESET} $*"; }
+warn(){ echo -e "${YELLOW}⚠${RESET} $*"; }
+err() { echo -e "${RED}✖${RESET} $*" >&2; }
+step(){ echo -e "\n${CYAN}${BOLD}── $* ──${RESET}"; }
+
+banner() {
+  echo -e "${CYAN}${BOLD}"
+  cat <<'ASCII'
+  ███╗   ███╗██╗███╗   ██╗██╗███╗   ███╗ █████╗ ██╗
+  ████╗ ████║██║████╗  ██║██║████╗ ████║██╔══██╗██║
+  ██╔████╔██║██║██╔██╗ ██║██║██╔████╔██║███████║██║
+  ██║╚██╔╝██║██║██║╚██╗██║██║██║╚██╔╝██║██╔══██║██║
+  ██║ ╚═╝ ██║██║██║ ╚████║██║██║ ╚═╝ ██║██║  ██║███████╗
+  ╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚══════╝
+ASCII
+  echo -e "${RESET}${DIM}  The Fluent Code Editor — GUI Bundle Installer${RESET}"
+  echo ""
+}
 
 # --- Platform detection ---
 ARCH="$(uname -m)"
@@ -41,6 +69,7 @@ done
 CACHE_DIR="${HOME}/.cache/minimal-gui-build"
 mkdir -p "$CACHE_DIR" "$INSTALL_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 
+step "Detecting platform"
 log "Platform: $ARCH / $LIBC"
 log "Install dir: $INSTALL_DIR"
 
@@ -53,10 +82,11 @@ mkdir -p "$STAGE/bin" "$STAGE/config"
 NVIM_TAR="$CACHE_DIR/nvim-linux-${NVIM_ARCH}${SUFFIX}.tar.gz"
 NVIM_URL="https://github.com/neovim/neovim/releases/latest/download/nvim-linux-${NVIM_ARCH}${SUFFIX}.tar.gz"
 if [ ! -f "$NVIM_TAR" ]; then
-  log "Downloading Neovim (latest, $LIBC)..."
+  step "Downloading Neovim (latest)"
+log "Fetching Neovim ($LIBC)..."
   curl -fsSL "$NVIM_URL" -o "$NVIM_TAR" || { err "Failed to download Neovim"; exit 1; }
 fi
-log "Extracting Neovim..."
+log "Extracting..."
 mkdir -p "$STAGE/bin/$LIBC"
 tar -xzf "$NVIM_TAR" -C "$STAGE/bin/$LIBC" --strip-components=1
 if [ -x "$STAGE/bin/$LIBC/bin/nvim" ]; then
@@ -75,7 +105,8 @@ if [ -n "$NEOVIDE_ARCH" ]; then
   NEOVIDE_TAR="$CACHE_DIR/neovide-linux-${NEOVIDE_ARCH}.tar.gz"
   NEOVIDE_URL="https://github.com/neovide/neovide/releases/latest/download/neovide-linux-${NEOVIDE_ARCH}.tar.gz"
   if [ ! -f "$NEOVIDE_TAR" ]; then
-    log "Downloading Neovide (latest)..."
+    step "Downloading Neovide (latest)"
+log "Fetching Neovide..."
     if curl -fsSL "$NEOVIDE_URL" -o "$NEOVIDE_TAR" 2>/dev/null; then
       :
     else
@@ -91,13 +122,13 @@ if [ -n "$NEOVIDE_ARCH" ]; then
     if [ -n "$NEOVIDE_BIN" ]; then
       cp "$NEOVIDE_BIN" "$STAGE/bin/neovide"
       chmod +x "$STAGE/bin/neovide"
-      log "Neovide ready."
+      ok "Neovide ready"
     else
       # Maybe it's a raw binary
       if file "$NEOVIDE_TAR" 2>/dev/null | grep -qi "executable\|ELF"; then
         cp "$NEOVIDE_TAR" "$STAGE/bin/neovide"
         chmod +x "$STAGE/bin/neovide"
-        log "Neovide ready (raw binary)."
+        ok "Neovide ready"
       else
         log "Neovide download failed — will use terminal fallback."
       fi
@@ -107,7 +138,7 @@ if [ -n "$NEOVIDE_ARCH" ]; then
 fi
 
 # --- Copy Minimal config ---
-log "Copying Minimal config..."
+step "Installing Minimal config"
 # Find the repo (either cwd or clone)
 REPO_DIR=""
 for cand in "$(pwd)" "$HOME/minimal" "/tmp/minimal" "/tmp/minimal-test/minimal"; do
@@ -138,7 +169,7 @@ else
 fi
 
 # --- Clone plugins into bundle ---
-log "Cloning plugins..."
+step "Cloning plugins"
 SITE_DIR="$STAGE/site"
 mkdir -p "$SITE_DIR/pack/plugins/start" "$SITE_DIR/pack/plugins/opt"
 PLUGINS_DIR="$SITE_DIR/pack/plugins/start"
@@ -222,14 +253,14 @@ LAUNCHER
 chmod +x "$STAGE/minimal"
 
 # --- Install ---
-log "Installing to $INSTALL_DIR..."
+step "Installing"
 rm -rf "$INSTALL_DIR"
 mkdir -p "$INSTALL_DIR"
 cp -r "$STAGE"/* "$INSTALL_DIR/"
 
 # Symlink launcher
 ln -sf "$INSTALL_DIR/minimal" "$BIN_DIR/minimal"
-log "Launcher: $BIN_DIR/minimal"
+ok "Launcher: $BIN_DIR/minimal"
 
 # Desktop entry
 cat > "$DESKTOP_DIR/minimal.desktop" <<EOF
@@ -242,15 +273,16 @@ Type=Application
 Categories=Development;TextEditor;
 Terminal=false
 EOF
-log "Desktop entry created."
+ok "Desktop entry created"
 
 # Icon (if available)
 if [ -f "$INSTALL_DIR/assets/minimal.png" ]; then
   cp "$INSTALL_DIR/assets/minimal.png" "$ICON_DIR/minimal.png" 2>/dev/null || true
 fi
 
-log ""
-log "✅ Installation complete!"
-log "   Run: minimal"
-log "   (GUI mode if GL libs present, else terminal fallback)"
-log ""
+echo ""
+echo -e "${GREEN}${BOLD}  ✅ Installation complete!${RESET}"
+echo ""
+echo -e "  ${BOLD}Run:${RESET} ${CYAN}minimal${RESET}"
+echo -e "  ${DIM}(GUI mode if GL libs present, else terminal fallback)${RESET}"
+echo ""
