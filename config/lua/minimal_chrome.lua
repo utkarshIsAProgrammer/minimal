@@ -317,6 +317,42 @@ vim.defer_fn(function()
     end,
     once = false,
   })
+
+  -- Load .vscode/launch.json configurations (VS Code parity)
+  local function load_launch_json()
+    local path = vim.fn.getcwd() .. "/.vscode/launch.json"
+    if vim.fn.filereadable(path) ~= 1 then return end
+    local ok, data = pcall(vim.fn.json_decode, table.concat(vim.fn.readfile(path), "\n"))
+    if not ok or type(data) ~= "table" or type(data.configurations) ~= "table" then return end
+    for _, cfg in ipairs(data.configurations) do
+      if type(cfg) == "table" and cfg.type and cfg.name then
+        local ft_list = {}
+        if cfg.type == "python" then ft_list = { "python" }
+        elseif cfg.type == "go" or cfg.type == "delve" then ft_list = { "go" }
+        elseif cfg.type == "gdb" or cfg.type == "cppdbg" then ft_list = { "c", "cpp", "rust" }
+        elseif cfg.type == "node" or cfg.type == "node2" or cfg.type == "pwa-node" then ft_list = { "javascript", "typescript", "javascriptreact", "typescriptreact" }
+        end
+        for _, ft in ipairs(ft_list) do
+          dap.configurations[ft] = dap.configurations[ft] or {}
+          table.insert(dap.configurations[ft], cfg)
+        end
+      end
+    end
+  end
+  load_launch_json()
+  _G.dap_load_launch_json = load_launch_json
+
+  -- Conditional breakpoint helper
+  _G.dap_conditional_breakpoint = function()
+    local cond = vim.fn.input("Breakpoint condition: ")
+    if cond == "" then return end
+    dap.set_breakpoint(cond)
+  end
+  _G.dap_logpoint = function()
+    local msg = vim.fn.input("Log message: ")
+    if msg == "" then return end
+    dap.set_breakpoint(nil, nil, msg)
+  end
 end, 20)
 
 -- 14. INLINE FILE/FOLDER RENAME (Seamless VS Code-style Rename on 'r')

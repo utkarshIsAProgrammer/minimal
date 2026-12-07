@@ -84,8 +84,18 @@
 
 ## Suggested next concrete steps (if you want)
 
-1. Add **DAP UI** (highest-value professional feature).
-2. Add **session restore** + **auto-save** (daily-life quality).
-3. Build a **plugins loader** + 5–10 curated plugins (ecosystem seed).
-4. Publish a **docs site** + migration guide.
-5. Add **remote SSH** (even basic) — huge unlock.
+Neovim dependency / install friction
+
+- Insert-mode enforcement vs Vim muscle memory (modal Vim still experimental)
+- Keybind conflicts with OS/WM (Alt keys)
+- No extension ecosystem (biggest moat gap)
+- No remote dev, no settings sync, no notebooks
+- Settings UI still limited vs VS Code
+- Terminal tab management fragile
+- Rename/quick-fix cosmetic polish reverted earlier
+- No crash recovery / session restore (full)
+- No multi-root workspaces
+- Weak accessibility
+- No web/remote trial
+- Docs/migration guide missing
+

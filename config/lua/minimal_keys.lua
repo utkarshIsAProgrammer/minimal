@@ -2865,6 +2865,8 @@ _G.open_keybindings_editor = function()
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_panel, { buffer = buf, nowait = true, silent = true })
   _G._kb_rebind = rebind_current
   _G._kb_reset = reset_current
+
+vim.api.nvim_create_user_command("ImportKeybindings", function() _G.import_keybindings() end, {})
   -- Navigation (theme-selector style)
   local function move_active(delta)
     if #last_matches == 0 then return end
@@ -2946,6 +2948,61 @@ end
 vim.api.nvim_create_user_command("RunNearestTest", function() _G.run_nearest_test() end, {})
 map("n", "<leader>tn", function() _G.run_nearest_test() end, { desc = "Run Nearest Test" })
 
+-- Inline test runner: runs synchronously and shows results in a float
+_G.run_nearest_test_inline = function()
+  if _G.minimal_prefs and _G.minimal_prefs.testRunner == false then
+    vim.notify("Test runner disabled in Settings", vim.log.levels.WARN)
+    return
+  end
+  local file = vim.api.nvim_buf_get_name(0)
+  if file == "" then vim.notify("No file", vim.log.levels.WARN) return end
+  local ft = vim.bo.filetype
+  local cmd = nil
+  local name = vim.fn.expand("<cword>")
+  if ft == "python" then
+    cmd = "pytest " .. vim.fn.shellescape(file) .. " -k " .. vim.fn.shellescape(name) .. " -q 2>&1"
+  elseif ft == "javascript" or ft == "typescript" or ft == "javascriptreact" or ft == "typescriptreact" then
+    cmd = "npx jest " .. vim.fn.shellescape(file) .. " -t " .. vim.fn.shellescape(name) .. " 2>&1"
+  elseif ft == "go" then
+    cmd = "go test -run " .. vim.fn.shellescape(name) .. " -v ./... 2>&1"
+  else
+    vim.notify("No test runner for filetype: " .. ft, vim.log.levels.WARN)
+    return
+  end
+  vim.notify("Running tests...", vim.log.levels.INFO)
+  local output = vim.fn.system(cmd)
+  local lines = vim.split(output, "\n")
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].buftype = "nofile"
+  local width = math.min(120, vim.o.columns - 4)
+  local height = math.min(#lines + 2, math.floor(vim.o.lines * 0.6))
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    width = width,
+    height = height,
+    col = math.floor((vim.o.columns - width) / 2),
+    row = math.floor((vim.o.lines - height) / 2),
+    style = "minimal",
+    border = "rounded",
+    title = " Test Results ",
+    title_pos = "center",
+  })
+  -- color pass/fail
+  for i, l in ipairs(lines) do
+    if l:match("PASSED") or l:match("passed") or l:match("ok$") or l:match("✓") then
+      vim.api.nvim_buf_add_highlight(buf, -1, "DiagnosticOk", i-1, 0, -1)
+    elseif l:match("FAILED") or l:match("failed") or l:match("FAIL") then
+      vim.api.nvim_buf_add_highlight(buf, -1, "DiagnosticError", i-1, 0, -1)
+    end
+  end
+  vim.keymap.set("n", "q", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, nowait = true })
+  vim.keymap.set("n", "<Esc>", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, nowait = true })
+end
+vim.api.nvim_create_user_command("RunNearestTestInline", function() _G.run_nearest_test_inline() end, {})
+map("n", "<leader>tN", function() _G.run_nearest_test_inline() end, { desc = "Run Nearest Test (inline)" })
+
 
 
 -- DAP (Debug Adapter Protocol) - lazy keybinds (dap loaded in chrome deferred)
@@ -2955,6 +3012,9 @@ map("n", "<F10>", function() local d=_dap(); if d then d.step_over() end end, { 
 map("n", "<F11>", function() local d=_dap(); if d then d.step_into() end end, { desc = "DAP Step Into" })
 map("n", "<S-F11>", function() local d=_dap(); if d then d.step_out() end end, { desc = "DAP Step Out" })
 map("n", "<leader>db", function() local d=_dap(); if d then d.toggle_breakpoint() end end, { desc = "DAP Toggle Breakpoint" })
+map("n", "<leader>dB", function() if _G.dap_conditional_breakpoint then _G.dap_conditional_breakpoint() end end, { desc = "DAP Conditional Breakpoint" })
+map("n", "<leader>dL", function() if _G.dap_logpoint then _G.dap_logpoint() end end, { desc = "DAP Logpoint" })
+map("n", "<leader>dr", function() local d=_dap(); if d then d.run_last() end end, { desc = "DAP Run Last" })
 map("n", "<leader>du", function() if _G.dapui then _G.dapui.toggle() end end, { desc = "DAP UI Toggle" })
 
 vim.api.nvim_create_user_command("DapStatus", function()
@@ -2964,5 +3024,215 @@ vim.api.nvim_create_user_command("DapStatus", function()
     vim.notify("nvim-dap not installed. Install nvim-dap + nvim-dap-ui for debugging.", vim.log.levels.WARN)
   end
 end, {})
+
+
+-- Export / Import keybind overrides (VS Code parity)
+_G.export_keybindings = function()
+  local path = vim.fn.input("Export path: ", vim.fn.getcwd() .. "/keybindings.json", "file")
+  if path == "" then return end
+  local ok = pcall(function()
+    local f = io.open(path, "w")
+    f:write(vim.fn.json_encode(_G.keybind_overrides or {}))
+    f:close()
+  end)
+  if ok then vim.notify("Exported keybindings to " .. path, vim.log.levels.INFO)
+  else vim.notify("Export failed", vim.log.levels.ERROR) end
+end
+
+_G.import_keybindings = function()
+  local path = vim.fn.input("Import path: ", vim.fn.getcwd() .. "/keybindings.json", "file")
+  if path == "" or vim.fn.filereadable(path) ~= 1 then vim.notify("File not found", vim.log.levels.WARN) return end
+  local ok, data = pcall(vim.fn.json_decode, table.concat(vim.fn.readfile(path), "\n"))
+  if not ok or type(data) ~= "table" then vim.notify("Invalid JSON", vim.log.levels.ERROR) return end
+  _G.keybind_overrides = data
+  save_keybind_overrides()
+  if _G.apply_keybind_overrides then pcall(_G.apply_keybind_overrides) end
+  vim.notify("Imported " .. #data .. " keybinding overrides", vim.log.levels.INFO)
+end
+vim.api.nvim_create_user_command("ExportKeybindings", function() _G.export_keybindings() end, {})
+
+-- Snippet Manager (VS Code-style snippets)
+local snippets_dir = vim.fn.stdpath("config") .. "/snippets"
+vim.fn.mkdir(snippets_dir, "p")
+
+_G.snippet_file_for_ft = function(ft)
+  ft = ft or vim.bo.filetype
+  if ft == "" then ft = "global" end
+  return snippets_dir .. "/" .. ft .. ".json"
+end
+
+_G.snippets_list = function()
+  local ft = vim.bo.filetype
+  local files = { snippets_dir .. "/" .. ft .. ".json", snippets_dir .. "/global.json" }
+  local out = {}
+  for _, f in ipairs(files) do
+    if vim.fn.filereadable(f) == 1 then
+      local ok, data = pcall(vim.fn.json_decode, table.concat(vim.fn.readfile(f), "\n"))
+      if ok and type(data) == "table" then
+        for name, info in pairs(data) do
+          table.insert(out, { name = name, prefix = (type(info) == "table" and info.prefix) or name, file = f })
+        end
+      end
+    end
+  end
+  return out
+end
+
+_G.snippet_new = function()
+  local prefix = vim.fn.input("Snippet prefix (trigger): ")
+  if prefix == "" then return end
+  local body = vim.fn.input("Snippet body (use $1, $2 for tab stops): ")
+  if body == "" then return end
+  local desc = vim.fn.input("Description (optional): ")
+  local f = _G.snippet_file_for_ft()
+  local data = {}
+  if vim.fn.filereadable(f) == 1 then
+    local ok, d = pcall(vim.fn.json_decode, table.concat(vim.fn.readfile(f), "\n"))
+    if ok and type(d) == "table" then data = d end
+  end
+  data[prefix] = { prefix = prefix, body = { body }, description = desc }
+  local okw = pcall(function()
+    local fh = io.open(f, "w")
+    fh:write(vim.fn.json_encode(data))
+    fh:close()
+  end)
+  if okw then vim.notify("Snippet '" .. prefix .. "' saved", vim.log.levels.INFO)
+  else vim.notify("Failed to save snippet", vim.log.levels.ERROR) end
+end
+
+_G.snippet_edit = function()
+  local f = _G.snippet_file_for_ft()
+  if vim.fn.filereadable(f) ~= 1 then
+    vim.fn.writefile({ "{}" }, f)
+  end
+  vim.cmd("edit " .. vim.fn.fnameescape(f))
+end
+
+_G.snippet_picker = function()
+  local items = _G.snippets_list()
+  if #items == 0 then vim.notify("No snippets", vim.log.levels.INFO) return end
+  vim.ui.select(items, {
+    prompt = "Snippets:",
+    format_item = function(it) return it.prefix .. "  (" .. it.name .. ")" end,
+  }, function(choice)
+    if not choice then return end
+    -- insert snippet body
+    local ok, data = pcall(vim.fn.json_decode, table.concat(vim.fn.readfile(choice.file), "\n"))
+    if not ok or type(data) ~= "table" then return end
+    local info = data[choice.name]
+    if not info then return end
+    local body = info.body
+    if type(body) == "table" then body = table.concat(body, "\n") end
+    -- simple insert (no tab stops expansion beyond text)
+    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+    local lines = vim.split(body, "\n")
+    vim.api.nvim_put(lines, "c", true, true)
+  end)
+end
+
+vim.api.nvim_create_user_command("SnippetNew", function() _G.snippet_new() end, {})
+vim.api.nvim_create_user_command("SnippetEdit", function() _G.snippet_edit() end, {})
+vim.api.nvim_create_user_command("Snippets", function() _G.snippet_picker() end, {})
+
+-- Onboarding wizard (first-run / auto-detect tooling)
+_G.minimal_onboard = function()
+  local tools = {
+    { "node", "Node.js (JS/TS LSP)" },
+    { "python3", "Python (pyright/pylsp)" },
+    { "go", "Go (gopls)" },
+    { "rustc", "Rust (rust-analyzer)" },
+    { "gcc", "C/C++ (clangd)" },
+    { "clangd", "clangd LSP" },
+    { "pyright", "pyright LSP" },
+    { "gopls", "gopls LSP" },
+    { "rust-analyzer", "rust-analyzer LSP" },
+    { "lua-language-server", "lua-language-server" },
+    { "prettier", "Prettier formatter" },
+    { "black", "Black formatter" },
+    { "stylua", "StyLua formatter" },
+    { "gofmt", "gofmt" },
+    { "git", "Git" },
+  }
+  local lines = { "Minimal Onboarding — tooling detection", "========================================", "" }
+  for _, t in ipairs(tools) do
+    local found = vim.fn.executable(t[1]) == 1
+    table.insert(lines, (found and "  [OK]   " or "  [MISS] ") .. t[1] .. "  — " .. t[2])
+  end
+  table.insert(lines, "")
+  table.insert(lines, "Tip: install missing LSPs/formatters via your package manager, then restart.")
+  table.insert(lines, "Settings: :Settings  |  Keybindings: :KeybindingsEditor  |  Themes: :ThemePicker")
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  local width = 70
+  local height = math.min(#lines + 2, vim.o.lines - 4)
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor", width = width, height = height,
+    col = math.floor((vim.o.columns - width)/2), row = math.floor((vim.o.lines - height)/2),
+    style = "minimal", border = "rounded", title = " Onboarding ", title_pos = "center",
+  })
+  vim.keymap.set("n", "q", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, nowait = true })
+  vim.keymap.set("n", "<Esc>", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, nowait = true })
+end
+vim.api.nvim_create_user_command("MinimalOnboard", function() _G.minimal_onboard() end, {})
+vim.api.nvim_create_user_command("Onboard", function() _G.minimal_onboard() end, {})
+
+-- Multi-root workspaces (VS Code parity)
+local workspace_state_file = vim.fn.stdpath("state") .. "/minimal_workspaces.json"
+_G.workspace_folders = _G.workspace_folders or {}
+local function load_workspaces()
+  local f = io.open(workspace_state_file, "r")
+  if not f then return end
+  local data = f:read("*a"); f:close()
+  local ok, decoded = pcall(vim.fn.json_decode, data)
+  if ok and type(decoded) == "table" then _G.workspace_folders = decoded end
+end
+local function save_workspaces()
+  local f = io.open(workspace_state_file, "w")
+  if f then f:write(vim.fn.json_encode(_G.workspace_folders)); f:close() end
+end
+load_workspaces()
+
+_G.workspace_add = function(path)
+  path = path or vim.fn.input("Add folder: ", vim.fn.getcwd(), "dir")
+  if path == "" then return end
+  path = vim.fn.fnamemodify(path, ":p"):gsub("/$", "")
+  for _, f in ipairs(_G.workspace_folders) do if f == path then vim.notify("Already in workspace", vim.log.levels.INFO) return end end
+  table.insert(_G.workspace_folders, path)
+  save_workspaces()
+  vim.notify("Added workspace folder: " .. path, vim.log.levels.INFO)
+end
+_G.workspace_remove = function()
+  if #_G.workspace_folders == 0 then vim.notify("No workspace folders", vim.log.levels.INFO) return end
+  vim.ui.select(_G.workspace_folders, { prompt = "Remove folder:" }, function(choice)
+    if not choice then return end
+    local new = {}
+    for _, f in ipairs(_G.workspace_folders) do if f ~= choice then table.insert(new, f) end end
+    _G.workspace_folders = new
+    save_workspaces()
+    vim.notify("Removed: " .. choice, vim.log.levels.INFO)
+  end)
+end
+_G.workspace_list = function()
+  if #_G.workspace_folders == 0 then
+    vim.notify("Workspace folders: (none) — using cwd: " .. vim.fn.getcwd(), vim.log.levels.INFO)
+    return
+  end
+  local lines = { "Workspace folders:" }
+  for i, f in ipairs(_G.workspace_folders) do table.insert(lines, "  " .. i .. ". " .. f) end
+  vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO)
+end
+_G.workspace_switch = function()
+  if #_G.workspace_folders == 0 then _G.workspace_add() return end
+  vim.ui.select(_G.workspace_folders, { prompt = "Switch root:" }, function(choice)
+    if not choice then return end
+    vim.cmd("cd " .. vim.fn.fnameescape(choice))
+    vim.notify("cwd: " .. choice, vim.log.levels.INFO)
+  end)
+end
+vim.api.nvim_create_user_command("WorkspaceAdd", function(opts) _G.workspace_add(opts.args ~= "" and opts.args or nil) end, { nargs = "?" })
+vim.api.nvim_create_user_command("WorkspaceRemove", function() _G.workspace_remove() end, {})
+vim.api.nvim_create_user_command("WorkspaceList", function() _G.workspace_list() end, {})
+vim.api.nvim_create_user_command("WorkspaceSwitch", function() _G.workspace_switch() end, {})
 
 return M
