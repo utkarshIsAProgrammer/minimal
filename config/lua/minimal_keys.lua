@@ -2476,7 +2476,7 @@ map("s", "<C-Down>", "<C-g><C-e><C-g>", { desc = "Scroll Viewport Down" })
 -- KEYBINDINGS VIEWER (VS Code-like): list all keymaps
 _G.open_keybindings_viewer = function()
   local modes = { "n", "i", "v", "x", "s", "o", "t", "c" }
-  local lines = { "Minimal Keybindings (read-only). Use / to search, q to close." }
+  local lines = { "Minimal Keybindings (read-only). Press q to close." }
   for _, m in ipairs(modes) do
     local maps = vim.api.nvim_get_keymap(m)
     if maps and #maps > 0 then
@@ -2510,10 +2510,6 @@ _G.open_keybindings_viewer = function()
   })
   vim.keymap.set("n", "q", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
   vim.keymap.set("n", "<Esc>", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
-  vim.keymap.set("n", "/", function()
-    local q = vim.fn.input("Filter (empty to clear): ", filter_text)
-    refresh(q)
-  end, { buffer = buf, silent = true })
 end
 vim.api.nvim_create_user_command("Keybindings", function() _G.open_keybindings_viewer() end, {})
 vim.api.nvim_create_user_command("MinimalKeybinds", function() _G.open_keybindings_viewer() end, {})
