@@ -56,6 +56,16 @@ Bundles a pinned Neovim binary for **glibc and musl** (x86_64 + aarch64). Runs o
 
 ### GUI bundle (Neovim + Neovide, no separate install)
 
+**One-command installer (recommended):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui.sh | bash
+```
+
+Auto-detects your platform, downloads bundled Neovim + Neovide, installs everything, and creates a `minimal` launcher. After install, just run `minimal`.
+
+Or build manually:
+
 ```bash
 bash packaging/build-gui.sh 0.1.0
 tar -xzf dist/minimal-gui-0.1.0-linux-x86_64.tar.gz
