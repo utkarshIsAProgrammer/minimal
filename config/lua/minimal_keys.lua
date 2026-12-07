@@ -2510,6 +2510,10 @@ _G.open_keybindings_viewer = function()
   })
   vim.keymap.set("n", "q", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
   vim.keymap.set("n", "<Esc>", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
+  vim.keymap.set("n", "/", function()
+    local q = vim.fn.input("Filter (empty to clear): ", filter_text)
+    refresh(q)
+  end, { buffer = buf, silent = true })
 end
 vim.api.nvim_create_user_command("Keybindings", function() _G.open_keybindings_viewer() end, {})
 vim.api.nvim_create_user_command("MinimalKeybinds", function() _G.open_keybindings_viewer() end, {})
@@ -2555,13 +2559,17 @@ _G.apply_keybind_overrides = function()
   end
 end
 
-_G.open_keybindings_editor = function()
+_G.open_keybindings_editor = function(filter_text)
+  filter_text = filter_text or ""
   load_keybind_overrides()
   local modes = { "n", "i", "v", "x", "s", "o", "t", "c" }
   local entries = {}
   for _, m in ipairs(modes) do
     for _, km in ipairs(vim.api.nvim_get_keymap(m)) do
-      table.insert(entries, { mode = m, lhs = km.lhs or "", rhs = km.rhs or "", desc = km.desc or "" })
+      local e = { mode = m, lhs = km.lhs or "", rhs = km.rhs or "", desc = km.desc or "" }
+      if filter_text == "" or e.lhs:lower():find(filter_text:lower(), 1, true) or e.desc:lower():find(filter_text:lower(), 1, true) or e.mode:find(filter_text, 1, true) then
+        table.insert(entries, e)
+      end
     end
   end
   table.sort(entries, function(a, b)
@@ -2569,7 +2577,7 @@ _G.open_keybindings_editor = function()
     return a.lhs < b.lhs
   end)
 
-  local lines = { "Keybindings Editor: Enter=rebind, d=delete, r=reset all, q=close" }
+  local lines = { "Keybindings Editor: Enter=rebind, d=delete, r=reset, /=filter, q=close" .. (filter_text ~= "" and ("  [filter: " .. filter_text .. "]") or "") }
   local index_map = {}
   for i, e in ipairs(entries) do
     index_map[i + 1] = e
@@ -2590,9 +2598,9 @@ _G.open_keybindings_editor = function()
     style = "minimal", border = "rounded", title = " Keybindings Editor ", title_pos = "center",
   })
 
-  local function refresh()
+  local function refresh(f)
     vim.api.nvim_win_close(win, true)
-    _G.open_keybindings_editor()
+    _G.open_keybindings_editor(f or filter_text)
   end
 
   vim.keymap.set("n", "q", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
@@ -2615,7 +2623,7 @@ _G.open_keybindings_editor = function()
     pcall(vim.keymap.del, e.mode, e.lhs)
     pcall(vim.keymap.set, e.mode, new_lhs, e.rhs, { desc = e.desc, silent = true })
     vim.notify("Rebound " .. e.lhs .. " -> " .. new_lhs, vim.log.levels.INFO)
-    refresh()
+    refresh(filter_text)
   end, { buffer = buf, silent = true })
 
   vim.keymap.set("n", "d", function()
@@ -2625,14 +2633,14 @@ _G.open_keybindings_editor = function()
     if not e then return end
     pcall(vim.keymap.del, e.mode, e.lhs)
     vim.notify("Deleted mapping " .. e.lhs, vim.log.levels.INFO)
-    refresh()
+    refresh(filter_text)
   end, { buffer = buf, silent = true })
 
   vim.keymap.set("n", "r", function()
     _G.keybind_overrides = {}
     save_keybind_overrides()
     vim.notify("Keybind overrides cleared. Restart Minimal to restore defaults.", vim.log.levels.INFO)
-    refresh()
+    refresh(filter_text)
   end, { buffer = buf, silent = true })
 end
 
