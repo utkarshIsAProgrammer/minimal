@@ -1459,13 +1459,11 @@ local function select_word_right_map()
     vim.cmd("normal! v")
   elseif mode == "n" then
     vim.cmd("normal! v")
-  elseif mode:match("[vV]") then
-    -- already visual, keep extending
   elseif mode == "s" or mode == "S" or mode == "\19" then
+    -- already in select mode: convert to visual to extend, then back to select
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
   end
   _G.select_word_right()
-  -- enter select mode for the VS Code-like feel
   if vim.fn.mode():match("^[vV]") then
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "n", false)
   end
@@ -1476,8 +1474,6 @@ local function select_word_left_map()
     vim.cmd("normal! v")
   elseif mode == "n" then
     vim.cmd("normal! v")
-  elseif mode:match("[vV]") then
-    -- keep extending
   elseif mode == "s" or mode == "S" or mode == "\19" then
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
   end
