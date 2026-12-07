@@ -2703,83 +2703,101 @@ _G.open_keybindings_editor = function()
     local it = get_entry()
     if not it then return end
     local e = it.entry
-    local cursor = vim.api.nvim_win_get_cursor(win)
+
+    local parent_win = win
+    local cursor = vim.api.nvim_win_get_cursor(parent_win)
     local row = cursor[1]
-    -- open rename-style float anchored to the selected row (like sidebar rename)
-    local ibuf = vim.api.nvim_create_buf(false, true)
-    vim.bo[ibuf].buftype = "nofile"
-    vim.bo[ibuf].bufhidden = "wipe"
-    vim.bo[ibuf].swapfile = false
-    vim.bo[ibuf].modifiable = true
-    vim.api.nvim_buf_set_lines(ibuf, 0, -1, false, { e.lhs })
-    local iwidth = math.max(30, #e.lhs + 10)
-    local iwin = vim.api.nvim_open_win(ibuf, true, {
+
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.b[buf].is_renaming = true
+    vim.bo[buf].buftype = "nofile"
+    vim.bo[buf].bufhidden = "wipe"
+    vim.bo[buf].swapfile = false
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { e.lhs })
+
+    local width = math.max(24, #e.lhs + 6)
+    local float_win = vim.api.nvim_open_win(buf, true, {
       relative = "win",
-      win = win,
+      win = parent_win,
       row = math.max(0, row - 1),
       col = 2,
-      width = iwidth,
+      width = width,
       height = 1,
       style = "minimal",
       border = "rounded",
-      title = " Change key: " .. (e.desc or "") .. " ",
+      title = " Rebind ",
       title_pos = "center",
-      zindex = 60,
     })
-      vim.wo[iwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-      local function close_input()
-        if vim.api.nvim_win_is_valid(iwin) then pcall(vim.api.nvim_win_close, iwin, true) end
-        if vim.api.nvim_win_is_valid(win) then pcall(vim.api.nvim_set_current_win, win) end
+
+    vim.wo[float_win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+
+    local function commit_rebind()
+      local text = vim.trim(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or "")
+      pcall(vim.api.nvim_win_close, float_win, true)
+      if parent_win and vim.api.nvim_win_is_valid(parent_win) then
+        vim.api.nvim_set_current_win(parent_win)
       end
-      local function commit()
-        local new_lhs = vim.trim(vim.api.nvim_buf_get_lines(ibuf, 0, 1, false)[1] or "")
-        close_input()
-        if new_lhs == "" or new_lhs == e.lhs then
-          close_input()
-          render()
-          return
-        end
-        local existing = vim.fn.maparg(new_lhs, e.mode)
-        if existing ~= "" then
-          local choice = vim.fn.confirm("Key '" .. new_lhs .. "' is already used. Replace it?", "&Yes\n&No", 2)
-          if choice ~= 1 then close_input(); render(); return end
-        end
-        table.insert(_G.keybind_overrides, { mode = e.mode, old_lhs = e.lhs, new_lhs = new_lhs, rhs = e.rhs, desc = e.desc })
-        save_keybind_overrides()
-        pcall(vim.keymap.del, e.mode, e.lhs)
-        pcall(vim.keymap.set, e.mode, new_lhs, e.rhs, { desc = e.desc, silent = true })
-        vim.notify("Updated: " .. e.desc .. " -> " .. new_lhs, vim.log.levels.INFO)
-        close_input()
+      if text == "" or text == e.lhs then
         render()
+        return
       end
-      vim.keymap.set("i", "<BS>", "<BS>", { buffer = ibuf, nowait = true, silent = true })
-      vim.keymap.set("i", "<Del>", "<Del>", { buffer = ibuf, nowait = true, silent = true })
-      vim.keymap.set({ "i", "n", "s" }, "<CR>", commit, { buffer = ibuf, nowait = true, silent = true })
-      -- Allow Left/Right/Home/End navigation out of Select mode into Insert mode (like sidebar rename)
-      vim.keymap.set("s", "<Left>", function()
-        vim.cmd("stopinsert")
-        vim.api.nvim_win_set_cursor(iwin, { 1, 0 })
-        vim.cmd("startinsert")
-      end, { buffer = ibuf, nowait = true })
-      vim.keymap.set("s", "<Right>", function()
-        local l = vim.api.nvim_buf_get_lines(ibuf, 0, 1, false)[1] or ""
-        vim.cmd("stopinsert")
-        vim.api.nvim_win_set_cursor(iwin, { 1, #l })
-        vim.cmd("startinsert")
-      end, { buffer = ibuf, nowait = true })
-      vim.keymap.set("s", "<Home>", function()
-        vim.cmd("stopinsert")
-        vim.api.nvim_win_set_cursor(iwin, { 1, 0 })
-        vim.cmd("startinsert")
-      end, { buffer = ibuf, nowait = true })
-      vim.keymap.set("s", "<End>", function()
-        local l = vim.api.nvim_buf_get_lines(ibuf, 0, 1, false)[1] or ""
-        vim.cmd("stopinsert")
-        vim.api.nvim_win_set_cursor(iwin, { 1, #l })
-        vim.cmd("startinsert")
-      end, { buffer = ibuf, nowait = true })
-      vim.keymap.set({ "i", "n", "s" }, "<Esc>", function() close_input(); render() end, { buffer = ibuf, nowait = true, silent = true })
+      local existing = vim.fn.maparg(text, e.mode)
+      if existing ~= "" then
+        local choice = vim.fn.confirm("Key '" .. text .. "' is already used. Replace it?", "&Yes\n&No", 2)
+        if choice ~= 1 then render(); return end
+      end
+      table.insert(_G.keybind_overrides, { mode = e.mode, old_lhs = e.lhs, new_lhs = text, rhs = e.rhs, desc = e.desc })
+      save_keybind_overrides()
+      pcall(vim.keymap.del, e.mode, e.lhs)
+      pcall(vim.keymap.set, e.mode, text, e.rhs, { desc = e.desc, silent = true })
+      vim.notify("Updated: " .. e.desc .. " -> " .. text, vim.log.levels.INFO)
+      render()
+    end
+
+    local function cancel_rebind()
+      pcall(vim.api.nvim_win_close, float_win, true)
+      if parent_win and vim.api.nvim_win_is_valid(parent_win) then
+        vim.api.nvim_set_current_win(parent_win)
+      end
+    end
+
+    vim.keymap.set({ "i", "n", "s" }, "<CR>", commit_rebind, { buffer = buf, nowait = true })
+    vim.keymap.set({ "i", "n", "s" }, "<Esc>", cancel_rebind, { buffer = buf, nowait = true })
+
+    -- Allow Left/Right/Home/End navigation out of Select mode into Insert mode
+    vim.keymap.set("s", "<Left>", function()
+      vim.cmd("stopinsert")
+      vim.api.nvim_win_set_cursor(float_win, { 1, 0 })
       vim.cmd("startinsert")
+    end, { buffer = buf, nowait = true })
+    vim.keymap.set("s", "<Home>", function()
+      vim.cmd("stopinsert")
+      vim.api.nvim_win_set_cursor(float_win, { 1, 0 })
+      vim.cmd("startinsert")
+    end, { buffer = buf, nowait = true })
+    vim.keymap.set("s", "<Right>", function()
+      vim.cmd("stopinsert")
+      local line = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
+      vim.api.nvim_win_set_cursor(float_win, { 1, #line })
+      vim.cmd("startinsert!")
+    end, { buffer = buf, nowait = true })
+    vim.keymap.set("s", "<End>", function()
+      vim.cmd("stopinsert")
+      local line = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
+      vim.api.nvim_win_set_cursor(float_win, { 1, #line })
+      vim.cmd("startinsert!")
+    end, { buffer = buf, nowait = true })
+
+    -- Close on window/buffer leave
+    vim.api.nvim_create_autocmd({ "BufLeave", "WinLeave" }, {
+      buffer = buf,
+      once = true,
+      callback = function()
+        pcall(vim.api.nvim_win_close, float_win, true)
+      end,
+    })
+
+    vim.cmd("startinsert")
   end
 
   local function reset_current()
