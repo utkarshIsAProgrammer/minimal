@@ -1425,10 +1425,45 @@ map("s", "<C-Right>", function()
 end, { desc = "Exit Selection and Jump Word Right" })
 
 -- Word Selection (Ctrl+Shift+Right / Ctrl+Shift+Left)
-map("i", "<C-S-Right>", "<C-o>v<cmd>lua _G.select_word_right()<cr><C-g>", { desc = "Select Word Right" })
-map("s", "<C-S-Right>", "<C-g><cmd>lua _G.select_word_right()<cr><C-g>", { desc = "Select Word Right" })
-map("i", "<C-S-Left>", "<C-o>v<cmd>lua _G.select_word_left()<cr><C-g>", { desc = "Select Word Left" })
-map("s", "<C-S-Left>", "<C-g><cmd>lua _G.select_word_left()<cr><C-g>", { desc = "Select Word Left" })
+local function select_word_right_map()
+  local mode = vim.fn.mode()
+  if mode == "i" then
+    vim.cmd("normal! v")
+  elseif mode == "n" then
+    vim.cmd("normal! v")
+  elseif mode:match("[vV]") then
+    -- already visual, keep extending
+  elseif mode == "s" or mode == "S" or mode == "\19" then
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
+  end
+  _G.select_word_right()
+  -- enter select mode for the VS Code-like feel
+  if vim.fn.mode():match("^[vV]") then
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "n", false)
+  end
+end
+local function select_word_left_map()
+  local mode = vim.fn.mode()
+  if mode == "i" then
+    vim.cmd("normal! v")
+  elseif mode == "n" then
+    vim.cmd("normal! v")
+  elseif mode:match("[vV]") then
+    -- keep extending
+  elseif mode == "s" or mode == "S" or mode == "\19" then
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
+  end
+  _G.select_word_left()
+  if vim.fn.mode():match("^[vV]") then
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "n", false)
+  end
+end
+for _, lhs in ipairs({ "<C-S-Right>", "<S-C-Right>" }) do
+  map({ "i", "n", "s", "v", "x" }, lhs, select_word_right_map, { desc = "Select Word Right" })
+end
+for _, lhs in ipairs({ "<C-S-Left>", "<S-C-Left>" }) do
+  map({ "i", "n", "s", "v", "x" }, lhs, select_word_left_map, { desc = "Select Word Left" })
+end
 
 -- Word Deletion (Ctrl+Backspace & Ctrl+Delete across all modes)
 map({ "i", "n", "s" }, "<C-BS>", delete_word_backward, { desc = "Delete Word Backward" })
