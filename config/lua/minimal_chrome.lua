@@ -193,6 +193,85 @@ vim.defer_fn(function()
       dap.listeners.before.event_terminated["dapui_config"] = function() dapui.close() end
       dap.listeners.before.event_exited["dapui_config"] = function() dapui.close() end
     end
+
+    -- Python (debugpy)
+    dap.adapters.python = {
+      type = "executable",
+      command = "python3",
+      args = { "-m", "debugpy.adapter" },
+    }
+    dap.configurations.python = {
+      {
+        type = "python",
+        request = "launch",
+        name = "Launch file",
+        program = "${file}",
+        pythonPath = function() return "python3" end,
+      },
+    }
+
+    -- Go (delve)
+    dap.adapters.delve = {
+      type = "server",
+      port = "${port}",
+      executable = {
+        command = "dlv",
+        args = { "dap", "-l", "127.0.0.1:${port}" },
+      },
+    }
+    dap.configurations.go = {
+      {
+        type = "delve",
+        name = "Debug",
+        request = "launch",
+        program = "${file}",
+      },
+      {
+        type = "delve",
+        name = "Debug (test)",
+        request = "launch",
+        mode = "test",
+        program = "${file}",
+      },
+    }
+
+    -- C / C++ (gdb)
+    dap.adapters.gdb = {
+      type = "executable",
+      command = "gdb",
+      args = { "--interpreter=dap", "--eval-command", "set print pretty on" },
+    }
+    local c_config = {
+      {
+        type = "gdb",
+        request = "launch",
+        name = "Launch",
+        program = function()
+          return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/", "file")
+        end,
+        cwd = "${workspaceFolder}",
+        stopAtBeginningOfMainSubprogram = false,
+      },
+    }
+    dap.configurations.c = c_config
+    dap.configurations.cpp = c_config
+
+    -- JavaScript/TypeScript (node --inspect) - basic, requires node
+    dap.adapters.node2 = {
+      type = "executable",
+      command = "node",
+      args = { os.getenv("HOME") .. "/.local/share/nvim/site/pack/plugins/opt/nvim-dap/js-debug/src/dapDebugServer.js" },
+    }
+    -- Only enable if js-debug adapter exists
+    local js_debug_path = os.getenv("HOME") .. "/.local/share/nvim/site/pack/plugins/opt/nvim-dap/js-debug/src/dapDebugServer.js"
+    if vim.fn.filereadable(js_debug_path) == 1 then
+      dap.configurations.javascript = {
+        { type = "node2", request = "launch", name = "Launch file", program = "${file}", cwd = vim.fn.getcwd() },
+      }
+      dap.configurations.typescript = {
+        { type = "node2", request = "launch", name = "Launch file", program = "${file}", cwd = vim.fn.getcwd() },
+      }
+    end
   end
 end, 20)
 
