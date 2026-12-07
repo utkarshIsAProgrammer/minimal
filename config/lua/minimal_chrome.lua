@@ -276,18 +276,20 @@ vim.defer_fn(function()
   end
 
   -- Rust (via gdb)
-  dap.configurations.rust = {
-    {
-      type = "gdb",
-      request = "launch",
-      name = "Launch",
-      program = function()
-        return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/target/debug/", "file")
-      end,
-      cwd = "${workspaceFolder}",
-      stopAtBeginningOfMainSubprogram = false,
-    },
-  }
+  if _G.dap then
+    _G.dap.configurations.rust = {
+      {
+        type = "gdb",
+        request = "launch",
+        name = "Launch",
+        program = function()
+          return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/target/debug/", "file")
+        end,
+        cwd = "${workspaceFolder}",
+        stopAtBeginningOfMainSubprogram = false,
+      },
+    }
+  end
 
   -- Java (jdtls + java-debug) - deferred setup on FileType java
   vim.api.nvim_create_autocmd("FileType", {
