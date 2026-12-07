@@ -20,6 +20,11 @@ function M.boot_after_paint()
   -- Load full editing keymaps, multi-cursor, and laptop keyboard safety
   require("minimal_keys")
 
+  -- Apply persisted keybind overrides
+  if _G.apply_keybind_overrides then
+    pcall(_G.apply_keybind_overrides)
+  end
+
   -- Reapply persisted user prefs after modules are ready
   if _G.apply_minimal_prefs then
     pcall(_G.apply_minimal_prefs)

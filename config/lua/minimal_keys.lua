@@ -335,6 +335,34 @@ local function set_autopairs_enabled(enabled)
 end
 _G.set_autopairs_enabled = set_autopairs_enabled
 
+-- Fallback simple auto-pairs (used only if nvim-autopairs is missing)
+local function _fallback_autopairs_setup()
+  local ok = pcall(require, 'nvim-autopairs')
+  if ok then return end
+  if _G.minimal_prefs and _G.minimal_prefs.autoClosingBrackets == false then return end
+  local pair_map = { ["("]=")", ["["]="]", ["{"]="}", ['"']='"', ["'"] = "'" }
+  for open_ch, close_ch in pairs(pair_map) do
+    vim.keymap.set("i", open_ch, function()
+      local col = vim.api.nvim_win_get_cursor(0)[2]
+      local line = vim.api.nvim_get_current_line()
+      local nextch = line:sub(col+1, col+1)
+      if nextch == close_ch then return open_ch end
+      return open_ch .. close_ch .. "<Left>"
+    end, { expr = true, replace_keycodes = false, desc = "Auto pair (fallback)" })
+  end
+  vim.keymap.set("i", "<BS>", function()
+    local col = vim.api.nvim_win_get_cursor(0)[2]
+    local line = vim.api.nvim_get_current_line()
+    local prev = line:sub(col, col)
+    local nxt = line:sub(col+1, col+1)
+    for o, c in pairs(pair_map) do
+      if prev == o and nxt == c then return "<Del><BS>" end
+    end
+    return "<BS>"
+  end, { expr = true, replace_keycodes = false, desc = "Delete pair (fallback)" })
+end
+_G._fallback_autopairs_setup = _fallback_autopairs_setup
+
 local function mc_visual_replace_char(ch)
   local ok_del, del_mod = pcall(require, "multiple-cursors.visual_mode.delete_yank_change_put")
   if ok_del and del_mod.c then
@@ -2489,5 +2517,130 @@ _G.open_keybindings_viewer = function()
 end
 vim.api.nvim_create_user_command("Keybindings", function() _G.open_keybindings_viewer() end, {})
 vim.api.nvim_create_user_command("MinimalKeybinds", function() _G.open_keybindings_viewer() end, {})
+
+-- Apply fallback auto-pairs if nvim-autopairs is unavailable
+pcall(_fallback_autopairs_setup)
+
+
+-- =============================================================================
+-- KEYBINDINGS EDITOR (view + rebind + persist + conflicts + reset)
+-- =============================================================================
+local overrides_file = vim.fn.stdpath("state") .. "/keybind_overrides.json"
+_G.keybind_overrides = _G.keybind_overrides or {}
+
+local function load_keybind_overrides()
+  local f = io.open(overrides_file, "r")
+  if not f then _G.keybind_overrides = {} return end
+  local content = f:read("*a")
+  f:close()
+  local ok, data = pcall(vim.fn.json_decode, content)
+  if ok and type(data) == "table" then
+    _G.keybind_overrides = data
+  else
+    _G.keybind_overrides = {}
+  end
+end
+
+local function save_keybind_overrides()
+  pcall(vim.fn.mkdir, vim.fn.fnamemodify(overrides_file, ":p:h"), "p")
+  local f = io.open(overrides_file, "w")
+  if f then
+    f:write(vim.fn.json_encode(_G.keybind_overrides))
+    f:close()
+  end
+end
+
+_G.apply_keybind_overrides = function()
+  for _, o in ipairs(_G.keybind_overrides or {}) do
+    if o.mode and o.new_lhs and o.rhs then
+      pcall(vim.keymap.del, o.mode, o.old_lhs)
+      pcall(vim.keymap.set, o.mode, o.new_lhs, o.rhs, { desc = o.desc or "User Override", silent = true })
+    end
+  end
+end
+
+_G.open_keybindings_editor = function()
+  load_keybind_overrides()
+  local modes = { "n", "i", "v", "x", "s", "o", "t", "c" }
+  local entries = {}
+  for _, m in ipairs(modes) do
+    for _, km in ipairs(vim.api.nvim_get_keymap(m)) do
+      table.insert(entries, { mode = m, lhs = km.lhs or "", rhs = km.rhs or "", desc = km.desc or "" })
+    end
+  end
+  table.sort(entries, function(a, b)
+    if a.mode ~= b.mode then return a.mode < b.mode end
+    return a.lhs < b.lhs
+  end)
+
+  local lines = { "Keybindings Editor: Enter=rebind, d=delete, r=reset all, q=close" }
+  local index_map = {}
+  for i, e in ipairs(entries) do
+    index_map[i + 1] = e
+    table.insert(lines, string.format("[%s] %-20s  %s", e.mode, e.lhs, e.desc ~= "" and e.desc or e.rhs))
+  end
+
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].buftype = "nofile"
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].modifiable = false
+  local width = math.min(120, vim.o.columns - 4)
+  local height = math.min(#lines + 2, vim.o.lines - 4)
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor", width = width, height = height,
+    col = math.floor((vim.o.columns - width) / 2),
+    row = math.floor((vim.o.lines - height) / 2),
+    style = "minimal", border = "rounded", title = " Keybindings Editor ", title_pos = "center",
+  })
+
+  local function refresh()
+    vim.api.nvim_win_close(win, true)
+    _G.open_keybindings_editor()
+  end
+
+  vim.keymap.set("n", "q", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
+  vim.keymap.set("n", "<Esc>", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
+
+  vim.keymap.set("n", "<CR>", function()
+    local cursor = vim.api.nvim_win_get_cursor(win)
+    local idx = cursor[1] - 1
+    local e = index_map[idx]
+    if not e then return end
+    local new_lhs = vim.fn.input("New key for [" .. e.mode .. "] " .. e.lhs .. " (empty to cancel): ")
+    if new_lhs == "" then return end
+    local existing = vim.fn.maparg(new_lhs, e.mode)
+    if existing ~= "" then
+      local choice = vim.fn.confirm("Key '" .. new_lhs .. "' is already mapped. Overwrite?", "&Yes\n&No", 2)
+      if choice ~= 1 then return end
+    end
+    table.insert(_G.keybind_overrides, { mode = e.mode, old_lhs = e.lhs, new_lhs = new_lhs, rhs = e.rhs, desc = e.desc })
+    save_keybind_overrides()
+    pcall(vim.keymap.del, e.mode, e.lhs)
+    pcall(vim.keymap.set, e.mode, new_lhs, e.rhs, { desc = e.desc, silent = true })
+    vim.notify("Rebound " .. e.lhs .. " -> " .. new_lhs, vim.log.levels.INFO)
+    refresh()
+  end, { buffer = buf, silent = true })
+
+  vim.keymap.set("n", "d", function()
+    local cursor = vim.api.nvim_win_get_cursor(win)
+    local idx = cursor[1] - 1
+    local e = index_map[idx]
+    if not e then return end
+    pcall(vim.keymap.del, e.mode, e.lhs)
+    vim.notify("Deleted mapping " .. e.lhs, vim.log.levels.INFO)
+    refresh()
+  end, { buffer = buf, silent = true })
+
+  vim.keymap.set("n", "r", function()
+    _G.keybind_overrides = {}
+    save_keybind_overrides()
+    vim.notify("Keybind overrides cleared. Restart Minimal to restore defaults.", vim.log.levels.INFO)
+    refresh()
+  end, { buffer = buf, silent = true })
+end
+
+vim.api.nvim_create_user_command("KeybindingsEditor", function() _G.open_keybindings_editor() end, {})
+vim.api.nvim_create_user_command("MinimalKeybindsEditor", function() _G.open_keybindings_editor() end, {})
 
 return M

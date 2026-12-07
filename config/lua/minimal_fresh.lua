@@ -988,6 +988,7 @@ local function build_command_list()
     { name = "Navigation: Go to Symbol in File", hint = "Ctrl+Shift+O", run = function() M.open_palette("@") end },
     { name = "Navigation: Go to Definition", hint = "F12", run = function() M.goto_definition() end },
     { name = "Editor: View Keybindings", hint = "", run = function() if _G.open_keybindings_viewer then _G.open_keybindings_viewer() end end },
+    { name = "Editor: Keybindings Editor", hint = "", run = function() if _G.open_keybindings_editor then _G.open_keybindings_editor() end end },
     { name = "Editor: Toggle Vim Mode", hint = "Alt+;", run = function() if _G.toggle_vim_mode then _G.toggle_vim_mode() end end },
     { name = "Navigation: Find All References", hint = "Shift+F12", run = function() M.find_references() end },
     { name = "Navigation: Jump Back", hint = "Alt+-", run = function() M.jump_back() end },

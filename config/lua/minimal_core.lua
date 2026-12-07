@@ -1387,6 +1387,13 @@ local function get_treesitter_enclosing_symbol(buf, row, col)
   return sym
 end
 
+_G.breadcrumb_click = function(minwid, clicks, button, col)
+  local ok_t, t_api = pcall(require, "nvim-tree.api")
+  if ok_t and t_api.tree then
+    pcall(t_api.tree.find_file, { open = true, focus = false })
+  end
+end
+
 _G.get_minimal_breadcrumbs = function()
   local win = (vim.g.statusline_winid and vim.g.statusline_winid ~= 0) and vim.g.statusline_winid or vim.api.nvim_get_current_win()
   if not win or not vim.api.nvim_win_is_valid(win) then return "" end
@@ -1443,7 +1450,51 @@ _G.get_minimal_breadcrumbs = function()
     res = res .. " %#BreadcrumbSep#❯ %#BreadcrumbSymbol#" .. sym
   end
 
+  -- Make breadcrumbs clickable (reveal current file in explorer)
+  res = "%@v:lua._G.breadcrumb_click@1%X" .. res .. "%X"
   return res
+end
+
+_G.get_sticky_scope_chain = function(buf, row, col)
+  local chain = {}
+  local line_count = vim.api.nvim_buf_line_count(buf)
+  if line_count > 5000 then return chain end
+  local ok, parser = pcall(vim.treesitter.get_parser, buf)
+  if not ok or not parser then return chain end
+  local trees = parser:trees()
+  local tree = trees and trees[1]
+  if not tree then
+    local parsed = parser:parse()
+    tree = parsed and parsed[1]
+  end
+  if not tree then return chain end
+  local root = tree:root()
+  local node = root:named_descendant_for_range(row, col, row, col)
+  while node do
+    local t = node:type()
+    if t:find("function") or t:find("method") or t:find("class") or t == "arrow_function" or t:find("module") then
+      local name_node = node:field("name")[1]
+      if not name_node then
+        for child in node:iter_children() do
+          local ct = child:type()
+          if ct == "identifier" or ct == "name" or ct == "property_identifier" or ct == "field_identifier" then
+            name_node = child
+            break
+          end
+        end
+      end
+      if name_node then
+        local text = vim.treesitter.get_node_text(name_node, buf)
+        if text and text ~= "" then
+          local icon = (t:find("class") and "󰌗 " or "󰊕 ")
+          local suffix = (t:find("class") and "" or "()")
+          table.insert(chain, 1, icon .. text .. suffix)
+        end
+      end
+    end
+    node = node:parent()
+  end
+  return chain
 end
 
 _G.get_sticky_scope_bar = function()
@@ -1457,9 +1508,9 @@ _G.get_sticky_scope_bar = function()
     return ""
   end
   local cur_pos = vim.api.nvim_win_get_cursor(win)
-  local sym = get_treesitter_enclosing_symbol(buf, cur_pos[1] - 1, cur_pos[2])
-  if not sym or sym == "" then return "" end
-  return "  %#BreadcrumbSep#│ %#BreadcrumbSymbol#" .. sym
+  local chain = _G.get_sticky_scope_chain(buf, cur_pos[1] - 1, cur_pos[2])
+  if not chain or #chain == 0 then return "" end
+  return "  %#BreadcrumbSep#│ %#BreadcrumbSymbol#" .. table.concat(chain, " %#BreadcrumbSep#❯ %#BreadcrumbSymbol#")
 end
 
 vim.o.winbar = ""
