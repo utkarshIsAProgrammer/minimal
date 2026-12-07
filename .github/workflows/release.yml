@@ -1,10 +1,13 @@
-name: Build Release
+name: Release
 
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-linux:
@@ -14,38 +17,51 @@ jobs:
         arch: [x86_64, aarch64]
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install deps
-        run: sudo apt-get update && sudo apt-get install -y curl tar python3
-
-      - name: Build portable tarball
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          [ -n "$VERSION" ] || VERSION="dev"
-          bash packaging/build-portable.sh "$VERSION"
-        env:
-          OUTDIR: dist
-
+      - name: Build Linux GUI bundle
+        run: bash packaging/build-gui.sh 0.1.0
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: minimal-linux-${{ matrix.arch }}
+          name: minimal-gui-linux-${{ matrix.arch }}
           path: dist/*.tar.gz
 
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build macOS bundle
+        run: bash packaging/install-gui-macos.sh
+      - name: Package
+        run: tar -czf dist/minimal-gui-macos.tar.gz -C "$HOME/.local/share/minimal-gui" .
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: minimal-gui-macos
+          path: dist/*.tar.gz
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run installer
+        run: powershell -ExecutionPolicy Bypass -File .\install.ps1
+      - name: Package
+        run: Compress-Archive -Path "$env:LOCALAPPDATA\minimal", "$env:LOCALAPPDATA\minimal-data" -DestinationPath dist/minimal-windows.zip
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: minimal-windows
+          path: dist/*.zip
+
   release:
-    needs: build-linux
+    needs: [build-linux, build-macos, build-windows]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
     steps:
       - uses: actions/download-artifact@v4
         with:
-          path: dist
-      - name: Create Release
+          path: artifacts
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/**/*.tar.gz
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-EOF
-mkdir -p ~/.local/share/minimal/repo/.github/workflows
-echo done
+          files: artifacts/**/*
+          generate_release_notes: true

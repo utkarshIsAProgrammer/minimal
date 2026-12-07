@@ -20,10 +20,16 @@
 
 ## Install
 
-### One-command install (recommended — Linux x86_64)
+### ⭐ One-command install (recommended)
 
+**Linux (x86_64 / aarch64, glibc or musl):**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui.sh | bash
+```
+
+**macOS (Intel / Apple Silicon):**
+```bash
+curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui-macos.sh | bash
 ```
 
 Bundles Neovim + Neovide. No system Neovim/Neovide needed. After install, run `minimal`.

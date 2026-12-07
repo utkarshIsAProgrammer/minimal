@@ -48,9 +48,9 @@ banner
 # --- Platform detection ---
 ARCH="$(uname -m)"
 case "$ARCH" in
-  x86_64) NVIM_ARCH="x86_64"; NEOVIDE_ARCH="x86_64" ;;
-  aarch64) NVIM_ARCH="arm64"; NEOVIDE_ARCH="" ;;
-  *) err "Unsupported arch: $ARCH (only x86_64 supported for GUI bundle)"; exit 1 ;;
+  x86_64|amd64) NVIM_ARCH="x86_64"; NEOVIDE_ARCH="x86_64" ;;
+  aarch64|arm64) NVIM_ARCH="arm64"; NEOVIDE_ARCH="aarch64" ;;
+  *) err "Unsupported arch: $ARCH (supported: x86_64, aarch64)"; exit 1 ;;
 esac
 
 detect_libc() {
