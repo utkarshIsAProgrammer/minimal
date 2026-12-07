@@ -37,7 +37,9 @@ banner() {
   ██║ ╚═╝ ██║██║██║ ╚████║██║██║ ╚═╝ ██║██║  ██║███████╗
   ╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚══════╝
 ASCII
-  echo -e "${RESET}${DIM}  The Fluent Code Editor — GUI Bundle Installer${RESET}"
+  echo -e "${RESET}"
+  echo -e "        ${DIM}The Fluent Code Editor — GUI Bundle Installer${RESET}"
+  echo -e "                   ${DIM}crafted by indiedev${RESET}"
   echo ""
 }
 

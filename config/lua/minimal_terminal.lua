@@ -25,6 +25,15 @@ local function sync_statusline_with_terminal()
   local base = (p.showStatusBar == false) and 0 or 2
   if is_valid_win(term_win) then
     vim.o.laststatus = 0
+    -- When the bottom status bar is disabled, hide the horizontal split
+    -- separator above the terminal so it doesn't look like a stray status line.
+    if p.showStatusBar == false then
+      pcall(function()
+        vim.wo[term_win].winhighlight = "WinSeparator:Normal,StatusLine:Normal,StatusLineNC:Normal"
+      end)
+    else
+      pcall(function() vim.wo[term_win].winhighlight = "" end)
+    end
   else
     vim.o.laststatus = base
   end
