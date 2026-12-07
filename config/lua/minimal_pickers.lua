@@ -737,12 +737,234 @@ end
 -- KEYBOARD SHORTCUTS PALETTE (Ctrl+Shift+P) WITH REAL-TIME SEARCHBAR
 -- =============================================================================
 _G.open_keybindings_panel = function()
-  if _G.open_keybindings_viewer then
-    _G.open_keybindings_viewer()
-  elseif _G.open_keybindings_editor then
-    _G.open_keybindings_editor()
+  local col1_data = {
+    { type = "head", text = "EDITING" },
+    { cat = "EDITING", key = "Ctrl + Z", desc = "Undo last action" },
+    { cat = "EDITING", key = "Ctrl+Y / Ctrl+Shift+Z", desc = "Redo last action" },
+    { cat = "EDITING", key = "Ctrl + C", desc = "Copy line or selection" },
+    { cat = "EDITING", key = "Ctrl + X", desc = "Cut line or selection" },
+    { cat = "EDITING", key = "Ctrl + V", desc = "Paste from clipboard" },
+    { cat = "EDITING", key = "Ctrl + A", desc = "Select all text" },
+    { cat = "EDITING", key = "Ctrl + /", desc = "Toggle line comment" },
+    { cat = "EDITING", key = "Shift + Alt + A", desc = "Toggle block comment" },
+    { cat = "EDITING", key = "Shift+Alt+F / C-S-I", desc = "Format Document (Prettier/LSP)" },
+    { cat = "EDITING", key = "Tab / Ctrl + ]", desc = "Indent line or selection" },
+    { cat = "EDITING", key = "Shift+Tab / C-[", desc = "Unindent line or selection" },
+    { cat = "EDITING", key = "Ctrl + Enter", desc = "Insert line below" },
+    { cat = "EDITING", key = "Ctrl + Shift + Enter", desc = "Insert line above" },
+    { cat = "EDITING", key = "Alt+C / Ctrl+Shift+C", desc = "Open Color Picker" },
+    { cat = "EDITING", key = "F7 / F8", desc = "Uppercase / Lowercase" },
+    { cat = "EDITING", key = "Ctrl + .", desc = "Quick Fix & Auto-Import" },
+    { cat = "EDITING", key = "Shift + Delete", desc = "Delete entire line" },
+    { cat = "EDITING", key = "Ctrl + Backspace", desc = "Delete word backward" },
+    { cat = "EDITING", key = "Ctrl + Delete", desc = "Delete word forward" },
+    { type = "head", text = "PALETTES & VIEW" },
+    { cat = "PALETTES & VIEW", key = "Ctrl + P", desc = "Quick Open (>Cmd @Sym :Ln)" },
+    { cat = "PALETTES & VIEW", key = "Ctrl + Shift + P", desc = "Command Palette" },
+    { cat = "PALETTES & VIEW", key = "Ctrl + K Ctrl + T", desc = "Color Themes picker" },
+    { cat = "PALETTES & VIEW", key = "Ctrl + Shift + K + T", desc = "Fonts & Display settings" },
+    { cat = "PALETTES & VIEW", key = "Ctrl + , / Alt + ,", desc = "Open Settings Menu" },
+    { cat = "PALETTES & VIEW", key = "Ctrl + Shift + M", desc = "Problems Panel" },
+    { cat = "PALETTES & VIEW", key = "Ctrl + Shift + G", desc = "Quick Git Panel" },
+  }
+
+  local col2_data = {
+    { type = "head", text = "MULTI-CURSOR & LINES" },
+    { cat = "MULTI-CURSOR & LINES", key = "Alt + Down", desc = "Move line down" },
+    { cat = "MULTI-CURSOR & LINES", key = "Alt + Up", desc = "Move line up" },
+    { cat = "MULTI-CURSOR & LINES", key = "Shift + Alt + Down", desc = "Duplicate line down" },
+    { cat = "MULTI-CURSOR & LINES", key = "Shift + Alt + Up", desc = "Duplicate line up" },
+    { cat = "MULTI-CURSOR & LINES", key = "Ctrl + D", desc = "Select next occurrence" },
+    { cat = "MULTI-CURSOR & LINES", key = "Ctrl + Shift + L", desc = "Select all occurrences" },
+    { cat = "MULTI-CURSOR & LINES", key = "Ctrl + Alt + Down/Up", desc = "Add cursor below / above" },
+    { cat = "MULTI-CURSOR & LINES", key = "Ctrl / Alt + Click", desc = "Add or remove cursor" },
+    { cat = "MULTI-CURSOR & LINES", key = "Shift + Alt + I", desc = "Insert cursor at line ends" },
+    { cat = "MULTI-CURSOR & LINES", key = "Ctrl + K Ctrl + D", desc = "Skip match & jump next" },
+    { cat = "MULTI-CURSOR & LINES", key = "Esc", desc = "Exit multi-cursor mode" },
+    { type = "head", text = "NAVIGATION & SEARCH" },
+    { cat = "NAVIGATION & SEARCH", key = "Ctrl + F / Ctrl + H", desc = "Find / Find & Replace" },
+    { cat = "NAVIGATION & SEARCH", key = "Ctrl + Shift + F", desc = "Search & Replace in Project" },
+    { cat = "NAVIGATION & SEARCH", key = "F12 / Shift + F12", desc = "Definition / References" },
+    { cat = "NAVIGATION & SEARCH", key = "Ctrl + Shift + O", desc = "Go to Symbol in File" },
+    { cat = "NAVIGATION & SEARCH", key = "Alt + -", desc = "Jump Back" },
+    { cat = "NAVIGATION & SEARCH", key = "Ctrl + \\", desc = "Split Editor Right" },
+    { cat = "NAVIGATION & SEARCH", key = "Alt + 1 .. 9", desc = "Jump to file tab 1 .. 9" },
+    { cat = "NAVIGATION & SEARCH", key = "Ctrl + W", desc = "Close active file tab" },
+    { cat = "NAVIGATION & SEARCH", key = "Ctrl + G / Alt + G", desc = "Go to line / relative jump" },
+    { cat = "NAVIGATION & SEARCH", key = "Alt + ;", desc = "Toggle Modal Vim Mode (Experimental)" },
+  }
+
+  local col3_data = {
+    { type = "head", text = "SIDEBAR & WORKSPACE" },
+    { cat = "SIDEBAR & WORKSPACE", key = "Alt + Left / Right", desc = "Resize sidebar width" },
+    { cat = "SIDEBAR & WORKSPACE", key = "Ctrl + B", desc = "Toggle sidebar explorer" },
+    { cat = "SIDEBAR & WORKSPACE", key = "Ctrl + Shift + E", desc = "Toggle focus: Editor/Side" },
+    { cat = "SIDEBAR & WORKSPACE", key = "Ctrl + K Ctrl + O", desc = "Open workspace folder" },
+    { cat = "SIDEBAR & WORKSPACE", key = "/ or f", desc = "(Sidebar) Filter files live" },
+    { cat = "SIDEBAR & WORKSPACE", key = "d / Del", desc = "(Sidebar) Delete file/dir" },
+    { cat = "SIDEBAR & WORKSPACE", key = "r", desc = "(Sidebar) Inline rename" },
+    { cat = "SIDEBAR & WORKSPACE", key = "Enter / Double Click", desc = "(Sidebar) Open file/folder" },
+    { type = "head", text = "INTEGRATED TERMINAL" },
+    { cat = "INTEGRATED TERMINAL", key = "Ctrl + ` / Ctrl + J", desc = "Toggle terminal drawer" },
+    { cat = "INTEGRATED TERMINAL", key = "Alt + N + T", desc = "New terminal tab" },
+    { cat = "INTEGRATED TERMINAL", key = "Shift + Alt + K", desc = "Kill active terminal tab" },
+    { cat = "INTEGRATED TERMINAL", key = "Ctrl + PgUp / PgDn", desc = "Switch terminal tab" },
+    { cat = "INTEGRATED TERMINAL", key = "Alt + Arrows", desc = "Resize drawer height" },
+    { type = "head", text = "MARKDOWN (.MD)" },
+    { cat = "MARKDOWN (.MD)", key = "Alt + M", desc = "Heading outline jumper" },
+    { cat = "MARKDOWN (.MD)", key = "Alt + P", desc = "Browser preview" },
+    { cat = "MARKDOWN (.MD)", key = "Alt + X", desc = "Toggle checkbox [ ] <-> [x]" },
+    { cat = "MARKDOWN (.MD)", key = "Alt + B / Alt + I", desc = "Toggle Bold / Italic" },
+    { cat = "MARKDOWN (.MD)", key = "Alt + E / Alt + L", desc = "Wrap as Code or Link" },
+    { cat = "MARKDOWN (.MD)", key = "Alt + O / gx", desc = "Open link under cursor" },
+    { cat = "MARKDOWN (.MD)", key = ":MdTableAlign", desc = "Align Markdown table" },
+  }
+
+  local all_items = {}
+  for _, it in ipairs(col1_data) do if it.key then table.insert(all_items, it) end end
+  for _, it in ipairs(col2_data) do if it.key then table.insert(all_items, it) end end
+  for _, it in ipairs(col3_data) do if it.key then table.insert(all_items, it) end end
+
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.b[buf].is_picker = true
+  vim.bo[buf].buftype = "nofile"
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].undolevels = -1
+
+  local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
+  local width = math.min(96, math.max(72, ui.width - 6))
+  local height = math.min(24, math.max(10, ui.height - 6))
+  local row = math.max(1, math.floor((ui.height - height) / 3))
+  local col = math.max(1, math.floor((ui.width - width) / 2))
+
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    row = row,
+    col = col,
+    width = width,
+    height = height,
+    style = "minimal",
+    border = "rounded",
+    title = " Shortcuts ",
+    title_pos = "center",
+    zindex = 55,
+  })
+
+  vim.cmd("stopinsert")
+  vim.wo[win].cursorline = false
+  vim.wo[win].wrap = false
+  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  pcall(function() vim.wo[win].winblend = 6 end)
+
+  local function close_panel()
+    pcall(vim.api.nvim_win_close, win, true)
+    local ed = find_editor_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      vim.api.nvim_set_current_win(ed)
+    end
+    vim.cmd("startinsert")
+    _G.clear_active_menu(close_panel)
   end
+
+  _G.register_active_menu(close_panel, win)
+
+  if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end
+
+  local sb
+  local function render()
+    if not vim.api.nvim_buf_is_valid(buf) then return end
+    local query = sb and sb.get_text() or ""
+    local ql = query:lower()
+    local lines = {}
+    local hl_ops = {}
+
+    local search_line = sb and sb.get_display_line(" ❯ ", "Filter shortcuts...") or " ❯ ▏"
+    table.insert(lines, search_line)
+    table.insert(lines, "")
+    table.insert(hl_ops, { group = "FolderPickerSearch", line = 0, s = 0, e = 5 })
+
+    local matches = {}
+    for _, it in ipairs(all_items) do
+      if ql == "" or it.key:lower():find(ql, 1, true) or it.desc:lower():find(ql, 1, true) or (it.cat and it.cat:lower():find(ql, 1, true)) then
+        table.insert(matches, it)
+      end
+    end
+
+    if #matches == 0 then
+      table.insert(lines, "   No matching shortcuts")
+      table.insert(hl_ops, { group = "KeybindDesc", line = 2, s = 0, e = -1 })
+    else
+      local inner_w = width - 6
+      for _, it in ipairs(matches) do
+        local key_str = it.key
+        local key_col_w = 24
+        if #key_str > key_col_w - 1 then key_str = key_str:sub(1, key_col_w - 1) end
+        local cat_str = (it.cat or ""):gsub("%s*%(.*%)", "")
+        if #cat_str > 12 then cat_str = cat_str:sub(1, 12) end
+        local desc_max = math.max(12, inner_w - key_col_w - #cat_str - 2)
+        local desc_str = it.desc
+        if #desc_str > desc_max then desc_str = desc_str:sub(1, desc_max - 2) .. ".." end
+        local left = "  " .. key_str .. string.rep(" ", math.max(1, key_col_w - #key_str)) .. desc_str
+        local r_gap = math.max(1, width - 4 - #left - #cat_str)
+        local row_line = left .. string.rep(" ", r_gap) .. cat_str
+        table.insert(lines, row_line)
+        local l_idx = #lines - 1
+        table.insert(hl_ops, { group = "KeybindKey", line = l_idx, s = 2, e = 2 + #key_str })
+        table.insert(hl_ops, { group = "KeybindDesc", line = l_idx, s = 2 + key_col_w, e = #left })
+        table.insert(hl_ops, { group = "Comment", line = l_idx, s = #left + r_gap, e = #row_line })
+      end
+    end
+
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    vim.bo[buf].modifiable = false
+
+    local ns_id = vim.api.nvim_create_namespace("keybinds_panel_hl")
+    vim.api.nvim_buf_clear_namespace(buf, ns_id, 0, -1)
+    for _, op in ipairs(hl_ops) do
+      pcall(vim.api.nvim_buf_add_highlight, buf, ns_id, op.group, op.line, op.s, op.e)
+    end
+  end
+
+  sb = make_searchbar("", function()
+    render()
+  end)
+
+  bind_searchbar_keys(buf, sb)
+
+  render()
+
+  local function move_up()
+    if not vim.api.nvim_win_is_valid(win) then return end
+    local cur = vim.api.nvim_win_get_cursor(win)
+    local target = math.max(1, cur[1] - 1)
+    vim.api.nvim_win_set_cursor(win, { target, 1 })
+  end
+
+  local function move_down()
+    if not vim.api.nvim_win_is_valid(win) then return end
+    local cur = vim.api.nvim_win_get_cursor(win)
+    local total = vim.api.nvim_buf_line_count(buf)
+    local target = math.min(total, cur[1] + 1)
+    vim.api.nvim_win_set_cursor(win, { target, 1 })
+  end
+
+  vim.api.nvim_create_autocmd("WinLeave", {
+    buffer = buf,
+    once = true,
+    callback = close_panel,
+  })
+
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_panel, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_panel, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", close_panel, { buffer = buf, nowait = true })
+
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Up>", move_up, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-p>", move_up, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Down>", move_down, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-n>", move_down, { buffer = buf, nowait = true })
 end
+
 
 _G.open_workspace_folder = function(target_dir)
   if not target_dir or target_dir == "" then return end

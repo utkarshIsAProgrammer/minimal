@@ -1611,7 +1611,7 @@ map({ "i", "n", "v", "s" }, "<C-h>", function()
 end, { desc = "Find & Replace in File" })
 
 -- Quick Open (Ctrl+P), Command Palette (Ctrl+Shift+P), Document Symbols (Ctrl+Shift+O)
-map({ "i", "n", "v", "s", "t" }, "<C-p>", function() if _G.open_keybindings_viewer then _G.open_keybindings_viewer() end end, { desc = "Show All Keybindings" })
+map({ "i", "n", "v", "s", "t" }, "<C-p>", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, { desc = "Keyboard Shortcuts" })
 map({ "i", "n", "v", "s", "t" }, "<C-S-p>", function() if _G.open_file_finder then _G.open_file_finder(">") end end, { desc = "Command Palette" })
 map({ "i", "n", "v", "s", "t" }, "<C-S-P>", function() if _G.open_file_finder then _G.open_file_finder(">") end end, { desc = "Command Palette" })
 map({ "i", "n", "v", "s" }, "<C-S-o>", function() _G.open_file_finder("@") end, { desc = "Go to Symbol in File" })
@@ -2511,7 +2511,7 @@ _G.open_keybindings_viewer = function()
   vim.keymap.set("n", "q", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
   vim.keymap.set("n", "<Esc>", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
 end
-vim.api.nvim_create_user_command("Keybindings", function() _G.open_keybindings_viewer() end, {})
+vim.api.nvim_create_user_command("Keybindings", function() _G.open_keybindings_panel() end, {})
 vim.api.nvim_create_user_command("MinimalKeybinds", function() _G.open_keybindings_viewer() end, {})
 
 -- Apply fallback auto-pairs if nvim-autopairs is unavailable
@@ -2632,7 +2632,7 @@ _G.open_keybindings_editor = function()
     vim.bo[ibuf].buftype = "nofile"
     vim.bo[ibuf].bufhidden = "wipe"
     vim.bo[ibuf].swapfile = false
-    vim.bo[ibuf].modifiable = false
+    vim.bo[ibuf].modifiable = true
     vim.api.nvim_buf_set_lines(ibuf, 0, -1, false, { "Press a key combination..." })
     local iwidth = 40
     local iwin = vim.api.nvim_open_win(ibuf, true, {
