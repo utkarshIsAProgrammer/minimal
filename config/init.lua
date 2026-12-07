@@ -79,7 +79,15 @@ do
 end
 local minimal_cfg = vim.fn.stdpath("config")
 local fallback_cfg = is_win_boot and ((vim.env.LOCALAPPDATA or vim.fn.expand("~")) .. "\\minimal") or vim.fn.expand("~/.config/minimal")
-if vim.fn.isdirectory(minimal_cfg .. "/lua") == 0 and vim.fn.isdirectory(fallback_cfg .. "/lua") == 1 then
+-- Bundle mode: config lives next to the launcher (MINIMAL_ROOT/config)
+local bundle_cfg = nil
+local mr = vim.env.MINIMAL_ROOT
+if mr and mr ~= "" and vim.fn.isdirectory(mr .. "/config/lua") == 1 then
+  bundle_cfg = mr .. "/config"
+end
+if bundle_cfg then
+  minimal_cfg = bundle_cfg
+elseif vim.fn.isdirectory(minimal_cfg .. "/lua") == 0 and vim.fn.isdirectory(fallback_cfg .. "/lua") == 1 then
   minimal_cfg = fallback_cfg
 end
 if not vim.tbl_contains(vim.opt.runtimepath:get(), minimal_cfg) then
