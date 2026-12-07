@@ -3164,11 +3164,24 @@ _G.minimal_onboard = function()
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
-  local width = 70
+  local pad = 2
+  local content_width = 0
+  for _, l in ipairs(lines) do
+    local w = vim.fn.strdisplaywidth(l)
+    if w > content_width then content_width = w end
+  end
+  local width = math.max(84, math.min(content_width + pad * 2, vim.o.columns - 6))
   local height = math.min(#lines + 2, vim.o.lines - 4)
+  local padded = {}
+  for _, l in ipairs(lines) do
+    local w = vim.fn.strdisplaywidth(l)
+    local right = math.max(pad, width - pad - w)
+    table.insert(padded, string.rep(" ", pad) .. l .. string.rep(" ", right))
+  end
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, padded)
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor", width = width, height = height,
-    col = math.floor((vim.o.columns - width)/2), row = math.floor((vim.o.lines - height)/2),
+    col = math.floor((vim.o.columns - width) / 2), row = math.floor((vim.o.lines - height) / 2),
     style = "minimal", border = "rounded", title = " Onboarding ", title_pos = "center",
   })
   vim.keymap.set("n", "q", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, nowait = true })
