@@ -98,4 +98,3 @@ Neovim dependency / install friction
 - Weak accessibility
 - No web/remote trial
 - Docs/migration guide missing
-

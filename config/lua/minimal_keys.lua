@@ -3163,7 +3163,6 @@ _G.minimal_onboard = function()
   table.insert(lines, "Settings: :Settings  |  Keybindings: :KeybindingsEditor  |  Themes: :ThemePicker")
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.bo[buf].modifiable = false
   local pad = 2
   local content_width = 0
   for _, l in ipairs(lines) do
@@ -3178,7 +3177,9 @@ _G.minimal_onboard = function()
     local right = math.max(pad, width - pad - w)
     table.insert(padded, string.rep(" ", pad) .. l .. string.rep(" ", right))
   end
+  vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, padded)
+  vim.bo[buf].modifiable = false
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor", width = width, height = height,
     col = math.floor((vim.o.columns - width) / 2), row = math.floor((vim.o.lines - height) / 2),
