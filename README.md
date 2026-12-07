@@ -91,7 +91,7 @@ Full reference: docs/keybindings-cheatsheet.md
 
 ## Architecture
 
-Built on Neovim 0.10+ with Lua. Plugins live in opt/ and load only when needed.
+Built on Neovim 0.10+ with Lua. Plugins live in opt/ and load only when needed (LSP, completion, formatting, git signs, DAP, etc. are loaded on demand).
 
 ## License
 

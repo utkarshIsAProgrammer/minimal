@@ -61,7 +61,7 @@ bash packaging/build-appimage.sh 0.1.0
 - Themes: `:ThemePicker` (`Ctrl+K Ctrl+T`).
 - Onboarding: `:Onboard` detects LSPs/formatters.
 - Crash recovery: auto restore on next launch.
-- Lazy plugins: curated plugins live in `opt/`, loaded only when needed.
+- Lazy plugins: curated plugins live in `opt/`, loaded only when needed (LSP, completion, git signs, DAP, etc. on demand).
 
 ## Commands (selection)
 
