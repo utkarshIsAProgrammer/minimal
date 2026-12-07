@@ -3264,34 +3264,34 @@ vim.api.nvim_create_user_command("WorkspaceSwitch", function() _G.workspace_swit
 -- List Alt-based shortcuts (useful when disabling Alt keybinds)
 _G.list_alt_shortcuts = function()
   local items = {
-    "Alt+Up/Down: Move line up/down",
-    "Shift+Alt+Up/Down: Duplicate line",
-    "Alt+Left/Right: Resize sidebar / terminal",
-    "Alt+Click: Add/remove cursor",
-    "Alt+-: Jump back",
-    "Alt+1..9: Jump to tab",
-    "Alt+Shift+Left/Right: Reorder tab",
-    "Alt+M: Markdown outline",
-    "Alt+P: Markdown browser preview",
-    "Alt+X: Toggle checkbox",
-    "Alt+B/I: Bold/Italic",
-    "Alt+E/L: Wrap as code/link",
-    "Alt+O/gx: Open link",
-    "Alt+N T: New terminal tab",
-    "Shift+Alt+K: Kill terminal tab",
-    "Alt+Arrows: Resize terminal drawer",
-    "Alt+Enter: Quick fix",
-    "Alt+; : Toggle modal Vim mode",
-    "Alt+C / Ctrl+Shift+C: Color picker",
+    { "Alt+Up/Down", "Move line up/down", "Alt+Up/Down (no direct fallback; use :MoveLine or Leader)" },
+    { "Shift+Alt+Up/Down", "Duplicate line", "Ctrl+Shift+D / :DuplicateLine" },
+    { "Alt+Left/Right", "Resize sidebar/terminal", "Ctrl+K Ctrl+O / settings" },
+    { "Alt+Click", "Add/remove cursor", "Ctrl+Click" },
+    { "Alt+-", "Jump back", "Ctrl+O" },
+    { "Alt+1..9", "Jump to tab", "Ctrl+Tab / :BufferLineGoToBuffer" },
+    { "Alt+Shift+Left/Right", "Reorder tab", "Ctrl+Shift+PageUp/Down" },
+    { "Alt+M", "Markdown outline", "Ctrl+Shift+O" },
+    { "Alt+P", "Markdown preview", "Ctrl+K Ctrl+V" },
+    { "Alt+X", "Toggle checkbox", ":MdToggleCheckbox" },
+    { "Alt+B/I", "Bold/Italic", ":MdBold / :MdItalic" },
+    { "Alt+E/L", "Wrap as code/link", ":MdCode / :MdLink" },
+    { "Alt+O / gx", "Open link", "gx" },
+    { "Alt+N T", "New terminal tab", ":TerminalNew" },
+    { "Shift+Alt+K", "Kill terminal tab", ":TerminalKill" },
+    { "Alt+Arrows", "Resize terminal drawer", "Alt+Arrows disabled; use mouse" },
+    { "Alt+Enter", "Quick fix", "Ctrl+." },
+    { "Alt+;", "Toggle modal Vim", ":ModalVimToggle" },
+    { "Alt+C / Ctrl+Shift+C", "Color picker", "Ctrl+Shift+C" },
   }
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "Alt-based shortcuts (sacrificed when disabled):", "================================================", "" } )
   for _, it in ipairs(items) do
-    vim.api.nvim_buf_set_lines(buf, -1, -1, false, { "  " .. it })
+    vim.api.nvim_buf_set_lines(buf, -1, -1, false, { string.format("  %-22s %-26s -> %s", it[1], it[2], it[3]) })
   end
   vim.api.nvim_buf_set_lines(buf, -1, -1, false, { "", "Fallbacks: Ctrl+Shift+P (command palette), Ctrl+P (shortcuts), Leader+* keys." })
   vim.bo[buf].modifiable = false
-  local width = 62
+  local width = 92
   local height = math.min(#items + 6, vim.o.lines - 4)
   local win = vim.api.nvim_open_win(buf, true, { relative="editor", width=width, height=height,
     col=math.floor((vim.o.columns-width)/2), row=math.floor((vim.o.lines-height)/2),
