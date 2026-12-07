@@ -667,10 +667,12 @@ local map = function(modes, lhs, rhs, opts)
   if type(rhs) == "function" then
     local orig_cb = rhs
     rhs = function(...)
-      local ok, err = pcall(orig_cb, ...)
+      local ok, result = pcall(orig_cb, ...)
       if not ok then
         -- swallow silently
+        return nil
       end
+      return result
     end
   end
   return _orig_map(modes, lhs, rhs, opts)
