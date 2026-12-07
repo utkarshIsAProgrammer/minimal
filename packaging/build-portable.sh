@@ -58,6 +58,3 @@ mkdir -p "$OUTDIR"
 cd "$WORK"
 tar -czf "$OUTDIR/minimal-$VERSION-linux-$ARCH.tar.gz" "minimal-$VERSION-linux-$ARCH"
 echo "Built: $OUTDIR/minimal-$VERSION-linux-$ARCH.tar.gz"
-EOF
-chmod +x ~/.local/share/minimal/repo/packaging/build-portable.sh
-echo done
