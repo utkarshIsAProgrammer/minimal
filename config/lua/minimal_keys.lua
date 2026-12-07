@@ -3003,6 +3003,18 @@ end
 vim.api.nvim_create_user_command("RunNearestTestInline", function() _G.run_nearest_test_inline() end, {})
 map("n", "<leader>tN", function() _G.run_nearest_test_inline() end, { desc = "Run Nearest Test (inline)" })
 
+-- New feature keybinds
+map("n", "<leader>kk", function() if _G.open_keybindings_editor then _G.open_keybindings_editor() end end, { desc = "Keybindings Editor" })
+map("n", "<leader>sn", function() if _G.snippet_new then _G.snippet_new() end end, { desc = "Snippet: New" })
+map("n", "<leader>sp", function() if _G.snippet_picker then _G.snippet_picker() end end, { desc = "Snippet: Picker" })
+map("n", "<leader>se", function() if _G.snippet_edit then _G.snippet_edit() end end, { desc = "Snippet: Edit" })
+map("n", "<leader>on", function() if _G.minimal_onboard then _G.minimal_onboard() end end, { desc = "Onboarding" })
+map("n", "<leader>wa", function() if _G.workspace_add then _G.workspace_add() end end, { desc = "Workspace: Add Folder" })
+map("n", "<leader>ws", function() if _G.workspace_switch then _G.workspace_switch() end end, { desc = "Workspace: Switch" })
+map("n", "<leader>wl", function() if _G.workspace_list then _G.workspace_list() end end, { desc = "Workspace: List" })
+map("n", "<leader>ek", function() if _G.export_keybindings then _G.export_keybindings() end end, { desc = "Export Keybindings" })
+map("n", "<leader>ik", function() if _G.import_keybindings then _G.import_keybindings() end end, { desc = "Import Keybindings" })
+
 
 
 -- DAP (Debug Adapter Protocol) - lazy keybinds (dap loaded in chrome deferred)
