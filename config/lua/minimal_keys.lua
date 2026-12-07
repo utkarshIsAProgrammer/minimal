@@ -1452,41 +1452,24 @@ map("s", "<C-Right>", function()
   _G.move_word_right()
 end, { desc = "Exit Selection and Jump Word Right" })
 
--- Word Selection (Ctrl+Shift+Right / Ctrl+Shift+Left)
-local function select_word_right_map()
-  local mode = vim.fn.mode()
-  if mode == "i" then
-    vim.cmd("normal! v")
-  elseif mode == "n" then
-    vim.cmd("normal! v")
-  elseif mode == "s" or mode == "S" or mode == "\19" then
-    -- convert select -> visual synchronously so cursor move extends selection
-    vim.cmd("normal! " .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
+-- Word Selection (Ctrl+Shift+Right / Ctrl+Shift+Left) -- VS Code style, expr-based so selection extends reliably
+local function ctrl_shift_word_select_expr(dir)
+  local m = vim.fn.mode()
+  local motion = (dir == "right") and "w" or "b"
+  if m == "i" then
+    return "<C-o>v" .. motion .. "<C-g>"
+  elseif m == "s" or m == "S" then
+    return "<C-g>" .. motion .. "<C-g>"
+  elseif m == "n" then
+    return "v" .. motion .. "<C-g>"
   end
-  _G.select_word_right()
-  if vim.fn.mode():match("^[vV]") then
-    vim.cmd("normal! " .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
-  end
-end
-local function select_word_left_map()
-  local mode = vim.fn.mode()
-  if mode == "i" then
-    vim.cmd("normal! v")
-  elseif mode == "n" then
-    vim.cmd("normal! v")
-  elseif mode == "s" or mode == "S" or mode == "\19" then
-    vim.cmd("normal! " .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
-  end
-  _G.select_word_left()
-  if vim.fn.mode():match("^[vV]") then
-    vim.cmd("normal! " .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
-  end
+  return motion
 end
 for _, lhs in ipairs({ "<C-S-Right>", "<S-C-Right>" }) do
-  map({ "i", "n", "s", "v", "x" }, lhs, select_word_right_map, { desc = "Select Word Right" })
+  map({ "i", "n", "s", "v", "x" }, lhs, function() return ctrl_shift_word_select_expr("right") end, { expr = true, replace_keycodes = true, desc = "Select Word Right" })
 end
 for _, lhs in ipairs({ "<C-S-Left>", "<S-C-Left>" }) do
-  map({ "i", "n", "s", "v", "x" }, lhs, select_word_left_map, { desc = "Select Word Left" })
+  map({ "i", "n", "s", "v", "x" }, lhs, function() return ctrl_shift_word_select_expr("left") end, { expr = true, replace_keycodes = true, desc = "Select Word Left" })
 end
 
 -- Word Deletion (Ctrl+Backspace & Ctrl+Delete across all modes)
