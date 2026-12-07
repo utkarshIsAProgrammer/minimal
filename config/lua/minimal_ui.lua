@@ -4,6 +4,36 @@
 -- =============================================================================
 local M = {}
 
+-- Install E486 "No matches found" filter at module-load time.
+if not vim.g._minimal_e486_filter_installed then
+  vim.g._minimal_e486_filter_installed = true
+  local orig_err = vim.api.nvim_err_writeln
+  vim.api.nvim_err_writeln = function(msg)
+    if type(msg) == "string" and msg:match("No matches found with pattern") then
+      return
+    end
+    return orig_err(msg)
+  end
+  local orig_echo = vim.api.nvim_echo
+  vim.api.nvim_echo = function(chunks, history, opts)
+    if type(chunks) == "table" then
+      for _, chunk in ipairs(chunks) do
+        if type(chunk) == "table" and type(chunk[1]) == "string" and chunk[1]:match("No matches found with pattern") then
+          return
+        end
+      end
+    end
+    return orig_echo(chunks, history, opts)
+  end
+  local orig_notify = vim.notify
+  vim.notify = function(msg, level, o)
+    if type(msg) == "string" and msg:match("No matches found with pattern") then
+      return
+    end
+    return orig_notify(msg, level, o)
+  end
+end
+
 function M.restore_editor_focus(ed)
   vim.schedule(function()
     if ed and vim.api.nvim_win_is_valid(ed) then
