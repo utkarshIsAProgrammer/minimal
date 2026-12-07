@@ -2601,10 +2601,10 @@ _G.open_keybindings_editor = function()
   })
 
   vim.cmd("stopinsert")
-  vim.wo[win].cursorline = false
+  vim.wo[win].cursorline = true
   vim.wo[win].wrap = false
   vim.wo[win].sidescrolloff = 0
-  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:PmenuSel"
   pcall(function() vim.wo[win].winblend = 6 end)
 
   local index_map = {}
