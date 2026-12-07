@@ -286,7 +286,7 @@ _G.smart_page_down = function()
     end
   end
   if vim.fn.mode() ~= "i" and vim.bo[buf].buftype == "" then
-    vim.cmd("startinsert!")
+    vim.cmd("startinsert")
   end
 end
 
@@ -2730,8 +2730,6 @@ _G.open_keybindings_editor = function()
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { e.lhs })
 
     local width = math.max(24, #e.lhs + 6)
-    local prev_cursor_hl = vim.api.nvim_get_hl(0, { name = "Cursor", link = false })
-    vim.api.nvim_set_hl(0, "Cursor", { bg = "#ff3333", fg = "#ffffff", bold = true })
     local float_win = vim.api.nvim_open_win(buf, true, {
       relative = "win",
       win = parent_win,
@@ -2750,7 +2748,6 @@ _G.open_keybindings_editor = function()
 
     local function commit_rebind()
       local text = vim.trim(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or "")
-      pcall(vim.api.nvim_set_hl, 0, "Cursor", prev_cursor_hl)
       pcall(vim.api.nvim_win_close, float_win, true)
       if parent_win and vim.api.nvim_win_is_valid(parent_win) then
         vim.api.nvim_set_current_win(parent_win)
@@ -2773,7 +2770,6 @@ _G.open_keybindings_editor = function()
     end
 
     local function cancel_rebind()
-      pcall(vim.api.nvim_set_hl, 0, "Cursor", prev_cursor_hl)
       pcall(vim.api.nvim_win_close, float_win, true)
       if parent_win and vim.api.nvim_win_is_valid(parent_win) then
         vim.api.nvim_set_current_win(parent_win)
@@ -2812,7 +2808,6 @@ _G.open_keybindings_editor = function()
       buffer = buf,
       once = true,
       callback = function()
-        pcall(vim.api.nvim_set_hl, 0, "Cursor", prev_cursor_hl)
         pcall(vim.api.nvim_win_close, float_win, true)
       end,
     })
