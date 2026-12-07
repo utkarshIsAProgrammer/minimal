@@ -392,7 +392,7 @@ _G.terminal_winbar = function()
     local close_hl = is_active and "%#BufferLineCloseButtonSelected#" or "%#BufferLineCloseButton#"
 
     local tab_str = string.format(
-      "%s%%%d@v:lua._G.click_select_terminal@   %s  %%X%s%%%d@v:lua._G.click_close_terminal@󰅖 %%X%%#WinBar#",
+      "%s%%%d@v:lua._G.click_select_terminal@  %s %%X%s%%%d@v:lua._G.click_close_terminal@󰅖%%X%%#WinBar# ",
       tab_hl, i, inst.name or "Git Bash",
       close_hl, i
     )
@@ -401,7 +401,7 @@ _G.terminal_winbar = function()
 
   table.insert(parts, "%#WinBar#%=")
 
-  return table.concat(parts, " ")
+  return table.concat(parts, "")
 end
 
 local function update_terminal_title()
