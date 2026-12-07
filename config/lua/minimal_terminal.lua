@@ -400,7 +400,8 @@ end
 
 local function update_terminal_title()
   if is_valid_win(term_win) then
-    vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
+    -- Keep the drawer chrome minimal: no tab labels/text, just the split line.
+    vim.wo[term_win].winbar = ""
     pcall(function() vim.wo[term_win].winhighlight = "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal" end)
   end
 end
