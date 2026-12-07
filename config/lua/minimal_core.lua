@@ -1996,3 +1996,22 @@ _G.safe_autocmd("FileType", {
     end
   end,
 })
+
+-- FILE WATCHER: reload buffers changed on disk (VS Code-like)
+vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "CursorHoldI" }, {
+  callback = function()
+    if vim.fn.getcmdwintype() == "" then
+      vim.cmd("checktime")
+    end
+  end,
+})
+vim.api.nvim_create_autocmd("FileChangedShell", {
+  callback = function(args)
+    local buf = args.buf
+    if vim.bo[buf].modified then
+      vim.notify("File changed on disk. Use :e! to reload or :w to overwrite.", vim.log.levels.WARN)
+    else
+      vim.cmd("edit!")
+    end
+  end,
+})

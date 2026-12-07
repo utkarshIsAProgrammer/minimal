@@ -2449,4 +2449,45 @@ map("s", "<C-Up>", "<C-g><C-y><C-g>", { desc = "Scroll Viewport Up" })
 map("s", "<C-Down>", "<C-g><C-e><C-g>", { desc = "Scroll Viewport Down" })
 
 
+-- KEYBINDINGS VIEWER (VS Code-like): list all keymaps
+_G.open_keybindings_viewer = function()
+  local modes = { "n", "i", "v", "x", "s", "o", "t", "c" }
+  local lines = { "Minimal Keybindings (read-only). Use / to search, q to close." }
+  for _, m in ipairs(modes) do
+    local maps = vim.api.nvim_get_keymap(m)
+    if maps and #maps > 0 then
+      table.insert(lines, "")
+      table.insert(lines, "=== MODE: " .. m .. " ===")
+      for _, km in ipairs(maps) do
+        local lhs = km.lhs or ""
+        local desc = km.desc or km.rhs or ""
+        table.insert(lines, string.format("%-24s  %s", lhs, desc))
+      end
+    end
+  end
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].buftype = "nofile"
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].filetype = "minimal_keybinds"
+  local width = math.min(120, vim.o.columns - 4)
+  local height = math.min(#lines + 2, vim.o.lines - 4)
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    width = width,
+    height = height,
+    col = math.floor((vim.o.columns - width) / 2),
+    row = math.floor((vim.o.lines - height) / 2),
+    style = "minimal",
+    border = "rounded",
+    title = " Keybindings ",
+    title_pos = "center",
+  })
+  vim.keymap.set("n", "q", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
+  vim.keymap.set("n", "<Esc>", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
+end
+vim.api.nvim_create_user_command("Keybindings", function() _G.open_keybindings_viewer() end, {})
+vim.api.nvim_create_user_command("MinimalKeybinds", function() _G.open_keybindings_viewer() end, {})
+
 return M
