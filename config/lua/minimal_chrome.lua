@@ -2324,8 +2324,8 @@ _G.toggle_focus_mode = function()
   local p = _G.minimal_prefs or {}
   p.focusMode = not (p.focusMode == true)
   if _G.save_minimal_prefs then _G.save_minimal_prefs() end
-  _G.apply_focus_mode(p.focusMode == true)
   if _G.apply_minimal_prefs then pcall(_G.apply_minimal_prefs) end
+  _G.apply_focus_mode(p.focusMode == true)
   vim.notify("Focus Mode: " .. (p.focusMode and "ON" or "OFF"), vim.log.levels.INFO)
 end
 vim.api.nvim_create_user_command("FocusMode", function() _G.toggle_focus_mode() end, {})

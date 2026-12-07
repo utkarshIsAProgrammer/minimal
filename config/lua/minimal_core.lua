@@ -243,8 +243,13 @@ _G.safe_autocmd({ "WinEnter" }, {
     if not vim.api.nvim_win_is_valid(w) then return end
     local cfg = vim.api.nvim_win_get_config(w)
     if cfg and cfg.relative and cfg.relative ~= "" then
-      pcall(function() vim.wo[w].sidescrolloff = 0 end)
-      pcall(function() vim.wo[w].scrolloff = 0 end)
+      vim.schedule(function()
+        if not vim.api.nvim_win_is_valid(w) then return end
+        pcall(function() vim.wo[w].sidescrolloff = 0 end)
+        pcall(function() vim.wo[w].scrolloff = 0 end)
+        pcall(function() vim.wo[w].wrap = true end)
+        pcall(function() vim.wo[w].sidescroll = 1 end)
+      end)
     end
   end,
 })
@@ -441,13 +446,27 @@ _G.apply_minimal_prefs = function(opts)
 
   _G.minimal_autosave_enabled = (p.autoSave ~= "off")
   _G.spotlight_dimmer_enabled = (p.dimMenuBackdrop == true)
+  -- Reset theme-derived highlights when contrast/oled toggles change
+  if _G.minimal_last_oled ~= nil or _G.minimal_last_contrast ~= nil then
+    if (_G.minimal_last_oled ~= (p.oledBlack == true)) or (_G.minimal_last_contrast ~= (p.highContrast == true)) then
+      if _G.ThemeEngine and _G.ThemeEngine.apply_theme then
+        local t = (p.colorTheme) or "onedark"
+        pcall(_G.ThemeEngine.apply_theme, t)
+      end
+    end
+  end
+  _G.minimal_last_oled = (p.oledBlack == true)
+  _G.minimal_last_contrast = (p.highContrast == true)
   if p.oledBlack == true then
     pcall(vim.api.nvim_set_hl, 0, "Normal", { bg = "#000000" })
     pcall(vim.api.nvim_set_hl, 0, "NormalNC", { bg = "#000000" })
+    pcall(vim.api.nvim_set_hl, 0, "SignColumn", { bg = "#000000" })
+    pcall(vim.api.nvim_set_hl, 0, "EndOfBuffer", { bg = "#000000" })
   end
   if p.highContrast == true then
     pcall(vim.api.nvim_set_hl, 0, "Comment", { fg = "#9aa5b5", italic = true })
     pcall(vim.api.nvim_set_hl, 0, "LineNr", { fg = "#8a93a6" })
+    pcall(vim.api.nvim_set_hl, 0, "CursorLineNr", { fg = "#ffffff", bold = true })
   end
 
   if _G.apply_focus_mode then pcall(_G.apply_focus_mode, p.focusMode == true) end
@@ -777,20 +796,57 @@ _G.get_minimal_statusline = function()
   end
 
   local sep = " %#StatusLineSep#│%#StatusLine# "
+  local mode = vim.api.nvim_get_mode().mode
+  local mode_map = { n = "NORMAL", i = "INSERT", v = "VISUAL", V = "V-LINE", ["\22"] = "V-BLOCK", c = "COMMAND", t = "TERMINAL", R = "REPLACE", s = "SELECT" }
+  local mode_str = mode_map[mode] or mode:upper()
 
-  -- Line / Col
+  -- Git branch
+  local branch = ""
+  pcall(function()
+    local sd = vim.b[buf].gitsigns_status_dict
+    if sd and sd.head then branch = sd.head end
+    if branch == "" and vim.g.gitsigns_head then branch = vim.g.gitsigns_head end
+  end)
+  local git_part = (branch ~= "") and ("%#StatusLineAccent# " .. branch) or ""
+
+  -- Diagnostics
+  local diag_part = ""
+  pcall(function()
+    local e = #vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.ERROR })
+    local w = #vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.WARN })
+    if e > 0 or w > 0 then
+      diag_part = "%#StatusLineModified# " .. (e > 0 and ("E:" .. e) or "") .. (e > 0 and w > 0 and " " or "") .. (w > 0 and ("W:" .. w) or "")
+    end
+  end)
+
+  -- LSP
+  local lsp_part = ""
+  pcall(function()
+    local clients = vim.lsp.get_clients({ bufnr = buf })
+    if #clients > 0 then
+      local names = {}
+      for _, c in ipairs(clients) do table.insert(names, c.name) end
+      lsp_part = "%#StatusLineMuted# " .. table.concat(names, ",")
+    end
+  end)
+
+  -- Line / Col / progress
   local line = vim.fn.line(".")
   local col = vim.fn.col(".")
   local total_lines = vim.fn.line("$")
-  local pos_part = string.format("%%#StatusLine# %d:%d %%#StatusLineAccent#%d/%d", line, col, line, total_lines)
+  local pct = total_lines > 0 and math.floor(line / total_lines * 100) or 100
+  local pos_part = string.format("%#StatusLine# %d:%d  %d%%%%", line, col, pct)
 
   local ft_part = (ft and ft ~= "") and ("%#StatusLineMuted#" .. ft) or ""
-  local modified = vim.bo[buf].modified and "%#StatusLineModified#●" or ""
+  local enc = (vim.bo[buf].fileencoding ~= "" and vim.bo[buf].fileencoding) or vim.o.encoding
+  local enc_part = "%#StatusLineMuted#" .. (enc or "")
+  local modified = vim.bo[buf].modified and "%#StatusLineModified# ●" or (vim.bo[buf].readonly and " " or "")
 
-  local left = pos_part .. sep .. ft_part .. sep .. modified
-  local right = "%#StatusLine#%="
+  local left = "%#StatusLineAccent#" .. mode_str .. sep .. git_part .. (git_part ~= "" and sep or "") .. diag_part .. (diag_part ~= "" and sep or "") .. lsp_part .. (lsp_part ~= "" and sep or "") .. ft_part
+  local mid = "%#StatusLine#%="
+  local right = modified .. sep .. enc_part .. sep .. pos_part .. " "
 
-  return left .. right
+  return left .. mid .. right
 end
 
 vim.opt.statusline = "%!v:lua._G.get_minimal_statusline()"

@@ -954,6 +954,7 @@ local function build_schema()
         local c = font_cfg()
         c.editor.line_space = val
         save_font_cfg(c)
+        if _G.FontEngine and _G.FontEngine.apply_config then pcall(_G.FontEngine.apply_config, c) end
       end,
       is_modified = function() return (tonumber(font_cfg().editor.line_space) or 0) ~= 0 end,
       reset = function()

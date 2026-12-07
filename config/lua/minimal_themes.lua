@@ -677,9 +677,7 @@ FontEngine.cached_fonts = nil
 FontEngine.font_sizes = { "9", "9.5", "10", "10.5", "11", "11.5", "12", "12.5", "13", "14", "15", "16", "18", "20", "24" }
 FontEngine.font_weights = {
   { id = "regular", name = "Regular", bold = false },
-  { id = "bold", name = "Bold (:b)", bold = true },
-  { id = "w500", name = "Medium (:w500)", bold = false },
-  { id = "w600", name = "SemiBold (:w600)", bold = false },
+  { id = "bold", name = "Bold", bold = true },
 }
 FontEngine.line_spacings = {
   { val = -2, name = "Compact (-2 px)" },

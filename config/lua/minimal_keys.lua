@@ -3021,7 +3021,7 @@ map("n", "<leader>ik", function() if _G.import_keybindings then _G.import_keybin
 local function _dap() return _G.dap end
 map("n", "<F5>", function() local d=_dap(); if d then d.continue() else vim.notify("DAP not ready",vim.log.levels.WARN) end end, { desc = "DAP Continue" })
 map("n", "<F10>", function() local d=_dap(); if d then d.step_over() end end, { desc = "DAP Step Over" })
-map("n", "<F11>", function() local d=_dap(); if d then d.step_into() end end, { desc = "DAP Step Into" })
+map("n", "<leader>di", function() local d=_dap(); if d then d.step_into() end end, { desc = "DAP Step Into" })
 map("n", "<S-F11>", function() local d=_dap(); if d then d.step_out() end end, { desc = "DAP Step Out" })
 map("n", "<leader>db", function() local d=_dap(); if d then d.toggle_breakpoint() end end, { desc = "DAP Toggle Breakpoint" })
 map("n", "<leader>dB", function() if _G.dap_conditional_breakpoint then _G.dap_conditional_breakpoint() end end, { desc = "DAP Conditional Breakpoint" })
