@@ -205,12 +205,11 @@ _G.inline_rename = function()
     height = 1,
     style = "minimal",
     border = "rounded",
-    title = " ✏  Rename ",
+    title = " Rename ",
     title_pos = "center",
   })
 
   vim.wo[float_win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  vim.wo[float_win].winblend = 10
 
   local function commit_rename()
     local text = vim.trim(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or "")
