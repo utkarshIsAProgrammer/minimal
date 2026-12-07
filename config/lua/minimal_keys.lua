@@ -2812,7 +2812,9 @@ _G.open_keybindings_editor = function()
       end,
     })
 
+    -- Auto-select existing keybind in Select mode so typing immediately replaces it
     vim.cmd("startinsert")
+    vim.cmd("normal! 0v$" .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
   end
 
   local function reset_current()
