@@ -2632,8 +2632,9 @@ _G.open_keybindings_editor = function()
     vim.bo[ibuf].buftype = "nofile"
     vim.bo[ibuf].bufhidden = "wipe"
     vim.bo[ibuf].swapfile = false
-    vim.api.nvim_buf_set_lines(ibuf, 0, -1, false, { e.lhs })
-    local iwidth = math.max(30, #e.lhs + 10)
+    vim.bo[ibuf].modifiable = false
+    vim.api.nvim_buf_set_lines(ibuf, 0, -1, false, { "Press a key combination..." })
+    local iwidth = 40
     local iwin = vim.api.nvim_open_win(ibuf, true, {
       relative = "editor",
       width = iwidth,
@@ -2647,14 +2648,13 @@ _G.open_keybindings_editor = function()
     })
     vim.wo[iwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
 
+    local captured = nil
     local function close_input()
       if vim.api.nvim_win_is_valid(iwin) then pcall(vim.api.nvim_win_close, iwin, true) end
       if parent_win and vim.api.nvim_win_is_valid(parent_win) then pcall(vim.api.nvim_set_current_win, parent_win) end
     end
 
-    local function commit()
-      local new_lhs = vim.trim(vim.api.nvim_buf_get_lines(ibuf, 0, 1, false)[1] or "")
-      close_input()
+    local function apply_key(new_lhs)
       if new_lhs == "" or new_lhs == e.lhs then return end
       local existing = vim.fn.maparg(new_lhs, e.mode)
       if existing ~= "" then
@@ -2669,9 +2669,34 @@ _G.open_keybindings_editor = function()
       refresh()
     end
 
-    vim.keymap.set({ "i", "n", "s" }, "<CR>", commit, { buffer = ibuf, nowait = true, silent = true })
-    vim.keymap.set({ "i", "n", "s" }, "<Esc>", close_input, { buffer = ibuf, nowait = true, silent = true })
-    vim.cmd("startinsert")
+    local ns = vim.api.nvim_create_namespace("minimal_key_capture")
+    local id = vim.on_key(function(key, typed)
+      if captured ~= nil then return end
+      if typed == nil or typed == "" then return end
+      -- Esc cancels
+      if typed == "\27" then
+        captured = "ESC"
+        vim.on_key(nil, ns)
+        vim.schedule(close_input)
+        return
+      end
+      -- Enter commits current text (if any)
+      if typed == "\r" or typed == "\n" or typed == "\13" then
+        captured = "ENTER"
+        vim.on_key(nil, ns)
+        vim.schedule(function()
+          close_input()
+          -- no captured combo; do nothing
+        end)
+        return
+      end
+      captured = typed
+      vim.on_key(nil, ns)
+      vim.schedule(function()
+        close_input()
+        apply_key(captured)
+      end)
+    end, ns)
   end
 
   local function reset_current()
