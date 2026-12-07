@@ -2643,4 +2643,95 @@ end
 vim.api.nvim_create_user_command("KeybindingsEditor", function() _G.open_keybindings_editor() end, {})
 vim.api.nvim_create_user_command("MinimalKeybindsEditor", function() _G.open_keybindings_editor() end, {})
 
+
+
+-- =============================================================================
+-- GIT HUNK ACTIONS (via gitsigns) - preview/stage/reset/diff/blame
+-- =============================================================================
+local function gs() local ok, m = pcall(require, "gitsigns"); return ok and m or nil end
+
+_G.git_preview_hunk = function() local m = gs(); if m then pcall(m.preview_hunk) end end
+_G.git_stage_hunk = function() local m = gs(); if m then pcall(m.stage_hunk) end end
+_G.git_reset_hunk = function() local m = gs(); if m then pcall(m.reset_hunk) end end
+_G.git_diff_this = function() local m = gs(); if m then pcall(m.diffthis) end end
+_G.git_blame_line = function() local m = gs(); if m then pcall(m.blame_line, { full = true }) end end
+_G.git_next_hunk = function() local m = gs(); if m then pcall(m.next_hunk) end end
+_G.git_prev_hunk = function() local m = gs(); if m then pcall(m.prev_hunk) end end
+
+for _, cmd in ipairs({ {"GitPreviewHunk", _G.git_preview_hunk}, {"GitStageHunk", _G.git_stage_hunk}, {"GitResetHunk", _G.git_reset_hunk}, {"GitDiffThis", _G.git_diff_this}, {"GitBlameLine", _G.git_blame_line}, {"GitNextHunk", _G.git_next_hunk}, {"GitPrevHunk", _G.git_prev_hunk} }) do
+  vim.api.nvim_create_user_command(cmd[1], function() cmd[2]() end, {})
+end
+
+-- Keybinds (VS Code-like-ish)
+map("n", "]h", function() _G.git_next_hunk() end, { desc = "Next Git Hunk" })
+map("n", "[h", function() _G.git_prev_hunk() end, { desc = "Prev Git Hunk" })
+map("n", "gp", function() _G.git_preview_hunk() end, { desc = "Preview Git Hunk" })
+map("n", "gs", function() _G.git_stage_hunk() end, { desc = "Stage Git Hunk" })
+map("n", "gr", function() _G.git_reset_hunk() end, { desc = "Reset Git Hunk" })
+
+
+
+-- TEST RUNNER (run nearest test in terminal)
+_G.run_nearest_test = function()
+  local file = vim.api.nvim_buf_get_name(0)
+  if file == "" then vim.notify("No file", vim.log.levels.WARN) return end
+  local ft = vim.bo.filetype
+  local cmd = nil
+  local name = vim.fn.expand("<cword>")
+  if ft == "python" then
+    cmd = "pytest " .. vim.fn.shellescape(file) .. " -k " .. vim.fn.shellescape(name) .. " -q"
+  elseif ft == "javascript" or ft == "typescript" or ft == "javascriptreact" or ft == "typescriptreact" then
+    cmd = "npx jest " .. vim.fn.shellescape(file) .. " -t " .. vim.fn.shellescape(name)
+  elseif ft == "go" then
+    cmd = "go test -run " .. vim.fn.shellescape(name) .. " -v ./..."
+  else
+    vim.notify("No test runner for filetype: " .. ft, vim.log.levels.WARN)
+    return
+  end
+  vim.cmd("botright 12split | terminal " .. cmd)
+end
+vim.api.nvim_create_user_command("RunNearestTest", function() _G.run_nearest_test() end, {})
+map("n", "<leader>tn", function() _G.run_nearest_test() end, { desc = "Run Nearest Test" })
+
+
+
+-- DAP (Debug Adapter Protocol) - basic integration if nvim-dap is available
+_G.dap_available = false
+local ok_dap, dap = pcall(require, "dap")
+if ok_dap then
+  _G.dap_available = true
+  _G.dap = dap
+  -- basic keybinds
+  map("n", "<F5>", function() dap.continue() end, { desc = "DAP Continue" })
+  map("n", "<F10>", function() dap.step_over() end, { desc = "DAP Step Over" })
+  map("n", "<F11>", function() dap.step_into() end, { desc = "DAP Step Into" })
+  map("n", "<F12>", function() dap.step_out() end, { desc = "DAP Step Out" })
+  map("n", "<leader>db", function() dap.toggle_breakpoint() end, { desc = "DAP Toggle Breakpoint" })
+end
+vim.api.nvim_create_user_command("DapStatus", function()
+  if _G.dap_available then
+    vim.notify("nvim-dap is available", vim.log.levels.INFO)
+  else
+    vim.notify("nvim-dap not installed. Install nvim-dap + nvim-dap-ui for debugging.", vim.log.levels.WARN)
+  end
+end, {})
+
+-- Plugin manager (simple): list and enable plugins from opt/
+_G.list_plugins = function()
+  local dir = vim.fn.stdpath("data") .. "/site/pack/plugins/opt"
+  local plugins = vim.fn.readdir(dir)
+  if type(plugins) ~= "table" or #plugins == 0 then
+    vim.notify("No plugins found in " .. dir, vim.log.levels.INFO)
+    return
+  end
+  vim.ui.select(plugins, { prompt = "Enable plugin (packadd):" }, function(choice)
+    if choice then
+      pcall(vim.cmd, "packadd " .. choice)
+      vim.notify("Enabled " .. choice, vim.log.levels.INFO)
+    end
+  end)
+end
+vim.api.nvim_create_user_command("Plugins", function() _G.list_plugins() end, {})
+map("n", "<leader>pp", function() _G.list_plugins() end, { desc = "Plugin Picker" })
+
 return M
