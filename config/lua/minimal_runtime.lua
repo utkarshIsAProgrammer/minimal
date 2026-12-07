@@ -17,22 +17,24 @@ function M.boot_after_paint()
   local chrome = require("minimal_chrome")
   pcall(chrome.init)
 
-  -- Load full editing keymaps, multi-cursor, and laptop keyboard safety
-  require("minimal_keys")
-
-  -- Apply persisted keybind overrides
-  if _G.apply_keybind_overrides then
-    pcall(_G.apply_keybind_overrides)
-  end
+  -- Defer heavy keymap registration to idle so first paint stays instant
+  vim.schedule(function()
+    pcall(require, "minimal_keys")
+    if _G.apply_keybind_overrides then
+      pcall(_G.apply_keybind_overrides)
+    end
+  end)
 
   -- Reapply persisted user prefs after modules are ready
   if _G.apply_minimal_prefs then
     pcall(_G.apply_minimal_prefs)
   end
 
-  -- Install floating vim.ui.input / vim.ui.select overrides
-  pcall(function()
-    require("minimal_ui").install_vim_ui()
+  -- Install floating vim.ui.input / vim.ui.select overrides (deferred)
+  vim.schedule(function()
+    pcall(function()
+      require("minimal_ui").install_vim_ui()
+    end)
   end)
 
   if _G.reapply_all_icon_colors then
