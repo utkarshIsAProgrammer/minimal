@@ -16,24 +16,35 @@ trap 'rm -rf "$WORK"' EXIT
 STAGE="$WORK/minimal-$VERSION-linux-$ARCH"
 mkdir -p "$STAGE/bin" "$STAGE/config" "$STAGE/site"
 
-# 1. Download pinned Neovim binary (if not already cached)
-NVIM_URL="https://github.com/neovim/neovim/releases/download/v0.10.4/nvim-linux-${NVIM_ARCH}.tar.gz"
+# 1. Download pinned Neovim binaries for BOTH glibc and musl (universal coverage)
 CACHE_DIR="${HOME}/.cache/minimal-build"
 mkdir -p "$CACHE_DIR"
-TAR="$CACHE_DIR/nvim-linux-${NVIM_ARCH}.tar.gz"
-if [ ! -f "$TAR" ]; then
-  echo "Downloading Neovim..."
-  curl -fsSL "$NVIM_URL" -o "$TAR"
-fi
-tar -xzf "$TAR" -C "$STAGE/bin" --strip-components=1
-# nvim-linux tarball extracts to bin/nvim etc; ensure binary present
-if [ ! -x "$STAGE/bin/bin/nvim" ] && [ -x "$STAGE/bin/nvim" ]; then
-  : # already flat
-fi
-# Normalize: move bin/nvim up if nested
-if [ -x "$STAGE/bin/bin/nvim" ]; then
-  mv "$STAGE/bin/bin"/* "$STAGE/bin/" 2>/dev/null || true
-  rmdir "$STAGE/bin/bin" 2>/dev/null || true
+for LIBC in glibc musl; do
+  SUFFIX=""
+  [ "$LIBC" = "musl" ] && SUFFIX="-musl"
+  NVIM_URL="https://github.com/neovim/neovim/releases/download/v0.10.4/nvim-linux-${NVIM_ARCH}${SUFFIX}.tar.gz"
+  TAR="$CACHE_DIR/nvim-linux-${NVIM_ARCH}${SUFFIX}.tar.gz"
+  if [ ! -f "$TAR" ]; then
+    echo "Downloading Neovim ($LIBC)..."
+    if curl -fsSL "$NVIM_URL" -o "$TAR" 2>/dev/null; then
+      :
+    else
+      echo "  (musl build not available for this arch; skipping)"
+      rm -f "$TAR"
+      continue
+    fi
+  fi
+  mkdir -p "$STAGE/bin/$LIBC"
+  tar -xzf "$TAR" -C "$STAGE/bin/$LIBC" --strip-components=1
+  # normalize nested bin/
+  if [ -x "$STAGE/bin/$LIBC/bin/nvim" ]; then
+    mv "$STAGE/bin/$LIBC/bin"/* "$STAGE/bin/$LIBC/" 2>/dev/null || true
+    rmdir "$STAGE/bin/$LIBC/bin" 2>/dev/null || true
+  fi
+done
+# Keep a default fallback (glibc) at bin/nvim for older launchers
+if [ -x "$STAGE/bin/glibc/nvim" ]; then
+  cp "$STAGE/bin/glibc/nvim" "$STAGE/bin/nvim"
 fi
 
 # 2. Copy Minimal config
