@@ -2726,6 +2726,7 @@ _G.open_keybindings_editor = function()
     vim.bo[buf].buftype = "nofile"
     vim.bo[buf].bufhidden = "wipe"
     vim.bo[buf].swapfile = false
+    vim.bo[buf].modifiable = true
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { e.lhs })
 
     local width = math.max(24, #e.lhs + 6)
@@ -2803,6 +2804,9 @@ _G.open_keybindings_editor = function()
       vim.cmd("startinsert!")
     end, { buffer = buf, nowait = true })
 
+    if float_win and vim.api.nvim_win_is_valid(float_win) then
+      vim.api.nvim_set_current_win(float_win)
+    end
     vim.cmd("startinsert")
   end
 
