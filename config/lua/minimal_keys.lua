@@ -2742,7 +2742,6 @@ _G.open_keybindings_editor = function()
       title = " Rebind ",
       title_pos = "center",
       zindex = 100,
-      focusable = true,
     })
 
     vim.wo[float_win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
@@ -2806,7 +2805,7 @@ _G.open_keybindings_editor = function()
 
     if float_win and vim.api.nvim_win_is_valid(float_win) then
       vim.api.nvim_set_current_win(float_win)
-      vim.cmd("startinsert!")
+      vim.cmd("startinsert")
     end
   end
 
