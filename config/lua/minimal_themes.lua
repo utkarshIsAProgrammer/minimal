@@ -502,11 +502,9 @@ _G.open_theme_picker = function()
       if sel then
         local sid = sel.id
         if _G._theme_preview_timer then pcall(vim.fn.timer_stop, _G._theme_preview_timer) end
-        _G._theme_preview_timer = vim.fn.timer_start(70, function()
+        _G._theme_preview_timer = vim.fn.timer_start(120, function()
           vim.schedule(function()
             ThemeEngine.apply_theme(sid)
-            pcall(ThemeEngine.capture_palette, sid)
-            apply_theme_picker_highlights()
           end)
         end)
       end

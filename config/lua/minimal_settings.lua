@@ -1246,11 +1246,11 @@ function M.open(initial_cat)
   vim.bo[buf].undolevels = -1
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
-  local width = math.min(90, math.max(66, math.floor(ui.width * 0.70)))
-  if width > ui.width - 4 then width = math.max(52, ui.width - 4) end
-  local height = math.min(28, math.max(18, math.floor(ui.height * 0.70)))
-  if height > ui.height - 4 then height = math.max(14, ui.height - 4) end
-  local row = math.max(1, math.floor((ui.height - height) / 2.5))
+  local width = math.min(108, math.max(88, math.floor(ui.width * 0.78)))
+  if width > ui.width - 4 then width = math.max(60, ui.width - 4) end
+  local height = math.min(34, math.max(22, math.floor(ui.height * 0.82)))
+  if height > ui.height - 4 then height = math.max(16, ui.height - 4) end
+  local row = math.max(1, math.floor((ui.height - height) / 3))
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
   local win = vim.api.nvim_open_win(buf, true, {
@@ -1439,8 +1439,10 @@ function M.open(initial_cat)
       end
     end
 
-    -- Line 4: space below tabs
-    table.insert(lines, "")
+    -- Line 4: subtle divider below tabs
+    local div = margin .. string.rep("─", math.max(10, inner_w - 2))
+    table.insert(lines, div)
+    table.insert(spans, { #lines, pad_side, #div, "Comment" })
 
     -- Lines 5 .. height-2: Crisp single-line setting rows
     if #filtered == 0 then
@@ -1468,13 +1470,14 @@ function M.open(initial_cat)
         end
 
         local sel_marker = is_sel and " ▎ " or "   "
+        local right_pad = 3
         local max_title_w = math.max(16, inner_w - vim.fn.strdisplaywidth(val_pill) - 3)
         local title_txt = it.label
         if vim.fn.strdisplaywidth(title_txt) > max_title_w then
           title_txt = vim.fn.strcharpart(title_txt, 0, max_title_w - 2) .. ".."
         end
-        local pad_mid = math.max(2, width - pad_side - #sel_marker - vim.fn.strdisplaywidth(title_txt) - vim.fn.strdisplaywidth(val_pill))
-        local main_line = sel_marker .. title_txt .. string.rep(" ", pad_mid) .. val_pill .. " "
+        local pad_mid = math.max(2, width - right_pad - #sel_marker - vim.fn.strdisplaywidth(title_txt) - vim.fn.strdisplaywidth(val_pill))
+        local main_line = sel_marker .. title_txt .. string.rep(" ", pad_mid) .. val_pill .. string.rep(" ", right_pad)
 
         table.insert(lines, main_line)
         local main_lnum = #lines

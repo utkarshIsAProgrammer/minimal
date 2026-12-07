@@ -984,10 +984,25 @@ function M.open_font_family_picker()
   local list_slots = math.max(4, height - 5)
 
   local closed = false
+  local confirmed = false
+  local filtered = {}
+  local selected = 1
+  local scroll_top = 1
+  local sb = nil
+
+  local prev_font = nil
+  if _G.FontEngine then
+    local pc = _G.FontEngine.get_config()
+    prev_font = vim.deepcopy(pc)
+  end
 
   local function close_fn()
     if closed then return end
     closed = true
+    if not confirmed and prev_font and _G.FontEngine then
+      pcall(_G.FontEngine.save_config, prev_font)
+      pcall(_G.FontEngine.apply_config, prev_font)
+    end
     if _G.clear_active_menu then _G.clear_active_menu(close_fn) end
     if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
     if win and vim.api.nvim_win_is_valid(win) then
@@ -1087,6 +1102,25 @@ function M.open_font_family_picker()
     end
   end
 
+  local function apply_preview()
+    local fam = filtered[selected]
+    if not fam or fam == "" then return end
+    if _G.FontEngine then
+      pcall(function()
+        local c = _G.FontEngine.get_config()
+        local ed_cfg = c.editor or {}
+        local size = tostring(ed_cfg.size or "11.5")
+        local font_str = fam .. ":h" .. size
+        if ed_cfg.bold or ed_cfg.weight == "bold" then
+          font_str = font_str .. ":b"
+        elseif ed_cfg.weight and ed_cfg.weight ~= "regular" and ed_cfg.weight and ed_cfg.weight ~= "" then
+          font_str = font_str .. ":" .. ed_cfg.weight
+        end
+        vim.o.guifont = font_str
+      end)
+    end
+  end
+
   local function apply_current()
     local fam = filtered[selected]
     if not fam or fam == "" then return end
@@ -1104,11 +1138,13 @@ function M.open_font_family_picker()
   local function step_sel(delta)
     if #filtered == 0 then return end
     selected = ((selected - 1 + delta) % #filtered) + 1
-    apply_current()
+    apply_preview()
+    render()
   end
 
   sb = _G.make_searchbar("", function()
     refilter()
+    apply_preview()
     render()
   end)
   _G.bind_searchbar_keys(buf, sb)
@@ -1121,15 +1157,19 @@ function M.open_font_family_picker()
   vim.keymap.set(modes, "<PageUp>", function()
     if #filtered == 0 then return end
     selected = math.max(1, selected - list_slots)
-    apply_current()
+    apply_preview()
+    render()
   end, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<PageDown>", function()
     if #filtered == 0 then return end
     selected = math.min(#filtered, selected + list_slots)
-    apply_current()
+    apply_preview()
+    render()
   end, { buffer = buf, nowait = true })
 
   vim.keymap.set(modes, "<CR>", function()
+    confirmed = true
+    apply_current()
     close_fn()
     local fam = filtered[selected]
     if fam and _G.FontEngine then
@@ -1137,6 +1177,8 @@ function M.open_font_family_picker()
     end
   end, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<C-Space>", function()
+    confirmed = true
+    apply_current()
     close_fn()
     local fam = filtered[selected]
     if fam and _G.FontEngine then
@@ -1144,8 +1186,16 @@ function M.open_font_family_picker()
     end
   end, { buffer = buf, nowait = true })
 
-  vim.keymap.set(modes, "<Esc>", close_fn, { buffer = buf, nowait = true })
-  vim.keymap.set(modes, "<C-c>", close_fn, { buffer = buf, nowait = true })
+  local function cancel_picker()
+    if prev_font and _G.FontEngine then
+      pcall(_G.FontEngine.save_config, prev_font)
+      pcall(_G.FontEngine.apply_config, prev_font)
+    end
+    close_fn()
+  end
+
+  vim.keymap.set(modes, "<Esc>", cancel_picker, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<C-c>", cancel_picker, { buffer = buf, nowait = true })
 
   refilter()
   render()
