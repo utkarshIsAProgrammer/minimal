@@ -1581,12 +1581,12 @@ map({ "i", "n", "v", "s" }, "<M-l>", function()
   local f = _G.fresh()
   if f and f.convert_case then f.convert_case(false) end
 end, { desc = "Transform to Lowercase" })
--- Comfortable fallback (VS Code style) when WM intercepts Alt+U/Alt+L
-map({ "i", "n", "v", "s" }, "<C-k><C-u>", function()
+-- Simple fallback when WM intercepts Alt+U/Alt+L
+map({ "i", "n", "v", "s" }, "<F7>", function()
   local f = _G.fresh()
   if f and f.convert_case then f.convert_case(true) end
 end, { desc = "Transform to Uppercase" })
-map({ "i", "n", "v", "s" }, "<C-k><C-l>", function()
+map({ "i", "n", "v", "s" }, "<F8>", function()
   local f = _G.fresh()
   if f and f.convert_case then f.convert_case(false) end
 end, { desc = "Transform to Lowercase" })
