@@ -1084,6 +1084,14 @@ local function build_schema()
       pref_key = "highContrast",
     }),
     pref_item({
+      id = "workbench.disableAltShortcuts",
+      category = "Appearance",
+      label = "Disable Alt Shortcuts",
+      desc = "Turn off Alt-based keybinds when your OS/WM grabs them (Alt+Tab, Alt+F4, etc.). Restart required.",
+      kind = "bool",
+      pref_key = "disableAltShortcuts",
+    }),
+    pref_item({
       id = "workbench.oledBlack",
       category = "Appearance",
       label = "OLED Black",

@@ -324,6 +324,7 @@ _G.minimal_default_prefs = {
   reducedMotion = false,
   cursorVfxMode = "",
   highContrast = false,
+  disableAltShortcuts = false,
   oledBlack = false,
   instantPickerScroll = true,
   cursorVfxMode = "", -- "" | "sonicboom" | "railgun" | "pixiedust" | "torpedo" | "ripple" | "wireframe"
@@ -1032,6 +1033,7 @@ _G.safe_autocmd({ "BufLeave", "WinLeave" }, {
 _G.safe_autocmd("VimLeavePre", {
   pattern = "*",
   callback = function()
+    if _G.clear_crash_flag then pcall(_G.clear_crash_flag) end
     if _G.persist_terminal_height and _G.get_term_win and _G.get_term_win() and vim.api.nvim_win_is_valid(_G.get_term_win()) then
       local h = vim.api.nvim_win_get_height(_G.get_term_win())
       if h and h > 2 then

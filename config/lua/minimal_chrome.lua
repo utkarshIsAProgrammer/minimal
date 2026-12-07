@@ -1783,6 +1783,21 @@ end
 -- SESSION PERSISTENCE & COMPREHENSIVE AUTOSAVE (VS Code Continuous Workflow)
 -- =============================================================================
 local session_file = vim.fn.stdpath("state") .. "/last_session.json"
+local crash_flag_file = vim.fn.stdpath("state") .. "/minimal_crash_flag"
+_G.minimal_crash_flag_file = crash_flag_file
+local function crash_flag_exists()
+  return vim.fn.filereadable(crash_flag_file) == 1
+end
+local function set_crash_flag()
+  pcall(vim.fn.mkdir, vim.fn.fnamemodify(crash_flag_file, ":p:h"), "p")
+  local f = io.open(crash_flag_file, "w")
+  if f then f:write("1"); f:close() end
+end
+local function clear_crash_flag()
+  pcall(os.remove, crash_flag_file)
+end
+_G.clear_crash_flag = clear_crash_flag
+_G.minimal_crash_flag_exists = crash_flag_exists
 local session_restored = false
 local is_quitting = false
 local last_active_file = nil
@@ -1894,6 +1909,9 @@ local function restore_session()
     session_restored = true
     return
   end
+  if crash_flag_exists() then
+    vim.notify("Crash recovery: restoring previous session", vim.log.levels.INFO)
+  end
   if _G.ensure_ui_chrome then _G.ensure_ui_chrome() end
 
   local home_dir = vim.fn.expand("~")
@@ -1921,8 +1939,10 @@ local function restore_session()
     end
   end
 
+  local crashed = crash_flag_exists()
+  -- Crash recovery: force restore if previous session crashed
   -- If user launched minimal from within a specific project directory (not home), or restoreSession is disabled, show Homescreen
-  if (_G.minimal_prefs and _G.minimal_prefs.restoreSession == false) or (current_cwd ~= home_dir and vim.fn.isdirectory(current_cwd) == 1) then
+  if (not crashed) and ((_G.minimal_prefs and _G.minimal_prefs.restoreSession == false) or (current_cwd ~= home_dir and vim.fn.isdirectory(current_cwd) == 1)) then
     open_fallback_home()
     return
   end
@@ -2158,6 +2178,7 @@ vim.api.nvim_create_autocmd("VimEnter", {
   nested = true,
   callback = function()
     vim.g.startup_done = true
+    set_crash_flag()
     if vim.fn.argc() == 0 then
       vim.schedule(restore_session)
     else

@@ -53,3 +53,12 @@ Use `:ExportKeybindings` / `:ImportKeybindings` with a JSON file of overrides.
 - Extensions: no marketplace; use the Lua config and curated plugins.
 - Debugging: DAP with launch.json support (`.vscode/launch.json` is read automatically).
 - Remote dev / notebooks / settings sync are not yet supported.
+
+## OS-level Alt key conflicts
+Some desktop environments and window managers (GNOME, KDE, Windows) intercept
+Alt-based shortcuts (Alt+Tab, Alt+F4, Alt+Space, etc.). Minimal cannot override
+the OS, so those grabs will win. Options:
+- Disable the conflicting WM shortcut in your OS settings.
+- Enable "Disable Alt Shortcuts" in Minimal Settings (Appearance) to skip
+  registering Alt-based keybinds entirely, then rely on Ctrl/Leader alternatives.
+- Use the Leader-based and Ctrl-based equivalents listed in the cheatsheet.
