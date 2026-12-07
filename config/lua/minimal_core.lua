@@ -17,6 +17,7 @@ end
 vim.opt.errorbells = false
 vim.opt.visualbell = false
 vim.opt.shortmess:append("c")  -- don't show completion messages
+vim.o.more = false  -- never block on "Press Enter" prompts
 vim.opt.shortmess:append("I")  -- don't show intro
 vim.opt.cmdheight = 0
 vim.opt.showmode = false
