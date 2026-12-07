@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>VS Code speed. Neovim power. Zero config.</strong><br/>
+  <strong>Blazing speed. Neovim power. Zero config.</strong><br/>
   A modeless, keyboard-first code editor built on Neovim — with VS Code muscle memory, blazing startup, and a beautiful UI.
 </p>
 
