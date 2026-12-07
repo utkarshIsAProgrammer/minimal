@@ -527,9 +527,25 @@ _G.apply_minimal_prefs = function(opts)
       pcall(function() client.server_capabilities.semanticTokensProvider = nil end)
     end
   end
+  if p.codeLens == false and vim.lsp and vim.lsp.codelens then
+    pcall(vim.lsp.codelens.clear)
+  end
 
   if _G.apply_focus_mode then pcall(_G.apply_focus_mode, p.focusMode == true) end
   if _G.apply_zen_dim then pcall(_G.apply_zen_dim, p.zenDim == true) end
+  if package.loaded["gitsigns"] then
+    local ok_gs, gs = pcall(require, "gitsigns")
+    if ok_gs and gs.toggle_current_line_blame then
+      -- apply desired state by setting config when possible
+      pcall(function()
+        if p.gitBlameInline == true then
+          gs.toggle_current_line_blame(true)
+        else
+          gs.toggle_current_line_blame(false)
+        end
+      end)
+    end
+  end
   if vim.g.neovide then
     pcall(function()
       local op = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 1.0))

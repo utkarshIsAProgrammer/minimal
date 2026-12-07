@@ -1147,7 +1147,26 @@ local function ensure_completion_and_snippets()
           ["<Down>"] = cmp.mapping.select_next_item(),
           ["<C-p>"] = cmp.mapping.select_prev_item(),
           ["<C-n>"] = cmp.mapping.select_next_item(),
-          ["<CR>"] = cmp.mapping.confirm({ select = true }),
+          ["<CR>"] = cmp.mapping(function(fallback)
+            local mode = ((_G.minimal_prefs or {}).completionAcceptKey) or "tab"
+            if cmp.visible() and (mode == "enter" or mode == "both") then
+              cmp.confirm({ select = true })
+            else
+              fallback()
+            end
+          end, { "i", "s" }),
+          ["<Tab>"] = cmp.mapping(function(fallback)
+            local mode = ((_G.minimal_prefs or {}).completionAcceptKey) or "tab"
+            if cmp.visible() and (mode == "tab" or mode == "both") then
+              cmp.confirm({ select = true })
+            elseif cmp.visible() then
+              cmp.select_next_item()
+            elseif ok_luasnip and luasnip.expand_or_jumpable() then
+              luasnip.expand_or_jump()
+            else
+              fallback()
+            end
+          end, { "i", "s" }),
           ["<S-Tab>"] = cmp.mapping(function(fallback)
             if cmp.visible() then
               cmp.select_prev_item()
@@ -1268,9 +1287,27 @@ vim.api.nvim_create_autocmd("LspAttach", {
     local bufnr = args.buf
     if not client or not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
     local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
-    if p.formatOnType == false then return end
-    if client.supports_method and client:supports_method("textDocument/onTypeFormatting") then
+    if p.formatOnType ~= false and client.supports_method and client:supports_method("textDocument/onTypeFormatting") then
       pcall(vim.lsp.on_type_formatting.enable, true, { client_id = client.id, bufnr = bufnr })
+    end
+    if p.inlayHints == true and vim.lsp.inlay_hint and client.supports_method and client:supports_method("textDocument/inlayHint") then
+      pcall(vim.lsp.inlay_hint.enable, true, { bufnr = bufnr })
+    end
+    if p.codeLens ~= false and client.supports_method and client:supports_method("textDocument/codeLens") then
+      pcall(vim.lsp.codelens.refresh, { bufnr = bufnr })
+      local group = vim.api.nvim_create_augroup("minimal_codelens_" .. bufnr, { clear = true })
+      vim.api.nvim_create_autocmd({ "BufEnter", "InsertLeave", "BufWritePost" }, {
+        group = group,
+        buffer = bufnr,
+        callback = function()
+          local cur = _G.minimal_prefs or _G.minimal_default_prefs or {}
+          if cur.codeLens == false then return end
+          pcall(vim.lsp.codelens.refresh, { bufnr = bufnr })
+        end,
+      })
+    end
+    if p.semanticTokens == false and client.server_capabilities then
+      client.server_capabilities.semanticTokensProvider = nil
     end
   end,
 })
