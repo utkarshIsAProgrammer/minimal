@@ -1616,8 +1616,8 @@ end, { desc = "Find & Replace in File" })
 
 -- Quick Open (Ctrl+P), Command Palette (Ctrl+Shift+P), Document Symbols (Ctrl+Shift+O)
 map({ "i", "n", "v", "s", "t" }, "<C-p>", function() _G.open_file_finder("") end, { desc = "Quick Open Files & Commands" })
-map({ "i", "n", "v", "s", "t" }, "<C-S-p>", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, { desc = "Keyboard Shortcuts (All Keybinds)" })
-map({ "i", "n", "v", "s", "t" }, "<C-S-P>", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, { desc = "Keyboard Shortcuts (All Keybinds)" })
+map({ "i", "n", "v", "s", "t" }, "<C-S-p>", function() if _G.open_file_finder then _G.open_file_finder(">") end end, { desc = "Command Palette" })
+map({ "i", "n", "v", "s", "t" }, "<C-S-P>", function() if _G.open_file_finder then _G.open_file_finder(">") end end, { desc = "Command Palette" })
 map({ "i", "n", "v", "s" }, "<C-S-o>", function() _G.open_file_finder("@") end, { desc = "Go to Symbol in File" })
 map({ "i", "n", "v", "s" }, "<C-S-O>", function() _G.open_file_finder("@") end, { desc = "Go to Symbol in File" })
 
