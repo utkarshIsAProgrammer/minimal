@@ -2565,170 +2565,221 @@ _G.open_keybindings_editor = function()
     return a.lhs < b.lhs
   end)
 
-  local lines = {
-    "  Keybinds - Enter/click to change, r to reset one, q to close",
-    "  " .. string.rep("-", 76),
-    string.format("  %-30s %-26s %s", "Action", "Key", "Reset"),
-  }
-  local index_map = {}
-  for i, e in ipairs(entries) do
+  -- build all_items for the shortcuts-style search
+  local all_items = {}
+  for _, e in ipairs(entries) do
     local overridden = false
     for _, ov in ipairs(_G.keybind_overrides or {}) do
       if ov.mode == e.mode and ov.new_lhs == e.lhs then overridden = true break end
     end
-    local row = string.format("  %-30s %-26s %s", (e.desc ~= "" and e.desc or "(no name)"):sub(1, 30), e.lhs:sub(1, 26), overridden and "[Reset]" or "")
-    table.insert(lines, row)
-    index_map[#lines] = e
+    table.insert(all_items, { key = e.lhs, desc = e.desc, cat = (overridden and "EDITED" or e.mode:upper()), entry = e, overridden = overridden })
   end
 
   local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.b[buf].is_picker = true
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].modifiable = false
-  vim.bo[buf].filetype = "minimal-keybinds"
+  vim.bo[buf].undolevels = -1
 
-  local width = math.min(104, vim.o.columns - 4)
-  local height = math.min(#lines + 2, math.max(12, vim.o.lines - 6))
+  local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
+  local width = math.min(96, math.max(72, ui.width - 6))
+  local height = math.min(24, math.max(10, ui.height - 6))
+  local row = math.max(1, math.floor((ui.height - height) / 3))
+  local col = math.max(1, math.floor((ui.width - width) / 2))
+
   local win = vim.api.nvim_open_win(buf, true, {
-    relative = "editor", width = width, height = height,
-    col = math.floor((vim.o.columns - width) / 2),
-    row = math.floor((vim.o.lines - height) / 2),
-    style = "minimal", border = "rounded", title = " Keybindings ", title_pos = "center",
+    relative = "editor",
+    row = row,
+    col = col,
+    width = width,
+    height = height,
+    style = "minimal",
+    border = "rounded",
+    title = " Keybindings Editor ",
+    title_pos = "center",
+    zindex = 55,
   })
-  vim.wo[win].cursorline = true
-  vim.wo[win].wrap = false
 
-  local function refresh()
-    if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end
-    _G.open_keybindings_editor()
+  vim.cmd("stopinsert")
+  vim.wo[win].cursorline = false
+  vim.wo[win].wrap = false
+  vim.wo[win].sidescrolloff = 0
+  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  pcall(function() vim.wo[win].winblend = 6 end)
+
+  local index_map = {}
+  local function close_panel()
+    pcall(vim.api.nvim_win_close, win, true)
+    local ed = nil
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(w) and w ~= win then ed = w break end
+    end
+    if ed then vim.api.nvim_set_current_win(ed) end
+    vim.cmd("startinsert")
+    _G.clear_active_menu(close_panel)
+  end
+  _G.register_active_menu(close_panel, win)
+
+  local sb
+  local function render()
+    if not vim.api.nvim_buf_is_valid(buf) then return end
+    local query = sb and sb.get_text() or ""
+    local ql = query:lower()
+    local lines = {}
+    local hl_ops = {}
+
+    local search_line = sb and sb.get_display_line(" ❯ ", "Filter keybindings...") or " ❯ ▏"
+    table.insert(lines, search_line)
+    table.insert(lines, "")
+    table.insert(hl_ops, { group = "FolderPickerSearch", line = 0, s = 0, e = 5 })
+
+    local matches = {}
+    for _, it in ipairs(all_items) do
+      if ql == "" or it.key:lower():find(ql, 1, true) or it.desc:lower():find(ql, 1, true) or (it.cat and it.cat:lower():find(ql, 1, true)) then
+        table.insert(matches, it)
+      end
+    end
+
+    if #matches == 0 then
+      table.insert(lines, "   No matching keybindings")
+    else
+      local inner_w = width - 6
+      local key_col_w = 24
+      for _, it in ipairs(matches) do
+        local key_str = it.key
+        if #key_str > key_col_w - 1 then key_str = key_str:sub(1, key_col_w - 1) end
+        local cat_str = (it.cat or "")
+        if #cat_str > 12 then cat_str = cat_str:sub(1, 12) end
+        local desc_max = math.max(12, inner_w - key_col_w - #cat_str - 2)
+        local desc_str = it.desc
+        if #desc_str > desc_max then desc_str = desc_str:sub(1, desc_max - 2) .. ".." end
+        local left = "  " .. key_str .. string.rep(" ", math.max(1, key_col_w - #key_str)) .. desc_str
+        local r_gap = math.max(1, width - 4 - #left - #cat_str)
+        local row_line = left .. string.rep(" ", r_gap) .. cat_str
+        table.insert(lines, row_line)
+        local l_idx = #lines - 1
+        table.insert(hl_ops, { group = "KeybindKey", line = l_idx, s = 2, e = 2 + #key_str })
+        table.insert(hl_ops, { group = "KeybindDesc", line = l_idx, s = 2 + key_col_w, e = #left })
+        table.insert(hl_ops, { group = "Comment", line = l_idx, s = #left + r_gap, e = #row_line })
+        index_map[#lines] = it
+      end
+    end
+
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    vim.bo[buf].modifiable = false
+
+    for _, op in ipairs(hl_ops) do
+      pcall(vim.api.nvim_buf_add_highlight, buf, -1, op.group, op.line, op.s, op.e)
+    end
+  end
+
+  if _G.make_searchbar then
+    sb = _G.make_searchbar("", function() render() end)
+  end
+  if sb and _G.bind_searchbar_keys then
+    _G.bind_searchbar_keys(buf, sb)
   end
 
   local function get_entry()
     local cursor = vim.api.nvim_win_get_cursor(win)
-    return index_map[cursor[1]], cursor[1]
+    return index_map[cursor[1]]
   end
 
   local function rebind_current()
-    local e = get_entry()
-    if not e then return end
-    local parent_win = win
-    local ibuf = vim.api.nvim_create_buf(false, true)
-    vim.bo[ibuf].buftype = "nofile"
-    vim.bo[ibuf].bufhidden = "wipe"
-    vim.bo[ibuf].swapfile = false
-    vim.bo[ibuf].modifiable = true
-    vim.api.nvim_buf_set_lines(ibuf, 0, -1, false, { "Press a key combination..." })
-    local iwidth = 40
-    local iwin = vim.api.nvim_open_win(ibuf, true, {
-      relative = "editor",
-      width = iwidth,
-      height = 1,
-      row = math.floor((vim.o.lines - 1) / 2),
-      col = math.floor((vim.o.columns - iwidth) / 2),
-      style = "minimal",
-      border = "rounded",
-      title = " Change key for: " .. (e.desc or "") .. " ",
-      title_pos = "center",
-    })
-    vim.wo[iwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-
-    local captured = nil
-    local function close_input()
-      if vim.api.nvim_win_is_valid(iwin) then pcall(vim.api.nvim_win_close, iwin, true) end
-      if parent_win and vim.api.nvim_win_is_valid(parent_win) then pcall(vim.api.nvim_set_current_win, parent_win) end
-    end
-
-    local function apply_key(new_lhs)
-      if new_lhs == "" or new_lhs == e.lhs then return end
-      local existing = vim.fn.maparg(new_lhs, e.mode)
-      if existing ~= "" then
-        local choice = vim.fn.confirm("Key '" .. new_lhs .. "' is already used. Replace it?", "&Yes\n&No", 2)
-        if choice ~= 1 then return end
+    local it = get_entry()
+    if not it then return end
+    local e = it.entry
+    close_panel()
+    -- open rename-style float
+    vim.schedule(function()
+      local ibuf = vim.api.nvim_create_buf(false, true)
+      vim.bo[ibuf].buftype = "nofile"
+      vim.bo[ibuf].bufhidden = "wipe"
+      vim.bo[ibuf].swapfile = false
+      vim.bo[ibuf].modifiable = true
+      vim.api.nvim_buf_set_lines(ibuf, 0, -1, false, { e.lhs })
+      local iwidth = math.max(30, #e.lhs + 10)
+      local iwin = vim.api.nvim_open_win(ibuf, true, {
+        relative = "editor",
+        width = iwidth,
+        height = 1,
+        row = math.floor((vim.o.lines - 1) / 2),
+        col = math.floor((vim.o.columns - iwidth) / 2),
+        style = "minimal",
+        border = "rounded",
+        title = " Change key: " .. (e.desc or "") .. " ",
+        title_pos = "center",
+        zindex = 60,
+      })
+      vim.wo[iwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+      local function close_input()
+        if vim.api.nvim_win_is_valid(iwin) then pcall(vim.api.nvim_win_close, iwin, true) end
       end
-      table.insert(_G.keybind_overrides, { mode = e.mode, old_lhs = e.lhs, new_lhs = new_lhs, rhs = e.rhs, desc = e.desc })
-      save_keybind_overrides()
-      pcall(vim.keymap.del, e.mode, e.lhs)
-      pcall(vim.keymap.set, e.mode, new_lhs, e.rhs, { desc = e.desc, silent = true })
-      vim.notify("Updated: " .. e.desc .. " -> " .. new_lhs, vim.log.levels.INFO)
-      refresh()
-    end
-
-    local ns = vim.api.nvim_create_namespace("minimal_key_capture")
-    local id = vim.on_key(function(key, typed)
-      if captured ~= nil then return end
-      if typed == nil or typed == "" then return end
-      -- Esc cancels
-      if typed == "\27" then
-        captured = "ESC"
-        vim.on_key(nil, ns)
-        vim.schedule(close_input)
-        return
-      end
-      -- Enter commits current text (if any)
-      if typed == "\r" or typed == "\n" or typed == "\13" then
-        captured = "ENTER"
-        vim.on_key(nil, ns)
-        vim.schedule(function()
-          close_input()
-          -- no captured combo; do nothing
-        end)
-        return
-      end
-      captured = typed
-      vim.on_key(nil, ns)
-      vim.schedule(function()
+      local function commit()
+        local new_lhs = vim.trim(vim.api.nvim_buf_get_lines(ibuf, 0, 1, false)[1] or "")
         close_input()
-        apply_key(captured)
-      end)
-    end, ns)
+        if new_lhs == "" or new_lhs == e.lhs then
+          _G.open_keybindings_editor()
+          return
+        end
+        local existing = vim.fn.maparg(new_lhs, e.mode)
+        if existing ~= "" then
+          local choice = vim.fn.confirm("Key '" .. new_lhs .. "' is already used. Replace it?", "&Yes\n&No", 2)
+          if choice ~= 1 then _G.open_keybindings_editor(); return end
+        end
+        table.insert(_G.keybind_overrides, { mode = e.mode, old_lhs = e.lhs, new_lhs = new_lhs, rhs = e.rhs, desc = e.desc })
+        save_keybind_overrides()
+        pcall(vim.keymap.del, e.mode, e.lhs)
+        pcall(vim.keymap.set, e.mode, new_lhs, e.rhs, { desc = e.desc, silent = true })
+        vim.notify("Updated: " .. e.desc .. " -> " .. new_lhs, vim.log.levels.INFO)
+        _G.open_keybindings_editor()
+      end
+      vim.keymap.set({ "i", "n", "s" }, "<CR>", commit, { buffer = ibuf, nowait = true, silent = true })
+      vim.keymap.set({ "i", "n", "s" }, "<Esc>", function() close_input(); _G.open_keybindings_editor() end, { buffer = ibuf, nowait = true, silent = true })
+      vim.cmd("startinsert")
+    end)
   end
 
   local function reset_current()
-    local e = get_entry()
-    if not e then return end
+    local it = get_entry()
+    if not it then return end
+    local e = it.entry
+    if not it.overridden then
+      vim.notify("This keybind is already default.", vim.log.levels.INFO)
+      return
+    end
     local new_overrides = {}
-    local restored = false
     for _, ov in ipairs(_G.keybind_overrides or {}) do
       if ov.mode == e.mode and ov.new_lhs == e.lhs then
         pcall(vim.keymap.del, e.mode, ov.new_lhs)
         if ov.old_lhs and ov.old_lhs ~= "" then
           pcall(vim.keymap.set, ov.mode, ov.old_lhs, ov.rhs, { desc = ov.desc or e.desc, silent = true })
         end
-        restored = true
       else
         table.insert(new_overrides, ov)
       end
     end
     _G.keybind_overrides = new_overrides
     save_keybind_overrides()
-    if restored then
-      vim.notify("Reset: " .. e.desc, vim.log.levels.INFO)
-      refresh()
-    else
-      vim.notify("This keybind is already default.", vim.log.levels.INFO)
-    end
+    vim.notify("Reset: " .. e.desc, vim.log.levels.INFO)
+    render()
   end
 
-  vim.keymap.set("n", "q", function() if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end end, { buffer = buf, silent = true })
-  vim.keymap.set("n", "<Esc>", function() if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end end, { buffer = buf, silent = true })
-  vim.keymap.set("n", "<CR>", rebind_current, { buffer = buf, silent = true })
-  vim.keymap.set("n", "<LeftMouse>", function()
-    local mouse = vim.fn.getmousepos()
-    if mouse.line > 0 then pcall(vim.api.nvim_win_set_cursor, win, { mouse.line, 0 }) end
-    local e = get_entry()
-    if not e then return end
-    local col = mouse.wincol or 0
-    if col >= (width - 10) then
-      reset_current()
-    else
-      rebind_current()
-    end
-  end, { buffer = buf, silent = true })
-  vim.keymap.set("n", "r", reset_current, { buffer = buf, silent = true })
-end
+  -- keymaps
+  if sb then
+    -- searchbar handles its own input; keep Enter/r for actions
+  end
+  vim.keymap.set("n", "q", close_panel, { buffer = buf, nowait = true, silent = true })
+  vim.keymap.set("n", "<Esc>", close_panel, { buffer = buf, nowait = true, silent = true })
+  vim.keymap.set("n", "<CR>", rebind_current, { buffer = buf, nowait = true, silent = true })
+  vim.keymap.set("n", "r", reset_current, { buffer = buf, nowait = true, silent = true })
 
-vim.api.nvim_create_user_command("KeybindingsEditor", function() _G.open_keybindings_editor() end, {})
+  -- WinLeave handling: close but avoid closing when opening child (we already close first)
+  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_panel })
+
+  render()
+end
 vim.api.nvim_create_user_command("MinimalKeybindsEditor", function() _G.open_keybindings_editor() end, {})
 
 
