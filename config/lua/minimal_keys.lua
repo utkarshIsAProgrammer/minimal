@@ -2740,6 +2740,8 @@ _G.open_keybindings_editor = function()
       border = "rounded",
       title = " Rebind ",
       title_pos = "center",
+      zindex = 100,
+      focusable = true,
     })
 
     vim.wo[float_win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
