@@ -83,3 +83,11 @@ bash packaging/build-appimage.sh 0.1.0
 
 ## Supported Linux targets
 x86_64 and aarch64 (arm64). Works on Ubuntu, Debian, Fedora, Arch, openSUSE, Alpine and most distros with glibc or musl (AppImage/portable tarball).
+
+## GUI bundle (Neovim + Neovide, no separate install)
+```bash
+bash packaging/build-gui.sh 0.1.0
+tar -xzf dist/minimal-gui-0.1.0-linux-x86_64.tar.gz
+./minimal-gui-0.1.0-linux-x86_64/minimal
+```
+Bundles both Neovim and Neovide. The launcher prefers the Neovide GUI when graphics libs (OpenGL/Vulkan) are present, otherwise falls back to terminal mode. Graphics drivers themselves must be provided by the host OS (standard on any desktop Linux).
