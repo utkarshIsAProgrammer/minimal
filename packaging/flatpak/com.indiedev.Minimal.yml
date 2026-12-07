@@ -1,0 +1,32 @@
+app-id: com.indiedev.Minimal
+runtime: org.freedesktop.Platform
+runtime-version: '23.08'
+sdk: org.freedesktop.Sdk
+command: minimal
+finish-args:
+  - --share=ipc
+  - --socket=x11
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=home
+modules:
+  - name: neovim
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 nvim /app/bin/nvim
+    sources:
+      - type: archive
+        url: https://github.com/neovim/neovim/releases/download/v0.10.4/nvim-linux-x86_64.tar.gz
+        sha256: PLACEHOLDER_SHA256
+  - name: minimal
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 packaging/minimal-launcher.sh /app/bin/minimal
+      - cp -r config /app/share/minimal/config
+      - cp -r lua /app/share/minimal/config/lua 2>/dev/null || true
+    sources:
+      - type: dir
+        path: ../..
+EOF
+mkdir -p ~/.local/share/minimal/repo/packaging/flatpak
+echo done
