@@ -2595,7 +2595,7 @@ _G.open_keybindings_editor = function()
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " Keybindings Editor (Enter=edit, r=reset) ",
+    title = " Keybindings Editor (Enter/Tab=edit, r=reset) ",
     title_pos = "center",
     zindex = 55,
   })
@@ -2837,7 +2837,8 @@ _G.open_keybindings_editor = function()
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_panel, { buffer = buf, nowait = true, silent = true })
   _G._kb_rebind = rebind_current
   _G._kb_reset = reset_current
-  vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", "<Cmd>lua _G._kb_rebind()<CR>", { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", function() if _G._kb_rebind then _G._kb_rebind() end end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Tab>", function() if _G._kb_rebind then _G._kb_rebind() end end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<2-LeftMouse>", "<Cmd>lua _G._kb_rebind()<CR>", { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-r>", "<Cmd>lua _G._kb_reset()<CR>", { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-S-r>", function()
