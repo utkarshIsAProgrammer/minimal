@@ -1070,7 +1070,7 @@ function M.open_palette(initial_text)
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " Quick Open ",
+    title = (prefix == ">" and " Command Palette " or prefix == "@" and " Go to Symbol " or prefix == ":" and " Go to Line " or " Quick Open "),
     title_pos = "center",
     zindex = 55,
   })
