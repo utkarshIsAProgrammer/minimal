@@ -163,8 +163,8 @@ local function build_schema()
       desc = "Display sequential, relative distance, or hidden line numbers.",
       kind = "enum",
       options = {
-        { value = "on", label = "On" },
-        { value = "relative", label = "Relative" },
+        { value = "on", label = "Absolute Number Lines" },
+        { value = "relative", label = "Relative Number Lines" },
         { value = "off", label = "Off" },
       },
       pref_key = "lineNumbers",
