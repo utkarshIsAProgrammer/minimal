@@ -1467,8 +1467,10 @@ _G.get_minimal_breadcrumbs = function()
     res = res .. " %#BreadcrumbSep#❯ %#BreadcrumbSymbol#" .. sym
   end
 
-  -- Make breadcrumbs clickable (reveal current file in explorer)
-  res = "%@v:lua._G.breadcrumb_click@1%X" .. res .. "%X"
+  -- Make breadcrumbs clickable (reveal current file in explorer) when enabled
+  if not (_G.minimal_prefs and _G.minimal_prefs.clickableBreadcrumbs == false) then
+    res = "%@v:lua._G.breadcrumb_click@1%X" .. res .. "%X"
+  end
   return res
 end
 

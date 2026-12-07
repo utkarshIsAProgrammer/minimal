@@ -340,6 +340,7 @@ local function _fallback_autopairs_setup()
   local ok = pcall(require, 'nvim-autopairs')
   if ok then return end
   if _G.minimal_prefs and _G.minimal_prefs.autoClosingBrackets == false then return end
+  if _G.minimal_prefs and _G.minimal_prefs.autoPairsFallback == false then return end
   local pair_map = { ["("]=")", ["["]="]", ["{"]="}", ['"']='"', ["'"] = "'" }
   for open_ch, close_ch in pairs(pair_map) do
     vim.keymap.set("i", open_ch, function()
@@ -2921,6 +2922,10 @@ map("n", "gr", function() _G.git_reset_hunk() end, { desc = "Reset Git Hunk" })
 
 -- TEST RUNNER (run nearest test in terminal)
 _G.run_nearest_test = function()
+  if _G.minimal_prefs and _G.minimal_prefs.testRunner == false then
+    vim.notify("Test runner disabled in Settings", vim.log.levels.WARN)
+    return
+  end
   local file = vim.api.nvim_buf_get_name(0)
   if file == "" then vim.notify("No file", vim.log.levels.WARN) return end
   local ft = vim.bo.filetype
