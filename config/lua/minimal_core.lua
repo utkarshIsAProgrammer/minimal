@@ -260,15 +260,34 @@ vim.opt.completeopt = { "menu", "menuone", "noselect" } -- Fluent modern complet
 
 -- Readable terminal ANSI palette (used by :terminal / integrated terminal drawer).
 _G.apply_terminal_ansi_colors = function()
-  local colors = {
-    "#1e1e2e", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#cba6f7", "#94e2d5", "#cdd6f4",
-    "#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#cba6f7", "#94e2d5", "#ffffff",
-  }
+  local is_dark = (vim.o.background ~= "light")
+  local colors
+  if is_dark then
+    colors = {
+      "#1f2335", "#ff757f", "#c3e88d", "#ffc777", "#82aaff", "#c099ff", "#86e1fc", "#d0d6f9",
+      "#585f7a", "#ff757f", "#c3e88d", "#ffc777", "#9ab8ff", "#c9a8ff", "#b4f0ff", "#ffffff",
+    }
+  else
+    colors = {
+      "#3b3f52", "#d73a49", "#22863a", "#b08800", "#0366d6", "#6f42c1", "#1b7c83", "#586069",
+      "#6a737d", "#cb2431", "#28a745", "#dbab09", "#2188ff", "#8a63d2", "#3192aa", "#24292e",
+    }
+  end
   for i = 0, 15 do
     vim.g["terminal_color_" .. i] = colors[i + 1]
   end
+  -- Make default terminal text clearly readable regardless of theme quirks.
+  local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
+  local fg = is_dark and "#e6edf3" or "#1f2328"
+  local bg = normal.bg
+  pcall(vim.api.nvim_set_hl, 0, "Terminal", { fg = fg, bg = bg })
+  pcall(vim.api.nvim_set_hl, 0, "TermCursor", { fg = bg or (is_dark and "#1f2335" or "#ffffff"), bg = fg })
+  pcall(vim.api.nvim_set_hl, 0, "TermCursorNC", { fg = bg or (is_dark and "#1f2335" or "#ffffff"), bg = is_dark and "#8b949e" or "#57606a" })
 end
 pcall(_G.apply_terminal_ansi_colors)
+vim.api.nvim_create_autocmd("ColorScheme", {
+  callback = function() pcall(_G.apply_terminal_ansi_colors) end,
+})
 
 -- Lightweight persisted Editor Preferences (0-bloat defaults)
 local prefs_file = vim.fn.stdpath("state") .. "/editor_prefs.json"
@@ -547,8 +566,14 @@ _G.apply_minimal_prefs = function(opts)
   if _G.apply_zen_dim then pcall(_G.apply_zen_dim, p.zenDim == true) end
 
   -- Keep Neovim's own status messages ("file opened", buffer names) quiet.
-  pcall(function() vim.opt.shortmess:append("FOT") end)
+  pcall(function() vim.opt.shortmess:append("FOTWAfilnxtToOcC") end)
+  vim.opt.report = 9999
   vim.opt.title = false
+  vim.opt.showcmd = false
+  vim.opt.showmode = false
+  vim.opt.ruler = false
+  vim.opt.winbar = ""
+  pcall(function() vim.opt.messagesopt = "wait:0,history:0,progress:c" end)
 
   -- Ensure terminal ANSI palette stays readable on every theme.
   if _G.apply_terminal_ansi_colors then pcall(_G.apply_terminal_ansi_colors) end
