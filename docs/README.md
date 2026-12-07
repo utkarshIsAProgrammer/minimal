@@ -60,3 +60,26 @@ formatting, git, debugging, terminal tabs, themes, and a visual settings UI.
 git clone https://github.com/<your-username>/minimal.git ~/.local/share/minimal/repo && bash ~/.local/share/minimal/repo/install.sh
 ```
 The installer auto-detects and installs required dependencies (git, curl, tar, node, nvim) via your Linux package manager, downloads a pinned Neovim binary if needed, and provisions plugins/LSPs.
+
+## Portable / "download and run" (no system Neovim required)
+Build a portable bundle (includes Neovim):
+```bash
+bash packaging/build-portable.sh 0.1.0
+tar -xzf dist/minimal-0.1.0-linux-x86_64.tar.gz
+./minimal-0.1.0-linux-x86_64/minimal
+```
+This bundles a pinned Neovim binary. No `neovim` package needed on the host.
+
+## AppImage (single file, run on most Linux distros)
+```bash
+bash packaging/build-appimage.sh 0.1.0
+./dist/Minimal-0.1.0-x86_64.AppImage
+```
+
+## Flatpak / .deb / .rpm
+- Flatpak manifest: `packaging/flatpak/com.indiedev.Minimal.yml`
+- Debian control: `packaging/deb/control`
+- RPM spec: `packaging/minimal.spec`
+
+## Supported Linux targets
+x86_64 and aarch64 (arm64). Works on Ubuntu, Debian, Fedora, Arch, openSUSE, Alpine and most distros with glibc or musl (AppImage/portable tarball).
