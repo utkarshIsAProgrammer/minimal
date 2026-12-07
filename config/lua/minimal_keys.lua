@@ -2604,10 +2604,13 @@ _G.open_keybindings_editor = function()
   vim.wo[win].cursorline = true
   vim.wo[win].wrap = false
   vim.wo[win].sidescrolloff = 0
-  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:PmenuSel"
+  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   pcall(function() vim.wo[win].winblend = 6 end)
+  local sel_bg = (vim.o.background == "light") and "#7aaee8" or "#3e4451"
+  pcall(vim.api.nvim_set_hl, 0, "KeybindRowSel", { bg = sel_bg })
 
   local index_map = {}
+  local active_idx = 1
   local function close_panel()
     pcall(vim.api.nvim_win_close, win, true)
     local ed = nil
@@ -2640,6 +2643,9 @@ _G.open_keybindings_editor = function()
       end
     end
 
+    if active_idx == nil or active_idx < 1 then active_idx = 1 end
+    if active_idx > #matches and #matches > 0 then active_idx = #matches end
+    local active_entry = (#matches > 0) and matches[active_idx] or nil
     if #matches == 0 then
       table.insert(lines, "   No matching keybindings")
     else
@@ -2653,7 +2659,8 @@ _G.open_keybindings_editor = function()
         local desc_max = math.max(12, inner_w - key_col_w - #cat_str - 2)
         local desc_str = it.desc
         if #desc_str > desc_max then desc_str = desc_str:sub(1, desc_max - 2) .. ".." end
-        local left = "  " .. key_str .. string.rep(" ", math.max(1, key_col_w - #key_str)) .. desc_str
+        local prefix = (it == active_entry) and "▎ " or "  "
+        local left = prefix .. key_str .. string.rep(" ", math.max(1, key_col_w - #key_str)) .. desc_str
         local r_gap = math.max(1, width - 4 - #left - #cat_str)
         local row_line = left .. string.rep(" ", r_gap) .. cat_str
         table.insert(lines, row_line)
@@ -2661,6 +2668,9 @@ _G.open_keybindings_editor = function()
         table.insert(hl_ops, { group = "KeybindKey", line = l_idx, s = 2, e = 2 + #key_str })
         table.insert(hl_ops, { group = "KeybindDesc", line = l_idx, s = 2 + key_col_w, e = #left })
         table.insert(hl_ops, { group = "Comment", line = l_idx, s = #left + r_gap, e = #row_line })
+        if it == active_entry then
+          table.insert(hl_ops, { group = "KeybindRowSel", line = l_idx, s = 0, e = #row_line })
+        end
         index_map[#lines] = it
       end
     end
@@ -2673,22 +2683,19 @@ _G.open_keybindings_editor = function()
       pcall(vim.api.nvim_buf_add_highlight, buf, -1, op.group, op.line, op.s, op.e)
     end
 
-    -- keep cursor on a real entry row so the selection highlight is visible
+    -- keep cursor on the active entry row so the selection highlight follows
     pcall(function()
-      local c = vim.api.nvim_win_get_cursor(win)
-      if c[1] <= 2 then
-        for ln = 3, #lines do
-          if index_map[ln] then
-            vim.api.nvim_win_set_cursor(win, { ln, 0 })
-            break
-          end
+      for ln = 1, #lines do
+        if index_map[ln] == active_entry then
+          vim.api.nvim_win_set_cursor(win, { ln, 0 })
+          break
         end
       end
     end)
   end
 
   if _G.make_searchbar then
-    sb = _G.make_searchbar("", function() render() end)
+    sb = _G.make_searchbar("", function() active_idx = 1; render() end)
   end
   if sb and _G.bind_searchbar_keys then
     _G.bind_searchbar_keys(buf, sb)
@@ -2855,6 +2862,17 @@ _G.open_keybindings_editor = function()
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_panel, { buffer = buf, nowait = true, silent = true })
   _G._kb_rebind = rebind_current
   _G._kb_reset = reset_current
+  -- Navigation (theme-selector style)
+  local function move_active(delta)
+    if #matches == 0 then return end
+    active_idx = active_idx + delta
+    if active_idx < 1 then active_idx = #matches end
+    if active_idx > #matches then active_idx = 1 end
+    render()
+  end
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Up>", function() move_active(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Down>", function() move_active(1) end, { buffer = buf, nowait = true })
+
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", function() if _G._kb_rebind then _G._kb_rebind() end end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Tab>", function() if _G._kb_rebind then _G._kb_rebind() end end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<2-LeftMouse>", "<Cmd>lua _G._kb_rebind()<CR>", { buffer = buf, nowait = true })
