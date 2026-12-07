@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/p
 
 Bundles Neovim + Neovide. No system Neovim/Neovide needed. After install, run `minimal`.
 
-> Supported today: Linux x86_64 on glibc or musl distros. See Other platforms below.
+> Supported today: Linux x86_64 on glibc or musl distros. See "Supported platforms" below.
 
 ### Other platforms
 
@@ -45,6 +45,20 @@ Bundles Neovim + Neovide. No system Neovim/Neovide needed. After install, run `m
 ```bash
 bash ~/.local/share/minimal/repo/uninstall.sh
 ```
+
+---
+
+## ✅ Supported platforms
+
+**One-command GUI installer (`install-gui.sh`):**
+- Linux x86_64 — glibc or musl (Ubuntu, Debian, Linux Mint, Fedora, RHEL, Arch, Manjaro, openSUSE, Alpine, Void, and most other distros).
+
+**Other install methods (broader coverage):**
+- Portable bundle / AppImage: Linux x86_64 + aarch64 (arm64), glibc or musl.
+- System install (`install.sh`): Linux (auto-detects distro package manager) + macOS (Homebrew) + Windows (`install.ps1`).
+- Flatpak / .deb / .rpm: Linux.
+
+**Not yet supported by the GUI installer:** macOS and Windows (use system/portable methods above).
 
 ---
 

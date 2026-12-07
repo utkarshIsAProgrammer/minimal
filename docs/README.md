@@ -94,6 +94,12 @@ bash packaging/build-appimage.sh 0.1.0
 - `docs/migration-from-vscode.md`
 - `docs/keybindings-cheatsheet.md`
 
+## Supported platforms
+
+**GUI installer:** Linux x86_64 (glibc or musl).
+**Portable/AppImage:** Linux x86_64 + aarch64 (glibc/musl).
+**System install:** Linux, macOS (Homebrew), Windows.
+
 ## Supported targets
 
 x86_64 and aarch64. Ubuntu, Debian, Fedora, Arch, openSUSE, Alpine, musl/glibc.
