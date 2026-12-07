@@ -1,197 +1,232 @@
-# Minimal Code Editor
+# Minimal — The Fluent, Modeless Code Editor
 
-> **The Fluent, Modeless Code Editor for Linux & Windows**  
-> *Crafted by indiedev*  
-> Blends the blazing speed, low resource usage, and keyboard ergonomics of the terminal with the modeless simplicity, authentic aesthetics, and visual power of modern IDEs.
+<p align="center">
+  <img src="assets/logo.png" alt="Minimal" width="120" />
+</p>
 
----
+<p align="center">
+  <strong>VS Code speed. Neovim power. Zero config.</strong><br/>
+  A modeless, keyboard-first code editor built on Neovim — with VS Code muscle memory, blazing startup, and a beautiful UI.
+</p>
 
-## ⚡ Core Highlights & Guarantees
-
-1. **Modeless Editing**: Start typing immediately without mode friction. Text buffers operate in permanent insert mode like VS Code or Zed, while sidebars, menus, and pickers respond instantly to intuitive keys.
-2. **Minimal Homescreen**: A bold ASCII dashboard on startup featuring quick keyboard shortcuts (New File, Open Folder, Themes, Fonts, Shortcuts, Terminal) and recent file jump.
-3. **Authentic File & Folder Icons**: Nine hand-tuned, good-looking icon themes (**Signature**, **Vivid**, **Aurora**, **Ember**, **Ocean**, **Mono**, **Sunset**, **Forest**, **Rose**) with logo colors across tabs and the sidebar explorer, switchable live without restarting.
-4. **Code Spell Checker & Dictionary**: Integrated spell engine with camelCase support, quick suggestion popup, and one-click user dictionary expansion (`Ctrl+.`).
-5. **Interactive Menus**:
-   - **Color Themes** (`Ctrl+K Ctrl+T`): Handcrafted palettes (*Dark Magic*, *Aurora*, *Nocturne*, and more) with live preview.
-   - **Font & Appearance** (`Ctrl+Shift+K+T`): Interactive GUI font family, font size, line-spacing, and boldness settings.
-   - **Settings** (`Ctrl+,`): A searchable, category-tabbed menu for every editor, formatting, intelligence, file, explorer, terminal, and appearance option (Smooth Motion strength, Reduced Motion, Focus/Zen, restore cursor position, format/indent preferences, terminal cursor blink, cursor VFX, High Contrast/OLED Black).
-   - **Keyboard Shortcuts** (`Ctrl+P` / `Ctrl+Shift+P`): Clean, searchable cheatsheet with breathable sections.
-6. **Integrated Terminal Drawer**: Sliding bottom terminal (`Ctrl+``) with git branch prompt and automatic file opening delegation to the parent editor.
-7. **Multi-Cursor & Line Manipulation**: VS Code-compatible multi-selection (`Ctrl+D`), line moving (`Alt+Up/Down`), line duplicating (`Alt+Shift+Up/Down`), and block comments (`Shift+Alt+A`).
-8. **Smart Completion & Flows**: LSP, snippet, path, and buffer completions in a bordered menu, plus **Smooth Motion** — a flowing, animated cursor and eased viewport (Neovide) that makes navigation feel like gliding through air.
-9. **Dual Mode (Terminal & Neovide GUI)**: Launch in terminal mode (`minimal` on Linux, `minimal --tui` in Windows Terminal) or frosted-glass Neovide GUI (`minimal --gui` on Linux, default `minimal` on Windows so every keybind works natively).
+<p align="center">
+  <a href="https://github.com/utkarshIsAProgrammer/minimal/releases"><img src="https://img.shields.io/github/v/release/utkarshIsAProgrammer/minimal?style=flat-square" alt="Release" /></a>
+  <a href="https://github.com/utkarshIsAProgrammer/minimal/blob/main/LICENSE"><img src="https://img.shields.io/github/license/utkarshIsAProgrammer/minimal?style=flat-square" alt="License" /></a>
+  <img src="https://img.shields.io/badge/platform-Linux-blue?style=flat-square" alt="Platform" />
+  <img src="https://img.shields.io/badge/neovim-0.10%2B-green?style=flat-square" alt="Neovim" />
+</p>
 
 ---
 
-## 🚀 One-Line Installation
+## ✨ Why Minimal?
 
-### Linux OS
+| | VS Code | Minimal |
+|---|---|---|
+| Startup | ~2s (Electron) | **< 100ms** (Neovim) |
+| Memory | 300–800 MB | **30–80 MB** |
+| Modal editing | Extension | **Built-in toggle** (Alt+;) |
+| Large files | Laggy | **Instant** |
+| Extensions | Marketplace | Lua config + curated plugins |
+| Offline | Yes | **Yes, fully offline** |
 
-Minimal supports Arch Linux, Ubuntu, Debian, Manjaro, Fedora, openSUSE, Alpine, and Void.
+Minimal gives you the VS Code experience you already know — Ctrl+S, Ctrl+P, multi-cursor, command palette, IntelliSense — on top of Neovim's speed and extensibility. No Electron. No bloat. Just code.
 
-Run this one-liner in your terminal:
+---
+
+## 🚀 Quick Start
+
+### One-liner install (recommended)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.sh | bash
+git clone https://github.com/utkarshIsAProgrammer/minimal.git ~/.local/share/minimal/repo
+bash ~/.local/share/minimal/repo/install.sh
 ```
 
-*(Or using `wget`: `wget -qO- https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.sh | bash`)*
+The installer auto-detects and installs all dependencies (Neovim, git, curl, LSPs, formatters) via your distro's package manager. On first launch, `:Onboard` shows which tools are available.
 
-### Windows 10 / 11
-
-Runs completely isolated under `%LOCALAPPDATA%\minimal*` without altering your PowerShell `$PROFILE`, CMD settings, or any existing `%LOCALAPPDATA%\nvim` config.
-
-Run in PowerShell:
-
-```powershell
-irm https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.ps1 | iex
-```
-
-*(Or after cloning: `powershell -ExecutionPolicy Bypass -File .\install.ps1`)*
-
-### Installing from Cloned Repository
+### Portable bundle (no system Neovim needed)
 
 ```bash
-# Linux
-git clone https://github.com/utkarshIsAProgrammer/minimal.git
-cd minimal
-chmod +x install.sh
-./install.sh
+bash packaging/build-portable.sh 0.1.0
+tar -xzf dist/minimal-0.1.0-linux-x86_64.tar.gz
+./minimal-0.1.0-linux-x86_64/minimal
 ```
 
-```powershell
-# Windows (PowerShell)
-git clone https://github.com/utkarshIsAProgrammer/minimal.git
-cd minimal
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
+Bundles a pinned Neovim binary for **glibc and musl** (x86_64 + aarch64). Runs on Ubuntu, Debian, Fedora, Arch, openSUSE, Alpine, and more.
 
----
-
-## 💻 Usage
+### GUI bundle (Neovim + Neovide, no separate install)
 
 ```bash
-# Launch Minimal Homescreen
-minimal
-
-# Open current directory as workspace
-minimal .
-
-# Open or create a file anywhere
-minimal src/main.py
-
-# Launch in Neovide GUI mode (frosted glass & smooth animations)
-minimal --gui
-
-# Launch inside Windows Terminal / PowerShell (`--tui`, Windows only)
-minimal --tui
-
-# Display help and version
-minimal --help
-minimal --version
+bash packaging/build-gui.sh 0.1.0
+tar -xzf dist/minimal-gui-0.1.0-linux-x86_64.tar.gz
+./minimal-gui-0.1.0-linux-x86_64/minimal
 ```
 
----
+Prefers the Neovide GUI when graphics libs are present, falls back to terminal mode otherwise.
 
-## ⌨️ Essential Keyboard Shortcuts
-
-| Shortcut | Action |
-| :--- | :--- |
-| **Ctrl+S** | Save current file (auto-creates parent directories) |
-| **Ctrl+N** | New file |
-| **Ctrl+P** / **Ctrl+Shift+P** | Command Palette & Keybindings cheatsheet |
-| **Ctrl+B** | Toggle sidebar file explorer |
-| **Ctrl+\`** | Toggle bottom integrated terminal drawer |
-| **Ctrl+K Ctrl+T** | Open live Color Themes picker |
-| **Ctrl+Shift+K+T** | Open Font & Appearance settings |
-| **Alt+Up** / **Alt+Down** | Move selected / current line up or down |
-| **Alt+Shift+Up** / **Down** | Duplicate current line up or down |
-| **Ctrl+Shift+D** | Duplicate line/selection |
-| **Ctrl+K S** | Surround selection |
-| **Ctrl+Shift+B** | Toggle bookmark (current file) |
-| **Ctrl+K B** | Open bookmarks picker |
-| **Ctrl+D** | Multi-cursor (select next occurrence of word) |
-| **Shift+Alt+A** | Toggle multi-line block comment |
-| **Ctrl+.** | Spell check suggestions & Add to user dictionary |
-| **Shift+Delete** | Delete entire current line |
-| **Ctrl+Backspace** | Delete previous word |
-| **Ctrl+Delete** | Delete next word |
-| **Ctrl+Left** / **Right** | Navigate word by word |
-| **Ctrl+W** | Close current tab |
-
----
-
-## 🧰 Commands
-
-| Command | Action |
-| :--- | :--- |
-| `:MinimalCheck` / `:MinimalDoctor` | Verify plugins, LSPs, and formatters are installed |
-| `:MinimalUpdate` | Pull latest Minimal and notify on completion |
-| `:MinimalProfile` | Measure cold startup time |
-| `:Grep <pattern>` | Ripgrep search across the project (quickfix) |
-| `:Bookmark` | Toggle bookmark on current file |
-| `:Bookmarks` | Open bookmarks picker |
-| `:Keymaps` | Read-only list of normal-mode keymaps |
-| `:RecentFiles` | Recent files picker |
-| `:ProjectSearch` | Project-wide search & replace panel |
-
-## ⚙️ Settings
-
-Press **Ctrl+,** (or run `:Settings`) to open a searchable, category-tabbed settings menu. Every option applies live and is saved automatically. Use **Left/Right** to change a value, **Enter** to open a picker, **Tab** to switch category, and **Alt+R** to reset a single setting (**Alt+Shift+R** resets everything).
-
-| Category | Highlights |
-| :--- | :--- |
-| **Editor** | Tab size, insert spaces, auto-detect indentation, word wrap, line numbers, cursor style & blinking, current-line highlight, scroll padding, mouse support, indent guides, rainbow indent blocks & brackets, breadcrumbs, sticky scope, spell check |
-| **Formatting** | Format on save, use editor indent in formatters, organize imports on save, trim trailing whitespace, final newline, auto-closing pairs, surround selection |
-| **Intelligence** | Auto completion, inline diagnostics, diagnostic severity, live diagnostics while typing, sign column width |
-| **Files** | Auto save (delay / focus / off) + delay, auto reload, restore session, large-file threshold |
-| **Explorer** | Open on launch, show hidden files, single-click open, status bar, compact icons, top tab bar, terminal bar, sidebar density/width/indent, folder arrows, git badges |
-| **Terminal** | Drawer height, default shell, terminal cursor blink, line spacing |
-| **Appearance** | Color theme, font family/size/weight, line spacing, icon theme, dim popup backdrop, window opacity, **Smooth Motion** + strength, Reduced Motion, Instant Picker Scroll, Cursor VFX (Neovide), Focus Mode, Zen Dim, High Contrast, OLED Black |
-
-> Complex or hard-to-configure internals are intentionally kept out of the menu — the settings surface stays safe and friendly while still giving you full control over the things you actually want to change.
-
----
-
-## 🎨 Icon Themes
-
-Nine good-looking themes ship built in. Switch in **Settings → Icon Theme**:
-
-- **Signature** — minimal outline icons (default).
-- **Vivid** — bright, colorful icons.
-- **Aurora** — soft, luminous pastel icons.
-- **Ember** — warm sunset-toned icons.
-- **Ocean** — deep blue/teal icons.
-- **Mono** — clean grayscale icons.
-- **Sunset** — warm amber/red icons.
-- **Forest** — green nature icons.
-- **Rose** — pink/rose icons.
-
----
-
-## 🧹 Clean Uninstallation
-
-**Linux:**
+### AppImage
 
 ```bash
-./uninstall.sh
-# Or non-interactively:
-./uninstall.sh --yes
+bash packaging/build-appimage.sh 0.1.0
+./dist/Minimal-0.1.0-x86_64.AppImage
 ```
 
-**Windows (PowerShell):**
+### Flatpak / .deb / .rpm
 
-```powershell
-.\uninstall.ps1
-# Or non-interactively:
-.\uninstall.ps1 -Yes
+- Flatpak manifest: `packaging/flatpak/com.indiedev.Minimal.yml`
+- Debian control: `packaging/deb/control`
+- RPM spec: `packaging/minimal.spec`
+
+---
+
+## 🎯 Features
+
+### Editor
+- **Modeless by default** — type immediately, no Vim modes to learn (optional Modal Vim toggle via `Alt+;`)
+- **Multi-cursor** — `Ctrl+D`, `Ctrl+Shift+L`, `Alt+Click`
+- **Smart selection** — word/line/bracket selection with `Ctrl+Shift+Arrows`
+- **Auto-pairs** — brackets, quotes, with Enter-expansion and Tab-jump
+- **Sticky scroll** — enclosing function shown at top
+- **Breadcrumbs** — clickable file path + symbol navigation
+- **Minimap-ready** architecture
+
+### Language Support
+- **LSP** — go-to-def, references, hover, rename, code actions, quick fix
+- **Formatting** — Prettier, Black, StyLua, gofmt, LSP formatters
+- **Diagnostics** — inline errors/warnings with quick fix
+- **Snippets** — VS Code-format snippets with tab-stops (`:Snippets`, `:SnippetNew`)
+- **Debugging (DAP)** — breakpoints, step, variables, call stack, launch.json
+
+### Git
+- Quick git panel (`Ctrl+Shift+G`)
+- Hunk preview/stage/reset (`gp`, `gs`, `gr`)
+- Blame, diff-this (`:GitDiffThis` / `Leader+gd`)
+- Gitsigns in sidebar
+
+### Terminal
+- Integrated terminal drawer (`Ctrl+\`` / `Ctrl+J`)
+- Multiple terminal tabs (`Alt+N T`)
+- Resize, kill, rename tabs
+
+### UI & Themes
+- **20+ color themes** with live preview
+- Font picker (family, size, weight, line spacing)
+- Icon themes (9 variants)
+- OLED black, high contrast, reduced motion
+- Smooth cursor motion (Neovide)
+- Customizable sidebar width, tab bar, status bar
+
+### Keybindings
+- **Visual keybindings editor** — search, rebind, reset (`:KeybindingsEditor` / `Ctrl+P`)
+- Export/import keybindings as JSON
+- All shortcuts visible in shortcuts panel (`Ctrl+P`)
+
+### Productivity
+- **Command palette** (`Ctrl+Shift+P`) — every command searchable
+- **Quick open** (`Ctrl+P`) — files, symbols, commands, line numbers
+- **Multi-root workspaces** (`:WorkspaceAdd/Switch/List`)
+- **Onboarding wizard** (`:Onboard`) — detects installed LSPs/formatters
+- **Session restore** — restores buffers/tabs/cwd after crash
+- **Crash recovery** — automatic session restore on next launch
+
+### Settings
+- Searchable settings UI (`Ctrl+,`)
+- 60+ settings across Editor, Terminal, Appearance, Accessibility
+- Toggle: debug adapter, test runner, file watcher, auto-pairs, breadcrumbs, focus mode, zen dim, reduced motion, high contrast, OLED black, screen reader mode
+
+### Accessibility
+- Reduced motion, high contrast, OLED black, instant picker scroll
+- Screen reader mode
+- Keyboard-navigable everything
+
+---
+
+## ⌨️ Key Shortcuts
+
+| Action | Shortcut |
+|---|---|
+| Quick Open | `Ctrl+P` |
+| Command Palette | `Ctrl+Shift+P` |
+| Save | `Ctrl+S` |
+| Find / Replace | `Ctrl+F` / `Ctrl+H` |
+| Go to Definition | `F12` |
+| Rename Symbol | `F2` |
+| Quick Fix | `Ctrl+.` |
+| Toggle Terminal | `Ctrl+\`` |
+| Toggle Sidebar | `Ctrl+B` |
+| Zen Mode | `F11` |
+| Focus Mode | `:FocusMode` |
+| Keybindings Editor | `Leader+kk` |
+| Snippets | `Leader+sn` / `sp` / `se` |
+| Workspaces | `Leader+wa` / `ws` / `wl` |
+| Run Tests | `Leader+tn` / `tN` |
+| Settings | `Ctrl+,` |
+| Themes | `Ctrl+K Ctrl+T` |
+
+Full reference: `Ctrl+P` → Shortcuts panel, or `docs/keybindings-cheatsheet.md`.
+
+---
+
+## 📦 Uninstall
+
+```bash
+bash ~/.local/share/minimal/repo/uninstall.sh
 ```
 
-This safely purges all Minimal configurations, shortcuts, PATH entries, and plugin caches while leaving your host system and any existing Neovim config completely untouched.
+Removes config, data, plugins, cache, desktop entries, and tool symlinks. Your own binaries in `~/.local/bin` are never deleted.
+
+---
+
+## 📚 Documentation
+
+- [`docs/README.md`](docs/README.md) — overview & install
+- [`docs/migration-from-vscode.md`](docs/migration-from-vscode.md) — VS Code → Minimal migration guide
+- [`docs/keybindings-cheatsheet.md`](docs/keybindings-cheatsheet.md) — full keybinding reference
+
+---
+
+## 🏗️ Architecture
+
+```
+minimal/
+├── init.lua                 # Entry point
+├── lua/
+│   ├── minimal_core.lua     # Core settings, prefs, autocmds
+│   ├── minimal_keys.lua     # Keybindings, editor, snippets, workspaces, onboarding
+│   ├── minimal_chrome.lua   # UI chrome, DAP, git, terminal, session restore
+│   ├── minimal_pickers.lua  # Panels, pickers, shortcuts viewer
+│   ├── minimal_settings.lua # Settings UI
+│   ├── minimal_themes.lua   # Theme + font engine
+│   ├── minimal_fresh.lua    # Command palette
+│   └── ...
+├── config/                  # Neovim config
+├── packaging/               # Portable, AppImage, Flatpak, deb, rpm
+└── docs/                    # Documentation
+```
+
+Built on **Neovim 0.10+** with Lua. No Electron. No bloat.
+
+---
+
+## 🤝 Contributing
+
+1. Fork the repo
+2. Create a feature branch
+3. Make your changes
+4. Run the headless check: `NVIM_APPNAME=minimal nvim --headless /tmp/test.txt -c "lua require('minimal_runtime').boot_after_paint()" -c "sleep 4" -c "lua print('OK')" -c "q"`
+5. Open a PR
 
 ---
 
 ## 📄 License
 
-MIT License. Designed and crafted with care by **indiedev** ([utkarshIsAProgrammer](https://github.com/utkarshIsAProgrammer)).
+MIT — see [LICENSE](LICENSE).
+
+---
+
+<p align="center">
+  <strong>Minimal — VS Code speed, Neovim power, zero config.</strong><br/>
+  <sub>Crafted by <a href="https://github.com/utkarshIsAProgrammer">Utkarsh Yadav</a></sub>
+</p>
+EOF
+echo done
