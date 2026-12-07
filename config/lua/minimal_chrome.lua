@@ -176,8 +176,9 @@ vim.defer_fn(function()
 end, 15)
 
 
--- DAP + DAP UI (deferred after first paint)
+-- DAP + DAP UI (deferred after first paint, gated by pref)
 vim.defer_fn(function()
+  if _G.minimal_prefs and _G.minimal_prefs.debugAdapter == false then return end
   packadd_safe("nvim-dap")
   packadd_safe("nvim-nio")
   packadd_safe("nvim-dap-ui")

@@ -263,6 +263,11 @@ _G.minimal_default_prefs = {
   rainbowBrackets = true,
   breadcrumbs = false,
   stickyScope = true,
+  debugAdapter = true,
+  testRunner = true,
+  fileWatcher = true,
+  autoPairsFallback = true,
+  clickableBreadcrumbs = true,
   spell_in_code = false,
   spell_in_prose = true,
   -- Formatting & Editing
@@ -2058,6 +2063,7 @@ vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "CursorHo
 })
 vim.api.nvim_create_autocmd("FileChangedShell", {
   callback = function(args)
+    if _G.minimal_prefs and _G.minimal_prefs.fileWatcher == false then return end
     local buf = args.buf
     if vim.bo[buf].modified then
       vim.notify("File changed on disk. Use :e! to reload or :w to overwrite.", vim.log.levels.WARN)
