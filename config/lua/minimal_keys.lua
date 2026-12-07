@@ -1460,12 +1460,12 @@ local function select_word_right_map()
   elseif mode == "n" then
     vim.cmd("normal! v")
   elseif mode == "s" or mode == "S" or mode == "\19" then
-    -- already in select mode: convert to visual to extend, then back to select
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
+    -- convert select -> visual synchronously so cursor move extends selection
+    vim.cmd("normal! " .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
   end
   _G.select_word_right()
   if vim.fn.mode():match("^[vV]") then
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "n", false)
+    vim.cmd("normal! " .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
   end
 end
 local function select_word_left_map()
@@ -1475,11 +1475,11 @@ local function select_word_left_map()
   elseif mode == "n" then
     vim.cmd("normal! v")
   elseif mode == "s" or mode == "S" or mode == "\19" then
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
+    vim.cmd("normal! " .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
   end
   _G.select_word_left()
   if vim.fn.mode():match("^[vV]") then
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "n", false)
+    vim.cmd("normal! " .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
   end
 end
 for _, lhs in ipairs({ "<C-S-Right>", "<S-C-Right>" }) do
