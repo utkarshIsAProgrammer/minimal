@@ -359,7 +359,7 @@ local function _fallback_autopairs_setup()
       if prev == o and nxt == c then return "<Del><BS>" end
     end
     return "<BS>"
-  end, { expr = true, replace_keycodes = false, desc = "Delete pair (fallback)" })
+  end, { expr = true, replace_keycodes = true, desc = "Delete pair (fallback)" })
 end
 _G._fallback_autopairs_setup = _fallback_autopairs_setup
 
@@ -2739,6 +2739,8 @@ _G.open_keybindings_editor = function()
         close_input()
         render()
       end
+      vim.keymap.set("i", "<BS>", "<BS>", { buffer = ibuf, nowait = true, silent = true })
+      vim.keymap.set("i", "<Del>", "<Del>", { buffer = ibuf, nowait = true, silent = true })
       vim.keymap.set({ "i", "n", "s" }, "<CR>", commit, { buffer = ibuf, nowait = true, silent = true })
       vim.keymap.set({ "i", "n", "s" }, "<Esc>", function() close_input(); render() end, { buffer = ibuf, nowait = true, silent = true })
       vim.cmd("startinsert")
