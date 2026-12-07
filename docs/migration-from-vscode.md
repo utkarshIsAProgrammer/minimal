@@ -49,7 +49,7 @@ Use `:ExportKeybindings` / `:ImportKeybindings` with a JSON file of overrides.
 
 ## Differences to know
 
-- Minimal is insert-first (no Normal mode by default). Toggle Modal Vim Mode with `Alt+;`.
+- Minimal is insert-first (no Normal mode by default). Toggle Modal Vim Mode with `Alt+;` (stable, not experimental).
 - Extensions: no marketplace; use the Lua config and curated plugins.
 - Debugging: DAP with launch.json support (`.vscode/launch.json` is read automatically).
 - Remote dev / notebooks / settings sync are not yet supported.

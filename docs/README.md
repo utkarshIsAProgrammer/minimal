@@ -1,24 +1,61 @@
 # Minimal — Documentation
 
-Minimal is a VS Code-like editing experience built on Neovim. It keeps Neovim's speed
-and power while providing modeless insert-first editing, Ctrl/Alt shortcuts, LSP,
-formatting, git, debugging, terminal tabs, themes, and a visual settings UI.
+Minimal is a VS Code-like editing experience built on Neovim. It keeps Neovim's
+speed and power while providing modeless insert-first editing, Ctrl/Alt
+shortcuts, LSP, formatting, git, debugging, terminal tabs, themes, snippets,
+multi-root workspaces, and a visual settings UI.
 
 ## Quick start
 
-1. Install Neovim 0.9+.
-2. Run the installer: `./install.sh` (Linux/macOS) or `install.ps1` (Windows).
-3. Launch with `NVIM_APPNAME=minimal nvim`.
+### System install (Linux/macOS)
+
+1. Install Neovim 0.10+ (or let the installer fetch it).
+2. Run the installer: `bash install.sh` (Linux) or `install.ps1` (Windows).
+3. Launch with `minimal` (or `NVIM_APPNAME=minimal nvim`).
+
+### Portable bundle (no system Neovim needed)
+
+```bash
+bash packaging/build-portable.sh 0.1.0
+tar -xzf dist/minimal-0.1.0-linux-x86_64.tar.gz
+./minimal-0.1.0-linux-x86_64/minimal
+```
+
+Bundles a pinned Neovim (glibc + musl, x86_64 + aarch64). Runs on Ubuntu,
+Debian, Fedora, Arch, openSUSE, Alpine, and most Linux distros.
+
+### GUI bundle (Neovim + Neovide, no separate install)
+
+```bash
+bash packaging/build-gui.sh 0.1.0
+tar -xzf dist/minimal-gui-0.1.0-linux-x86_64.tar.gz
+./minimal-gui-0.1.0-linux-x86_64/minimal
+```
+
+Prefers the Neovide GUI when graphics libs are present, falls back to terminal
+mode otherwise.
+
+### AppImage
+
+```bash
+bash packaging/build-appimage.sh 0.1.0
+./dist/Minimal-0.1.0-x86_64.AppImage
+```
 
 ## Core concepts
 
-- **Insert-first**: you start in insert mode. Press `Alt+;` to toggle Modal Vim Mode (experimental).
-- **Settings**: `:Settings` (or `:Preferences`) opens the settings UI. Changes persist to
-  `~/.config/minimal/` preferences.
-- **Keybindings**: `:Keybindings` opens the read-only shortcuts panel; `:KeybindingsEditor`
-  opens the editable keybindings editor (search, rebind, reset).
-- **Themes**: `:ThemePicker` (or `:Themes`).
-- **Onboarding**: `:Onboard` detects installed LSPs/formatters.
+- **Insert-first**: you start in insert mode. Press `Alt+;` to toggle Modal Vim
+  Mode (stable, not experimental).
+- **Settings**: `:Settings` (or `:Preferences` / `Ctrl+,`) opens the settings UI.
+  Changes persist to `~/.config/minimal/` preferences.
+- **Settings JSON escape hatch**: `:OpenSettingsJson`.
+- **Keybindings**: `:Keybindings` opens the shortcuts panel; `:KeybindingsEditor`
+  opens the editable keybindings editor (search, rebind, reset, export/import).
+- **Themes**: `:ThemePicker` (`Ctrl+K Ctrl+T`).
+- **Onboarding**: `:Onboard` detects installed LSPs/formatters (auto-opens on
+  first run).
+- **Crash recovery**: automatic session restore on next launch if Minimal
+  crashed.
 
 ## Commands (selection)
 
@@ -26,9 +63,10 @@ formatting, git, debugging, terminal tabs, themes, and a visual settings UI.
 |---|---|
 | `:Save` / `:SaveFile` | Save current file |
 | `:Format` / `:FormatDocument` | Format document |
-| `:QuickOpen` | Quick file open |
-| `:CommandPalette` | Command palette |
+| `:QuickOpen` | Quick file open (`Ctrl+P`) |
+| `:CommandPalette` | Command palette (`Ctrl+Shift+P`) |
 | `:Settings` | Settings UI |
+| `:OpenSettingsJson` | Open settings.json |
 | `:Keybindings` | Shortcuts panel |
 | `:KeybindingsEditor` | Editable keybindings |
 | `:ThemePicker` | Theme picker |
@@ -41,53 +79,46 @@ formatting, git, debugging, terminal tabs, themes, and a visual settings UI.
 | `:WorkspaceAdd` / `:WorkspaceRemove` / `:WorkspaceList` / `:WorkspaceSwitch` | Multi-root workspaces |
 | `:MinimalOnboard` / `:Onboard` | Tooling detection |
 | `:DapStatus` | Debug adapter status |
+| `:AltShortcuts` | Alt-shortcut conflicts + fallbacks |
+| `:GitDiffThis` | Diff current file |
+| `:FocusMode` / `:ZenMode` | Focus / Zen mode |
+| `:CrashRecovery` (auto) | Restore session after crash |
 
 ## Accessibility
 
 - `workbench.reducedMotion` — disables animations.
 - `workbench.highContrast` — high-contrast theme adjustments.
 - `workbench.oledBlack` — OLED black background.
-- Settings toggles: `debugAdapter`, `testRunner`, `fileWatcher`, `autoPairsFallback`,
-  `clickableBreadcrumbs`.
+- `editor.lineSpacing` — live line spacing.
+- Screen reader mode (`screenReaderMode`).
+- Disable Alt shortcuts (`disableAltShortcuts`).
+- Settings toggles: `debugAdapter`, `testRunner`, `fileWatcher`,
+  `autoPairsFallback`, `clickableBreadcrumbs`.
 
 ## Further reading
 
 - `docs/migration-from-vscode.md` — migrating from VS Code.
 - `docs/keybindings-cheatsheet.md` — keybinding reference.
 
-## One-liner install
-```bash
-git clone https://github.com/<your-username>/minimal.git ~/.local/share/minimal/repo && bash ~/.local/share/minimal/repo/install.sh
-```
-The installer auto-detects and installs required dependencies (git, curl, tar, node, nvim) via your Linux package manager, downloads a pinned Neovim binary if needed, and provisions plugins/LSPs.
-
-## Portable / "download and run" (no system Neovim required)
-Build a portable bundle (includes Neovim):
-```bash
-bash packaging/build-portable.sh 0.1.0
-tar -xzf dist/minimal-0.1.0-linux-x86_64.tar.gz
-./minimal-0.1.0-linux-x86_64/minimal
-```
-This bundles a pinned Neovim binary. No `neovim` package needed on the host.
-
-## AppImage (single file, run on most Linux distros)
-```bash
-bash packaging/build-appimage.sh 0.1.0
-./dist/Minimal-0.1.0-x86_64.AppImage
-```
-
-## Flatpak / .deb / .rpm
-- Flatpak manifest: `packaging/flatpak/com.indiedev.Minimal.yml`
-- Debian control: `packaging/deb/control`
-- RPM spec: `packaging/minimal.spec`
-
 ## Supported Linux targets
-x86_64 and aarch64 (arm64). Works on Ubuntu, Debian, Fedora, Arch, openSUSE, Alpine and most distros with glibc or musl (AppImage/portable tarball).
 
-## GUI bundle (Neovim + Neovide, no separate install)
+x86_64 and aarch64 (arm64). Works on Ubuntu, Debian, Fedora, Arch, openSUSE,
+Alpine and most distros with glibc or musl (AppImage/portable tarball).
+
+## Packaging formats
+
+- Portable tarball: `packaging/build-portable.sh`
+- GUI bundle: `packaging/build-gui.sh`
+- AppImage: `packaging/build-appimage.sh`
+- Flatpak: `packaging/flatpak/com.indiedev.Minimal.yml`
+- Debian: `packaging/deb/control`
+- RPM: `packaging/minimal.spec`
+
+## Uninstall
+
 ```bash
-bash packaging/build-gui.sh 0.1.0
-tar -xzf dist/minimal-gui-0.1.0-linux-x86_64.tar.gz
-./minimal-gui-0.1.0-linux-x86_64/minimal
+bash ~/.local/share/minimal/repo/uninstall.sh
 ```
-Bundles both Neovim and Neovide. The launcher prefers the Neovide GUI when graphics libs (OpenGL/Vulkan) are present, otherwise falls back to terminal mode. Graphics drivers themselves must be provided by the host OS (standard on any desktop Linux).
+
+Removes config, data, plugins, cache, desktop entries, and tool symlinks. Your own
+binaries in `~/.local/bin` are never deleted.

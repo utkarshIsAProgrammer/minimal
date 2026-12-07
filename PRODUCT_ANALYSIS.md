@@ -58,7 +58,7 @@
 ## Major flaws / minus points (be honest)
 
 1. **Neovim dependency & install friction** — users must install Neovim + your config; not “download and run.”
-2. **Insert-mode enforcement can surprise** — forcing insert everywhere fights Vim muscle memory; the new Modal Vim toggle helps but is experimental.
+2. **Insert-mode enforcement can surprise** — forcing insert everywhere fights Vim muscle memory; the new Modal Vim toggle (Alt+;) helps and is now stable.
 3. **Keybind conflicts with OS/window managers** — Alt+U/L intercepted; you already hit this and fell back to F7/F8.
 4. **No extension ecosystem** — hardest moat to build; without it, power users leave.
 5. **No debugger** — blocks many professional workflows.
@@ -86,7 +86,7 @@
 
 Neovim dependency / install friction
 
-- Insert-mode enforcement vs Vim muscle memory (modal Vim still experimental)
+- Insert-mode enforcement vs Vim muscle memory (modal Vim now stable)
 - Keybind conflicts with OS/WM (Alt keys)
 - No extension ecosystem (biggest moat gap)
 - No remote dev, no settings sync, no notebooks
