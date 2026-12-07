@@ -68,7 +68,15 @@ vim.g.loaded_matchit = 1
 
 -- Ensure standalone minimal packpath, config dir & parser runtimes are recognized without double-sourcing
 local is_win_boot = (vim.fn.has("win32") == 1)
-local minimal_site = is_win_boot and (vim.fn.stdpath("data") .. "/site") or vim.fn.expand("~/.local/share/minimal/site")
+local minimal_site
+do
+  local mr = vim.env.MINIMAL_ROOT
+  if mr and mr ~= "" and vim.fn.isdirectory(mr .. "/site") == 1 then
+    minimal_site = mr .. "/site"
+  else
+    minimal_site = is_win_boot and (vim.fn.stdpath("data") .. "/site") or vim.fn.expand("~/.local/share/minimal/site")
+  end
+end
 local minimal_cfg = vim.fn.stdpath("config")
 local fallback_cfg = is_win_boot and ((vim.env.LOCALAPPDATA or vim.fn.expand("~")) .. "\\minimal") or vim.fn.expand("~/.config/minimal")
 if vim.fn.isdirectory(minimal_cfg .. "/lua") == 0 and vim.fn.isdirectory(fallback_cfg .. "/lua") == 1 then

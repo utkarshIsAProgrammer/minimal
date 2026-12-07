@@ -137,6 +137,22 @@ else
   rm -rf "$STAGE/config-extract"
 fi
 
+# --- Clone plugins into bundle ---
+log "Cloning plugins..."
+SITE_DIR="$STAGE/site"
+mkdir -p "$SITE_DIR/pack/plugins/start" "$SITE_DIR/pack/plugins/opt"
+PLUGINS_DIR="$SITE_DIR/pack/plugins/start"
+OPT_PLUGINS_DIR="$SITE_DIR/pack/plugins/opt"
+clone_plugin() {
+  local repo="$1" lazy="$2" dest_base="$PLUGINS_DIR"
+  [ "$lazy" = "true" ] && dest_base="$OPT_PLUGINS_DIR"
+  local pname="${repo##*/}"
+  [ -d "$dest_base/$pname" ] && return 0
+  git clone --depth 1 "https://github.com/$repo.git" "$dest_base/$pname" 2>/dev/null || true
+}
+for p in "akinsho/bufferline.nvim" "nvim-tree/nvim-tree.lua" "nvim-tree/nvim-web-devicons"; do clone_plugin "$p" false; done
+for p in "L3MON4D3/LuaSnip" "rafamadriz/friendly-snippets" "hrsh7th/nvim-cmp" "hrsh7th/cmp-buffer" "saadparwaiz1/cmp_luasnip" "hrsh7th/cmp-nvim-lsp" "hrsh7th/cmp-nvim-lua" "hrsh7th/cmp-path" "windwp/nvim-autopairs" "mattn/emmet-vim" "stevearc/conform.nvim" "NvChad/nvim-colorizer.lua" "lukas-reineke/indent-blankline.nvim" "brenton-leighton/multiple-cursors.nvim" "neovim/nvim-lspconfig" "nvim-treesitter/nvim-treesitter" "lewis6991/gitsigns.nvim" "HiPhish/rainbow-delimiters.nvim"; do clone_plugin "$p" true; done
+
 # Ensure init.lua exists
 if [ ! -f "$STAGE/config/init.lua" ]; then
   cat > "$STAGE/config/init.lua" <<'EOF'
@@ -163,6 +179,11 @@ detect_libc() {
   echo glibc
 }
 LIBC="$(detect_libc)"
+
+# Set VIMRUNTIME so bundled nvim finds its runtime files
+for cand in "$ROOT_DIR/bin/$LIBC/share/nvim/runtime" "$ROOT_DIR/bin/glibc/share/nvim/runtime"; do
+  if [ -d "$cand" ]; then export VIMRUNTIME="$cand"; break; fi
+done
 
 # Find nvim binary
 NVIM_BIN=""
