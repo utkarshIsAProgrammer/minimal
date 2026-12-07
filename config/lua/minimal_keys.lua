@@ -361,6 +361,30 @@ local function _fallback_autopairs_setup()
     end
     return "<BS>"
   end, { expr = true, replace_keycodes = true, desc = "Delete pair (fallback)" })
+  -- Enter between pairs expands with indentation (VS Code style)
+  vim.keymap.set("i", "<CR>", function()
+    local col = vim.api.nvim_win_get_cursor(0)[2]
+    local line = vim.api.nvim_get_current_line()
+    local prev = line:sub(col, col)
+    local nxt = line:sub(col+1, col+1)
+    for o, c in pairs(pair_map) do
+      if prev == o and nxt == c then
+        local indent = line:match("^%s*") or ""
+        return "<CR>" .. indent .. "  <CR>" .. indent .. "<Up><End>"
+      end
+    end
+    return "<CR>"
+  end, { expr = true, replace_keycodes = true, desc = "Expand pair on Enter (fallback)" })
+  -- Tab jumps over closing bracket
+  vim.keymap.set("i", "<Tab>", function()
+    local col = vim.api.nvim_win_get_cursor(0)[2]
+    local line = vim.api.nvim_get_current_line()
+    local nxt = line:sub(col+1, col+1)
+    for _, c in pairs(pair_map) do
+      if nxt == c then return "<Right>" end
+    end
+    return "<Tab>"
+  end, { expr = true, replace_keycodes = true, desc = "Jump over closing pair (fallback)" })
 end
 _G._fallback_autopairs_setup = _fallback_autopairs_setup
 
@@ -3014,6 +3038,7 @@ map("n", "<leader>ws", function() if _G.workspace_switch then _G.workspace_switc
 map("n", "<leader>wl", function() if _G.workspace_list then _G.workspace_list() end end, { desc = "Workspace: List" })
 map("n", "<leader>ek", function() if _G.export_keybindings then _G.export_keybindings() end end, { desc = "Export Keybindings" })
 map("n", "<leader>ik", function() if _G.import_keybindings then _G.import_keybindings() end end, { desc = "Import Keybindings" })
+map("n", "<leader>gd", function() if _G.git_diff_this then _G.git_diff_this() end end, { desc = "Git: Diff This (split)" })
 
 
 
@@ -3135,10 +3160,13 @@ _G.snippet_picker = function()
     if not info then return end
     local body = info.body
     if type(body) == "table" then body = table.concat(body, "\n") end
-    -- simple insert (no tab stops expansion beyond text)
-    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
-    local lines = vim.split(body, "\n")
-    vim.api.nvim_put(lines, "c", true, true)
+    -- Expand with tab stops via Neovim built-in snippet engine (VS Code format)
+    local ok_snip = pcall(vim.snippet.expand, body)
+    if not ok_snip then
+      local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+      local lines = vim.split(body, "\n")
+      vim.api.nvim_put(lines, "c", true, true)
+    end
   end)
 end
 
@@ -3300,5 +3328,6 @@ _G.list_alt_shortcuts = function()
   vim.keymap.set("n", "<Esc>", function() vim.api.nvim_win_close(win, true) end, { buffer=buf, nowait=true })
 end
 vim.api.nvim_create_user_command("AltShortcuts", function() _G.list_alt_shortcuts() end, {})
+vim.api.nvim_create_user_command("OpenSettingsJson", function() if _G.open_settings_json then _G.open_settings_json() end end, {})
 
 return M

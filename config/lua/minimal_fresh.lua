@@ -1000,6 +1000,8 @@ local function build_command_list()
     { name = "Workspace: List Folders", hint = "Leader+wl", run = function() if _G.workspace_list then _G.workspace_list() end end },
     { name = "Keybindings: Export", hint = "Leader+ek", run = function() if _G.export_keybindings then _G.export_keybindings() end end },
     { name = "Keybindings: Import", hint = "Leader+ik", run = function() if _G.import_keybindings then _G.import_keybindings() end end },
+    { name = "Alt Shortcuts (sacrificed keys + fallbacks)", hint = ":AltShortcuts", run = function() if _G.list_alt_shortcuts then _G.list_alt_shortcuts() end end },
+    { name = "Settings: Open Settings JSON", hint = ":OpenSettingsJson", run = function() if _G.open_settings_json then _G.open_settings_json() end end },
     { name = "Debug: Status", hint = "", run = function() vim.cmd("DapStatus") end },
     { name = "Debug: Toggle UI", hint = "Leader+du", run = function() if _G.dapui then _G.dapui.toggle() end end },
     { name = "Git: Preview Hunk", hint = "gp", run = function() if _G.git_preview_hunk then _G.git_preview_hunk() end end },

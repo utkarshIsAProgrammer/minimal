@@ -54,3 +54,9 @@ formatting, git, debugging, terminal tabs, themes, and a visual settings UI.
 
 - `docs/migration-from-vscode.md` — migrating from VS Code.
 - `docs/keybindings-cheatsheet.md` — keybinding reference.
+
+## One-liner install
+```bash
+git clone https://github.com/<your-username>/minimal.git ~/.local/share/minimal/repo && bash ~/.local/share/minimal/repo/install.sh
+```
+The installer auto-detects and installs required dependencies (git, curl, tar, node, nvim) via your Linux package manager, downloads a pinned Neovim binary if needed, and provisions plugins/LSPs.

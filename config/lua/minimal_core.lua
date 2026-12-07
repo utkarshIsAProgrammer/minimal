@@ -260,6 +260,9 @@ vim.opt.completeopt = { "menu", "menuone", "noselect" } -- Fluent modern complet
 
 -- Lightweight persisted Editor Preferences (0-bloat defaults)
 local prefs_file = vim.fn.stdpath("state") .. "/editor_prefs.json"
+_G.open_settings_json = function()
+  vim.cmd("edit " .. vim.fn.fnameescape(prefs_file))
+end
 _G.minimal_default_prefs = {
   -- Editor
   tabSize = 2,
@@ -322,6 +325,7 @@ _G.minimal_default_prefs = {
   smoothMotion = true,
   smoothMotionStrength = "flowing", -- "subtle" | "flowing" | "instant"
   reducedMotion = false,
+  screenReaderMode = false,
   cursorVfxMode = "",
   highContrast = false,
   disableAltShortcuts = false,
@@ -445,6 +449,10 @@ _G.apply_minimal_prefs = function(opts)
     end
   end
 
+  if p.screenReaderMode == true then
+    p.reducedMotion = true
+    vim.opt.smoothscroll = false
+  end
   _G.minimal_autosave_enabled = (p.autoSave ~= "off")
   _G.spotlight_dimmer_enabled = (p.dimMenuBackdrop == true)
   -- Reset theme-derived highlights when contrast/oled toggles change

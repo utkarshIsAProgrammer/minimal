@@ -2181,6 +2181,13 @@ vim.api.nvim_create_autocmd("VimEnter", {
     set_crash_flag()
     if vim.fn.argc() == 0 then
       vim.schedule(restore_session)
+      -- First-run onboarding: show tooling detection if no prior session
+      vim.schedule(function()
+        local session_file = vim.fn.stdpath("state") .. "/last_session.json"
+        if vim.fn.filereadable(session_file) ~= 1 then
+          if _G.minimal_onboard then pcall(_G.minimal_onboard) end
+        end
+      end)
     else
       session_restored = true
     end

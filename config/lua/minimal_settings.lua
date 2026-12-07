@@ -201,8 +201,8 @@ local function build_schema()
     pref_item({
       id = "editor.modalVimMode",
       category = "Editor",
-      label = "Modal Vim Mode (Experimental)",
-      desc = "Enable a toggle (Alt+;) to enter real Neovim Normal mode with motions and commands. Default stays insert-only.",
+      label = "Modal Vim Mode",
+      desc = "Toggle (Alt+;) to enter real Neovim Normal mode with motions and commands. Default stays insert-only. Stable.",
       kind = "bool",
       pref_key = "modalVimMode",
     }),
@@ -1074,6 +1074,14 @@ local function build_schema()
       desc = "Disable all cursor/scroll animations for accessibility or minimal feel.",
       kind = "bool",
       pref_key = "reducedMotion",
+    }),
+    pref_item({
+      id = "workbench.screenReaderMode",
+      category = "Appearance",
+      label = "Screen Reader Mode",
+      desc = "Optimize UI for screen readers: disable animations, use plain text labels, avoid decorative glyphs.",
+      kind = "bool",
+      pref_key = "screenReaderMode",
     }),
     pref_item({
       id = "workbench.highContrast",

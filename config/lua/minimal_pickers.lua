@@ -823,6 +823,7 @@ _G.open_keybindings_panel = function()
     { cat = "TOOLS & FEATURES", key = "Leader + tN", desc = "Run nearest test (inline float)" },
     { cat = "TOOLS & FEATURES", key = "Leader + ek / ik", desc = "Export / import keybindings" },
     { cat = "TOOLS & FEATURES", key = "Ctrl + ,", desc = "Settings panel (toggles incl. new)" },
+    { cat = "TOOLS & FEATURES", key = ":AltShortcuts", desc = "List Alt keys + their fallbacks" },
     { type = "head", text = "MARKDOWN (.MD)" },
     { cat = "MARKDOWN (.MD)", key = "Alt + M", desc = "Heading outline jumper" },
     { cat = "MARKDOWN (.MD)", key = "Alt + P", desc = "Browser preview" },

@@ -62,3 +62,9 @@ the OS, so those grabs will win. Options:
 - Enable "Disable Alt Shortcuts" in Minimal Settings (Appearance) to skip
   registering Alt-based keybinds entirely, then rely on Ctrl/Leader alternatives.
 - Use the Leader-based and Ctrl-based equivalents listed in the cheatsheet.
+
+## OS-specific Alt key setup
+- GNOME: Settings → Keyboard → Keyboard Shortcuts → disable "Switch applications" (Alt+Tab) or remap to Super+Tab; disable "Show the run command prompt" (Alt+F2).
+- KDE: System Settings → Shortcuts → disable Alt-based window actions; remap Alt+F4 if desired.
+- Windows: Alt+Tab/Alt+F4 are reserved; use Ctrl/Leader alternatives or disable via registry/group policy (advanced).
+- After changes, enable "Disable Alt Shortcuts" in Minimal if conflicts persist, then use :AltShortcuts for fallbacks.
