@@ -236,6 +236,18 @@ vim.opt.autowriteall = false
 vim.opt.autoread = true                  -- Auto-reload external changes silently
 vim.opt.scrolloff = 8                    -- Keep cursor away from edges
 vim.opt.sidescrolloff = 8
+-- Floating panels should not keep horizontal scroll context
+_G.safe_autocmd({ "WinEnter" }, {
+  callback = function()
+    local w = vim.api.nvim_get_current_win()
+    if not vim.api.nvim_win_is_valid(w) then return end
+    local cfg = vim.api.nvim_win_get_config(w)
+    if cfg and cfg.relative and cfg.relative ~= "" then
+      pcall(function() vim.wo[w].sidescrolloff = 0 end)
+      pcall(function() vim.wo[w].scrolloff = 0 end)
+    end
+  end,
+})
 vim.opt.smoothscroll = true              -- Smooth scrolling
 vim.opt.lazyredraw = false               -- Always redraw (no visual artifacts)
 vim.opt.mousehide = false                -- Don't hide mouse while typing
