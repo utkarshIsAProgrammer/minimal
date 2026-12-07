@@ -262,7 +262,7 @@ _G.minimal_default_prefs = {
   rainbowIndentBlocks = true,
   rainbowBrackets = true,
   breadcrumbs = false,
-  stickyScope = false,
+  stickyScope = true,
   spell_in_code = false,
   spell_in_prose = true,
   -- Formatting & Editing
