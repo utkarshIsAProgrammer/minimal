@@ -150,7 +150,8 @@ cp -r /dev/null /dev/null 2>/dev/null || true
 cat > "$STAGE/minimal" <<'LAUNCHER'
 #!/usr/bin/env bash
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
 ROOT_DIR="$SCRIPT_DIR"
 export NVIM_APPNAME=minimal
 export MINIMAL_ROOT="$ROOT_DIR"
@@ -172,8 +173,8 @@ done
 
 # Try Neovide (GUI) first
 if [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -x "$ROOT_DIR/bin/neovide" ]; then
-  if ldconfig -p 2>/dev/null | grep -qi 'libGL\|libEGL\|libvulkan' || [ -f /usr/lib/libGL.so* ]; then
-    exec "$ROOT_DIR/bin/neovide" --neovim-bin "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "$@"
+  if ldconfig -p 2>/dev/null | grep -qi 'libGL\\|libEGL\\|libvulkan' || ls /usr/lib/libGL.so* >/dev/null 2>&1; then
+    exec "$ROOT_DIR/bin/neovide" --neovim-bin "$NVIM_BIN" "$@" -- -u "$ROOT_DIR/config/init.lua"
   fi
 fi
 
