@@ -174,7 +174,10 @@ done
 # Try Neovide (GUI) first
 if [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -x "$ROOT_DIR/bin/neovide" ]; then
   if ldconfig -p 2>/dev/null | grep -qi 'libGL\\|libEGL\\|libvulkan' || ls /usr/lib/libGL.so* >/dev/null 2>&1; then
-    exec "$ROOT_DIR/bin/neovide" --neovim-bin "$NVIM_BIN" "$@" -- -u "$ROOT_DIR/config/init.lua"
+    # Strip --gui flag (already GUI mode)
+    ARGS=()
+    for a in "$@"; do [ "$a" != "--gui" ] && ARGS+=("$a"); done
+    exec "$ROOT_DIR/bin/neovide" --neovim-bin "$NVIM_BIN" "${ARGS[@]}" -- -u "$ROOT_DIR/config/init.lua"
   fi
 fi
 
