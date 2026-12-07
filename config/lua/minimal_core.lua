@@ -290,6 +290,15 @@ _G.minimal_default_prefs = {
   clickableBreadcrumbs = true,
   spell_in_code = false,
   spell_in_prose = true,
+  showWhitespace = false,
+  colorColumn = "0", -- "0" off, or "80"/"100"/"120"
+  foldEnabled = false,
+  foldMethod = "indent", -- "indent" | "syntax" | "marker" | "manual"
+  foldColumn = "0", -- "0" | "1"
+  confirmUnsavedOnQuit = true,
+  autoIndent = true,
+  smartIndent = true,
+  smoothScroll = true,
   -- Formatting & Editing
   formatOnSave = true,
   autoImportsOnSave = true,
@@ -304,6 +313,10 @@ _G.minimal_default_prefs = {
   diagnosticLevel = "warn", -- "all" | "warn" | "error"
   diagnosticsInInsert = true,
   signColumn = "yes:2", -- "yes:1" | "yes:2" | "auto" | "no"
+  inlayHints = false,
+  codeLens = true,
+  semanticTokens = true,
+  completionAcceptKey = "tab", -- "tab" | "enter" | "both"
   -- Files
   autoSave = "afterDelay", -- "afterDelay" | "onFocusChange" | "off"
   autoSaveDelayMs = 1500,
@@ -317,6 +330,11 @@ _G.minimal_default_prefs = {
   explorerOpenOnSingleClick = false,
   compactIcons = true,
   showTopTabBar = true,
+  showFileIcons = true,
+  showFolderIcons = true,
+  gitBlameInline = false,
+  closeEmptyTabs = true,
+  reuseWindow = true,
   -- Terminal
   showTerminalBar = true,
   -- Appearance
@@ -331,6 +349,11 @@ _G.minimal_default_prefs = {
   disableAltShortcuts = false,
   oledBlack = false,
   instantPickerScroll = true,
+  cursorSmoothness = "flowing", -- "instant" | "subtle" | "flowing"
+  cursorTrail = true,
+  fontLigatures = true,
+  tabBarStyle = "full", -- "slim" | "full"
+  statusBarItems = "all", -- "all" | "minimal"
   cursorVfxMode = "", -- "" | "sonicboom" | "railgun" | "pixiedust" | "torpedo" | "ripple" | "wireframe"
   -- Productivity
   focusMode = false,
@@ -478,6 +501,33 @@ _G.apply_minimal_prefs = function(opts)
     pcall(vim.api.nvim_set_hl, 0, "CursorLineNr", { fg = "#ffffff", bold = true })
   end
 
+  -- Editor extras
+  vim.opt_global.list = (p.showWhitespace == true)
+  vim.opt.list = (p.showWhitespace == true)
+  vim.opt_global.listchars = { tab = "→ ", trail = "·", nbsp = "␣", space = "·", extends = "›", precedes = "‹" }
+  local cc = tostring(p.colorColumn or "0")
+  vim.opt_global.colorcolumn = (cc ~= "0" and cc ~= "" and cc ~= "nil") and cc or ""
+  vim.opt_global.foldenable = (p.foldEnabled == true)
+  vim.opt_global.foldmethod = p.foldMethod or "indent"
+  vim.opt_global.foldcolumn = tostring(p.foldColumn or "0")
+  vim.opt_global.confirm = (p.confirmUnsavedOnQuit ~= false)
+  vim.opt_global.autoindent = (p.autoIndent ~= false)
+  vim.opt_global.smartindent = (p.smartIndent ~= false)
+  vim.opt_global.smoothscroll = (p.smoothScroll ~= false)
+  _G.minimal_autosave_enabled = (p.autoSave ~= "off")
+  _G.spotlight_dimmer_enabled = (p.dimMenuBackdrop == true)
+
+  -- Intelligence extras
+  if vim.lsp and vim.lsp.inlay_hint then
+    pcall(vim.lsp.inlay_hint.enable, p.inlayHints == true)
+  end
+  vim.g.minimal_semantic_tokens = (p.semanticTokens ~= false)
+  if p.semanticTokens == false then
+    for _, client in ipairs((vim.lsp and vim.lsp.get_clients and vim.lsp.get_clients()) or {}) do
+      pcall(function() client.server_capabilities.semanticTokensProvider = nil end)
+    end
+  end
+
   if _G.apply_focus_mode then pcall(_G.apply_focus_mode, p.focusMode == true) end
   if _G.apply_zen_dim then pcall(_G.apply_zen_dim, p.zenDim == true) end
   if vim.g.neovide then
@@ -489,6 +539,18 @@ _G.apply_minimal_prefs = function(opts)
       if not is_win or op < 0.999 then
         vim.g.neovide_opacity = op
       end
+      local smooth = (p.cursorSmoothness or "flowing")
+      if smooth == "instant" then
+        vim.g.neovide_cursor_animation_length = 0
+        vim.g.neovide_cursor_trail_size = 0
+      elseif smooth == "subtle" then
+        vim.g.neovide_cursor_animation_length = 0.06
+        vim.g.neovide_cursor_trail_size = 0.2
+      else
+        vim.g.neovide_cursor_animation_length = 0.12
+        vim.g.neovide_cursor_trail_size = 0.35
+      end
+      vim.g.neovide_cursor_vfx_mode = (p.cursorTrail == false) and "" or (p.cursorVfxMode or "")
     end)
     if _G.apply_neovide_instant_settings then
       pcall(_G.apply_neovide_instant_settings)
@@ -510,7 +572,15 @@ _G.apply_minimal_prefs = function(opts)
           vim.wo[w].signcolumn = p.signColumn or "yes:1"
           vim.wo[w].scrolloff = math.max(0, math.min(20, tonumber(p.scrollOff) or 2))
           vim.wo[w].wrap = (not vim.b[b].minimal_large_file) and (p.wrap ~= false)
+          vim.wo[w].list = (p.showWhitespace == true)
+          vim.wo[w].colorcolumn = (tostring(p.colorColumn or "0") ~= "0" and tostring(p.colorColumn or "") ~= "") and tostring(p.colorColumn) or ""
+          vim.wo[w].foldenable = (p.foldEnabled == true)
+          vim.wo[w].foldmethod = p.foldMethod or "indent"
+          vim.wo[w].foldcolumn = tostring(p.foldColumn or "0")
+          vim.wo[w].smoothscroll = (p.smoothScroll ~= false)
           vim.bo[b].fixeol = (p.insertFinalNewline ~= false)
+          vim.bo[b].autoindent = (p.autoIndent ~= false)
+          vim.bo[b].smartindent = (p.smartIndent ~= false)
           if opts.apply_indent_open then
             if p.detectIndentation == false then
               vim.bo[b].tabstop = ts

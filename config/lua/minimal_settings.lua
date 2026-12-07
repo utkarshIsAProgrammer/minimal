@@ -1132,6 +1132,37 @@ local function build_schema()
       },
       pref_key = "cursorVfxMode",
     }),
+
+    -- Editor extras
+    pref_item({ id = "editor.showWhitespace", category = "Editor", label = "Show Whitespace", desc = "Render spaces, tabs, and trailing spaces visibly.", kind = "bool", pref_key = "showWhitespace" }),
+    pref_item({ id = "editor.colorColumn", category = "Editor", label = "Color Column", desc = "Highlight a column (0 disables).", kind = "enum", options = { { value = "0", label = "Off" }, { value = "80", label = "80" }, { value = "100", label = "100" }, { value = "120", label = "120" } }, pref_key = "colorColumn" }),
+    pref_item({ id = "editor.foldEnabled", category = "Editor", label = "Enable Folding", desc = "Allow collapsing code regions.", kind = "bool", pref_key = "foldEnabled" }),
+    pref_item({ id = "editor.foldMethod", category = "Editor", label = "Fold Method", desc = "How folds are detected.", kind = "enum", options = { { value = "indent", label = "Indent" }, { value = "syntax", label = "Syntax" }, { value = "marker", label = "Marker" }, { value = "manual", label = "Manual" } }, pref_key = "foldMethod" }),
+    pref_item({ id = "editor.foldColumn", category = "Editor", label = "Fold Column", desc = "Show fold indicators in gutter.", kind = "enum", options = { { value = "0", label = "Off" }, { value = "1", label = "On" } }, pref_key = "foldColumn" }),
+    pref_item({ id = "editor.confirmUnsavedOnQuit", category = "Editor", label = "Confirm Unsaved on Quit", desc = "Prompt before closing with unsaved changes.", kind = "bool", pref_key = "confirmUnsavedOnQuit" }),
+    pref_item({ id = "editor.autoIndent", category = "Editor", label = "Auto Indent", desc = "Indent new lines automatically.", kind = "bool", pref_key = "autoIndent" }),
+    pref_item({ id = "editor.smartIndent", category = "Editor", label = "Smart Indent", desc = "Context-aware indentation for code.", kind = "bool", pref_key = "smartIndent" }),
+    pref_item({ id = "editor.smoothScroll", category = "Editor", label = "Smooth Scroll", desc = "Animate scrolling instead of jumping.", kind = "bool", pref_key = "smoothScroll" }),
+
+    -- Intelligence extras
+    pref_item({ id = "intelligence.inlayHints", category = "Intelligence", label = "Inlay Hints", desc = "Show inline type/parameter hints from LSP.", kind = "bool", pref_key = "inlayHints" }),
+    pref_item({ id = "intelligence.codeLens", category = "Intelligence", label = "Code Lens", desc = "Show actionable inline references/run tests.", kind = "bool", pref_key = "codeLens" }),
+    pref_item({ id = "intelligence.semanticTokens", category = "Intelligence", label = "Semantic Tokens", desc = "Use LSP semantic highlighting.", kind = "bool", pref_key = "semanticTokens" }),
+    pref_item({ id = "intelligence.completionAcceptKey", category = "Intelligence", label = "Completion Accept Key", desc = "How to accept a completion.", kind = "enum", options = { { value = "tab", label = "Tab" }, { value = "enter", label = "Enter" }, { value = "both", label = "Both" } }, pref_key = "completionAcceptKey" }),
+
+    -- Explorer & Tabs extras
+    pref_item({ id = "explorer.showFileIcons", category = "Explorer", label = "Show File Icons", desc = "Display file type icons in explorer.", kind = "bool", pref_key = "showFileIcons" }),
+    pref_item({ id = "explorer.showFolderIcons", category = "Explorer", label = "Show Folder Icons", desc = "Display folder icons in explorer.", kind = "bool", pref_key = "showFolderIcons" }),
+    pref_item({ id = "explorer.gitBlameInline", category = "Explorer", label = "Inline Git Blame", desc = "Show last commit author inline.", kind = "bool", pref_key = "gitBlameInline" }),
+    pref_item({ id = "explorer.closeEmptyTabs", category = "Explorer", label = "Close Empty Tabs", desc = "Close tab when its buffer is deleted.", kind = "bool", pref_key = "closeEmptyTabs" }),
+    pref_item({ id = "explorer.reuseWindow", category = "Explorer", label = "Reuse Window", desc = "Open files in existing empty window.", kind = "bool", pref_key = "reuseWindow" }),
+
+    -- Appearance extras
+    pref_item({ id = "appearance.cursorSmoothness", category = "Appearance", label = "Cursor Smoothness", desc = "Neovide cursor animation style.", kind = "enum", options = { { value = "instant", label = "Instant" }, { value = "subtle", label = "Subtle" }, { value = "flowing", label = "Flowing" } }, pref_key = "cursorSmoothness" }),
+    pref_item({ id = "appearance.cursorTrail", category = "Appearance", label = "Cursor Trail VFX", desc = "Enable cursor visual effects.", kind = "bool", pref_key = "cursorTrail" }),
+    pref_item({ id = "appearance.fontLigatures", category = "Appearance", label = "Font Ligatures", desc = "Enable programming ligatures if font supports.", kind = "bool", pref_key = "fontLigatures" }),
+    pref_item({ id = "appearance.tabBarStyle", category = "Appearance", label = "Tab Bar Style", desc = "Slim or full tab bar.", kind = "enum", options = { { value = "slim", label = "Slim" }, { value = "full", label = "Full" } }, pref_key = "tabBarStyle" }),
+    pref_item({ id = "appearance.statusBarItems", category = "Appearance", label = "Status Bar Items", desc = "Show all or minimal status items.", kind = "enum", options = { { value = "all", label = "All" }, { value = "minimal", label = "Minimal" } }, pref_key = "statusBarItems" }),
   }
 end
 

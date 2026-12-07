@@ -165,7 +165,7 @@ _G.ensure_gitsigns = function()
       word_diff = false,
       watch_gitdir = { interval = 1000, follow_files = true },
       attach_to_untracked = true,
-      current_line_blame = false,
+      current_line_blame = ((_G.minimal_prefs or {}).gitBlameInline == true),
       preview_config = {
         border = "rounded",
         style = "minimal",
@@ -958,8 +958,8 @@ _G.ensure_ui_chrome = function()
         padding = sb_cfg.icon_padding or " ",
         symlink_arrow = " 󰁔 ",
         show = {
-          file = true,
-          folder = true,
+          file = ((_G.minimal_prefs or {}).showFileIcons ~= false),
+          folder = ((_G.minimal_prefs or {}).showFolderIcons ~= false),
           folder_arrow = (chev.id ~= "hidden"),
           git = git_opt.show,
           modified = true,
@@ -1463,10 +1463,10 @@ if ok_bufferline then
           local icon, hl = d.get_icon(fname, ext, { default = true })
           return icon, hl or "DevIconDefault"
         end,
-        show_buffer_icons = true,
-        show_buffer_close_icons = true,
+        show_buffer_icons = ((_G.minimal_prefs or {}).showFileIcons ~= false),
+        show_buffer_close_icons = ((_G.minimal_prefs or {}).showTopTabBar ~= false),
         show_close_icon = false,
-        show_tab_indicators = true,
+        show_tab_indicators = ((_G.minimal_prefs or {}).tabBarStyle ~= "slim"),
         persist_buffer_sort = true,
         separator_style = "none",
         enforce_regular_tabs = false,
