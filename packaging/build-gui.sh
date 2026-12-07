@@ -71,6 +71,3 @@ mkdir -p "$OUTDIR"
 cd "$WORK"
 tar -czf "$OUTDIR/minimal-gui-$VERSION-linux-$ARCH.tar.gz" "minimal-gui-$VERSION-linux-$ARCH"
 echo "Built: $OUTDIR/minimal-gui-$VERSION-linux-$ARCH.tar.gz"
-EOF
-chmod +x ~/.local/share/minimal/repo/packaging/build-gui.sh
-echo done
