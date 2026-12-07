@@ -2595,7 +2595,7 @@ _G.open_keybindings_editor = function()
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " Keybindings Editor ",
+    title = " Keybindings Editor (Enter=edit r=reset R=reset-all) ",
     title_pos = "center",
     zindex = 55,
   })
@@ -2672,6 +2672,19 @@ _G.open_keybindings_editor = function()
     for _, op in ipairs(hl_ops) do
       pcall(vim.api.nvim_buf_add_highlight, buf, -1, op.group, op.line, op.s, op.e)
     end
+
+    -- keep cursor on a real entry row so the selection highlight is visible
+    pcall(function()
+      local c = vim.api.nvim_win_get_cursor(win)
+      if c[1] <= 2 then
+        for ln = 3, #lines do
+          if index_map[ln] then
+            vim.api.nvim_win_set_cursor(win, { ln, 0 })
+            break
+          end
+        end
+      end
+    end)
   end
 
   if _G.make_searchbar then
@@ -2742,6 +2755,29 @@ _G.open_keybindings_editor = function()
       vim.keymap.set("i", "<BS>", "<BS>", { buffer = ibuf, nowait = true, silent = true })
       vim.keymap.set("i", "<Del>", "<Del>", { buffer = ibuf, nowait = true, silent = true })
       vim.keymap.set({ "i", "n", "s" }, "<CR>", commit, { buffer = ibuf, nowait = true, silent = true })
+      -- Allow Left/Right/Home/End navigation out of Select mode into Insert mode (like sidebar rename)
+      vim.keymap.set("s", "<Left>", function()
+        vim.cmd("stopinsert")
+        vim.api.nvim_win_set_cursor(iwin, { 1, 0 })
+        vim.cmd("startinsert")
+      end, { buffer = ibuf, nowait = true })
+      vim.keymap.set("s", "<Right>", function()
+        local l = vim.api.nvim_buf_get_lines(ibuf, 0, 1, false)[1] or ""
+        vim.cmd("stopinsert")
+        vim.api.nvim_win_set_cursor(iwin, { 1, #l })
+        vim.cmd("startinsert")
+      end, { buffer = ibuf, nowait = true })
+      vim.keymap.set("s", "<Home>", function()
+        vim.cmd("stopinsert")
+        vim.api.nvim_win_set_cursor(iwin, { 1, 0 })
+        vim.cmd("startinsert")
+      end, { buffer = ibuf, nowait = true })
+      vim.keymap.set("s", "<End>", function()
+        local l = vim.api.nvim_buf_get_lines(ibuf, 0, 1, false)[1] or ""
+        vim.cmd("stopinsert")
+        vim.api.nvim_win_set_cursor(iwin, { 1, #l })
+        vim.cmd("startinsert")
+      end, { buffer = ibuf, nowait = true })
       vim.keymap.set({ "i", "n", "s" }, "<Esc>", function() close_input(); render() end, { buffer = ibuf, nowait = true, silent = true })
       vim.cmd("startinsert")
   end
@@ -2779,6 +2815,12 @@ _G.open_keybindings_editor = function()
   vim.keymap.set("n", "<Esc>", close_panel, { buffer = buf, nowait = true, silent = true })
   vim.keymap.set("n", "<CR>", rebind_current, { buffer = buf, nowait = true, silent = true })
   vim.keymap.set("n", "r", reset_current, { buffer = buf, nowait = true, silent = true })
+  vim.keymap.set("n", "R", function()
+    _G.keybind_overrides = {}
+    save_keybind_overrides()
+    vim.notify("All keybind overrides cleared. Restart to restore defaults.", vim.log.levels.INFO)
+    render()
+  end, { buffer = buf, nowait = true, silent = true })
 
   render()
 end
