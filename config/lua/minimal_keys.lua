@@ -2731,7 +2731,7 @@ _G.open_keybindings_editor = function()
 
     local width = math.max(24, #e.lhs + 6)
     local prev_guicursor = vim.o.guicursor
-    vim.o.guicursor = "n-v-c:block,i-ci-ve:ver25,r-cr:hor20,o:hor50,s:ver25,a:blinkwait700-blinkoff400-blinkon250-Cursor/lCursor,sm:block-blinkwait175-blinkoff150-blinkon175"
+    vim.o.guicursor = "n-v-c:block,i-ci-ve:ver25,r-cr:hor20,o:hor50,v:ver25,a:blinkwait700-blinkoff400-blinkon250-Cursor/lCursor,sm:block-blinkwait175-blinkoff150-blinkon175"
     local float_win = vim.api.nvim_open_win(buf, true, {
       relative = "win",
       win = parent_win,
