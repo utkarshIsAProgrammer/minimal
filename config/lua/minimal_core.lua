@@ -179,19 +179,14 @@ _G.minimal_tree_sort = {
 -- 1. General Editor Behavior & Layout
 local is_win = (vim.fn.has("win32") == 1)
 if is_win then
-  if vim.fn.executable("pwsh") == 1 then
-    vim.opt.shell = "pwsh.exe"
-    vim.opt.shellcmdflag = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -Command"
-    vim.opt.shellquote = ""
-    vim.opt.shellxquote = ""
-  elseif vim.fn.executable("powershell") == 1 then
-    vim.opt.shell = "powershell.exe"
-    vim.opt.shellcmdflag = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -Command"
-    vim.opt.shellquote = ""
-    vim.opt.shellxquote = ""
-  else
-    vim.opt.shell = "cmd.exe"
-  end
+  -- cmd.exe with Neovim's Windows defaults. PowerShell costs ~450 ms per
+  -- spawn (measured) and mangles POSIX-style strings such as "2>/dev/null",
+  -- so every shell-backed action (git probes, :!, formatters) stalled.
+  vim.opt.shell = "cmd.exe"
+  vim.opt.shellcmdflag = "/s /c"
+  vim.opt.shellquote = ""
+  vim.opt.shellxquote = '"'
+  vim.opt.shellredir = ">%s 2>&1"
 else
   vim.opt.shell = "/bin/bash"              -- Force standard Bash shell instead of parent terminal shell (e.g. Zsh/Kitty)
 end
@@ -487,7 +482,13 @@ _G.apply_minimal_prefs = function(opts)
   if _G.apply_zen_dim then pcall(_G.apply_zen_dim, p.zenDim == true) end
   if vim.g.neovide then
     pcall(function()
-      vim.g.neovide_opacity = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 0.78))
+      local op = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 1.0))
+      -- On Windows, enabling the transparency pipeline (even at 1.0) makes
+      -- Neovide composite through a layered surface, which is markedly slower.
+      -- Only switch it on when the user actually asked for translucency.
+      if not is_win or op < 0.999 then
+        vim.g.neovide_opacity = op
+      end
     end)
     if _G.apply_neovide_instant_settings then
       pcall(_G.apply_neovide_instant_settings)
@@ -1696,8 +1697,8 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_cursor_animate_in_insert_mode = true
     vim.g.neovide_cursor_animate_command_line = true
     vim.g.neovide_scroll_animation_length = subtle and 0.09 or 0.18
-    vim.g.neovide_scroll_animation_far_lines = subtle and 30 or 9999
-    vim.g.neovide_position_animation_length = subtle and 0.08 or 0.15
+    vim.g.neovide_scroll_animation_far_lines = subtle and 30 or (is_win and 30 or 9999)
+    vim.g.neovide_position_animation_length = is_win and 0 or (subtle and 0.08 or 0.15)
     vim.g.neovide_hide_mouse_when_typing = false
   end
 end
@@ -1706,7 +1707,10 @@ if vim.g.neovide then
   _G.apply_neovide_instant_settings()
 
   -- Window padding & Frosted glass opacity (frosted transparency showing blurred wallpaper)
-  vim.g.neovide_opacity = (_G.minimal_prefs and tonumber(_G.minimal_prefs.neovideOpacity)) or 0.78
+  local _op = (_G.minimal_prefs and tonumber(_G.minimal_prefs.neovideOpacity)) or 1.0
+  if not is_win or _op < 0.999 then
+    vim.g.neovide_opacity = _op
+  end
   vim.g.neovide_padding_top = 8
   vim.g.neovide_padding_bottom = 2
   vim.g.neovide_padding_left = 10
@@ -1714,13 +1718,20 @@ if vim.g.neovide then
 
   -- Remember window position
   vim.g.neovide_remember_window_size = true
+
+  -- Windows: keep the GUI responsive. Long cursor/position animations and
+  -- blur/transparency are markedly more expensive on Win32/D3D than on Wayland.
+  if is_win then
+    vim.g.neovide_cursor_animation_length = math.min(tonumber(vim.g.neovide_cursor_animation_length) or 0.12, 0.12)
+    vim.g.neovide_scroll_animation_far_lines = math.min(tonumber(vim.g.neovide_scroll_animation_far_lines) or 30, 30)
+  end
 end
 
 pcall(_G.apply_minimal_prefs)
 
 -- In-editor health check (mirrors install.sh --check)
 _G.run_minimal_check = function()
-  local data_dir = vim.fn.expand("~/.local/share/minimal")
+  local data_dir = is_win and vim.fn.stdpath("data") or vim.fn.expand("~/.local/share/minimal")
   local start_dir = data_dir .. "/site/pack/plugins/start"
   local opt_dir = data_dir .. "/site/pack/plugins/opt"
   local expected = {
@@ -1780,7 +1791,7 @@ vim.api.nvim_create_user_command("Grep", function(opts) _G.run_project_grep(opts
 
 -- One-click update (git pull + redeploy config)
 _G.run_minimal_update = function()
-  local install_dir = vim.fn.expand("~/.local/share/minimal/repo")
+  local install_dir = is_win and (vim.fn.stdpath("data") .. "/repo") or vim.fn.expand("~/.local/share/minimal/repo")
   if vim.fn.isdirectory(install_dir .. "/.git") == 0 then
     vim.notify("Minimal repo not found at " .. install_dir, vim.log.levels.WARN)
     return
@@ -1837,7 +1848,7 @@ vim.api.nvim_create_user_command("Bookmarks", function() _G.open_bookmarks_picke
 
 -- Minimal profile (startup timing)
 _G.run_minimal_profile = function()
-  local log = "/tmp/minimal-startup.log"
+  local log = vim.fn.stdpath("cache") .. "/minimal-startup.log"
   vim.notify("Run: NVIM_APPNAME=minimal nvim --startuptime " .. log .. " then open " .. log .. " for breakdown.", vim.log.levels.INFO)
 end
 vim.api.nvim_create_user_command("MinimalProfile", function() _G.run_minimal_profile() end, {})
@@ -1859,7 +1870,7 @@ vim.api.nvim_create_user_command("Keymaps", function() _G.show_keymaps() end, {}
 
 -- Enhanced profile
 _G.run_minimal_profile = function()
-  local log = "/tmp/minimal-startup.log"
+  local log = vim.fn.stdpath("cache") .. "/minimal-startup.log"
   vim.fn.jobstart({ "nvim", "--headless", "--startuptime", log, "-c", "qall!" }, {
     env = { NVIM_APPNAME = "minimal" },
     on_exit = function()
@@ -2123,7 +2134,13 @@ _G.safe_autocmd({ "BufReadPre", "BufNewFile", "InsertEnter" }, {
         end
       end
     end
-    bootstrap_lsp_once()
+    -- Spawning LSP clients (node/pyright/analysis processes) is slow on
+    -- Windows; run it after the keypress is handled so `i` feels instant.
+    if is_win then
+      vim.schedule(bootstrap_lsp_once)
+    else
+      bootstrap_lsp_once()
+    end
   end,
 })
 
@@ -2139,7 +2156,10 @@ _G.safe_autocmd("FileType", {
 })
 
 -- FILE WATCHER: reload buffers changed on disk (VS Code-like)
-vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "CursorHoldI" }, {
+-- On Windows, checktime on CursorHold/CursorHoldI is very expensive inside
+-- OneDrive/Dropbox folders (each pause re-stats cloud placeholders and can
+-- stall for seconds), so Windows only checks on focus/buffer switches.
+vim.api.nvim_create_autocmd(is_win and { "FocusGained", "BufEnter" } or { "FocusGained", "BufEnter", "CursorHold", "CursorHoldI" }, {
   callback = function()
     if vim.fn.getcmdwintype() == "" then
       vim.cmd("checktime")

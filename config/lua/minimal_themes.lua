@@ -927,13 +927,48 @@ function FontEngine.save_config(cfg)
   pcall(vim.fn.writefile, { ed.family }, FontEngine.legacy_file)
 end
 
+-- Windows: the shipped default (CaskaydiaCove Nerd Font) is often not
+-- installed, and the font picker can hand back a proportional system face
+-- (Arial Black, Segoe UI, ...). Either way icons lose their glyphs and the
+-- grid misaligns, so snap to an installed monospace/Nerd face before applying.
+function FontEngine.sanitize_family(fam)
+  if vim.fn.has("win32") ~= 1 then return fam end
+  fam = tostring(fam or "")
+  if fam == "" then return fam end
+  local installed = FontEngine.get_installed_fonts() or {}
+  local by_lower = {}
+  for _, f in ipairs(installed) do by_lower[f:lower()] = f end
+  local base = vim.trim(fam:match("^%s*([^,]*)") or fam)
+  local looks_mono = base:lower():find("nerd", 1, true) or base:lower():find("nfm", 1, true)
+    or base:lower():match(" nf$") or base:lower():find("mono", 1, true)
+    or base:lower():find("code", 1, true) or base:lower():find("consolas", 1, true)
+  if by_lower[base:lower()] and looks_mono then return fam end
+  for _, p in ipairs({
+    "caskaydiacove nerd font mono", "caskaydiacove nerd font",
+    "jetbrainsmono nfm", "jetbrainsmono nf",
+    "firacode nerd font mono", "hack nerd font mono",
+    "cascadia mono", "consolas",
+  }) do
+    if by_lower[p] then return by_lower[p] end
+  end
+  for _, f in ipairs(installed) do
+    local l = f:lower()
+    if l:find("nerd", 1, true) or l:match(" nfm$") or l:match(" nf$") then return f end
+  end
+  return fam
+end
+
 function FontEngine.apply_config(cfg)
   if not cfg then return end
   local ed = cfg.editor or cfg
   if ed and ed.family and ed.family ~= "" then
-    local fam = ed.family
+    local fam = FontEngine.sanitize_family(ed.family)
     local compact_icons = (_G.minimal_prefs == nil or _G.minimal_prefs.compactIcons ~= false)
-    if compact_icons then
+    if vim.fn.has("win32") == 1 then
+      -- Keep only the resolved family on Windows: appending families that are
+      -- not installed makes the GUI log fallbacks and re-shape glyphs.
+      fam = vim.trim((fam:match("^%s*([^,]*)") or fam))
+    elseif compact_icons then
       fam = fam:gsub("Nerd Font Propo", "Nerd Font Mono"):gsub("NFP", "NFM")
       if not fam:lower():find("nerd") and not fam:lower():find("nf") then
         fam = fam .. ",CaskaydiaCove Nerd Font Mono,BlexMono Nerd Font Mono,JetBrainsMono Nerd Font Mono"

@@ -60,6 +60,10 @@ goto :parse_args
 
 :after_parse
 
+REM Launched from the Desktop/Start Menu shortcut the working directory is the
+REM launcher folder; start in the user profile instead of opening minimal-bin.
+if /i "%CD%"=="%LOCALAPPDATA%\minimal-bin" cd /d "%USERPROFILE%"
+
 REM Forward file opens if invoked inside Minimal's integrated terminal drawer
 if defined NVIM (
   if not defined REMAINING (

@@ -142,9 +142,19 @@ local function ensure_treesitter_configured()
   return true
 end
 
+local function has_c_toolchain()
+  for _, cc in ipairs({ "zig", "gcc", "clang", "cc", "cl" }) do
+    if vim.fn.executable(cc) == 1 then return true end
+  end
+  return false
+end
+
 local function maybe_install_treesitter_parser(ft)
   if not ft or ft == "" then return end
   if vim.fn.executable("tree-sitter") ~= 1 then return end
+  -- nvim-treesitter ships parser sources only. Without a C toolchain the build
+  -- always fails, and each attempt clones a repo and stalls the editor, so skip.
+  if not has_c_toolchain() then return end
   local lang = vim.treesitter.language.get_lang(ft) or ft
   if not lang or lang == "" or ts_install_attempted[lang] then return end
   ts_install_attempted[lang] = true
@@ -214,6 +224,10 @@ vim.api.nvim_create_user_command("TSInstallLang", function(opts)
   end
   if vim.fn.executable("tree-sitter") ~= 1 then
     vim.notify("tree-sitter CLI is required to compile parsers", vim.log.levels.WARN)
+    return
+  end
+  if not has_c_toolchain() then
+    vim.notify("A C compiler (zig, clang or gcc) is required to build Tree-sitter parsers (e.g. winget install zig.zig)", vim.log.levels.WARN)
     return
   end
   local ok_ts, ts = pcall(require, "nvim-treesitter")

@@ -7,6 +7,53 @@ if vim.loader then
   vim.loader.enable()
 end
 
+-- Apply the saved GUI font before the UI is created. Neovide otherwise starts
+-- with the generic "monospace" family (which does not exist on Windows), skips
+-- it, and then re-shapes the whole grid when the config applies the font later
+-- — that shows up as distorted text and a slow, redraw-heavy startup.
+do
+  -- Applied unconditionally: Neovide's `g:neovide` flag is only set once the UI
+  -- attaches, which is later than this file, so a `vim.g.neovide` guard here
+  -- never fires and the GUI keeps rendering with its own default font.
+  pcall(function()
+    local cfg_file = vim.fn.stdpath("state") .. "/font_config.json"
+    if vim.fn.filereadable(cfg_file) == 1 then
+      local ok, data = pcall(function()
+        return vim.json.decode(table.concat(vim.fn.readfile(cfg_file), "\n"))
+      end)
+      local ed = ok and type(data) == "table" and data.editor or nil
+      if ed and type(ed.family) == "string" and ed.family ~= "" then
+        local family = ed.family
+        if vim.fn.has("win32") == 1 then
+          -- Drop stale/uninstalled families (e.g. CaskaydiaCove on a machine
+          -- that only has JetBrainsMono) so the GUI never falls back mid-grid.
+          family = vim.trim((family:match("^%s*([^,]*)") or family))
+          local installed = {}
+          local cache = vim.fn.stdpath("state") .. "/font_cache.json"
+          if vim.fn.filereadable(cache) == 1 then
+            local ok_c, list = pcall(function()
+              return vim.json.decode(table.concat(vim.fn.readfile(cache), "\n"))
+            end)
+            if ok_c and type(list) == "table" then
+              for _, f in ipairs(list) do installed[f:lower()] = f end
+            end
+          end
+          if next(installed) and not installed[family:lower()] then
+            for _, pref in ipairs({ "jetbrainsmono nfm", "jetbrainsmono nf", "caskaydiacove nerd font mono", "cascadia mono", "consolas" }) do
+              if installed[pref] then family = installed[pref] break end
+            end
+          end
+        end
+        local font_str = family .. ":h" .. tostring(ed.size or "11.5")
+        if ed.bold == true or ed.weight == "bold" then
+          font_str = font_str .. ":b"
+        end
+        vim.o.guifont = font_str
+      end
+    end
+  end)
+end
+
 -- Ensure standard local bin directories are in PATH for LSPs and formatters
 do
   local is_win = (vim.fn.has("win32") == 1)

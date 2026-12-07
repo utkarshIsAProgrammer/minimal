@@ -2347,7 +2347,7 @@ map({ "i", "n", "v", "s" }, "<M-;>", function() if _G.toggle_vim_mode then _G.to
 map({ "i", "n", "v", "s" }, "<A-;>", function() if _G.toggle_vim_mode then _G.toggle_vim_mode() end end, { desc = "Toggle Vim Mode" })
 
 -- =============================================================================
--- EXHAUSTIVE KEYBOARD SAFETY FOR 15.6" LAPTOPS (deferred 5ms after paint)
+-- EXHAUSTIVE KEYBOARD SAFETY FOR 15.6" LAPTOPS (deferred after first paint)
 -- =============================================================================
 vim.defer_fn(function()
   local function block_if_unmapped(modes, lhs)
@@ -2472,7 +2472,7 @@ vim.defer_fn(function()
   for _, hk in ipairs(stray_hardware_keys) do
     map({ "i", "n", "v", "s" }, hk, "<nop>")
   end
-end, 5)
+end, 200)
 
 -- 7. Smooth Scroll Navigation on Ctrl+Up / Ctrl+Down (mode-safe: never inserts ^O or breaks selection)
 map("i", "<C-Up>", "<C-o><C-y>", { desc = "Scroll Viewport Up" })

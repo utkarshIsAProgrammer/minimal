@@ -1368,15 +1368,38 @@ if ok_bufferline then
     }
   end
 
+  -- Git header probe without a shell: list-form runs git directly instead of
+  -- spawning cmd/PowerShell (~450 ms per spawn on Windows), and the result is
+  -- cached per directory since this runs on every buffer/focus change.
+  local git_header_cache = {}
+  local git_cache_ttl = (vim.fn.has("win32") == 1) and 10 or 0
+  local function git_header_info(cwd)
+    local hit = git_header_cache[cwd]
+    if hit and git_cache_ttl > 0 and (os.time() - (hit.t or 0)) < git_cache_ttl then return hit end
+    local info = { is_git = false, branch = "", t = os.time() }
+    local ok, out = pcall(vim.fn.systemlist, { "git", "-C", cwd, "rev-parse", "--is-inside-work-tree" })
+    if ok and out and out[1] and vim.trim(out[1]) == "true" then
+      info.is_git = true
+      local ok_b, br = pcall(vim.fn.systemlist, { "git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD" })
+      if ok_b and br and br[1] then info.branch = vim.trim(br[1]) end
+    end
+    -- Linux keeps probing on every refresh (TTL 0); Windows reuses the result
+    -- because spawning a process there is an order of magnitude slower.
+    git_header_cache[cwd] = info
+    return info
+  end
+  _G.invalidate_git_header_cache = function() git_header_cache = {} end
+
   _G.sidebar_header_text = function()
     local cwd = vim.fn.getcwd()
     local name = vim.fn.fnamemodify(cwd, ":t")
     if name == "" or name == "/" then name = cwd end
 
     local branch = ""
-    local is_git = (vim.fn.system("git -C " .. vim.fn.shellescape(cwd) .. " rev-parse --is-inside-work-tree 2>/dev/null") or ""):match("true")
+    local git_info = git_header_info(cwd)
+    local is_git = git_info.is_git
     if is_git then
-      local ok, result = pcall(vim.fn.system, "git -C " .. vim.fn.shellescape(cwd) .. " rev-parse --abbrev-ref HEAD 2>/dev/null")
+      local ok, result = true, git_info.branch
       if ok and result and result ~= "" then
         branch = "   " .. vim.trim(result)
       end
@@ -1470,9 +1493,9 @@ if ok_bufferline then
 
   _G.refresh_sidebar_header = function()
     _G.setup_bufferline_with_header(_G.sidebar_header_text())
-    -- Git-colored header when inside a repo
+    -- Git-colored header when inside a repo (cached, shell-free)
     local cwd = vim.fn.getcwd()
-    local is_git = (vim.fn.system("git -C " .. vim.fn.shellescape(cwd) .. " rev-parse --is-inside-work-tree 2>/dev/null") or ""):match("true")
+    local is_git = git_header_info(cwd).is_git
     local fg = is_git and ((vim.o.background == "light") and "#2f7d4f" or "#7ee787") or ((vim.o.background == "light") and "#2c313c" or "#ffffff")
     pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = fg, bold = true })
   end
@@ -1482,7 +1505,10 @@ if ok_bufferline then
   -- Refresh sidebar header (cwd basename + git branch) on directory/focus changes
   local header_refresh_timer = nil
   vim.api.nvim_create_autocmd({ "DirChanged", "VimEnter", "BufEnter", "FocusGained" }, {
-    callback = function()
+    callback = function(args)
+      if args and args.event == "DirChanged" and _G.invalidate_git_header_cache then
+        _G.invalidate_git_header_cache()
+      end
       if header_refresh_timer then
         pcall(function() header_refresh_timer:stop(); header_refresh_timer:close() end)
       end
