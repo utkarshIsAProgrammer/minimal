@@ -680,6 +680,11 @@ _G.new_terminal = function()
         "HISTFILE=" .. bash_hist,
         "TERM=xterm-256color",
         "COLORTERM=truecolor",
+        "GIT_CONFIG_COUNT=1",
+        "GIT_CONFIG_KEY_0=color.ui",
+        "GIT_CONFIG_VALUE_0=always",
+        "GIT_PAGER=less -FRX",
+        "PAGER=less -FRX",
         "HYDE_ACTIVATED=1",
         "/bin/bash", "--rcfile", rc_file, "-i",
       }

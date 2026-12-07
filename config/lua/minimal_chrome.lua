@@ -1472,6 +1472,15 @@ if ok_bufferline then
         enforce_regular_tabs = false,
         always_show_bufferline = true,
         auto_toggle_bufferline = false,
+        custom_filter = function(buf_number)
+          local ft = vim.bo[buf_number].filetype
+          local bt = vim.bo[buf_number].buftype
+          if ft == "NvimTree" or ft == "minimal_home" or bt == "terminal" then return false end
+          if vim.b[buf_number].is_picker or vim.b[buf_number].is_homescreen then return false end
+          local name = vim.api.nvim_buf_get_name(buf_number)
+          if name:match("NvimTree_") then return false end
+          return true
+        end,
         hover = {
           enabled = true,
           delay = 200,
