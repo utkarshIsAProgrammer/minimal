@@ -2730,6 +2730,8 @@ _G.open_keybindings_editor = function()
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { e.lhs })
 
     local width = math.max(24, #e.lhs + 6)
+    local prev_guicursor = vim.o.guicursor
+    vim.o.guicursor = "n-v-c:block,i-ci-ve:ver25,r-cr:hor20,o:hor50,s:ver25,a:blinkwait700-blinkoff400-blinkon250-Cursor/lCursor,sm:block-blinkwait175-blinkoff150-blinkon175"
     local float_win = vim.api.nvim_open_win(buf, true, {
       relative = "win",
       win = parent_win,
@@ -2748,6 +2750,7 @@ _G.open_keybindings_editor = function()
 
     local function commit_rebind()
       local text = vim.trim(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or "")
+      vim.o.guicursor = prev_guicursor
       pcall(vim.api.nvim_win_close, float_win, true)
       if parent_win and vim.api.nvim_win_is_valid(parent_win) then
         vim.api.nvim_set_current_win(parent_win)
@@ -2770,6 +2773,7 @@ _G.open_keybindings_editor = function()
     end
 
     local function cancel_rebind()
+      vim.o.guicursor = prev_guicursor
       pcall(vim.api.nvim_win_close, float_win, true)
       if parent_win and vim.api.nvim_win_is_valid(parent_win) then
         vim.api.nvim_set_current_win(parent_win)
@@ -2808,6 +2812,7 @@ _G.open_keybindings_editor = function()
       buffer = buf,
       once = true,
       callback = function()
+        vim.o.guicursor = prev_guicursor
         pcall(vim.api.nvim_win_close, float_win, true)
       end,
     })
