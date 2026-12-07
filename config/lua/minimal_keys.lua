@@ -3043,7 +3043,7 @@ map("n", "<leader>gd", function() if _G.git_diff_this then _G.git_diff_this() en
 
 
 -- DAP (Debug Adapter Protocol) - lazy keybinds (dap loaded in chrome deferred)
-local function _dap() return _G.dap end
+local function _dap() if not _G.dap_available and _G.ensure_dap then pcall(_G.ensure_dap) end return _G.dap end
 map("n", "<F5>", function() local d=_dap(); if d then d.continue() else vim.notify("DAP not ready",vim.log.levels.WARN) end end, { desc = "DAP Continue" })
 map("n", "<F10>", function() local d=_dap(); if d then d.step_over() end end, { desc = "DAP Step Over" })
 map("n", "<leader>di", function() local d=_dap(); if d then d.step_into() end end, { desc = "DAP Step Into" })

@@ -135,8 +135,10 @@ vim.defer_fn(function()
   end
 end, 10)
 
--- Modern Git Gutter Signs (deferred after first paint)
-vim.defer_fn(function()
+-- Modern Git Gutter Signs (loaded on-demand when opening a file in a git repo)
+_G.ensure_gitsigns = function()
+  if _G._gitsigns_loaded then return end
+  _G._gitsigns_loaded = true
   packadd_safe("gitsigns.nvim")
   local ok_gs, gs = pcall(require, "gitsigns")
   if ok_gs then
@@ -173,125 +175,69 @@ vim.defer_fn(function()
       },
     })
   end
-end, 15)
+end
+vim.api.nvim_create_autocmd({"BufReadPost", "BufNewFile"}, {
+  group = vim.api.nvim_create_augroup('MinimalLazyGitsigns', { clear = true }),
+  callback = function(args)
+    local name = vim.api.nvim_buf_get_name(args.buf or 0)
+    if name == '' then return end
+    local dir = vim.fn.fnamemodify(name, ':h')
+    if vim.fn.finddir('.git', dir .. ';') ~= '' or vim.fn.findfile('.git', dir .. ';') ~= '' then
+      pcall(_G.ensure_gitsigns)
+    end
+  end,
+})
 
 
--- DAP + DAP UI (deferred after first paint, gated by pref)
-vim.defer_fn(function()
-  if _G.minimal_prefs and _G.minimal_prefs.debugAdapter == false then return end
+-- DAP + DAP UI (loaded on-demand, gated by pref)
+_G.ensure_dap = function()
+  if _G.dap_available then return _G.dap end
+  if _G._dap_loading then return _G.dap end
+  if _G.minimal_prefs and _G.minimal_prefs.debugAdapter == false then return nil end
+  _G._dap_loading = true
   packadd_safe("nvim-dap")
   packadd_safe("nvim-nio")
   packadd_safe("nvim-dap-ui")
   local ok_dap, dap = pcall(require, "dap")
   local ok_ui, dapui = pcall(require, "dapui")
-  if ok_dap then
-    _G.dap = dap
-    _G.dap_available = true
-    if ok_ui then
-      _G.dapui = dapui
-      dapui.setup({})
-      dap.listeners.after.event_initialized["dapui_config"] = function() dapui.open() end
-      dap.listeners.before.event_terminated["dapui_config"] = function() dapui.close() end
-      dap.listeners.before.event_exited["dapui_config"] = function() dapui.close() end
-    end
-
-    -- Python (debugpy)
-    dap.adapters.python = {
-      type = "executable",
-      command = "python3",
-      args = { "-m", "debugpy.adapter" },
-    }
-    dap.configurations.python = {
-      {
-        type = "python",
-        request = "launch",
-        name = "Launch file",
-        program = "${file}",
-        pythonPath = function() return "python3" end,
-      },
-    }
-
-    -- Go (delve)
-    dap.adapters.delve = {
-      type = "server",
-      port = "${port}",
-      executable = {
-        command = "dlv",
-        args = { "dap", "-l", "127.0.0.1:${port}" },
-      },
-    }
-    dap.configurations.go = {
-      {
-        type = "delve",
-        name = "Debug",
-        request = "launch",
-        program = "${file}",
-      },
-      {
-        type = "delve",
-        name = "Debug (test)",
-        request = "launch",
-        mode = "test",
-        program = "${file}",
-      },
-    }
-
-    -- C / C++ (gdb)
-    dap.adapters.gdb = {
-      type = "executable",
-      command = "gdb",
-      args = { "--interpreter=dap", "--eval-command", "set print pretty on" },
-    }
-    local c_config = {
-      {
-        type = "gdb",
-        request = "launch",
-        name = "Launch",
-        program = function()
-          return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/", "file")
-        end,
-        cwd = "${workspaceFolder}",
-        stopAtBeginningOfMainSubprogram = false,
-      },
-    }
-    dap.configurations.c = c_config
-    dap.configurations.cpp = c_config
-
-    -- JavaScript/TypeScript (node --inspect) - basic, requires node
-    dap.adapters.node2 = {
-      type = "executable",
-      command = "node",
-      args = { os.getenv("HOME") .. "/.local/share/nvim/site/pack/plugins/opt/nvim-dap/js-debug/src/dapDebugServer.js" },
-    }
-    -- Only enable if js-debug adapter exists
-    local js_debug_path = os.getenv("HOME") .. "/.local/share/nvim/site/pack/plugins/opt/nvim-dap/js-debug/src/dapDebugServer.js"
-    if vim.fn.filereadable(js_debug_path) == 1 then
-      dap.configurations.javascript = {
-        { type = "node2", request = "launch", name = "Launch file", program = "${file}", cwd = vim.fn.getcwd() },
-      }
-      dap.configurations.typescript = {
-        { type = "node2", request = "launch", name = "Launch file", program = "${file}", cwd = vim.fn.getcwd() },
-      }
-    end
+  if not ok_dap then _G._dap_loading = false; return nil end
+  _G.dap = dap
+  _G.dap_available = true
+  if ok_ui then
+    _G.dapui = dapui
+    dapui.setup({})
+    dap.listeners.after.event_initialized["dapui_config"] = function() dapui.open() end
+    dap.listeners.before.event_terminated["dapui_config"] = function() dapui.close() end
+    dap.listeners.before.event_exited["dapui_config"] = function() dapui.close() end
   end
 
-  -- Rust (via gdb)
-  if _G.dap then
-    _G.dap.configurations.rust = {
-      {
-        type = "gdb",
-        request = "launch",
-        name = "Launch",
-        program = function()
-          return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/target/debug/", "file")
-        end,
-        cwd = "${workspaceFolder}",
-        stopAtBeginningOfMainSubprogram = false,
-      },
-    }
-  end
+  -- Python (debugpy)
+  dap.adapters.python = { type = "executable", command = "python3", args = { "-m", "debugpy.adapter" } }
+  dap.configurations.python = { { type = "python", request = "launch", name = "Launch file", program = "${file}", pythonPath = function() return "python3" end } }
 
-  -- Java (jdtls + java-debug) - deferred setup on FileType java
+  -- Go (delve)
+  dap.adapters.delve = { type = "server", port = "${port}", executable = { command = "dlv", args = { "dap", "-l", "127.0.0.1:${port}" } } }
+  dap.configurations.go = {
+    { type = "delve", name = "Debug", request = "launch", program = "${file}" },
+    { type = "delve", name = "Debug (test)", request = "launch", mode = "test", program = "${file}" },
+  }
+
+  -- C / C++ (gdb)
+  dap.adapters.gdb = { type = "executable", command = "gdb", args = { "--interpreter=dap" } }
+  dap.configurations.c = { { name = "Launch", type = "gdb", request = "launch", program = function() return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/", "file") end, cwd = "${workspaceFolder}" } }
+  dap.configurations.cpp = dap.configurations.c
+  dap.configurations.rust = dap.configurations.c
+
+  -- Node.js
+  dap.adapters.node2 = { type = "executable", command = "node", args = { vim.fn.stdpath("data") .. "/dap/vscode-node-debug2/out/src/nodeDebug.js" } }
+  dap.configurations.javascript = { { type = "node2", request = "launch", name = "Launch file", program = "${file}", cwd = vim.fn.getcwd() } }
+  dap.configurations.typescript = dap.configurations.javascript
+
+  -- PHP (Xdebug)
+  dap.adapters.php = { type = "executable", command = "php-debug-adapter" }
+  dap.configurations.php = { { type = "php", request = "launch", name = "Listen for Xdebug", port = 9003 } }
+
+  -- Java (jdtls-dap setup on attach)
   vim.api.nvim_create_autocmd("FileType", {
     pattern = "java",
     callback = function()
@@ -304,23 +250,17 @@ vim.defer_fn(function()
         root_dir = jdtls_setup.find_root({ ".git", "mvnw", "gradlew", "pom.xml", "build.gradle" }) or root_dir
       end
       local workspace = vim.fn.stdpath("data") .. "/jdtls-workspace/" .. vim.fn.fnamemodify(root_dir, ":p:h:t")
-      local cmd = { "jdtls", "-data", workspace }
-      local config = { cmd = cmd, root_dir = root_dir }
-      jdtls.start_or_attach(config)
+      jdtls.start_or_attach({ cmd = { "jdtls", "-data", workspace }, root_dir = root_dir })
       vim.defer_fn(function()
         local ok_dapmod, jdtls_dap = pcall(require, "jdtls.dap")
         if ok_dapmod then
           jdtls_dap.setup_dap()
-          if jdtls_dap.setup_dap_main_class_configs then
-            jdtls_dap.setup_dap_main_class_configs()
-          end
+          if jdtls_dap.setup_dap_main_class_configs then jdtls_dap.setup_dap_main_class_configs() end
         end
       end, 2000)
     end,
-    once = false,
   })
 
-  -- Load .vscode/launch.json configurations (VS Code parity)
   local function load_launch_json()
     local path = vim.fn.getcwd() .. "/.vscode/launch.json"
     if vim.fn.filereadable(path) ~= 1 then return end
@@ -332,8 +272,7 @@ vim.defer_fn(function()
         if cfg.type == "python" then ft_list = { "python" }
         elseif cfg.type == "go" or cfg.type == "delve" then ft_list = { "go" }
         elseif cfg.type == "gdb" or cfg.type == "cppdbg" then ft_list = { "c", "cpp", "rust" }
-        elseif cfg.type == "node" or cfg.type == "node2" or cfg.type == "pwa-node" then ft_list = { "javascript", "typescript", "javascriptreact", "typescriptreact" }
-        end
+        elseif cfg.type == "node" or cfg.type == "node2" or cfg.type == "pwa-node" then ft_list = { "javascript", "typescript", "javascriptreact", "typescriptreact" } end
         for _, ft in ipairs(ft_list) do
           dap.configurations[ft] = dap.configurations[ft] or {}
           table.insert(dap.configurations[ft], cfg)
@@ -344,18 +283,17 @@ vim.defer_fn(function()
   load_launch_json()
   _G.dap_load_launch_json = load_launch_json
 
-  -- Conditional breakpoint helper
   _G.dap_conditional_breakpoint = function()
     local cond = vim.fn.input("Breakpoint condition: ")
-    if cond == "" then return end
-    dap.set_breakpoint(cond)
+    if cond ~= "" then dap.set_breakpoint(cond) end
   end
   _G.dap_logpoint = function()
     local msg = vim.fn.input("Log message: ")
-    if msg == "" then return end
-    dap.set_breakpoint(nil, nil, msg)
+    if msg ~= "" then dap.set_breakpoint(nil, nil, msg) end
   end
-end, 20)
+  _G._dap_loading = false
+  return dap
+end
 
 -- 14. INLINE FILE/FOLDER RENAME (Seamless VS Code-style Rename on 'r')
 _G.inline_rename = function()
@@ -1594,7 +1532,7 @@ if ok_bufferline then
   end
 end -- end _G.ensure_ui_chrome
 
-_G.ensure_ui_chrome()
+vim.schedule(_G.ensure_ui_chrome)
 
 -- Track file disk presence on read & write
 vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, {
