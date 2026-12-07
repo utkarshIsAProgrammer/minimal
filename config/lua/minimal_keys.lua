@@ -2712,22 +2712,4 @@ vim.api.nvim_create_user_command("DapStatus", function()
   end
 end, {})
 
--- Plugin manager (simple): list and enable plugins from opt/
-_G.list_plugins = function()
-  local dir = vim.fn.stdpath("data") .. "/site/pack/plugins/opt"
-  local plugins = vim.fn.readdir(dir)
-  if type(plugins) ~= "table" or #plugins == 0 then
-    vim.notify("No plugins found in " .. dir, vim.log.levels.INFO)
-    return
-  end
-  vim.ui.select(plugins, { prompt = "Enable plugin (packadd):" }, function(choice)
-    if choice then
-      pcall(vim.cmd, "packadd " .. choice)
-      vim.notify("Enabled " .. choice, vim.log.levels.INFO)
-    end
-  end)
-end
-vim.api.nvim_create_user_command("Plugins", function() _G.list_plugins() end, {})
-map("n", "<leader>pp", function() _G.list_plugins() end, { desc = "Plugin Picker" })
-
 return M
