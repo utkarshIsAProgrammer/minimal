@@ -2690,55 +2690,58 @@ _G.open_keybindings_editor = function()
     local it = get_entry()
     if not it then return end
     local e = it.entry
-    close_panel()
-    -- open rename-style float
-    vim.schedule(function()
-      local ibuf = vim.api.nvim_create_buf(false, true)
-      vim.bo[ibuf].buftype = "nofile"
-      vim.bo[ibuf].bufhidden = "wipe"
-      vim.bo[ibuf].swapfile = false
-      vim.bo[ibuf].modifiable = true
-      vim.api.nvim_buf_set_lines(ibuf, 0, -1, false, { e.lhs })
-      local iwidth = math.max(30, #e.lhs + 10)
-      local iwin = vim.api.nvim_open_win(ibuf, true, {
-        relative = "editor",
-        width = iwidth,
-        height = 1,
-        row = math.floor((vim.o.lines - 1) / 2),
-        col = math.floor((vim.o.columns - iwidth) / 2),
-        style = "minimal",
-        border = "rounded",
-        title = " Change key: " .. (e.desc or "") .. " ",
-        title_pos = "center",
-        zindex = 60,
-      })
+    local cursor = vim.api.nvim_win_get_cursor(win)
+    local row = cursor[1]
+    -- open rename-style float anchored to the selected row (like sidebar rename)
+    local ibuf = vim.api.nvim_create_buf(false, true)
+    vim.bo[ibuf].buftype = "nofile"
+    vim.bo[ibuf].bufhidden = "wipe"
+    vim.bo[ibuf].swapfile = false
+    vim.bo[ibuf].modifiable = true
+    vim.api.nvim_buf_set_lines(ibuf, 0, -1, false, { e.lhs })
+    local iwidth = math.max(30, #e.lhs + 10)
+    local iwin = vim.api.nvim_open_win(ibuf, true, {
+      relative = "win",
+      win = win,
+      row = math.max(0, row - 1),
+      col = 2,
+      width = iwidth,
+      height = 1,
+      style = "minimal",
+      border = "rounded",
+      title = " Change key: " .. (e.desc or "") .. " ",
+      title_pos = "center",
+      zindex = 60,
+    })
       vim.wo[iwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
       local function close_input()
         if vim.api.nvim_win_is_valid(iwin) then pcall(vim.api.nvim_win_close, iwin, true) end
+        if vim.api.nvim_win_is_valid(win) then pcall(vim.api.nvim_set_current_win, win) end
       end
       local function commit()
         local new_lhs = vim.trim(vim.api.nvim_buf_get_lines(ibuf, 0, 1, false)[1] or "")
         close_input()
         if new_lhs == "" or new_lhs == e.lhs then
-          _G.open_keybindings_editor()
+          close_input()
+          render()
           return
         end
         local existing = vim.fn.maparg(new_lhs, e.mode)
         if existing ~= "" then
           local choice = vim.fn.confirm("Key '" .. new_lhs .. "' is already used. Replace it?", "&Yes\n&No", 2)
-          if choice ~= 1 then _G.open_keybindings_editor(); return end
+          if choice ~= 1 then close_input(); render(); return end
         end
         table.insert(_G.keybind_overrides, { mode = e.mode, old_lhs = e.lhs, new_lhs = new_lhs, rhs = e.rhs, desc = e.desc })
         save_keybind_overrides()
         pcall(vim.keymap.del, e.mode, e.lhs)
         pcall(vim.keymap.set, e.mode, new_lhs, e.rhs, { desc = e.desc, silent = true })
         vim.notify("Updated: " .. e.desc .. " -> " .. new_lhs, vim.log.levels.INFO)
-        _G.open_keybindings_editor()
+        close_input()
+        render()
       end
       vim.keymap.set({ "i", "n", "s" }, "<CR>", commit, { buffer = ibuf, nowait = true, silent = true })
-      vim.keymap.set({ "i", "n", "s" }, "<Esc>", function() close_input(); _G.open_keybindings_editor() end, { buffer = ibuf, nowait = true, silent = true })
+      vim.keymap.set({ "i", "n", "s" }, "<Esc>", function() close_input(); render() end, { buffer = ibuf, nowait = true, silent = true })
       vim.cmd("startinsert")
-    end)
   end
 
   local function reset_current()
@@ -2774,9 +2777,6 @@ _G.open_keybindings_editor = function()
   vim.keymap.set("n", "<Esc>", close_panel, { buffer = buf, nowait = true, silent = true })
   vim.keymap.set("n", "<CR>", rebind_current, { buffer = buf, nowait = true, silent = true })
   vim.keymap.set("n", "r", reset_current, { buffer = buf, nowait = true, silent = true })
-
-  -- WinLeave handling: close but avoid closing when opening child (we already close first)
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_panel })
 
   render()
 end
