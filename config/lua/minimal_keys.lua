@@ -2595,7 +2595,7 @@ _G.open_keybindings_editor = function()
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " Keybindings Editor (Enter/Tab=edit, r=reset) ",
+    title = " Keybindings Editor (Enter/Tab=edit, Ctrl+R=reset) ",
     title_pos = "center",
     zindex = 55,
   })
@@ -2611,6 +2611,7 @@ _G.open_keybindings_editor = function()
 
   local index_map = {}
   local active_idx = 1
+  local last_matches = {}
   local function close_panel()
     pcall(vim.api.nvim_win_close, win, true)
     local ed = nil
@@ -2644,6 +2645,7 @@ _G.open_keybindings_editor = function()
     end
 
     if active_idx == nil or active_idx < 1 then active_idx = 1 end
+    last_matches = matches
     if active_idx > #matches and #matches > 0 then active_idx = #matches end
     local active_entry = (#matches > 0) and matches[active_idx] or nil
     if #matches == 0 then
@@ -2864,10 +2866,10 @@ _G.open_keybindings_editor = function()
   _G._kb_reset = reset_current
   -- Navigation (theme-selector style)
   local function move_active(delta)
-    if #matches == 0 then return end
+    if #last_matches == 0 then return end
     active_idx = active_idx + delta
-    if active_idx < 1 then active_idx = #matches end
-    if active_idx > #matches then active_idx = 1 end
+    if active_idx < 1 then active_idx = #last_matches end
+    if active_idx > #last_matches then active_idx = 1 end
     render()
   end
   vim.keymap.set({ "n", "i", "s", "v" }, "<Up>", function() move_active(-1) end, { buffer = buf, nowait = true })
