@@ -464,6 +464,39 @@ _G.reset_minimal_prefs = function(key)
   end
 end
 
+local function raw_indent_fold_level(lnum, sw, max_nest)
+  local line = vim.fn.getline(lnum)
+  if not line or line:match("^%s*$") then return nil end
+  return math.min(max_nest, math.floor(vim.fn.indent(lnum) / sw))
+end
+
+local function eff_nonblank_fold_level(lnum, sw, max_nest)
+  local raw = raw_indent_fold_level(lnum, sw, max_nest)
+  if not raw or raw == 0 then return 0 end
+  local prev_nb = vim.fn.prevnonblank(lnum - 1)
+  local next_nb = vim.fn.nextnonblank(lnum + 1)
+  local prev_raw = (prev_nb > 0) and (raw_indent_fold_level(prev_nb, sw, max_nest) or 0) or 0
+  local next_raw = (next_nb > 0) and (raw_indent_fold_level(next_nb, sw, max_nest) or 0) or 0
+  -- Require at least 2 consecutive non-blank lines at a given indent depth
+  -- so single-line blocks (e.g. one-liner functions/ifs) never show a fold arrow.
+  return math.min(raw, math.max(prev_raw, next_raw))
+end
+
+---Indent-based foldexpr that ignores 1-line blocks (requires >= 2 lines per fold).
+_G.minimal_indent_foldexpr = function(lnum)
+  local sw = vim.fn.shiftwidth()
+  if sw <= 0 then sw = 2 end
+  local max_nest = vim.wo.foldnestmax or 20
+  local raw = raw_indent_fold_level(lnum, sw, max_nest)
+  if raw ~= nil then
+    return eff_nonblank_fold_level(lnum, sw, max_nest)
+  end
+  local prev_nb = vim.fn.prevnonblank(lnum - 1)
+  local next_nb = vim.fn.nextnonblank(lnum + 1)
+  if prev_nb <= 0 or next_nb <= 0 then return 0 end
+  return math.min(eff_nonblank_fold_level(prev_nb, sw, max_nest), eff_nonblank_fold_level(next_nb, sw, max_nest))
+end
+
 _G.sync_window_editor_options = function(w, opts)
   if not w or not vim.api.nvim_win_is_valid(w) then return end
   local b = vim.api.nvim_win_get_buf(w)
@@ -514,7 +547,14 @@ _G.sync_window_editor_options = function(w, opts)
   vim.wo[w].list = (p.showWhitespace == true)
 
   local target_fe = (p.foldEnabled == true)
-  local target_fm = vim.b[b].minimal_large_file and "manual" or (p.foldMethod or "indent")
+  local pref_fm = p.foldMethod or "indent"
+  local target_fm = vim.b[b].minimal_large_file and "manual" or (pref_fm == "indent" and "expr" or pref_fm)
+  if target_fm == "expr" then
+    local expr = "v:lua._G.minimal_indent_foldexpr(v:lnum)"
+    if vim.wo[w].foldexpr ~= expr then
+      vim.wo[w].foldexpr = expr
+    end
+  end
   if vim.wo[w].foldmethod ~= target_fm then
     vim.wo[w].foldmethod = target_fm
   end
@@ -554,6 +594,16 @@ _G.safe_autocmd("WinNew", {
   callback = function()
     local w = vim.api.nvim_get_current_win()
     _G.sync_window_editor_options(w)
+  end,
+})
+
+_G.safe_autocmd("OptionSet", {
+  pattern = { "shiftwidth", "tabstop" },
+  callback = function()
+    local w = vim.api.nvim_get_current_win()
+    if w and vim.api.nvim_win_is_valid(w) and vim.wo[w].foldmethod == "expr" and vim.wo[w].foldexpr == "v:lua._G.minimal_indent_foldexpr(v:lnum)" then
+      vim.wo[w].foldmethod = "expr"
+    end
   end,
 })
 
