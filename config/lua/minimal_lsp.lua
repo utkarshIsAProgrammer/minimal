@@ -192,6 +192,7 @@ end
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "*",
   callback = function(args)
+    if vim.v.vim_did_enter == 0 then return end
     local b = args.buf
     local ft = vim.bo[b].filetype
     if ft == "NvimTree" or ft == "minimal_home" or vim.bo[b].buftype ~= "" then return end
@@ -1257,12 +1258,13 @@ end
 vim.api.nvim_create_autocmd("InsertEnter", {
   once = true,
   callback = function(ev)
-    ensure_completion_and_snippets()
+    vim.schedule(ensure_completion_and_snippets)
   end,
 })
 vim.api.nvim_create_autocmd({ "BufEnter", "LspAttach" }, {
   callback = function(ev)
-    ensure_completion_and_snippets()
+    if ev.event == "BufEnter" and vim.v.vim_did_enter == 0 then return end
+    vim.schedule(ensure_completion_and_snippets)
   end,
 })
 vim.api.nvim_create_autocmd("LspAttach", {

@@ -100,9 +100,36 @@ elif [ ! -t 0 ]; then
   LAUNCH_GUI=true
 fi
 
-# If target directory provided as single argument, ensure clean entry
-if [ "$#" -eq 1 ] && [ -d "$1" ]; then
-  cd "$1"
+# Single directory or file argument: normalize file:// URIs / ~ and cd cleanly
+NORM_ARGS=()
+for a in "$@"; do
+  if [[ "$a" == file://* ]]; then
+    a="${a#file://localhost}"
+    a="${a#file://}"
+    a="$(printf '%b' "${a//%/\\x}")"
+  fi
+  if [ "$a" = "~" ]; then
+    a="$HOME"
+  elif [[ "$a" == "~/"* ]]; then
+    a="$HOME/${a#\~/}"
+  fi
+  NORM_ARGS+=("$a")
+done
+if [ "${#NORM_ARGS[@]}" -eq 1 ]; then
+  if [ -d "${NORM_ARGS[0]}" ]; then
+    cd "${NORM_ARGS[0]}"
+    set --
+  else
+    PARENT_DIR="$(dirname "${NORM_ARGS[0]}")"
+    while [ -n "$PARENT_DIR" ] && [ "$PARENT_DIR" != "/" ] && [ ! -d "$PARENT_DIR" ]; do
+      PARENT_DIR="$(dirname "$PARENT_DIR")"
+    done
+    [ -d "$PARENT_DIR" ] && cd "$PARENT_DIR"
+    set -- "${NORM_ARGS[0]}"
+  fi
+elif [ "${#NORM_ARGS[@]}" -gt 0 ]; then
+  set -- "${NORM_ARGS[@]}"
+else
   set --
 fi
 
@@ -127,7 +154,7 @@ if [ "$LAUNCH_GUI" = true ] && command -v neovide >/dev/null 2>&1; then
   if [ "$DIFF_MODE" = true ]; then
     exec neovide "${NEOVIDE_ARGS[@]}" -- -d "$@"
   else
-    exec neovide "${NEOVIDE_ARGS[@]}" "$@"
+    exec neovide "${NEOVIDE_ARGS[@]}" -- "$@"
   fi
 fi
 

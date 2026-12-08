@@ -86,10 +86,10 @@ _G.fresh = function()
   return _fresh_mod
 end
 
-_G.open_file_finder = function(prefix)
+_G.open_file_finder = function(prefix, opts)
   local f = _G.fresh()
   if f and f.open_palette then
-    f.open_palette(prefix)
+    f.open_palette(prefix, opts)
   end
 end
 
@@ -2078,6 +2078,56 @@ end
 
 pcall(_G.apply_minimal_prefs)
 
+-- Normalize directory paths across POSIX and Windows while preserving root slashes (/ and C:\)
+_G.normalize_dir_path = function(dir)
+  if not dir or dir == "" then return "" end
+  local full = (not is_win and dir:match("^[A-Za-z]:[/\\]")) and dir or vim.fn.fnamemodify(dir, ":p")
+  full = full:gsub("\\", "/")
+  if full == "/" then return "/" end
+  if full:match("^[A-Za-z]:/?$") then
+    return full:sub(1, 2):upper() .. "/"
+  end
+  return (full:gsub("/+$", ""))
+end
+
+-- Normalize any user/external path (quotes, file:// URIs, ~, relative, C:\, UNC)
+_G.resolve_input_path = function(raw)
+  if not raw or raw == "" then return "" end
+  local s = vim.trim(raw)
+  if (#s >= 2) and ((s:sub(1, 1) == '"' and s:sub(-1) == '"') or (s:sub(1, 1) == "'" and s:sub(-1) == "'")) then
+    s = vim.trim(s:sub(2, -2))
+  end
+  if s == "" then return "" end
+  if s:match("^file://") then
+    s = s:gsub("^file://localhost", ""):gsub("^file://", "")
+    s = s:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+    if (is_win or s:match("^/[A-Za-z]:")) and s:match("^/[A-Za-z]:") then
+      s = s:sub(2)
+    end
+  end
+  if s:sub(1, 1) == "~" then
+    s = vim.fn.expand(s)
+  end
+  -- On non-Windows hosts, keep synthetic Windows drive strings (C:\...) intact
+  if not is_win and s:match("^[A-Za-z]:") then
+    local norm = s:gsub("\\", "/")
+    if norm:match("^[A-Za-z]:/?$") then return norm:sub(1, 2):upper() .. "/" end
+    return (norm:gsub("/+$", ""))
+  end
+  local unc = (s:match("^\\\\[^\\]+\\[^\\]+") ~= nil) or (s:match("^//[^/]+/[^/]+") ~= nil)
+  if unc then
+    return (s:gsub("[/\\]+$", ""))
+  end
+  local abs = vim.fn.fnamemodify(s, ":p")
+  if is_win then
+    abs = abs:gsub("\\", "/")
+    if abs:match("^[A-Za-z]:/?$") then return abs:sub(1, 2):upper() .. "/" end
+  elseif abs == "/" then
+    return "/"
+  end
+  return (abs:gsub("/+$", ""))
+end
+
 -- Compute the 0-indexed row inside `win` so a 1-line bordered float aligns over the cursor line
 _G.win_inline_float_row = function(win)
   if not win or not vim.api.nvim_win_is_valid(win) then return 0 end
@@ -2634,9 +2684,10 @@ _G.safe_autocmd({ "BufReadPre", "BufNewFile", "InsertEnter" }, {
         end
       end
     end
-    -- Spawning LSP clients (node/pyright/analysis processes) is slow on
-    -- Windows; run it after the keypress is handled so `i` feels instant.
-    if is_win then
+    -- Defer pre-paint & InsertEnter startup loads so UI paints and enters insert instantly
+    if vim.v.vim_did_enter == 0 then
+      vim.defer_fn(bootstrap_lsp_once, 25)
+    elseif ev.event == "InsertEnter" or is_win then
       vim.schedule(bootstrap_lsp_once)
     else
       bootstrap_lsp_once()
@@ -2648,9 +2699,17 @@ _G.safe_autocmd({ "BufReadPre", "BufNewFile", "InsertEnter" }, {
 _G.safe_autocmd("FileType", {
   pattern = "markdown",
   callback = function(args)
-    pcall(require, "minimal_markdown")
-    if _G.setup_markdown_buffer then
-      pcall(_G.setup_markdown_buffer, args.buf)
+    local function attach_md()
+      if not args.buf or not vim.api.nvim_buf_is_valid(args.buf) then return end
+      pcall(require, "minimal_markdown")
+      if _G.setup_markdown_buffer then
+        pcall(_G.setup_markdown_buffer, args.buf)
+      end
+    end
+    if vim.v.vim_did_enter == 0 then
+      vim.schedule(attach_md)
+    else
+      attach_md()
     end
   end,
 })

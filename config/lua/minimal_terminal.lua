@@ -1087,8 +1087,22 @@ end
 
 _G.open_file_from_terminal = function(file_path)
   if not file_path or file_path == "" then return "ERR" end
+  if _G.resolve_input_path then
+    file_path = _G.resolve_input_path(file_path)
+  end
+  if not file_path or file_path == "" then return "ERR" end
   _G.autosave_all_modified()
   vim.schedule(function()
+    -- If target is a directory, switch full workspace cleanly
+    if vim.fn.isdirectory(file_path) == 1 then
+      if _G.open_workspace_folder then
+        _G.open_workspace_folder(file_path)
+      else
+        pcall(vim.cmd.cd, file_path)
+      end
+      return
+    end
+
     local ed = find_editor_win()
     if not ed or not is_valid_win(ed) then
       if is_valid_win(term_win) then
@@ -1098,19 +1112,6 @@ _G.open_file_from_terminal = function(file_path)
         vim.cmd("enew")
       end
       ed = vim.api.nvim_get_current_win()
-    end
-
-    -- If target is a directory, change directory and reload tree root
-    if vim.fn.isdirectory(file_path) == 1 then
-      pcall(vim.cmd.cd, file_path)
-      if package.loaded["nvim-tree"] then
-        local ok_t, t_api = pcall(require, "nvim-tree.api")
-        if ok_t and t_api.tree and t_api.tree.change_root then
-          pcall(t_api.tree.change_root, file_path)
-          pcall(t_api.tree.reload)
-        end
-      end
-      return
     end
 
     -- If parent directories do not exist yet, create them automatically so compilers/builds/watchers find them

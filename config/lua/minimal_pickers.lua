@@ -1002,7 +1002,7 @@ end
 
 _G.open_workspace_folder = function(target_dir)
   if not target_dir or target_dir == "" then return end
-  target_dir = vim.fn.fnamemodify(target_dir, ":p"):gsub("/+$", "")
+  target_dir = _G.normalize_dir_path and _G.normalize_dir_path(target_dir) or vim.fn.fnamemodify(target_dir, ":p"):gsub("/+$", "")
   if vim.fn.isdirectory(target_dir) ~= 1 then
     vim.notify("Not a valid directory: " .. target_dir, vim.log.levels.WARN)
     return
@@ -1211,8 +1211,36 @@ _G.open_folder_picker = function()
     return vim.fn.strcharpart(str, 0, max_len - 3) .. "..."
   end
 
+  local is_win_os = (vim.fn.has("win32") == 1)
+  local DRIVES_VIEW = "__DRIVES__"
+
+  local function list_pc_roots()
+    local roots = {}
+    if is_win_os then
+      for b = string.byte("A"), string.byte("Z") do
+        local ch = string.char(b)
+        local dpath = ch .. ":/"
+        if vim.fn.isdirectory(dpath) == 1 then
+          table.insert(roots, { path = dpath, name = ch .. ":\\" })
+        end
+      end
+    else
+      table.insert(roots, { path = "/", name = "/ (Computer Root)" })
+      local home = vim.fn.expand("~")
+      if vim.fn.isdirectory(home) == 1 then
+        table.insert(roots, { path = home, name = "~ (Home)" })
+      end
+      for _, extra in ipairs({ "/mnt", "/media", "/Volumes", "/run/media", "/tmp" }) do
+        if vim.fn.isdirectory(extra) == 1 then
+          table.insert(roots, { path = extra, name = extra })
+        end
+      end
+    end
+    return roots
+  end
+
   local function is_fs_root(dir)
-    if not dir or dir == "" or dir == "/" then return true end
+    if not dir or dir == "" or dir == DRIVES_VIEW or dir == "/" then return true end
     return dir:match("^[A-Za-z]:[/\\]?$") ~= nil
   end
 
@@ -1225,6 +1253,7 @@ _G.open_folder_picker = function()
   end
 
   local function scan_immediate()
+    if current_dir == DRIVES_VIEW then return {} end
     local dirs = {}
     local ok_scan, handle = pcall(vim.uv.fs_scandir, current_dir)
     if ok_scan and handle then
@@ -1341,7 +1370,7 @@ _G.open_folder_picker = function()
       table.insert(lines, empty_message or "   (No subdirectories)")
     end
 
-    local display_cwd = vim.fn.fnamemodify(current_dir, ":~")
+    local display_cwd = (current_dir == DRIVES_VIEW) and "This PC (All Drives)" or vim.fn.fnamemodify(current_dir, ":~")
     local hidden_tag = show_hidden and " ·hidden" or ""
     local max_title_cwd = math.max(12, width - 12 - #hidden_tag)
     local title_str = string.format(" %s%s ", truncate_left(display_cwd, max_title_cwd), hidden_tag)
@@ -1371,7 +1400,7 @@ _G.open_folder_picker = function()
       for i = scroll_top, end_idx do
         local item = items[i]
         local r = item.line - 1
-        if item.type == "open_current" then
+        if item.type == "open_current" or item.type == "drives_root" then
           pcall(vim.api.nvim_buf_add_highlight, buf, ns_id, "FolderPickerAction", r, 0, -1)
         elseif item.type == "dir" then
           pcall(vim.api.nvim_buf_add_highlight, buf, ns_id, "FolderPickerDir", r, 0, 7)
@@ -1399,89 +1428,224 @@ _G.open_folder_picker = function()
     items = {}
     empty_message = nil
     local query = (search_active and sb) and vim.trim(sb.get_text()) or ""
-    local display_cwd = vim.fn.fnamemodify(current_dir, ":~")
+    local display_cwd = (current_dir == DRIVES_VIEW) and "All Drives / Roots" or vim.fn.fnamemodify(current_dir, ":~")
     local max_item_text = math.max(20, width - 10)
 
     if query == "" then
-      local cwd_short = truncate_left(display_cwd, math.max(12, width - 18))
-      table.insert(items, {
-        type = "open_current",
-        path = current_dir,
-        label = "   󰉋  Open: " .. cwd_short,
-      })
+      if current_dir == DRIVES_VIEW then
+        for _, r in ipairs(list_pc_roots()) do
+          table.insert(items, {
+            type = "dir",
+            path = r.path,
+            name = r.name,
+            label = "   󰋊  " .. truncate_right(r.name, max_item_text),
+          })
+        end
+        if is_win_os then
+          local home = vim.fn.expand("~")
+          if vim.fn.isdirectory(home) == 1 then
+            table.insert(items, {
+              type = "dir",
+              path = _G.normalize_dir_path and _G.normalize_dir_path(home) or home,
+              name = "Home",
+              label = "   󰉋  Home (" .. truncate_left(home, math.max(12, max_item_text - 8)) .. ")",
+            })
+          end
+        end
+      else
+        local cwd_short = truncate_left(display_cwd, math.max(12, width - 18))
+        table.insert(items, {
+          type = "open_current",
+          path = current_dir,
+          label = "   󰉋  Open: " .. cwd_short,
+        })
 
-      if not is_fs_root(current_dir) then
-        local parent_dir = vim.fn.fnamemodify(current_dir, ":h")
-        if parent_dir ~= current_dir then
+        if not is_fs_root(current_dir) then
+          local parent_dir = vim.fn.fnamemodify(current_dir, ":h")
+          if parent_dir ~= current_dir then
+            table.insert(items, {
+              type = "parent",
+              path = parent_dir,
+              label = "   󰁝  ..",
+            })
+          end
+        elseif is_win_os then
           table.insert(items, {
             type = "parent",
-            path = parent_dir,
-            label = "   󰁝  ..",
+            path = DRIVES_VIEW,
+            label = "   󰋊  .. (All Drives)",
           })
         end
-      end
 
-      local subdirs = scan_immediate()
-      for _, dname in ipairs(subdirs) do
-        local full = join_path(current_dir, dname)
         table.insert(items, {
-          type = "dir",
-          path = full,
-          name = dname,
-          label = "   󰉋  " .. truncate_right(dname .. "/", max_item_text),
+          type = "drives_root",
+          path = DRIVES_VIEW,
+          label = is_win_os and "   󰋊  Switch Drive (C:, D:, E:...)" or "   󰋊  Browse Computer / Mounts",
         })
-      end
 
-      if #subdirs == 0 and #items == 0 then
-        empty_message = "   (No subdirectories)"
+        local subdirs = scan_immediate()
+        for _, dname in ipairs(subdirs) do
+          local full = join_path(current_dir, dname)
+          table.insert(items, {
+            type = "dir",
+            path = full,
+            name = dname,
+            label = "   󰉋  " .. truncate_right(dname .. "/", max_item_text),
+          })
+        end
+
+        if #subdirs == 0 and #items == 0 then
+          empty_message = "   (No subdirectories)"
+        end
       end
     else
-      local q_low = query:lower()
-      local matches = {}
-      local all_dirs = get_recursive_dirs()
-      for _, d in ipairs(all_dirs) do
-        local n_low = d.name:lower()
-        local r_low = d.rel:lower()
-        local score = nil
-        if n_low == q_low then
-          score = 1
-        elseif n_low:sub(1, #q_low) == q_low then
-          score = 2
-        elseif n_low:find(q_low, 1, true) then
-          score = 3
-        elseif r_low:find(q_low, 1, true) then
-          score = 4
+      -- Allow typing/pasting any explicit path / drive / URI / exact file path directly
+      local looks_like_path = query:match("^/") or query:match("^~") or query:match("^[A-Za-z]:")
+        or query:match("^%.") or query:match('^["\']') or query:match("^file://") or query:match("^\\\\")
+      if looks_like_path then
+        local norm_q = _G.resolve_input_path and _G.resolve_input_path(query) or vim.fn.fnamemodify(vim.fn.expand(query), ":p")
+        if norm_q ~= "" and vim.fn.filereadable(norm_q) == 1 then
+          table.insert(items, {
+            type = "open_file",
+            path = norm_q,
+            name = norm_q,
+            label = "   󰈔  Open file: " .. truncate_left(norm_q, math.max(12, max_item_text - 11)),
+          })
+          local pdir = _G.normalize_dir_path and _G.normalize_dir_path(vim.fn.fnamemodify(norm_q, ":h")) or vim.fn.fnamemodify(norm_q, ":h")
+          if pdir ~= "" and vim.fn.isdirectory(pdir) == 1 then
+            table.insert(items, {
+              type = "dir",
+              path = pdir,
+              name = pdir,
+              label = "   󰉋  Open parent folder: " .. truncate_left(pdir, math.max(12, max_item_text - 20)),
+            })
+          end
+        elseif norm_q ~= "" and vim.fn.isdirectory(norm_q) == 1 then
+          table.insert(items, {
+            type = "dir",
+            path = norm_q,
+            name = norm_q,
+            label = "   󰉋  Go to: " .. truncate_left(norm_q, math.max(12, max_item_text - 8)),
+          })
+          -- List subdirectories under the typed exact path for rapid drill-down across drives/mounts
+          if query:sub(-1) == "/" or query:sub(-1) == "\\" or norm_q == "/" or norm_q:match("^[A-Za-z]:/?$") then
+            local ok_s, handle = pcall(vim.uv.fs_scandir, norm_q)
+            if ok_s and handle then
+              local kids = {}
+              while true do
+                local dname, t = vim.uv.fs_scandir_next(handle)
+                if not dname then break end
+                if (show_hidden or not dname:match("^%.")) then
+                  local full_k = join_path(norm_q, dname)
+                  if t == "directory" or (t == "link" and vim.fn.isdirectory(full_k) == 1) then
+                    table.insert(kids, { name = dname, path = full_k })
+                  end
+                end
+              end
+              table.sort(kids, function(a, b) return _G.minimal_natural_name_less(a.name, b.name) end)
+              for idx, k in ipairs(kids) do
+                if idx > 25 then break end
+                table.insert(items, {
+                  type = "dir",
+                  path = k.path,
+                  name = k.name,
+                  label = "   󰉋  " .. truncate_left(k.path .. "/", max_item_text),
+                })
+              end
+            end
+          end
+        else
+          -- Suggest matching subdirectories of the typed parent prefix (e.g. /mnt/u or D:\Pro)
+          local pdir = vim.fn.fnamemodify(norm_q, ":h")
+          local tail_low = vim.fn.fnamemodify(norm_q, ":t"):lower()
+          if pdir and pdir ~= "" and tail_low ~= "" and vim.fn.isdirectory(pdir) == 1 then
+            local ok_s, handle = pcall(vim.uv.fs_scandir, pdir)
+            if ok_s and handle then
+              local kids = {}
+              while true do
+                local dname, t = vim.uv.fs_scandir_next(handle)
+                if not dname then break end
+                if dname:lower():find(tail_low, 1, true) then
+                  local full_k = join_path(pdir, dname)
+                  if t == "directory" or (t == "link" and vim.fn.isdirectory(full_k) == 1) then
+                    table.insert(kids, { name = dname, path = full_k })
+                  end
+                end
+              end
+              table.sort(kids, function(a, b) return _G.minimal_natural_name_less(a.name, b.name) end)
+              for idx, k in ipairs(kids) do
+                if idx > 25 then break end
+                table.insert(items, {
+                  type = "dir",
+                  path = k.path,
+                  name = k.name,
+                  label = "   󰉋  " .. truncate_left(k.path .. "/", max_item_text),
+                })
+              end
+            end
+          end
         end
-        if score then
-          table.insert(matches, {
-            name = d.name,
-            rel = d.rel,
-            path = d.path,
-            depth = d.depth,
-            score = score,
+      end
+
+      local q_low = query:lower()
+      if current_dir == DRIVES_VIEW then
+        for _, r in ipairs(list_pc_roots()) do
+          if r.name:lower():find(q_low, 1, true) or r.path:lower():find(q_low, 1, true) then
+            table.insert(items, {
+              type = "dir",
+              path = r.path,
+              name = r.name,
+              label = "   󰋊  " .. truncate_right(r.name, max_item_text),
+            })
+          end
+        end
+      else
+        local matches = {}
+        local all_dirs = get_recursive_dirs()
+        for _, d in ipairs(all_dirs) do
+          local n_low = d.name:lower()
+          local r_low = d.rel:lower()
+          local score = nil
+          if n_low == q_low then
+            score = 1
+          elseif n_low:sub(1, #q_low) == q_low then
+            score = 2
+          elseif n_low:find(q_low, 1, true) then
+            score = 3
+          elseif r_low:find(q_low, 1, true) then
+            score = 4
+          end
+          if score then
+            table.insert(matches, {
+              name = d.name,
+              rel = d.rel,
+              path = d.path,
+              depth = d.depth,
+              score = score,
+            })
+          end
+        end
+
+        table.sort(matches, function(a, b)
+          if a.score ~= b.score then return a.score < b.score end
+          if a.depth ~= b.depth then return a.depth < b.depth end
+          return _G.minimal_natural_name_less(a.rel, b.rel)
+        end)
+
+        local max_show = 40
+        for i, m in ipairs(matches) do
+          if i > max_show then break end
+          table.insert(items, {
+            type = "dir",
+            path = m.path,
+            name = m.name,
+            rel = m.rel,
+            label = "   󰉋  " .. truncate_left(m.rel .. "/", max_item_text),
           })
         end
       end
 
-      table.sort(matches, function(a, b)
-        if a.score ~= b.score then return a.score < b.score end
-        if a.depth ~= b.depth then return a.depth < b.depth end
-        return _G.minimal_natural_name_less(a.rel, b.rel)
-      end)
-
-      local max_show = 40
-      for i, m in ipairs(matches) do
-        if i > max_show then break end
-        table.insert(items, {
-          type = "dir",
-          path = m.path,
-          name = m.name,
-          rel = m.rel,
-          label = "   󰉋  " .. truncate_left(m.rel .. "/", max_item_text),
-        })
-      end
-
-      if #matches == 0 then
+      if #items == 0 then
         empty_message = '   No matching folders found for "' .. truncate_right(query, math.max(10, width - 36)) .. '"'
       end
     end
@@ -1495,11 +1659,23 @@ _G.open_folder_picker = function()
     local item = items[selected_idx]
     if not item then return end
 
-    if item.type == "open_current" or item.type == "dir" then
+    if item.type == "open_file" and item.path then
+      local target = item.path
+      close_picker()
+      local ed = find_editor_win()
+      if not ed or not vim.api.nvim_win_is_valid(ed) then
+        vim.cmd("rightbelow vsplit")
+        ed = vim.api.nvim_get_current_win()
+      else
+        vim.api.nvim_set_current_win(ed)
+      end
+      pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(target))
+      pcall(vim.cmd, "startinsert")
+    elseif item.type == "open_current" or item.type == "dir" then
       local target = item.path
       close_picker()
       _G.open_workspace_folder(target)
-    elseif item.type == "parent" then
+    elseif item.type == "parent" or item.type == "drives_root" then
       current_dir = item.path
       if sb then sb.clear() end
       render(1)
@@ -1508,10 +1684,20 @@ _G.open_folder_picker = function()
 
   local function on_open_immediate()
     local item = items[selected_idx]
+    if item and item.type == "open_file" and item.path then
+      return on_confirm()
+    end
+    if item and (item.type == "drives_root" or item.path == DRIVES_VIEW) then
+      current_dir = DRIVES_VIEW
+      if sb then sb.clear() end
+      render(1)
+      return
+    end
     local target = current_dir
     if item and item.path then
       target = item.path
     end
+    if target == DRIVES_VIEW then return end
     close_picker()
     _G.open_workspace_folder(target)
   end
@@ -1519,7 +1705,7 @@ _G.open_folder_picker = function()
   local function on_browse_inside()
     local item = items[selected_idx]
     if not item then return end
-    if item.type == "dir" or item.type == "parent" then
+    if item.type == "dir" or item.type == "parent" or item.type == "drives_root" then
       current_dir = item.path
       if sb then sb.clear() end
       render(1)
@@ -1531,6 +1717,7 @@ _G.open_folder_picker = function()
   end
 
   local function on_go_parent()
+    if current_dir == DRIVES_VIEW then return end
     if not is_fs_root(current_dir) then
       local parent = vim.fn.fnamemodify(current_dir, ":h")
       if parent ~= current_dir then
@@ -1538,6 +1725,10 @@ _G.open_folder_picker = function()
         if sb then sb.clear() end
         render(1)
       end
+    elseif is_win_os then
+      current_dir = DRIVES_VIEW
+      if sb then sb.clear() end
+      render(1)
     end
   end
 

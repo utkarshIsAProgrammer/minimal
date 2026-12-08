@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
 
 REM ==============================================================================
 REM MINIMAL CLI & GUI Launcher (Windows)
@@ -17,11 +17,13 @@ REM Help flag
 if /i "%~1"=="--help" goto :show_help
 if /i "%~1"=="-h" goto :show_help
 
-REM Parse launcher mode flags
+REM Parse launcher mode flags (DisableDelayedExpansion preserves '!' in paths)
 set "DIFF_MODE=0"
 set "FORCE_TUI=0"
 set "FORCE_GUI=0"
+set "ARG_COUNT=0"
 set "REMAINING="
+set "SINGLE_RAW="
 
 :parse_args
 if "%~1"=="" goto :after_parse
@@ -50,8 +52,10 @@ if /i "%~1"=="--gui" (
   shift
   goto :parse_args
 )
+set /a ARG_COUNT+=1
+set "SINGLE_RAW=%~1"
 if defined REMAINING (
-  set "REMAINING=!REMAINING! "%~1""
+  set "REMAINING=%REMAINING% "%~1""
 ) else (
   set "REMAINING="%~1""
 )
@@ -70,28 +74,35 @@ if defined NVIM (
     nvim --server "%NVIM%" --remote-send "<Cmd>lua _G.focus_editor_from_terminal()<CR>" >nul 2>nul
     exit /b 0
   )
+  setlocal EnableDelayedExpansion
   for %%A in (%REMAINING%) do (
     set "TARGET_ABS=%%~fA"
     set "TARGET_LUA=!TARGET_ABS:\=/!"
     set "TARGET_LUA=!TARGET_LUA:'=\'!"
     nvim --server "%NVIM%" --remote-send "<Cmd>lua _G.open_file_from_terminal('!TARGET_LUA!')<CR>" >nul 2>nul
   )
+  endlocal
   exit /b 0
 )
 
-REM Single directory argument: enter cleanly before opening Homescreen/workspace
-if defined REMAINING (
-  set /a COUNT=0
-  for %%A in (%REMAINING%) do set /a COUNT+=1
-  if !COUNT! EQU 1 (
-    for %%A in (%REMAINING%) do (
-      if exist "%%~fA\NUL" (
-        cd /d "%%~fA"
-        set "REMAINING="
-      )
-    )
-  )
+REM Single directory, drive root, or file argument: cd across any drive (C:, D:, E:, ...)
+if not "%ARG_COUNT%"=="1" goto :dir_ready
+if /i "%SINGLE_RAW:~0,7%"=="file://" goto :dir_ready
+for %%A in ("%SINGLE_RAW%") do (
+  set "TARGET_FULL=%%~fA"
+  set "TARGET_DIR=%%~dpA"
+  set "TARGET_ATTR=%%~aA"
 )
+if /i "%TARGET_ATTR:~0,1%"=="d" goto :cd_target_dir
+if exist "%TARGET_FULL%\*" goto :cd_target_dir
+if exist "%TARGET_DIR%" cd /d "%TARGET_DIR%" 2>nul
+goto :dir_ready
+
+:cd_target_dir
+cd /d "%TARGET_FULL%" 2>nul
+set "REMAINING="
+
+:dir_ready
 
 REM Default to Neovide GUI on Windows unless --tui/--cli is specified (all keybinds work natively in GUI)
 where neovide.exe >nul 2>nul

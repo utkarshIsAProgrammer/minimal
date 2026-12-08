@@ -37,10 +37,6 @@ function M.boot_after_paint()
       require("minimal_ui").install_vim_ui()
     end)
   end)
-
-  if _G.reapply_all_icon_colors then
-    vim.schedule(_G.reapply_all_icon_colors)
-  end
 end
 
 return M

@@ -1669,8 +1669,12 @@ map({ "i", "n", "v", "s" }, "<C-h>", function()
   if f and f.open_find_replace then f.open_find_replace(true) end
 end, { desc = "Find & Replace in File" })
 
--- Quick Open (Ctrl+P), Command Palette (Ctrl+Shift+P), Document Symbols (Ctrl+Shift+O)
+-- Quick Open (Ctrl+P / Ctrl+O Exact Path), Command Palette (Ctrl+Shift+P), Document Symbols (Ctrl+Shift+O)
 map({ "i", "n", "v", "s", "t" }, "<C-p>", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, { desc = "Keyboard Shortcuts" })
+map({ "i", "s", "v", "t" }, "<C-o>", function() if _G.open_file_finder then _G.open_file_finder("", { title = " Open File or Exact Path " }) end end, { desc = "Open File or Exact Path" })
+if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
+  map("n", "<C-o>", function() if _G.open_file_finder then _G.open_file_finder("", { title = " Open File or Exact Path " }) end end, { desc = "Open File or Exact Path" })
+end
 map({ "i", "n", "v", "s", "t" }, "<C-S-p>", function() if _G.open_file_finder then _G.open_file_finder(">") end end, { desc = "Command Palette" })
 map({ "i", "n", "v", "s", "t" }, "<C-S-P>", function() if _G.open_file_finder then _G.open_file_finder(">") end end, { desc = "Command Palette" })
 map({ "i", "n", "v", "s" }, "<C-S-o>", function() _G.open_file_finder("@") end, { desc = "Go to Symbol in File" })
@@ -1731,6 +1735,26 @@ end, { desc = "Split Editor Down" })
 
 -- User Commands for Fresh Features & Toggles
 vim.api.nvim_create_user_command("QuickOpen", function() _G.open_file_finder("") end, {})
+vim.api.nvim_create_user_command("OpenPath", function(opts)
+  local arg = vim.trim(opts.args or "")
+  if arg == "" then
+    if _G.open_file_finder then
+      _G.open_file_finder("", { title = " Open File or Exact Path " })
+    end
+    return
+  end
+  local resolved = _G.resolve_input_path and _G.resolve_input_path(arg) or vim.fn.fnamemodify(arg, ":p")
+  if vim.fn.isdirectory(resolved) == 1 then
+    if _G.open_workspace_folder then _G.open_workspace_folder(resolved) end
+    return
+  end
+  local pdir = vim.fn.fnamemodify(resolved, ":h")
+  if pdir and pdir ~= "" and vim.fn.isdirectory(pdir) == 0 then
+    pcall(vim.fn.mkdir, pdir, "p")
+  end
+  pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(resolved))
+  pcall(vim.cmd, "startinsert")
+end, { nargs = "?", complete = "file" })
 vim.api.nvim_create_user_command("CommandPalette", function() _G.open_file_finder(">") end, {})
 vim.api.nvim_create_user_command("DocumentSymbols", function() _G.open_file_finder("@") end, {})
 vim.api.nvim_create_user_command("FindReplace", function()
@@ -2482,7 +2506,7 @@ vim.defer_fn(function()
   -- 1. Block unassigned Ctrl keys so they never output digraphs, registers, or control characters
   --    (Never touch <C-h>=BS/Replace, <C-i>=Tab, <C-m>=CR, <C-[>=Esc/Unindent, <C-p>=QuickOpen, <C-\>=Split)
   local unassigned_ctrl = {
-    "<C-l>", "<C-o>", "<C-r>", "<C-t>",
+    "<C-l>", "<C-r>", "<C-t>",
     "<C-^>", "<C-@>",
   }
   for _, k in ipairs(unassigned_ctrl) do
@@ -3327,7 +3351,7 @@ load_workspaces()
 _G.workspace_add = function(path)
   path = path or vim.fn.input("Add folder: ", vim.fn.getcwd(), "dir")
   if path == "" then return end
-  path = vim.fn.fnamemodify(path, ":p"):gsub("/$", "")
+  path = _G.normalize_dir_path and _G.normalize_dir_path(path) or vim.fn.fnamemodify(path, ":p"):gsub("/+$", "")
   for _, f in ipairs(_G.workspace_folders) do if f == path then vim.notify("Already in workspace", vim.log.levels.INFO) return end end
   table.insert(_G.workspace_folders, path)
   save_workspaces()

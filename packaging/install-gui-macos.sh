@@ -271,8 +271,35 @@ if [ -n "${NVIM:-}" ]; then
   exit 0
 fi
 
-if [ "$#" -eq 1 ] && [ -d "$1" ]; then
-  cd "$1"
+NORM_ARGS=()
+for a in "$@"; do
+  if [[ "$a" == file://* ]]; then
+    a="${a#file://localhost}"
+    a="${a#file://}"
+    a="$(printf '%b' "${a//%/\\x}")"
+  fi
+  if [ "$a" = "~" ]; then
+    a="$HOME"
+  elif [[ "$a" == "~/"* ]]; then
+    a="$HOME/${a#\~/}"
+  fi
+  NORM_ARGS+=("$a")
+done
+if [ "${#NORM_ARGS[@]}" -eq 1 ]; then
+  if [ -d "${NORM_ARGS[0]}" ]; then
+    cd "${NORM_ARGS[0]}"
+    set --
+  else
+    PARENT_DIR="$(dirname "${NORM_ARGS[0]}")"
+    while [ -n "$PARENT_DIR" ] && [ "$PARENT_DIR" != "/" ] && [ ! -d "$PARENT_DIR" ]; do
+      PARENT_DIR="$(dirname "$PARENT_DIR")"
+    done
+    [ -d "$PARENT_DIR" ] && cd "$PARENT_DIR"
+    set -- "${NORM_ARGS[0]}"
+  fi
+elif [ "${#NORM_ARGS[@]}" -gt 0 ]; then
+  set -- "${NORM_ARGS[@]}"
+else
   set --
 fi
 

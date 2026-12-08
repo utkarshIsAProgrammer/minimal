@@ -998,6 +998,7 @@ local function build_command_list()
   local flag = function(v) return v and "[ON]" or "[OFF]" end
   return {
     { name = "File: New File", hint = "Ctrl+N", run = function() if _G.homescreen_new_file then _G.homescreen_new_file() end end },
+    { name = "File: Open File or Exact Path...", hint = "Ctrl+O", run = function() if _G.open_file_finder then _G.open_file_finder("", { title = " Open File or Exact Path " }) end end },
     { name = "File: Save File (Auto-Import & Format)", hint = "Ctrl+S", run = function() if _G.save_file then _G.save_file() end end },
     { name = "File: Save As...", hint = "", run = function() if _G.save_file_as then _G.save_file_as() end end },
     { name = "File: Close Tab", hint = "Ctrl+W", run = function() if _G.close_buffer then _G.close_buffer() end end },
@@ -1087,11 +1088,120 @@ local function build_command_list()
   }
 end
 
-function M.open_palette(initial_text)
+local function resolve_exact_path_matches(raw, ok_icons, devicons)
+  local results = {}
+  local q = vim.trim(raw or "")
+  if q == "" then return results end
+  local is_path_like = q:match("^/")
+    or q:match("^~")
+    or q:match("^[A-Za-z]:")
+    or q:match("^%.")
+    or q:match('^["\']')
+    or q:match("^file://")
+    or q:match("^\\\\")
+    or q:find("/", 1, true) ~= nil
+    or q:find("\\", 1, true) ~= nil
+  if not is_path_like then return results end
+
+  local resolved = _G.resolve_input_path and _G.resolve_input_path(q) or vim.fn.fnamemodify(q, ":p")
+  if not resolved or resolved == "" then return results end
+
+  local function icon_for_name(fname)
+    if ok_icons and devicons then
+      local ic = devicons.get_icon(fname, vim.fn.fnamemodify(fname, ":e"), { default = true })
+      if ic then return ic end
+    end
+    return ""
+  end
+
+  local seen = {}
+  if vim.fn.filereadable(resolved) == 1 then
+    seen[resolved] = true
+    local fname = vim.fn.fnamemodify(resolved, ":t")
+    table.insert(results, {
+      mode = "file",
+      path = resolved,
+      display = " " .. icon_for_name(fname) .. "  Open file: " .. resolved,
+    })
+    return results
+  end
+
+  local ends_sep = (q:sub(-1) == "/" or q:sub(-1) == "\\")
+  if vim.fn.isdirectory(resolved) == 1 then
+    seen[resolved] = true
+    table.insert(results, {
+      mode = "dir",
+      path = resolved,
+      display = " 󰉋  Open folder workspace: " .. resolved,
+    })
+  end
+
+  -- Complete entries inside typed directory (or sibling prefix when typing /dir/part)
+  local scan_dir, tail_low
+  if vim.fn.isdirectory(resolved) == 1 and (ends_sep or resolved == "/" or resolved:match("^[A-Za-z]:/?$")) then
+    scan_dir = resolved
+    tail_low = ""
+  else
+    local parent = vim.fn.fnamemodify(resolved, ":h")
+    if parent and parent ~= "" and vim.fn.isdirectory(parent) == 1 then
+      scan_dir = parent
+      tail_low = vim.fn.fnamemodify(resolved, ":t"):lower()
+    end
+  end
+
+  if scan_dir then
+    local uv = vim.uv or vim.loop
+    local ok_s, handle = pcall(uv.fs_scandir, scan_dir)
+    if ok_s and handle then
+      local entries = {}
+      while true do
+        local name, t = uv.fs_scandir_next(handle)
+        if not name then break end
+        if tail_low == "" or name:lower():find(tail_low, 1, true) then
+          local full = (scan_dir == "/" and "/" or (scan_dir:gsub("[/\\]+$", "") .. "/")) .. name
+          local is_d = (t == "directory") or (t == "link" and vim.fn.isdirectory(full) == 1)
+          table.insert(entries, { name = name, path = full, is_dir = is_d })
+        end
+      end
+      table.sort(entries, function(a, b)
+        if a.is_dir ~= b.is_dir then return a.is_dir end
+        return a.name:lower() < b.name:lower()
+      end)
+      for i, e in ipairs(entries) do
+        if i > 40 then break end
+        if not seen[e.path] then
+          seen[e.path] = true
+          if e.is_dir then
+            table.insert(results, { mode = "dir", path = e.path, display = " 󰉋  " .. e.path .. "/" })
+          else
+            table.insert(results, { mode = "file", path = e.path, display = " " .. icon_for_name(e.name) .. "  " .. e.path })
+          end
+        end
+      end
+    end
+  end
+
+  -- Allow creating a new file at any non-existent exact path
+  if not ends_sep and vim.fn.isdirectory(resolved) ~= 1 and vim.fn.filereadable(resolved) ~= 1 then
+    local base = vim.fn.fnamemodify(resolved, ":t")
+    if base ~= "" and base ~= "." and base ~= ".." then
+      table.insert(results, {
+        mode = "create_file",
+        path = resolved,
+        display = " 󰈔  Create & open file: " .. resolved,
+      })
+    end
+  end
+
+  return results
+end
+
+function M.open_palette(initial_text, opts)
   local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
   local ed_buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed) or vim.api.nvim_get_current_buf()
   local cwd = vim.fn.getcwd()
   local prefix = initial_text or ""
+  local custom_title = opts and opts.title or nil
 
   local cached_files = nil
   local cached_cmds = nil
@@ -1103,7 +1213,7 @@ function M.open_palette(initial_text)
   vim.bo[buf].bufhidden = "wipe"
 
   local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
-  local width = math.min(64, math.max(42, ui.width - 6))
+  local width = math.min(68, math.max(44, ui.width - 6))
   local height = math.min(16, math.max(7, ui.height - 6))
   local row = math.max(1, math.floor((ui.height - height) / 4))
   local col = math.max(1, math.floor((ui.width - width) / 2))
@@ -1116,7 +1226,7 @@ function M.open_palette(initial_text)
     height = height,
     style = "minimal",
     border = "rounded",
-    title = (prefix == ">" and " Command Palette " or prefix == "@" and " Go to Symbol " or prefix == ":" and " Go to Line " or " Quick Open "),
+    title = custom_title or (prefix == ">" and " Command Palette " or prefix == "@" and " Go to Symbol " or prefix == ":" and " Go to Line " or " Quick Open "),
     title_pos = "center",
     zindex = 55,
   })
@@ -1189,6 +1299,11 @@ function M.open_palette(initial_text)
         end
       end
     else
+      if q ~= "" then
+        for _, p_item in ipairs(resolve_exact_path_matches(raw, ok_icons, devicons)) do
+          table.insert(items, p_item)
+        end
+      end
       cached_files = cached_files or scan_workspace_files(cwd)
       for _, f in ipairs(cached_files) do
         if ql == "" or f.rel:lower():find(ql, 1, true) then
@@ -1210,7 +1325,7 @@ function M.open_palette(initial_text)
 
   local function render()
     if not vim.api.nvim_buf_is_valid(buf) then return end
-    local search_line = sb.get_display_line(" ❯ ", "Files, >Commands, @Symbols, :Line")
+    local search_line = sb.get_display_line(" ❯ ", "Exact path (/..., D:\\..., ~/...), Files, >Cmd, @Sym, :Line")
     local lines = { search_line, "" }
     if #items == 0 then
       table.insert(lines, "   No matches")
@@ -1256,6 +1371,16 @@ function M.open_palette(initial_text)
     if not target then return end
     if target.mode == "file" and target.path then
       open_file_in_editor(target.path)
+    elseif target.mode == "create_file" and target.path then
+      local pdir = vim.fn.fnamemodify(target.path, ":h")
+      if pdir and pdir ~= "" and vim.fn.isdirectory(pdir) == 0 then
+        pcall(vim.fn.mkdir, pdir, "p")
+      end
+      open_file_in_editor(target.path)
+    elseif target.mode == "dir" and target.path then
+      if _G.open_workspace_folder then
+        vim.schedule(function() _G.open_workspace_folder(target.path) end)
+      end
     elseif target.mode == "cmd" and target.run then
       vim.schedule(function() pcall(target.run) end)
     elseif target.mode == "sym" and target.lnum then

@@ -194,11 +194,19 @@ end
 vim.api.nvim_create_autocmd({"BufReadPost", "BufNewFile"}, {
   group = vim.api.nvim_create_augroup('MinimalLazyGitsigns', { clear = true }),
   callback = function(args)
-    local name = vim.api.nvim_buf_get_name(args.buf or 0)
-    if name == '' then return end
-    local dir = vim.fn.fnamemodify(name, ':h')
-    if vim.fn.finddir('.git', dir .. ';') ~= '' or vim.fn.findfile('.git', dir .. ';') ~= '' then
-      pcall(_G.ensure_gitsigns)
+    local function attach_gs()
+      if not args.buf or not vim.api.nvim_buf_is_valid(args.buf) then return end
+      local name = vim.api.nvim_buf_get_name(args.buf)
+      if name == '' then return end
+      local dir = vim.fn.fnamemodify(name, ':h')
+      if vim.fn.finddir('.git', dir .. ';') ~= '' or vim.fn.findfile('.git', dir .. ';') ~= '' then
+        pcall(_G.ensure_gitsigns)
+      end
+    end
+    if vim.v.vim_did_enter == 0 then
+      vim.schedule(attach_gs)
+    else
+      attach_gs()
     end
   end,
 })
@@ -1151,11 +1159,45 @@ _G.ensure_ui_chrome = function()
     _G.reapply_all_icon_colors()
   end
 
+  -- Normalize external startup targets (file:// URIs, ~, quotes, C:\, relative)
+  local function clean_startup_target(raw)
+    if _G.resolve_input_path then
+      return _G.resolve_input_path(raw)
+    end
+    return raw or ""
+  end
+
+  local function find_root_for_file(abs_file)
+    local fdir = vim.fn.fnamemodify(abs_file, ":h")
+    -- Climb to nearest existing ancestor directory when creating a new nested path
+    local probe = fdir
+    while probe and probe ~= "" and vim.fn.isdirectory(probe) ~= 1 do
+      local parent = vim.fn.fnamemodify(probe, ":h")
+      if not parent or parent == "" or parent == probe then break end
+      probe = parent
+    end
+    if vim.fn.isdirectory(probe) ~= 1 then
+      return _G.normalize_dir_path and _G.normalize_dir_path(vim.fn.getcwd()) or vim.fn.getcwd()
+    end
+    local git_hit = vim.fs.find(".git", { path = probe, upward = true })[1]
+    if git_hit then
+      return vim.fn.fnamemodify(git_hit, ":h")
+    end
+    return _G.normalize_dir_path and _G.normalize_dir_path(probe) or probe
+  end
+
+  local function norm_buf_abs(buf)
+    if not buf or not vim.api.nvim_buf_is_valid(buf) then return "" end
+    local n = vim.api.nvim_buf_get_name(buf)
+    if n == "" then return "" end
+    return clean_startup_target(n)
+  end
+
   -- Automatically open sidebar on startup
   local function open_sidebar_on_startup(data)
-    local target = (data and data.file) or ""
+    local target = clean_startup_target((data and data.file) or "")
     if (target == "" or target:match("NvimTree")) and vim.fn.argc() > 0 then
-      target = vim.fn.argv(0) or ""
+      target = clean_startup_target(vim.fn.argv(0) or "")
     end
 
     local is_dir = false
@@ -1163,13 +1205,26 @@ _G.ensure_ui_chrome = function()
 
     if target ~= "" and vim.fn.isdirectory(target) == 1 then
       is_dir = true
-      dir_path = vim.fn.fnamemodify(target, ":p"):gsub("/+$", "")
+      dir_path = _G.normalize_dir_path and _G.normalize_dir_path(target) or vim.fn.fnamemodify(target, ":p"):gsub("/+$", "")
     elseif target == "." then
       is_dir = true
       dir_path = vim.fn.getcwd()
     elseif target:match("NvimTree") or (vim.bo and vim.bo.filetype == "NvimTree") then
-      is_dir = true
-      dir_path = vim.fn.getcwd()
+      if vim.fn.argc() > 0 then
+        local arg0 = clean_startup_target(vim.fn.argv(0) or "")
+        if arg0 ~= "" and vim.fn.isdirectory(arg0) == 1 then
+          is_dir = true
+          dir_path = _G.normalize_dir_path and _G.normalize_dir_path(arg0) or vim.fn.fnamemodify(arg0, ":p"):gsub("/+$", "")
+        elseif arg0 == "" then
+          is_dir = true
+          dir_path = vim.fn.getcwd()
+        else
+          target = arg0
+        end
+      else
+        is_dir = true
+        dir_path = vim.fn.getcwd()
+      end
     end
 
     if is_dir and dir_path then
@@ -1245,42 +1300,64 @@ _G.ensure_ui_chrome = function()
       return
     elseif vim.fn.argc() > 0 then
       vim.g.explicit_workspace_opened = true
-      local cur_win = vim.api.nvim_get_current_win()
-      local cur_pos = vim.api.nvim_win_get_cursor(cur_win)
-      local was_insert = vim.fn.mode() == "i"
-      vim.g.minimal_ignore_tree_stopinsert = true
-      pcall(api.tree.open, { focus = false, find_file = true })
-      vim.g.minimal_ignore_tree_stopinsert = false
-      if cur_win and vim.api.nvim_win_is_valid(cur_win) then
-        vim.api.nvim_set_current_win(cur_win)
-        pcall(vim.api.nvim_win_set_cursor, cur_win, cur_pos)
-        if was_insert then vim.cmd("startinsert") end
+      local arg_file = clean_startup_target(vim.fn.argv(0) or "")
+      local abs_file = (arg_file ~= "") and clean_startup_target(arg_file) or ""
+      local target_root = (abs_file ~= "") and find_root_for_file(abs_file) or vim.fn.getcwd()
+      if target_root ~= "" and vim.fn.isdirectory(target_root) == 1 then
+        pcall(vim.cmd.cd, target_root)
       end
+
+      -- Ensure editor shows the requested file immediately before deferring tree population
+      local ed = find_editor_win()
+      if not ed or not vim.api.nvim_win_is_valid(ed) then
+        vim.cmd("silent! rightbelow vsplit")
+        ed = vim.api.nvim_get_current_win()
+      end
+      vim.api.nvim_set_current_win(ed)
+      local ed_buf = vim.api.nvim_win_get_buf(ed)
+      if abs_file ~= "" then
+        local raw_name = vim.api.nvim_buf_get_name(ed_buf)
+        if raw_name == "" or raw_name:match("^file://") or norm_buf_abs(ed_buf) ~= abs_file then
+          pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(abs_file))
+          if raw_name:match("^file://") and vim.api.nvim_buf_is_valid(ed_buf) then
+            pcall(vim.api.nvim_buf_delete, ed_buf, { force = true })
+          end
+        end
+      end
+      pcall(vim.cmd, "startinsert")
+
+      -- Defer NvimTree directory scan + focus reveal slightly so the file paints without lag
+      vim.defer_fn(function()
+        vim.g.minimal_ignore_tree_stopinsert = true
+        if target_root ~= "" and vim.fn.isdirectory(target_root) == 1 then
+          pcall(api.tree.change_root, target_root)
+        end
+        pcall(api.tree.open, { focus = false, find_file = false })
+        if abs_file ~= "" and vim.fn.filereadable(abs_file) == 1 then
+          pcall(api.tree.find_file, { buf = abs_file, focus = false })
+        end
+        vim.g.minimal_ignore_tree_stopinsert = false
+
+        local tree_win = api.tree.winid()
+        if tree_win and vim.api.nvim_win_is_valid(tree_win) then
+          pcall(vim.api.nvim_win_set_width, tree_win, _G.sidebar_width or 24)
+        end
+        local cur_ed = find_editor_win()
+        if cur_ed and vim.api.nvim_win_is_valid(cur_ed) then
+          vim.api.nvim_set_current_win(cur_ed)
+          local cur_buf = vim.api.nvim_win_get_buf(cur_ed)
+          if vim.bo[cur_buf].buftype == "" and vim.bo[cur_buf].filetype ~= "NvimTree"
+             and not vim.b[cur_buf].is_renaming and not vim.b[cur_buf].is_picker
+             and vim.fn.mode() ~= "i" and vim.fn.mode() ~= "s" then
+            pcall(vim.cmd, "startinsert")
+          end
+        end
+      end, 10)
+      return
     else
       -- Deferred to restore_session() so restored workspace root is loaded first
       return
     end
-    vim.schedule(function()
-      local tree_win = api.tree.winid()
-      if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-        pcall(vim.api.nvim_win_set_width, tree_win, _G.sidebar_width or 24)
-      end
-      local cur_win = vim.api.nvim_get_current_win()
-      local cur_buf = vim.api.nvim_win_get_buf(cur_win)
-      -- Only redirect from NvimTree back to editor window; never steal focus from terminal or floats
-      if vim.bo[cur_buf].filetype == "NvimTree" then
-        local ed = find_editor_win()
-        if ed and vim.api.nvim_win_is_valid(ed) then
-          vim.api.nvim_set_current_win(ed)
-          cur_buf = vim.api.nvim_get_current_buf()
-        end
-      end
-      if vim.fn.argc() > 0 and vim.bo[cur_buf].buftype == "" and vim.bo[cur_buf].filetype ~= "NvimTree"
-         and not vim.b[cur_buf].is_renaming and not vim.b[cur_buf].is_picker
-         and vim.fn.mode() ~= "i" and vim.fn.mode() ~= "s" then
-        vim.cmd("startinsert")
-      end
-    end)
   end
 
   vim.api.nvim_create_autocmd({ "VimEnter" }, { callback = open_sidebar_on_startup })

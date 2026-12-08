@@ -26,6 +26,7 @@ local banner_lines = {
 
 local home_actions = {
   { key = "n", label = "New File", hint = "Ctrl+N", action = function() _G.homescreen_new_file() end },
+  { key = "e", label = "Open File / Path", hint = "Ctrl+O", action = function() _G.open_file_finder("", { title = " Open File or Exact Path " }) end },
   { key = "p", label = "Command Palette", hint = "Ctrl+Shift+P", action = function() _G.open_file_finder() end },
   { key = "o", label = "Open Folder", hint = "Ctrl+K Ctrl+O", action = function() _G.open_folder_picker() end },
   { key = "s", label = "Search Project", hint = "Ctrl+Shift+F", action = function() _G.open_project_search() end },
@@ -343,6 +344,7 @@ function Homescreen.setup_keymaps(buf)
 
   -- Action hotkeys
   vim.keymap.set({ "n", "i", "s", "v" }, "n", function() _G.homescreen_new_file() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "e", function() _G.open_file_finder("", { title = " Open File or Exact Path " }) end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "o", function() _G.open_folder_picker() end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "p", function() _G.open_file_finder() end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "s", function() _G.open_project_search() end, { buffer = buf, nowait = true })
