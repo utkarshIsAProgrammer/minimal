@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 132" width="1200" height="132" role="img" aria-label="Minimal Footer">
+  <defs>
+    <linearGradient id="fGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="50%" stop-color="#141b25"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <linearGradient id="fLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6e98cf" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#70b0a3" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#cfa56b" stop-opacity="0"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace; }
+      @keyframes shimmerLine {
+        0% { transform: translateX(-400px); }
+        100% { transform: translateX(1200px); }
+      }
+      .shimmer { animation: shimmerLine 5.5s ease-in-out infinite; }
+    </style>
+    <clipPath id="fc"><rect x="4" y="4" width="1192" height="124" rx="16"/></clipPath>
+  </defs>
+  <g clip-path="url(#fc)">
+    <rect x="4" y="4" width="1192" height="124" rx="16" fill="url(#fGrad)"/>
+    <rect x="0" y="4" width="420" height="2" fill="url(#fLine)" class="shimmer"/>
+    <text x="600" y="54" text-anchor="middle" class="sans" font-size="20" font-weight="600" fill="#e6ebf4">Minimal</text>
+    <text x="600" y="82" text-anchor="middle" class="mono" font-size="12.5" fill="#98a4b8">MIT License · Built on Neovim 0.10+ · Crafted by indiedev</text>
+  </g>
+  <rect x="4" y="4" width="1192" height="124" rx="16" fill="none" stroke="#263042" stroke-width="1.2"/>
+</svg>

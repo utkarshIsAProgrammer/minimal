@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-label="Minimal Key Capabilities">
+  <defs>
+    <linearGradient id="cardSweep" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#e6ebf4" stop-opacity="0.045"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace; }
+      @keyframes sweep {
+        0% { transform: translateX(-340px); }
+        55%, 100% { transform: translateX(360px); }
+      }
+      @keyframes modeToggle1 {
+        0%, 45% { opacity: 1; }
+        50%, 95% { opacity: 0.25; }
+        100% { opacity: 1; }
+      }
+      @keyframes modeToggle2 {
+        0%, 45% { opacity: 0.25; }
+        50%, 95% { opacity: 1; }
+        100% { opacity: 0.25; }
+      }
+      @keyframes barGrow {
+        0%, 100% { transform: scaleX(0.92); opacity: 0.85; }
+        50% { transform: scaleX(1); opacity: 1; }
+      }
+      @keyframes tabActive {
+        0%, 46% { fill: #202a3a; stroke: #6e98cf; }
+        50%, 96% { fill: #121720; stroke: #263042; }
+        100% { fill: #202a3a; stroke: #6e98cf; }
+      }
+      @keyframes tabInactive {
+        0%, 46% { fill: #121720; stroke: #263042; }
+        50%, 96% { fill: #202a3a; stroke: #70b0a3; }
+        100% { fill: #121720; stroke: #263042; }
+      }
+      @keyframes caretFlash {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0.2; }
+      }
+      .sweep { animation: sweep 6.5s ease-in-out infinite; }
+      .m1 { animation: modeToggle1 4s ease-in-out infinite; }
+      .m2 { animation: modeToggle2 4s ease-in-out infinite; }
+      .bar-anim { animation: barGrow 3.5s ease-in-out infinite; transform-origin: left center; }
+      .tab-a { animation: tabActive 5s ease-in-out infinite; }
+      .tab-b { animation: tabInactive 5s ease-in-out infinite; }
+      .caret { animation: caretFlash 1.1s steps(1) infinite; }
+    </style>
+    <clipPath id="c1"><rect x="10" y="10" width="282" height="320" rx="16"/></clipPath>
+    <clipPath id="c2"><rect x="309" y="10" width="282" height="320" rx="16"/></clipPath>
+    <clipPath id="c3"><rect x="608" y="10" width="282" height="320" rx="16"/></clipPath>
+    <clipPath id="c4"><rect x="907" y="10" width="282" height="320" rx="16"/></clipPath>
+  </defs>
+
+  <!-- Card 1: Modeless + Unified Cursor -->
+  <g clip-path="url(#c1)">
+    <rect x="10" y="10" width="282" height="320" rx="16" fill="#131922" stroke="#263042" stroke-width="1.2"/>
+    <rect x="10" y="10" width="282" height="320" fill="url(#cardSweep)" class="sweep"/>
+    <circle cx="42" cy="44" r="14" fill="#6e98cf" fill-opacity="0.14"/>
+    <rect x="36" y="37" width="12" height="14" rx="2" fill="#6e98cf" class="caret"/>
+    <text x="68" y="49" class="sans" font-size="16" font-weight="600" fill="#e6ebf4">Modeless &amp; Unified</text>
+    <text x="28" y="84" class="sans" font-size="13" fill="#98a4b8">Start typing immediately like VS Code.</text>
+    <text x="28" y="103" class="sans" font-size="13" fill="#98a4b8">Press Alt+; anytime for Modal Vim.</text>
+
+    <g transform="translate(28, 134)">
+      <rect x="0" y="0" width="246" height="168" rx="10" fill="#0d1117" stroke="#263042"/>
+      <rect x="10" y="16" width="118" height="26" rx="6" fill="#182230" stroke="#6e98cf" class="m1"/>
+      <text x="69" y="33" text-anchor="middle" class="mono" font-size="10.5" fill="#e6ebf4">INSERT (Default)</text>
+      <rect x="136" y="16" width="98" height="26" rx="6" fill="#182230" stroke="#cfa56b" class="m2"/>
+      <text x="185" y="33" text-anchor="middle" class="mono" font-size="10.5" fill="#cfa56b">VIM (Alt+;)</text>
+      <text x="16" y="74" class="mono" font-size="12" fill="#98a4b8">editor.cursor = <tspan fill="#70b0a3">"block"</tspan></text>
+      <text x="16" y="96" class="mono" font-size="12" fill="#98a4b8">sidebar &amp; inputs = <tspan fill="#6e98cf">synced</tspan></text>
+      <rect x="16" y="114" width="214" height="36" rx="6" fill="#141a24" stroke="#263042"/>
+      <text x="26" y="136" class="mono" font-size="11.5" fill="#e6ebf4">Rename: store_v2<tspan fill="#6e98cf" class="caret">█</tspan></text>
+    </g>
+  </g>
+
+  <!-- Card 2: Smart Folding & Multi-Cursor -->
+  <g clip-path="url(#c2)">
+    <rect x="309" y="10" width="282" height="320" rx="16" fill="#131922" stroke="#263042" stroke-width="1.2"/>
+    <rect x="309" y="10" width="282" height="320" fill="url(#cardSweep)" class="sweep" style="animation-delay: 1.2s;"/>
+    <circle cx="341" cy="44" r="14" fill="#70b0a3" fill-opacity="0.14"/>
+    <text x="335" y="49" class="mono" font-size="14" fill="#70b0a3">▼</text>
+    <text x="367" y="49" class="sans" font-size="16" font-weight="600" fill="#e6ebf4">Smart Folding</text>
+    <text x="327" y="84" class="sans" font-size="13" fill="#98a4b8">Indent &amp; Treesitter folds with crisp</text>
+    <text x="327" y="103" class="sans" font-size="13" fill="#98a4b8">2+ line blocks, Ctrl+D multi-cursor.</text>
+
+    <g transform="translate(327, 134)">
+      <rect x="0" y="0" width="246" height="168" rx="10" fill="#0d1117" stroke="#263042"/>
+      <text x="14" y="28" class="mono" font-size="11.5" fill="#70b0a3">▼ <tspan fill="#9e8ec7">func</tspan> <tspan fill="#6e98cf">NewStore</tspan>() {</text>
+      <text x="14" y="50" class="mono" font-size="11.5" fill="#98a4b8">    return &amp;Store{</text>
+      <text x="14" y="72" class="mono" font-size="11.5" fill="#e6ebf4">      <tspan fill="#cfa56b">data</tspan>: make(...)</text>
+      <text x="14" y="94" class="mono" font-size="11.5" fill="#98a4b8">    } <tspan fill="#667388">// 2+ lines</tspan></text>
+      <text x="14" y="116" class="mono" font-size="11.5" fill="#70b0a3">▶ <tspan fill="#667388">func Close() ... [3 lines]</tspan></text>
+      <rect x="14" y="132" width="218" height="24" rx="5" fill="#182230" stroke="#263042"/>
+      <text x="123" y="148" text-anchor="middle" class="mono" font-size="10.5" fill="#70b0a3">za toggle · zM all · Ctrl+D</text>
+    </g>
+  </g>
+
+  <!-- Card 3: Integrated Terminal & Clean Chrome -->
+  <g clip-path="url(#c3)">
+    <rect x="608" y="10" width="282" height="320" rx="16" fill="#131922" stroke="#263042" stroke-width="1.2"/>
+    <rect x="608" y="10" width="282" height="320" fill="url(#cardSweep)" class="sweep" style="animation-delay: 2.4s;"/>
+    <circle cx="640" cy="44" r="14" fill="#cfa56b" fill-opacity="0.14"/>
+    <text x="633" y="49" class="mono" font-size="13" fill="#cfa56b">&gt;_</text>
+    <text x="666" y="49" class="sans" font-size="16" font-weight="600" fill="#e6ebf4">Terminal &amp; Chrome</text>
+    <text x="626" y="84" class="sans" font-size="13" fill="#98a4b8">Clean terminal tabs, Smart Esc, and</text>
+    <text x="626" y="103" class="sans" font-size="13" fill="#98a4b8">zero-noise statusline separators.</text>
+
+    <g transform="translate(626, 134)">
+      <rect x="0" y="0" width="246" height="168" rx="10" fill="#0d1117" stroke="#263042"/>
+      <!-- Tab strip -->
+      <rect x="12" y="12" width="76" height="24" rx="5" class="tab-a"/>
+      <text x="22" y="28" class="mono" font-size="10.5" fill="#e6ebf4">1: dev</text>
+      <rect x="94" y="12" width="82" height="24" rx="5" class="tab-b"/>
+      <text x="104" y="28" class="mono" font-size="10.5" fill="#98a4b8">2: tests</text>
+      <line x1="12" y1="44" x2="234" y2="44" stroke="#263042"/>
+      <text x="16" y="68" class="mono" font-size="11" fill="#70b0a3">$ go test ./...</text>
+      <text x="16" y="90" class="mono" font-size="11" fill="#98a4b8">ok  store   0.014s</text>
+      <text x="16" y="112" class="mono" font-size="11" fill="#98a4b8">ok  server  0.029s</text>
+      <text x="16" y="138" class="mono" font-size="11" fill="#e6ebf4">$<tspan fill="#cfa56b" class="caret"> █</tspan></text>
+    </g>
+  </g>
+
+  <!-- Card 4: opt/ Lazy Core -->
+  <g clip-path="url(#c4)">
+    <rect x="907" y="10" width="282" height="320" rx="16" fill="#131922" stroke="#263042" stroke-width="1.2"/>
+    <rect x="907" y="10" width="282" height="320" fill="url(#cardSweep)" class="sweep" style="animation-delay: 3.6s;"/>
+    <circle cx="939" cy="44" r="14" fill="#9e8ec7" fill-opacity="0.14"/>
+    <rect x="933" y="38" width="12" height="12" rx="3" fill="#9e8ec7"/>
+    <text x="965" y="49" class="sans" font-size="16" font-weight="600" fill="#e6ebf4">26 Lazy Plugins</text>
+    <text x="925" y="84" class="sans" font-size="13" fill="#98a4b8">Everything stays in opt/ and loads</text>
+    <text x="925" y="103" class="sans" font-size="13" fill="#98a4b8">only when an editor feature triggers.</text>
+
+    <g transform="translate(925, 134)">
+      <rect x="0" y="0" width="246" height="168" rx="10" fill="#0d1117" stroke="#263042"/>
+      <text x="16" y="28" class="mono" font-size="11" fill="#98a4b8">Cold Boot + luac</text>
+      <rect x="16" y="36" width="84" height="8" rx="4" fill="#70b0a3" class="bar-anim"/>
+      <text x="108" y="44" class="mono" font-size="10.5" fill="#70b0a3">~20ms</text>
+
+      <text x="16" y="68" class="mono" font-size="11" fill="#98a4b8">LSP + Treesitter</text>
+      <rect x="16" y="76" width="144" height="8" rx="4" fill="#6e98cf" class="bar-anim" style="animation-delay: 0.6s;"/>
+      <text x="168" y="84" class="mono" font-size="10.5" fill="#6e98cf">on BufRead</text>
+
+      <text x="16" y="108" class="mono" font-size="11" fill="#98a4b8">Conform + Lint</text>
+      <rect x="16" y="116" width="122" height="8" rx="4" fill="#cfa56b" class="bar-anim" style="animation-delay: 1.2s;"/>
+      <text x="146" y="124" class="mono" font-size="10.5" fill="#cfa56b">on Save</text>
+
+      <text x="16" y="150" class="mono" font-size="10.5" fill="#667388">Zero plugin-manager lockfile drift</text>
+    </g>
+  </g>
+</svg>

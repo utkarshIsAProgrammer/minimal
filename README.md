@@ -1,26 +1,74 @@
-# Minimal — The Fluent, Modeless Code Editor
-
 <p align="center">
-  <img src="assets/minimal.png" alt="Minimal" width="120" />
+  <img src="assets/readme/hero-banner.svg" alt="Minimal — The Fluent, Modeless Code Editor" width="100%" />
 </p>
 
 <p align="center">
-  <strong>Blazing speed. Neovim power. Zero config.</strong><br/>
-  A modeless, keyboard-first code editor built on Neovim — with VS Code muscle memory, blazing startup, and a beautiful UI.
+  <a href="https://github.com/utkarshIsAProgrammer/minimal/releases"><img src="https://img.shields.io/github/v/release/utkarshIsAProgrammer/minimal?style=for-the-badge&color=6e98cf&labelColor=131922" alt="Release" /></a>
+  <a href="https://github.com/utkarshIsAProgrammer/minimal/blob/main/LICENSE"><img src="https://img.shields.io/github/license/utkarshIsAProgrammer/minimal?style=for-the-badge&color=70b0a3&labelColor=131922" alt="License" /></a>
+  <img src="https://img.shields.io/badge/Neovim-0.10%2B-9e8ec7?style=for-the-badge&labelColor=131922" alt="Neovim 0.10+" />
+  <img src="https://img.shields.io/badge/Platforms-Linux%20%7C%20macOS%20%7C%20Windows-cfa56b?style=for-the-badge&labelColor=131922" alt="Platforms" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/utkarshIsAProgrammer/minimal/releases"><img src="https://img.shields.io/github/v/release/utkarshIsAProgrammer/minimal?style=flat-square" alt="Release" /></a>
-  <a href="https://github.com/utkarshIsAProgrammer/minimal/blob/main/LICENSE"><img src="https://img.shields.io/github/license/utkarshIsAProgrammer/minimal?style=flat-square" alt="License" /></a>
-  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square" alt="Platform" />
-  <img src="https://img.shields.io/badge/neovim-0.10%2B-green?style=flat-square" alt="Neovim" />
+  <a href="#install">Install &amp; Update</a> ·
+  <a href="#live-demos">Live Demos</a> ·
+  <a href="#shortcuts">Shortcuts</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="docs/README.md">Docs</a>
 </p>
 
----
+<p align="center">
+  <img src="assets/readme/section-divider.svg" alt="" width="100%" />
+</p>
+
+## Why Minimal
+
+Minimal brings **VS Code muscle memory** and a calm, distraction-free studio UI to a **fast Neovim Lua engine** — starting in **Insert mode by default**, bundling **Neovide GUI + terminal fallback**, and lazy-loading **26 curated plugins** cleanly from `opt/`.
+
+<p align="center">
+  <img src="assets/readme/feature-showcase.svg" alt="Minimal Key Capabilities" width="100%" />
+</p>
+
+<p align="center">
+  <img src="assets/readme/section-divider.svg" alt="" width="100%" />
+</p>
+
+## Live Demos
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><strong>Smart Indent Folding &amp; Multi-Cursor</strong></p>
+      <img src="assets/readme/demo-workspace.gif" alt="Smart Folding and Multi-Cursor Demo" width="100%" />
+      <p>Clean <code>▼</code> / <code>▶</code> fold indicators for 2+ line blocks, <code>Ctrl+D</code> synchronized multi-cursor editing, and instant format-on-save feedback.</p>
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><strong>Command Palette &amp; Integrated Terminal Tabs</strong></p>
+      <img src="assets/readme/demo-palette-terminal.gif" alt="Command Palette and Integrated Terminal Demo" width="100%" />
+      <p>Glass floating picker (<code>Ctrl+P</code> / <code>Ctrl+Shift+P</code>), distraction-free terminal drawer with clean top separator, and unified block cursor across inputs.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><strong>Curated Non-Neon Themes &amp; Settings UI</strong></p>
+      <img src="assets/readme/demo-themes-settings.gif" alt="Non-Neon Theme Gallery and Settings UI Demo" width="100%" />
+      <p>Switch effortlessly between calm dark and light palettes (<code>Ctrl+K Ctrl+T</code>) and searchable settings (<code>Ctrl+,</code>) persisted in JSON.</p>
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><strong>One-Command Install &amp; ~20ms Launch</strong></p>
+      <img src="assets/readme/demo-install-cli.gif" alt="One-Command Install and Instant Boot Demo" width="100%" />
+      <p>Provision bundled Neovim, Neovide, icons, desktop integration, and all 26 <code>opt/</code> plugins in seconds — zero manual dotfiles setup.</p>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="assets/readme/section-divider.svg" alt="" width="100%" />
+</p>
 
 ## Install
 
-### ⭐ One-command install & update (recommended)
+### One-command install &amp; update (recommended)
 
 **Linux (`x86_64` GUI + terminal / `aarch64` terminal fallback, glibc or musl):**
 
@@ -28,7 +76,7 @@
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui.sh | bash
 ```
 
-**macOS (Intel / Apple Silicon):**
+**macOS (Apple Silicon / Intel):**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui-macos.sh | bash
@@ -40,22 +88,26 @@ curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/p
 irm https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.ps1 | iex
 ```
 
-Bundles or provisions Neovim + Neovide automatically. Re-running the same command updates Minimal config and plugins to the latest `main` cleanly.
+> **Updating Minimal:** Re-running the same one-command installer pulls the latest `main` configuration, syncs all 26 `opt/` plugins, clears stale bytecode cache, and refreshes your launcher. Pass `bash -s -- --update-deps` (Linux/macOS) to refresh cached Neovim/Neovide binaries, or `--clean` (`-Clean` on Windows) for a fresh reset.
 
-* Linux / macOS update flags: pass `bash -s -- --update-deps` to re-download cached Neovim/Neovide binaries, or `--clean` for a fresh install.
-* After install, run `minimal` (or launch "Minimal" from your app menu / Start Menu).
-
-### Manual & advanced install
-
-**Linux (system Neovim, auto-detects distro):**
+After installation, launch from your application menu or run:
 
 ```bash
-git clone https://github.com/utkarshIsAProgrammer/minimal.git
-cd minimal
-bash install.sh
+minimal          # Launch Homescreen (GUI when available, else terminal)
+minimal .        # Open current directory workspace
+minimal --tui    # Force terminal mode
 ```
 
-*(Also supports `curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.sh | bash`, `--clean`, `--doctor`, and `--check`.)*
+<details>
+<summary><strong>Manual, system-Neovim, portable &amp; AppImage builds</strong></summary>
+
+**Linux (system Neovim, auto-detects package manager + LSPs/formatters):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.sh | bash
+```
+
+*(Also supports `git clone https://github.com/utkarshIsAProgrammer/minimal.git && cd minimal && bash install.sh`, plus `--clean`, `--doctor`, and `--check`.)*
 
 **Linux (portable bundle, no system Neovim):**
 
@@ -95,9 +147,10 @@ cd minimal
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-Then launch from Start Menu / Desktop shortcut ("Minimal") or run `minimal` in a new terminal.
+</details>
 
-### Uninstall
+<details>
+<summary><strong>Uninstall</strong></summary>
 
 **Linux / macOS:**
 
@@ -113,62 +166,60 @@ curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/u
 irm https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/uninstall.ps1 | iex
 ```
 
----
+</details>
 
-## ✅ Supported platforms
+<p align="center">
+  <img src="assets/readme/section-divider.svg" alt="" width="100%" />
+</p>
 
-* **Linux (`install-gui.sh` & `install.sh`):** `x86_64` (Neovide GUI + terminal) and `aarch64` (terminal), glibc or musl (Ubuntu, Debian, Linux Mint, Fedora, RHEL, Arch, Manjaro, openSUSE, Alpine, Void, etc.).
-* **macOS (`install-gui-macos.sh`):** Apple Silicon (`arm64`) and Intel (`x86_64`) with bundled Neovim + Neovide.
-* **Windows (`install.ps1`):** Windows 10/11 (PowerShell, isolated per-user install under `%LOCALAPPDATA%` with Neovim + Neovide via `winget`).
-* **Portable / AppImage / Flatpak / `.deb` / `.rpm`:** Linux packaging under `packaging/`.
+## Shortcuts
 
----
+<p align="center">
+  <img src="assets/readme/shortcuts-deck.svg" alt="Essential Minimal Keybindings" width="100%" />
+</p>
 
-## Features
+| Action | Shortcut | Notes |
+| --- | --- | --- |
+| Quick Open | `Ctrl+P` | Files, `>` commands, `@` symbols, `:` lines |
+| Command Palette | `Ctrl+Shift+P` | Searchable action runner |
+| Save &amp; Format | `Ctrl+S` | Auto-imports + `conform.nvim` formatting |
+| Multi-Cursor | `Ctrl+D` / `Ctrl+Shift+L` | Next occurrence / all occurrences |
+| Code Folding | `za` / `zM` / `zR` | Indent &amp; Treesitter folds (2+ line blocks) |
+| Toggle Sidebar / Terminal | `Ctrl+B` / <code>Ctrl+&#96;</code> | Smart Esc closes panels cleanly |
+| Go to Definition / Rename | `F12` / `F2` | `Shift+F12` for references, `Ctrl+.` code actions |
+| Settings &amp; Themes | `Ctrl+,` / `Ctrl+K Ctrl+T` | Visual pickers with live preview |
+| Toggle Modal Vim Mode | `Alt+;` | Switch smoothly between Modeless &amp; Vim |
 
-- Modeless by default (Alt+; toggles Vim mode)
-- Multi-cursor, smart selection, auto-pairs, sticky scroll, breadcrumbs
-- LSP, formatting, diagnostics, snippets, DAP debugging
-- Git panel, gitsigns, hunks
-- Integrated terminal with tabs
-- 20+ themes, font picker, icon themes, OLED/high contrast/reduced motion
-- Command palette, quick open, workspaces, session restore
-- Searchable settings UI (Ctrl+,)
+Full references: [Keybindings Cheatsheet](docs/keybindings-cheatsheet.md) · [Migrating from VS Code](docs/migration-from-vscode.md)
 
-## Key shortcuts
-
-| Action           | Shortcut        |
-| ---------------- | --------------- |
-| Quick Open       | Ctrl+P          |
-| Command Palette  | Ctrl+Shift+P    |
-| Save             | Ctrl+S          |
-| Find / Replace   | Ctrl+F / Ctrl+H |
-| Go to Definition | F12             |
-| Toggle Terminal  | Ctrl+`          |
-| Toggle Sidebar   | Ctrl+B          |
-| Settings         | Ctrl+,          |
-| Themes           | Ctrl+K Ctrl+T   |
-
-Full reference: docs/keybindings-cheatsheet.md
-
-## Troubleshooting
-
-- `minimal: command not found` — add ~/.local/bin to PATH.
-- No GUI — graphics libs missing; terminal fallback used.
-- E486 suppressed automatically.
-- Missing LSP — run :Onboard.
-- Slow first launch — first run builds Neovim Lua bytecode cache (`luac`).
-
-## Documentation
-
-- docs/README.md
-- docs/migration-from-vscode.md
-- docs/keybindings-cheatsheet.md
+<p align="center">
+  <img src="assets/readme/section-divider.svg" alt="" width="100%" />
+</p>
 
 ## Architecture
 
-Built on Neovim 0.10+ with Lua. Plugins live in opt/ and load only when needed (LSP, completion, formatting, git signs, DAP, etc. are loaded on demand).
+Minimal compiles `init.lua` + core modules via `vim.loader` bytecode caching (`luac`), keeps all **26 curated plugins** inside `site/pack/plugins/opt/`, and loads heavy features (LSP, completion, Treesitter, formatting, git hunks, DAP debugging) strictly on demand.
 
-## License
+<p align="center">
+  <img src="assets/readme/architecture-flow.svg" alt="Minimal Lazy Runtime Architecture" width="100%" />
+</p>
 
-MIT
+### Supported platforms
+
+| Platform | Method | Runtime &amp; Coverage |
+| --- | --- | --- |
+| **Linux** | `install-gui.sh` / `install.sh` | `x86_64` (Neovide GUI + terminal) and `aarch64` (terminal), glibc &amp; musl |
+| **macOS** | `install-gui-macos.sh` | Apple Silicon (`arm64`) &amp; Intel (`x86_64`), bundled Neovim + Neovide |
+| **Windows** | `install.ps1` | Windows 10/11 per-user isolated `%LOCALAPPDATA%` install + shortcuts |
+| **Packages** | `packaging/` | Portable `.tar.gz`, AppImage, Flatpak, `.deb`, `.rpm` specs |
+
+### Troubleshooting
+
+* `minimal: command not found` — ensure `~/.local/bin` is on your `PATH`.
+* **No GUI window** — missing graphics libs (`libGL` / `libEGL` / `libvulkan`) fall back cleanly to terminal mode; force anytime with `minimal --tui`.
+* **Missing LSP / formatter** — run `:Onboard` inside Minimal to detect and configure language tooling.
+* **More documentation** — see [docs/README.md](docs/README.md).
+
+<p align="center">
+  <img src="assets/readme/footer-badge.svg" alt="Minimal — Built on Neovim 0.10+" width="100%" />
+</p>

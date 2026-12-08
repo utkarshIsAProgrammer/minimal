@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 28" width="1200" height="28" role="presentation">
+  <defs>
+    <linearGradient id="trackGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#263042" stop-opacity="0"/>
+      <stop offset="15%" stop-color="#263042" stop-opacity="0.85"/>
+      <stop offset="85%" stop-color="#263042" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#263042" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="pulseGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6e98cf" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#70b0a3" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#cfa56b" stop-opacity="0"/>
+    </linearGradient>
+    <style>
+      @keyframes glide {
+        0% { transform: translateX(-220px); }
+        100% { transform: translateX(1220px); }
+      }
+      .glide { animation: glide 4.8s ease-in-out infinite; }
+    </style>
+  </defs>
+  <rect x="40" y="13" width="1120" height="1.5" rx="0.75" fill="url(#trackGrad)"/>
+  <g style="overflow:hidden">
+    <rect x="0" y="12.5" width="220" height="2.5" rx="1.25" fill="url(#pulseGrad)" class="glide"/>
+  </g>
+  <circle cx="600" cy="14" r="3" fill="#131922" stroke="#6e98cf" stroke-opacity="0.65" stroke-width="1.2"/>
+</svg>
