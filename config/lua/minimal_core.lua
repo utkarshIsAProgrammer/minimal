@@ -2078,6 +2078,16 @@ end
 
 pcall(_G.apply_minimal_prefs)
 
+-- Compute the 0-indexed row inside `win` so a 1-line bordered float aligns over the cursor line
+_G.win_inline_float_row = function(win)
+  if not win or not vim.api.nvim_win_is_valid(win) then return 0 end
+  local screen_row_0 = vim.api.nvim_win_call(win, function()
+    return math.max(0, vim.fn.winline() - 1)
+  end)
+  local win_h = vim.api.nvim_win_get_height(win)
+  return math.min(math.max(0, win_h - 3), math.max(0, screen_row_0 - 1))
+end
+
 -- Resolve active runtime paths cleanly across GUI bundle, system, and Windows installs
 local function minimal_paths()
   local mr = vim.env.MINIMAL_ROOT

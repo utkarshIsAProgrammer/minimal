@@ -2829,8 +2829,8 @@ _G.open_keybindings_editor = function()
     local e = it.entry
 
     local parent_win = win
-    local cursor = vim.api.nvim_win_get_cursor(parent_win)
-    local row = cursor[1]
+    local win_row = (_G.win_inline_float_row and _G.win_inline_float_row(parent_win))
+      or math.max(0, vim.api.nvim_win_get_cursor(parent_win)[1] - 2)
 
     local buf = vim.api.nvim_create_buf(false, true)
     vim.b[buf].is_renaming = true
@@ -2846,8 +2846,8 @@ _G.open_keybindings_editor = function()
     local float_win = vim.api.nvim_open_win(buf, true, {
       relative = "win",
       win = parent_win,
-      row = math.max(0, row - 1),
-      col = 2,
+      row = win_row,
+      col = 1,
       width = width,
       height = 1,
       style = "minimal",

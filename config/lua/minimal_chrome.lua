@@ -319,8 +319,8 @@ _G.inline_rename = function()
   if not node or node.name == ".." then return end
 
   local tree_win = vim.api.nvim_get_current_win()
-  local cursor = vim.api.nvim_win_get_cursor(tree_win)
-  local row = cursor[1]
+  local win_row = (_G.win_inline_float_row and _G.win_inline_float_row(tree_win))
+    or math.max(0, vim.api.nvim_win_get_cursor(tree_win)[1] - 2)
 
   local buf = vim.api.nvim_create_buf(false, true)
   vim.b[buf].is_renaming = true
@@ -333,7 +333,7 @@ _G.inline_rename = function()
   local float_win = vim.api.nvim_open_win(buf, true, {
     relative = "win",
     win = tree_win,
-    row = math.max(0, row - 1),
+    row = win_row,
     col = 2,
     width = width,
     height = 1,
