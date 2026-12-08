@@ -1983,7 +1983,8 @@ _G.toggle_tree = function()
   if _G.enforce_buffer_mode then _G.enforce_buffer_mode() end
 end
 
-map({ "i", "n", "v", "s", "t" }, "<C-b>", _G.toggle_tree, { desc = "Toggle Sidebar" })
+map({ "i", "n", "v", "s" }, "<C-b>", _G.toggle_tree, { desc = "Toggle Sidebar" })
+map("t", "<C-b>", "<C-\\><C-n><cmd>lua _G.toggle_tree()<cr>", { desc = "Toggle Sidebar" })
 
 map({ "i", "n", "v", "s" }, "<C-S-e>", _G.toggle_sidebar_focus, { desc = "Toggle Sidebar Focus" })
 map("t", "<C-S-e>", "<C-\\><C-n><cmd>lua _G.toggle_sidebar_focus()<cr>", { desc = "Toggle Sidebar Focus" })

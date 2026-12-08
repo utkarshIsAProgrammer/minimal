@@ -310,7 +310,7 @@ function Homescreen.setup_keymaps(buf)
     "<M-ScrollWheelUp>", "<M-ScrollWheelDown>",
     "<LeftDrag>", "<RightDrag>", "<MiddleDrag>", "<MiddleMouse>", "<RightMouse>",
     "<PageUp>", "<PageDown>", "<kPageUp>", "<kPageDown>",
-    "<C-Up>", "<C-Down>", "<C-y>", "<C-e>", "<C-u>", "<C-d>", "<C-f>", "<C-b>",
+    "<C-Up>", "<C-Down>", "<C-y>", "<C-e>", "<C-u>", "<C-d>", "<C-f>",
     "<S-Up>", "<S-Down>", "<S-Left>", "<S-Right>",
     "<C-Home>", "<C-End>", "<Home>", "<End>", "<Left>", "<Right>",
   }

@@ -2557,7 +2557,7 @@ end
 
 -- Chrome / Explorer / Tabs / Session
 for _, name in ipairs({
-  "ensure_ui_chrome", "toggle_tree", "toggle_sidebar_focus",
+  "ensure_ui_chrome", "toggle_tree",
   "sync_tree_hidden_filter", "wipe_buffer_for_path", "sync_buffers_with_disk",
   "reapply_all_icon_colors", "inline_rename", "save_session", "close_buffer",
   "is_unnamed_unsaved", "tab_next", "tab_prev", "move_tab_left", "move_tab_right",
@@ -2583,7 +2583,7 @@ for _, name in ipairs({
   "multicursor_add_next", "multicursor_select_all",
   "indent_line_or_selection", "toggle_block_comment",
   "delete_line", "move_word_left", "move_word_right",
-  "smart_page_up", "smart_page_down",
+  "smart_page_up", "smart_page_down", "toggle_sidebar_focus",
 }) do
   lazy_global("minimal_keys", name)
 end
