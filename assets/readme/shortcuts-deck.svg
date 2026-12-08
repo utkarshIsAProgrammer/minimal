@@ -1,116 +1,116 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 318" width="1200" height="318" role="img" aria-label="Essential VS Code Shortcuts">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 318" width="1200" height="318" role="img" aria-label="Minimal Muscle-Memory Keybindings">
   <defs>
     <style>
       .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif; }
       .mono { font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace; }
     </style>
   </defs>
-  <rect x="4" y="4" width="1192" height="310" rx="18" fill="#131922" stroke="#263042" stroke-width="1.2"/>
-  <text x="30" y="40" class="sans" font-size="15" font-weight="600" fill="#e6ebf4">Muscle Memory, Preserved</text>
-  <text x="235" y="40" class="mono" font-size="12" fill="#667388">Press Ctrl+P → Shortcuts or Ctrl+K Ctrl+S for live Keybindings Editor</text>
+  <rect x="8" y="8" width="1184" height="302" rx="18" fill="#0b0e17" stroke="#2a3148" stroke-width="1.4"/>
+  <text x="30" y="42" class="sans" font-size="15.5" font-weight="600" fill="#c8d3f5">VS Code Muscle Memory, Preserved</text>
+  <text x="302" y="42" class="mono" font-size="12" fill="#5e6688">Ctrl+K Ctrl+S opens live Keybindings Editor (export/import JSON)</text>
   
   <g transform="translate(26, 66)">
-    <rect x="0" y="0" width="272" height="104" rx="13" fill="#0d1117" stroke="#263042" stroke-width="1.2">
-      <animate attributeName="stroke" values="#263042;#6e98cf;#263042" dur="4s" begin="0.0s" repeatCount="indefinite"/>
+    <rect x="0" y="0" width="272" height="104" rx="13" fill="#121622" stroke="#2a3148" stroke-width="1.2">
+      <animate attributeName="stroke" values="#2a3148;#82aaff;#2a3148" dur="3.6s" begin="0.0s" repeatCount="indefinite"/>
     </rect>
-    <rect x="16" y="18" width="240" height="36" rx="8" fill="#171f2b" stroke="#263042">
-      <animate attributeName="y" values="18;20;18" dur="4s" begin="0.0s" repeatCount="indefinite"/>
+    <rect x="14" y="18" width="244" height="36" rx="8" fill="#060810" stroke="#1e2538">
+      <animate attributeName="y" values="18;20;18" dur="3.6s" begin="0.0s" repeatCount="indefinite"/>
     </rect>
-    <text x="136" y="41" text-anchor="middle" class="mono" font-size="13.5" font-weight="600" fill="#6e98cf">
-      Ctrl+P
-      <animate attributeName="y" values="41;43;41" dur="4s" begin="0.0s" repeatCount="indefinite"/>
+    <text x="136" y="41" text-anchor="middle" class="mono" font-size="12.5" font-weight="600" fill="#82aaff">
+      Ctrl+P / Ctrl+Shift+P
+      <animate attributeName="y" values="41;43;41" dur="3.6s" begin="0.0s" repeatCount="indefinite"/>
     </text>
-    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13.5" font-weight="500" fill="#98a4b8">Quick Open</text>
+    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13" font-weight="500" fill="#c8d3f5">Quick Open &amp; Palette</text>
   </g>
   <g transform="translate(316, 66)">
-    <rect x="0" y="0" width="272" height="104" rx="13" fill="#0d1117" stroke="#263042" stroke-width="1.2">
-      <animate attributeName="stroke" values="#263042;#70b0a3;#263042" dur="4s" begin="0.5s" repeatCount="indefinite"/>
+    <rect x="0" y="0" width="272" height="104" rx="13" fill="#121622" stroke="#2a3148" stroke-width="1.2">
+      <animate attributeName="stroke" values="#2a3148;#c3e88d;#2a3148" dur="3.6s" begin="0.45s" repeatCount="indefinite"/>
     </rect>
-    <rect x="16" y="18" width="240" height="36" rx="8" fill="#171f2b" stroke="#263042">
-      <animate attributeName="y" values="18;20;18" dur="4s" begin="0.5s" repeatCount="indefinite"/>
+    <rect x="14" y="18" width="244" height="36" rx="8" fill="#060810" stroke="#1e2538">
+      <animate attributeName="y" values="18;20;18" dur="3.6s" begin="0.45s" repeatCount="indefinite"/>
     </rect>
-    <text x="136" y="41" text-anchor="middle" class="mono" font-size="13.5" font-weight="600" fill="#70b0a3">
-      Ctrl+Shift+P
-      <animate attributeName="y" values="41;43;41" dur="4s" begin="0.5s" repeatCount="indefinite"/>
+    <text x="136" y="41" text-anchor="middle" class="mono" font-size="12.5" font-weight="600" fill="#c3e88d">
+      Ctrl+Shift+F
+      <animate attributeName="y" values="41;43;41" dur="3.6s" begin="0.45s" repeatCount="indefinite"/>
     </text>
-    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13.5" font-weight="500" fill="#98a4b8">Command Palette</text>
+    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13" font-weight="500" fill="#c8d3f5">Project Search &amp; Replace</text>
   </g>
   <g transform="translate(606, 66)">
-    <rect x="0" y="0" width="272" height="104" rx="13" fill="#0d1117" stroke="#263042" stroke-width="1.2">
-      <animate attributeName="stroke" values="#263042;#cfa56b;#263042" dur="4s" begin="1.0s" repeatCount="indefinite"/>
+    <rect x="0" y="0" width="272" height="104" rx="13" fill="#121622" stroke="#2a3148" stroke-width="1.2">
+      <animate attributeName="stroke" values="#2a3148;#ffcb6b;#2a3148" dur="3.6s" begin="0.9s" repeatCount="indefinite"/>
     </rect>
-    <rect x="16" y="18" width="240" height="36" rx="8" fill="#171f2b" stroke="#263042">
-      <animate attributeName="y" values="18;20;18" dur="4s" begin="1.0s" repeatCount="indefinite"/>
+    <rect x="14" y="18" width="244" height="36" rx="8" fill="#060810" stroke="#1e2538">
+      <animate attributeName="y" values="18;20;18" dur="3.6s" begin="0.9s" repeatCount="indefinite"/>
     </rect>
-    <text x="136" y="41" text-anchor="middle" class="mono" font-size="13.5" font-weight="600" fill="#cfa56b">
-      Ctrl+B
-      <animate attributeName="y" values="41;43;41" dur="4s" begin="1.0s" repeatCount="indefinite"/>
+    <text x="136" y="41" text-anchor="middle" class="mono" font-size="12.5" font-weight="600" fill="#ffcb6b">
+      Ctrl+Shift+G / M
+      <animate attributeName="y" values="41;43;41" dur="3.6s" begin="0.9s" repeatCount="indefinite"/>
     </text>
-    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13.5" font-weight="500" fill="#98a4b8">Toggle Sidebar</text>
+    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13" font-weight="500" fill="#c8d3f5">Git &amp; Problems Panels</text>
   </g>
   <g transform="translate(896, 66)">
-    <rect x="0" y="0" width="272" height="104" rx="13" fill="#0d1117" stroke="#263042" stroke-width="1.2">
-      <animate attributeName="stroke" values="#263042;#9e8ec7;#263042" dur="4s" begin="1.5s" repeatCount="indefinite"/>
+    <rect x="0" y="0" width="272" height="104" rx="13" fill="#121622" stroke="#2a3148" stroke-width="1.2">
+      <animate attributeName="stroke" values="#2a3148;#89ddff;#2a3148" dur="3.6s" begin="1.35s" repeatCount="indefinite"/>
     </rect>
-    <rect x="16" y="18" width="240" height="36" rx="8" fill="#171f2b" stroke="#263042">
-      <animate attributeName="y" values="18;20;18" dur="4s" begin="1.5s" repeatCount="indefinite"/>
+    <rect x="14" y="18" width="244" height="36" rx="8" fill="#060810" stroke="#1e2538">
+      <animate attributeName="y" values="18;20;18" dur="3.6s" begin="1.35s" repeatCount="indefinite"/>
     </rect>
-    <text x="136" y="41" text-anchor="middle" class="mono" font-size="13.5" font-weight="600" fill="#9e8ec7">
-      Ctrl+`
-      <animate attributeName="y" values="41;43;41" dur="4s" begin="1.5s" repeatCount="indefinite"/>
+    <text x="136" y="41" text-anchor="middle" class="mono" font-size="12.5" font-weight="600" fill="#89ddff">
+      Ctrl+` / Ctrl+B
+      <animate attributeName="y" values="41;43;41" dur="3.6s" begin="1.35s" repeatCount="indefinite"/>
     </text>
-    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13.5" font-weight="500" fill="#98a4b8">Terminal Tabs</text>
+    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13" font-weight="500" fill="#c8d3f5">Terminal Tabs &amp; Sidebar</text>
   </g>
   <g transform="translate(26, 190)">
-    <rect x="0" y="0" width="272" height="104" rx="13" fill="#0d1117" stroke="#263042" stroke-width="1.2">
-      <animate attributeName="stroke" values="#263042;#6e98cf;#263042" dur="4s" begin="2.0s" repeatCount="indefinite"/>
+    <rect x="0" y="0" width="272" height="104" rx="13" fill="#121622" stroke="#2a3148" stroke-width="1.2">
+      <animate attributeName="stroke" values="#2a3148;#82aaff;#2a3148" dur="3.6s" begin="1.8s" repeatCount="indefinite"/>
     </rect>
-    <rect x="16" y="18" width="240" height="36" rx="8" fill="#171f2b" stroke="#263042">
-      <animate attributeName="y" values="18;20;18" dur="4s" begin="2.0s" repeatCount="indefinite"/>
+    <rect x="14" y="18" width="244" height="36" rx="8" fill="#060810" stroke="#1e2538">
+      <animate attributeName="y" values="18;20;18" dur="3.6s" begin="1.8s" repeatCount="indefinite"/>
     </rect>
-    <text x="136" y="41" text-anchor="middle" class="mono" font-size="13.5" font-weight="600" fill="#6e98cf">
-      Ctrl+D
-      <animate attributeName="y" values="41;43;41" dur="4s" begin="2.0s" repeatCount="indefinite"/>
+    <text x="136" y="41" text-anchor="middle" class="mono" font-size="12.5" font-weight="600" fill="#82aaff">
+      Ctrl+D / Ctrl+Shift+L
+      <animate attributeName="y" values="41;43;41" dur="3.6s" begin="1.8s" repeatCount="indefinite"/>
     </text>
-    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13.5" font-weight="500" fill="#98a4b8">Multi-Cursor</text>
+    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13" font-weight="500" fill="#c8d3f5">Multi-Cursor Editing</text>
   </g>
   <g transform="translate(316, 190)">
-    <rect x="0" y="0" width="272" height="104" rx="13" fill="#0d1117" stroke="#263042" stroke-width="1.2">
-      <animate attributeName="stroke" values="#263042;#70b0a3;#263042" dur="4s" begin="2.5s" repeatCount="indefinite"/>
+    <rect x="0" y="0" width="272" height="104" rx="13" fill="#121622" stroke="#2a3148" stroke-width="1.2">
+      <animate attributeName="stroke" values="#2a3148;#c3e88d;#2a3148" dur="3.6s" begin="2.25s" repeatCount="indefinite"/>
     </rect>
-    <rect x="16" y="18" width="240" height="36" rx="8" fill="#171f2b" stroke="#263042">
-      <animate attributeName="y" values="18;20;18" dur="4s" begin="2.5s" repeatCount="indefinite"/>
+    <rect x="14" y="18" width="244" height="36" rx="8" fill="#060810" stroke="#1e2538">
+      <animate attributeName="y" values="18;20;18" dur="3.6s" begin="2.25s" repeatCount="indefinite"/>
     </rect>
-    <text x="136" y="41" text-anchor="middle" class="mono" font-size="13.5" font-weight="600" fill="#70b0a3">
-      Ctrl+,
-      <animate attributeName="y" values="41;43;41" dur="4s" begin="2.5s" repeatCount="indefinite"/>
+    <text x="136" y="41" text-anchor="middle" class="mono" font-size="12.5" font-weight="600" fill="#c3e88d">
+      za / zM / zR
+      <animate attributeName="y" values="41;43;41" dur="3.6s" begin="2.25s" repeatCount="indefinite"/>
     </text>
-    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13.5" font-weight="500" fill="#98a4b8">Settings UI</text>
+    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13" font-weight="500" fill="#c8d3f5">Indent &amp; Tree Folds</text>
   </g>
   <g transform="translate(606, 190)">
-    <rect x="0" y="0" width="272" height="104" rx="13" fill="#0d1117" stroke="#263042" stroke-width="1.2">
-      <animate attributeName="stroke" values="#263042;#cfa56b;#263042" dur="4s" begin="3.0s" repeatCount="indefinite"/>
+    <rect x="0" y="0" width="272" height="104" rx="13" fill="#121622" stroke="#2a3148" stroke-width="1.2">
+      <animate attributeName="stroke" values="#2a3148;#c792ea;#2a3148" dur="3.6s" begin="2.7s" repeatCount="indefinite"/>
     </rect>
-    <rect x="16" y="18" width="240" height="36" rx="8" fill="#171f2b" stroke="#263042">
-      <animate attributeName="y" values="18;20;18" dur="4s" begin="3.0s" repeatCount="indefinite"/>
+    <rect x="14" y="18" width="244" height="36" rx="8" fill="#060810" stroke="#1e2538">
+      <animate attributeName="y" values="18;20;18" dur="3.6s" begin="2.7s" repeatCount="indefinite"/>
     </rect>
-    <text x="136" y="41" text-anchor="middle" class="mono" font-size="13.5" font-weight="600" fill="#cfa56b">
-      Ctrl+K Ctrl+T
-      <animate attributeName="y" values="41;43;41" dur="4s" begin="3.0s" repeatCount="indefinite"/>
+    <text x="136" y="41" text-anchor="middle" class="mono" font-size="12.5" font-weight="600" fill="#c792ea">
+      Ctrl+, / Ctrl+K Ctrl+T
+      <animate attributeName="y" values="41;43;41" dur="3.6s" begin="2.7s" repeatCount="indefinite"/>
     </text>
-    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13.5" font-weight="500" fill="#98a4b8">Theme Picker</text>
+    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13" font-weight="500" fill="#c8d3f5">Settings &amp; 13 Themes</text>
   </g>
   <g transform="translate(896, 190)">
-    <rect x="0" y="0" width="272" height="104" rx="13" fill="#0d1117" stroke="#263042" stroke-width="1.2">
-      <animate attributeName="stroke" values="#263042;#c67e78;#263042" dur="4s" begin="3.5s" repeatCount="indefinite"/>
+    <rect x="0" y="0" width="272" height="104" rx="13" fill="#121622" stroke="#2a3148" stroke-width="1.2">
+      <animate attributeName="stroke" values="#2a3148;#f07178;#2a3148" dur="3.6s" begin="3.15s" repeatCount="indefinite"/>
     </rect>
-    <rect x="16" y="18" width="240" height="36" rx="8" fill="#171f2b" stroke="#263042">
-      <animate attributeName="y" values="18;20;18" dur="4s" begin="3.5s" repeatCount="indefinite"/>
+    <rect x="14" y="18" width="244" height="36" rx="8" fill="#060810" stroke="#1e2538">
+      <animate attributeName="y" values="18;20;18" dur="3.6s" begin="3.15s" repeatCount="indefinite"/>
     </rect>
-    <text x="136" y="41" text-anchor="middle" class="mono" font-size="13.5" font-weight="600" fill="#c67e78">
+    <text x="136" y="41" text-anchor="middle" class="mono" font-size="12.5" font-weight="600" fill="#f07178">
       Alt+;
-      <animate attributeName="y" values="41;43;41" dur="4s" begin="3.5s" repeatCount="indefinite"/>
+      <animate attributeName="y" values="41;43;41" dur="3.6s" begin="3.15s" repeatCount="indefinite"/>
     </text>
-    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13.5" font-weight="500" fill="#98a4b8">Toggle Vim Mode</text>
+    <text x="136" y="81" text-anchor="middle" class="sans" font-size="13" font-weight="500" fill="#c8d3f5">Toggle Modal Vim Mode</text>
   </g>
 </svg>
