@@ -1293,18 +1293,22 @@ vim.api.nvim_create_autocmd("LspAttach", {
     if p.inlayHints == true and vim.lsp.inlay_hint and client.supports_method and client:supports_method("textDocument/inlayHint") then
       pcall(vim.lsp.inlay_hint.enable, true, { bufnr = bufnr })
     end
-    if p.codeLens ~= false and client.supports_method and client:supports_method("textDocument/codeLens") then
-      pcall(vim.lsp.codelens.refresh, { bufnr = bufnr })
-      local group = vim.api.nvim_create_augroup("minimal_codelens_" .. bufnr, { clear = true })
-      vim.api.nvim_create_autocmd({ "BufEnter", "InsertLeave", "BufWritePost" }, {
-        group = group,
-        buffer = bufnr,
-        callback = function()
-          local cur = _G.minimal_prefs or _G.minimal_default_prefs or {}
-          if cur.codeLens == false then return end
-          pcall(vim.lsp.codelens.refresh, { bufnr = bufnr })
-        end,
-      })
+    if p.codeLens ~= false and vim.lsp and vim.lsp.codelens and client.supports_method and client:supports_method("textDocument/codeLens") then
+      if vim.lsp.codelens.enable then
+        pcall(vim.lsp.codelens.enable, true, { bufnr = bufnr })
+      else
+        pcall(vim.lsp.codelens.refresh, { bufnr = bufnr })
+        local group = vim.api.nvim_create_augroup("minimal_codelens_" .. bufnr, { clear = true })
+        vim.api.nvim_create_autocmd({ "BufEnter", "InsertLeave", "BufWritePost" }, {
+          group = group,
+          buffer = bufnr,
+          callback = function()
+            local cur = _G.minimal_prefs or _G.minimal_default_prefs or {}
+            if cur.codeLens == false then return end
+            pcall(vim.lsp.codelens.refresh, { bufnr = bufnr })
+          end,
+        })
+      end
     end
     if p.semanticTokens == false and client.server_capabilities then
       client.server_capabilities.semanticTokensProvider = nil

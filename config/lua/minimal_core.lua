@@ -656,8 +656,16 @@ _G.apply_minimal_prefs = function(opts)
       pcall(function() client.server_capabilities.semanticTokensProvider = nil end)
     end
   end
-  if p.codeLens == false and vim.lsp and vim.lsp.codelens then
-    pcall(vim.lsp.codelens.clear)
+  if vim.lsp and vim.lsp.codelens then
+    if p.codeLens == false then
+      if vim.lsp.codelens.enable then
+        pcall(vim.lsp.codelens.enable, false)
+      elseif vim.lsp.codelens.clear then
+        pcall(vim.lsp.codelens.clear)
+      end
+    elseif vim.lsp.codelens.enable then
+      pcall(vim.lsp.codelens.enable, true)
+    end
   end
 
   if _G.apply_focus_mode then pcall(_G.apply_focus_mode, p.focusMode == true) end
