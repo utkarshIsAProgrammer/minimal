@@ -166,6 +166,12 @@ _G.ensure_gitsigns = function()
       watch_gitdir = { interval = 1000, follow_files = true },
       attach_to_untracked = true,
       current_line_blame = ((_G.minimal_prefs or {}).gitBlameInline == true),
+      current_line_blame_opts = {
+        delay = 100,
+        virt_text = true,
+        virt_text_pos = "eol",
+        ignore_whitespace = false,
+      },
       preview_config = {
         border = "rounded",
         style = "minimal",
@@ -174,6 +180,15 @@ _G.ensure_gitsigns = function()
         col = 1,
       },
     })
+    -- Lazy setup usually happens during BufReadPost, so gitsigns' own attach
+    -- autocmd misses the buffer that triggered loading. Attach existing
+    -- editor buffers explicitly so inline blame works on the first file too.
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" and vim.api.nvim_buf_get_name(b) ~= "" then
+        pcall(gs.attach, { bufnr = b, force = true })
+      end
+    end
+    pcall(gs.refresh)
   end
 end
 vim.api.nvim_create_autocmd({"BufReadPost", "BufNewFile"}, {

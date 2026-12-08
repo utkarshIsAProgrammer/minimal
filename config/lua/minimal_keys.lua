@@ -703,6 +703,13 @@ local map = function(modes, lhs, rhs, opts)
   return _orig_map(modes, lhs, rhs, opts)
 end
 
+-- Folding shortcuts (leader-prefixed so they are easy to find and rebind)
+map("n", "<leader>za", "za", { desc = "Fold: toggle under cursor" })
+map("n", "<leader>zo", "zo", { desc = "Fold: open under cursor" })
+map("n", "<leader>zc", "zc", { desc = "Fold: close under cursor" })
+map("n", "<leader>zM", "zM", { desc = "Fold: close all" })
+map("n", "<leader>zR", "zR", { desc = "Fold: open all" })
+
 -- Ctrl+C and Ctrl+X Line/Selection Behavior
 local function copy_action()
   local buf = vim.api.nvim_get_current_buf()

@@ -28,8 +28,25 @@ local function sync_statusline_with_terminal()
     -- gets a simple straight separator line instead of a status line.
     vim.o.laststatus = 0
     pcall(function() vim.wo[term_win].winhighlight = "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal" end)
+    -- Clear winbar on all non-terminal windows so the separator line stays clean
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(win) and win ~= term_win then
+        local buf = vim.api.nvim_win_get_buf(win)
+        if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype ~= "terminal" then
+          pcall(function() vim.wo[win].winbar = nil end)
+        end
+      end
+    end
   else
     vim.o.laststatus = base
+    -- Restore winbars when terminal closes
+    if _G.update_window_winbar then
+      for _, win in ipairs(vim.api.nvim_list_wins()) do
+        if vim.api.nvim_win_is_valid(win) then
+          pcall(_G.update_window_winbar, win)
+        end
+      end
+    end
   end
 end
 
@@ -401,8 +418,11 @@ end
 local function update_terminal_title()
   if is_valid_win(term_win) then
     -- Keep the drawer chrome minimal: no tab labels/text, just the split line.
-    vim.wo[term_win].winbar = ""
-    pcall(function() vim.wo[term_win].winhighlight = "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal" end)
+    pcall(function()
+      vim.wo[term_win].winbar = ""
+      vim.wo[term_win].statusline = " "
+      vim.wo[term_win].winhighlight = "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal,WinBar:Normal,WinBarNC:Normal"
+    end)
   end
 end
 
@@ -577,6 +597,21 @@ _G.autosave_all_modified = function(force)
   end
 end
 
+vim.api.nvim_create_autocmd({ "TermOpen", "BufWinEnter", "WinEnter" }, {
+  callback = function()
+    if is_valid_win(term_win) and vim.api.nvim_get_current_win() == term_win then
+      update_terminal_title()
+      sync_statusline_with_terminal()
+    elseif is_valid_win(term_win) then
+      -- keep it clean even when not focused
+      pcall(function()
+        vim.wo[term_win].winbar = ""
+        vim.wo[term_win].statusline = " "
+      end)
+    end
+  end,
+})
+
 _G.new_terminal = function()
   local _prefs = _G.minimal_prefs or _G.minimal_default_prefs or {}
   if _prefs.showTerminalBar == false then
@@ -694,8 +729,12 @@ _G.new_terminal = function()
   vim.wo[term_win].number = false
   vim.wo[term_win].relativenumber = false
   vim.wo[term_win].signcolumn = "no"
-  vim.wo[term_win].spell = false
-  update_terminal_title()
+      vim.wo[term_win].spell = false
+    vim.wo[term_win].winbar = ""
+    vim.wo[term_win].statusline = " "
+    update_terminal_title()
+    sync_statusline_with_terminal()
+
 
   -- Mouse selection support: allow click-drag, double-click, and triple-click to select text in Visual/Select mode.
   -- Only return to Terminal mode on a plain single click (when no selection was created).
@@ -1021,7 +1060,10 @@ _G.toggle_terminal = function()
     vim.wo[term_win].relativenumber = false
     vim.wo[term_win].signcolumn = "no"
     vim.wo[term_win].spell = false
+    vim.wo[term_win].winbar = ""
+    vim.wo[term_win].statusline = " "
     update_terminal_title()
+    sync_statusline_with_terminal()
     vim.cmd("startinsert")
   end
 end

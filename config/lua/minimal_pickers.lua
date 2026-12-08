@@ -824,6 +824,8 @@ _G.open_keybindings_panel = function()
     { cat = "TOOLS & FEATURES", key = "Leader + tn", desc = "Run nearest test (terminal)" },
     { cat = "TOOLS & FEATURES", key = "Leader + tN", desc = "Run nearest test (inline float)" },
     { cat = "TOOLS & FEATURES", key = "Leader + ek / ik", desc = "Export / import keybindings" },
+    { cat = "TOOLS & FEATURES", key = "Leader + za / zc", desc = "Fold: toggle / close under cursor" },
+    { cat = "TOOLS & FEATURES", key = "Leader + zM / zR", desc = "Fold: close all / open all" },
     { cat = "TOOLS & FEATURES", key = "Ctrl + ,", desc = "Settings panel (toggles incl. new)" },
     { cat = "TOOLS & FEATURES", key = ":AltShortcuts", desc = "List Alt keys + their fallbacks" },
     { type = "head", text = "MARKDOWN (.MD)" },

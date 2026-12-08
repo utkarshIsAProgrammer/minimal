@@ -1127,10 +1127,9 @@ local function build_schema()
 
     -- Editor extras
     pref_item({ id = "editor.showWhitespace", category = "Editor", label = "Show Whitespace", desc = "Render spaces, tabs, and trailing spaces visibly.", kind = "bool", pref_key = "showWhitespace" }),
-    pref_item({ id = "editor.colorColumn", category = "Editor", label = "Color Column", desc = "Highlight a column (0 disables).", kind = "enum", options = { { value = "0", label = "Off" }, { value = "80", label = "80" }, { value = "100", label = "100" }, { value = "120", label = "120" } }, pref_key = "colorColumn" }),
     pref_item({ id = "editor.foldEnabled", category = "Editor", label = "Enable Folding", desc = "Allow collapsing code regions.", kind = "bool", pref_key = "foldEnabled" }),
     pref_item({ id = "editor.foldMethod", category = "Editor", label = "Fold Method", desc = "How folds are detected.", kind = "enum", options = { { value = "indent", label = "Indent" }, { value = "syntax", label = "Syntax" }, { value = "marker", label = "Marker" }, { value = "manual", label = "Manual" } }, pref_key = "foldMethod" }),
-    pref_item({ id = "editor.foldColumn", category = "Editor", label = "Fold Column", desc = "Show fold indicators in gutter.", kind = "enum", options = { { value = "0", label = "Off" }, { value = "1", label = "On" } }, pref_key = "foldColumn" }),
+    pref_item({ id = "editor.foldColumn", category = "Editor", label = "Fold Column", desc = "Show fold indicators in gutter.", kind = "enum", options = { { value = "0", label = "Off" }, { value = "1", label = "On" }, { value = "2", label = "Wide" } }, pref_key = "foldColumn" }),
     pref_item({ id = "editor.confirmUnsavedOnQuit", category = "Editor", label = "Confirm Unsaved on Quit", desc = "Prompt before closing with unsaved changes.", kind = "bool", pref_key = "confirmUnsavedOnQuit" }),
     pref_item({ id = "editor.autoIndent", category = "Editor", label = "Auto Indent", desc = "Indent new lines automatically.", kind = "bool", pref_key = "autoIndent" }),
     pref_item({ id = "editor.smartIndent", category = "Editor", label = "Smart Indent", desc = "Context-aware indentation for code.", kind = "bool", pref_key = "smartIndent" }),

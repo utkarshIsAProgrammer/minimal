@@ -35,6 +35,20 @@
 
 ---
 
+## 🗂️ Folding
+
+| Action | Shortcut |
+|---|---|
+| Toggle fold under cursor | `<leader>za` (or `za`) |
+| Open fold under cursor | `<leader>zo` (or `zo`) |
+| Close fold under cursor | `<leader>zc` (or `zc`) |
+| Close all folds | `<leader>zM` (or `zM`) |
+| Open all folds | `<leader>zR` (or `zR`) |
+
+> Fold gutter uses large `▼` / `▶` markers. Enable folding and the fold column in Settings → Editor.
+
+---
+
 ## 🔍 Navigation
 
 | Action | Shortcut |

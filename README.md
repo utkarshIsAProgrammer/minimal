@@ -23,11 +23,13 @@
 ### ⭐ One-command install (recommended)
 
 **Linux (x86_64 / aarch64, glibc or musl):**
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui.sh | bash
 ```
 
 **macOS (Intel / Apple Silicon):**
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui-macos.sh | bash
 ```
@@ -39,6 +41,7 @@ Bundles Neovim + Neovide. No system Neovim/Neovide needed. After install, run `m
 ### Other platforms — step-by-step
 
 **Linux (system Neovim, auto-detects distro):**
+
 ```bash
 git clone https://github.com/utkarshIsAProgrammer/minimal.git
 cd minimal
@@ -46,6 +49,7 @@ bash install.sh
 ```
 
 **Linux (portable bundle, no system Neovim):**
+
 ```bash
 git clone https://github.com/utkarshIsAProgrammer/minimal.git
 cd minimal
@@ -55,6 +59,7 @@ tar -xzf dist/minimal-0.1.0-linux-x86_64.tar.gz
 ```
 
 **Linux (GUI bundle, manual):**
+
 ```bash
 git clone https://github.com/utkarshIsAProgrammer/minimal.git
 cd minimal
@@ -64,6 +69,7 @@ tar -xzf dist/minimal-gui-0.1.0-linux-x86_64.tar.gz
 ```
 
 **Linux (AppImage):**
+
 ```bash
 git clone https://github.com/utkarshIsAProgrammer/minimal.git
 cd minimal
@@ -73,14 +79,17 @@ chmod +x dist/Minimal-*.AppImage
 ```
 
 **Windows (PowerShell):**
+
 ```powershell
 git clone https://github.com/utkarshIsAProgrammer/minimal.git
 cd minimal
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
+
 Then launch from Start Menu / Desktop shortcut ("Minimal") or run `minimal` in a new terminal. Keybinds work in the Neovide GUI (default on Windows).
 
 **macOS:**
+
 ```bash
 git clone https://github.com/utkarshIsAProgrammer/minimal.git
 cd minimal
@@ -98,9 +107,11 @@ bash ~/.local/share/minimal/repo/uninstall.sh
 ## ✅ Supported platforms
 
 **One-command GUI installer (`install-gui.sh`):**
+
 - Linux x86_64 — glibc or musl (Ubuntu, Debian, Linux Mint, Fedora, RHEL, Arch, Manjaro, openSUSE, Alpine, Void, and most other distros).
 
 **Other install methods (broader coverage):**
+
 - Portable bundle / AppImage: Linux x86_64 + aarch64 (arm64), glibc or musl.
 - System install (`install.sh`): Linux (auto-detects distro package manager) + macOS (Homebrew) + Windows (`install.ps1`).
 - Flatpak / .deb / .rpm: Linux.
@@ -122,17 +133,17 @@ bash ~/.local/share/minimal/repo/uninstall.sh
 
 ## Key shortcuts
 
-| Action | Shortcut |
-|---|---|
-| Quick Open | Ctrl+P |
-| Command Palette | Ctrl+Shift+P |
-| Save | Ctrl+S |
-| Find / Replace | Ctrl+F / Ctrl+H |
-| Go to Definition | F12 |
-| Toggle Terminal | Ctrl+` |
-| Toggle Sidebar | Ctrl+B |
-| Settings | Ctrl+, |
-| Themes | Ctrl+K Ctrl+T |
+| Action           | Shortcut        |
+| ---------------- | --------------- |
+| Quick Open       | Ctrl+P          |
+| Command Palette  | Ctrl+Shift+P    |
+| Save             | Ctrl+S          |
+| Find / Replace   | Ctrl+F / Ctrl+H |
+| Go to Definition | F12             |
+| Toggle Terminal  | Ctrl+`          |
+| Toggle Sidebar   | Ctrl+B          |
+| Settings         | Ctrl+,          |
+| Themes           | Ctrl+K Ctrl+T   |
 
 Full reference: docs/keybindings-cheatsheet.md
 

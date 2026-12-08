@@ -285,9 +285,14 @@ _G.apply_terminal_ansi_colors = function()
   pcall(vim.api.nvim_set_hl, 0, "TermCursorNC", { fg = bg or (is_dark and "#1f2335" or "#ffffff"), bg = is_dark and "#8b949e" or "#57606a" })
 end
 pcall(_G.apply_terminal_ansi_colors)
+local function apply_fold_highlights()
+  pcall(vim.api.nvim_set_hl, 0, "FoldColumn", { link = "Function" })
+end
+apply_fold_highlights()
 vim.api.nvim_create_autocmd("ColorScheme", {
   callback = function()
     pcall(_G.apply_terminal_ansi_colors)
+    pcall(apply_fold_highlights)
   end,
 })
 
@@ -324,10 +329,9 @@ _G.minimal_default_prefs = {
   spell_in_code = false,
   spell_in_prose = true,
   showWhitespace = false,
-  colorColumn = "0", -- "0" off, or "80"/"100"/"120"
   foldEnabled = false,
   foldMethod = "indent", -- "indent" | "syntax" | "marker" | "manual"
-  foldColumn = "0", -- "0" | "1"
+  foldColumn = "0", -- "0" | "1" | "2"
   confirmUnsavedOnQuit = true,
   autoIndent = true,
   smartIndent = true,
@@ -538,8 +542,6 @@ _G.apply_minimal_prefs = function(opts)
   vim.opt_global.list = (p.showWhitespace == true)
   vim.opt.list = (p.showWhitespace == true)
   vim.opt_global.listchars = { tab = "→ ", trail = "·", nbsp = "␣", space = "·", extends = "›", precedes = "‹" }
-  local cc = tostring(p.colorColumn or "0")
-  vim.opt_global.colorcolumn = (cc ~= "0" and cc ~= "" and cc ~= "nil") and cc or ""
   vim.opt_global.foldenable = (p.foldEnabled == true)
   vim.opt_global.foldmethod = p.foldMethod or "indent"
   vim.opt_global.foldcolumn = tostring(p.foldColumn or "0")
@@ -582,14 +584,12 @@ _G.apply_minimal_prefs = function(opts)
   if package.loaded["gitsigns"] then
     local ok_gs, gs = pcall(require, "gitsigns")
     if ok_gs and gs.toggle_current_line_blame then
-      -- apply desired state by setting config when possible
-      pcall(function()
-        if p.gitBlameInline == true then
-          gs.toggle_current_line_blame(true)
-        else
-          gs.toggle_current_line_blame(false)
-        end
-      end)
+      pcall(gs.toggle_current_line_blame, p.gitBlameInline == true)
+      local cur = vim.api.nvim_get_current_buf()
+      if vim.api.nvim_buf_is_valid(cur) and vim.bo[cur].buftype == "" then
+        pcall(gs.attach, { bufnr = cur, force = true })
+      end
+      pcall(gs.refresh)
     end
   end
   if vim.g.neovide then
@@ -640,7 +640,6 @@ _G.apply_minimal_prefs = function(opts)
           vim.wo[w].scrolloff = math.max(0, math.min(20, tonumber(p.scrollOff) or 2))
           vim.wo[w].wrap = (not vim.b[b].minimal_large_file) and (p.wrap ~= false)
           vim.wo[w].list = (p.showWhitespace == true)
-          vim.wo[w].colorcolumn = (tostring(p.colorColumn or "0") ~= "0" and tostring(p.colorColumn or "") ~= "") and tostring(p.colorColumn) or ""
           vim.wo[w].foldenable = (p.foldEnabled == true)
           vim.wo[w].foldmethod = p.foldMethod or "indent"
           vim.wo[w].foldcolumn = tostring(p.foldColumn or "0")
@@ -892,6 +891,9 @@ vim.opt.fillchars = {
   stl = "─",
   stlnc = "─",
   eob = " ",
+  foldopen = "▼",
+  foldclose = "▶",
+  foldsep = " ",
 }
 vim.opt.showmode = false                 -- Hide '-- INSERT --' (always typing)
 vim.opt.showcmd = false                  -- Hide command keystrokes
@@ -1755,6 +1757,13 @@ local function update_window_winbar(win)
   local ft = vim.bo[buf].filetype
   local name = vim.api.nvim_buf_get_name(buf)
 
+  -- Don't set winbar when terminal drawer is open - keep separator line clean
+  local term_win = _G.get_term_win and _G.get_term_win()
+  if term_win and vim.api.nvim_win_is_valid(term_win) then
+    pcall(function() vim.wo[win].winbar = nil end)
+    return
+  end
+
   if ft == "NvimTree" or name:match("NvimTree") or vim.wo[win].diff then
     pcall(function() vim.wo[win].winbar = nil end)
   elseif bt == "" and ft ~= "minimal_home" and not vim.b[buf].is_homescreen and not vim.b[buf].is_picker then
@@ -2316,6 +2325,22 @@ vim.api.nvim_create_autocmd("FileChangedShell", {
     else
       vim.cmd("edit!")
     end
+  end,
+})
+
+-- Clear stale fold state from windows that showed a closed buffer. Without
+-- this, Neovim can keep a previous folded view around in the reused window.
+vim.api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
+  callback = function(args)
+    local wins = vim.fn.win_findbuf(args.buf)
+    vim.schedule(function()
+      for _, win in ipairs(wins) do
+        if vim.api.nvim_win_is_valid(win) then
+          pcall(vim.api.nvim_win_call, win, function() vim.cmd("silent! normal! zx") end)
+        end
+      end
+      pcall(vim.cmd, "redraw!")
+    end)
   end,
 })
 
