@@ -1094,8 +1094,8 @@ _G.hide_sidebar_cursor = function()
     end
     local bg_col = cur_line_hl and (cur_line_hl.bg or cur_line_hl.background)
     local hex = bg_col and string.format("#%06x", bg_col) or "#2a2e38"
-    vim.api.nvim_set_hl(0, "SidebarCursor", { nocombine = true, fg = hex, bg = hex })
-    vim.opt.guicursor = "n-v-c-sm:block-SidebarCursor/lSidebarCursor-blinkoff0,i-ci-ve:ver25-blinkon500-blinkoff500,r-cr-o:hor20,t:block-blinkon500-blinkoff500"
+    vim.api.nvim_set_hl(0, "SidebarCursor", { blend = 100, nocombine = true, fg = hex, bg = hex })
+    vim.opt.guicursor = "n-v-c-sm:hor1-SidebarCursor/lSidebarCursor-blinkoff0,i-ci-ve:ver25-blinkon500-blinkoff500,r-cr-o:hor20,t:block-blinkon500-blinkoff500"
     sidebar_cursor_hidden = true
   end)
 end

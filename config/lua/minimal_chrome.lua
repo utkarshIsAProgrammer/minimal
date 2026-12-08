@@ -1116,9 +1116,9 @@ _G.ensure_ui_chrome = function()
       sidebar_sel_bg = is_light and "#eef2f7" or "#252a33"
     end
 
-    vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
-    vim.api.nvim_set_hl(0, "NvimTreeCursorLineNr", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
-    pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursor", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
+    vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = sidebar_sel_bg })
+    vim.api.nvim_set_hl(0, "NvimTreeCursorLineNr", { bg = sidebar_sel_bg })
+    pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursor", { bg = sidebar_sel_bg })
     pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFile", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
     pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFileHL", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
 
