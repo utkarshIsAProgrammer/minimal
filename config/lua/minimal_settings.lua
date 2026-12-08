@@ -1343,8 +1343,8 @@ local function build_schema()
       kind = "enum",
       options = {
         { value = "0", label = "Off", desc = "Hides the fold gutter column (keyboard fold shortcuts still work when Folding is On)." },
-        { value = "1", label = "On", desc = "Shows a 1-column fold gutter with ▼ / ▶ arrows on foldable blocks." },
-        { value = "2", label = "Wide", desc = "Shows a 2-column fold gutter with extra room for nested fold arrows." },
+        { value = "1", label = "On", desc = "Shows a padded fold gutter with ▼ / ▶ arrows spaced away from line numbers." },
+        { value = "2", label = "Wide", desc = "Shows a wider padded fold gutter with extra breathing room." },
       },
       pref_key = "foldColumn",
     }),

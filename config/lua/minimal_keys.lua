@@ -964,11 +964,22 @@ vim.api.nvim_create_autocmd("BufWritePre", {
           pcall(_G.organize_lsp_imports, args.buf)
         end
         if p.trimTrailingWhitespaceOnSave == true then
+          local pre_folds = {}
+          if _G.capture_closed_folds then
+            for _, w in ipairs(vim.fn.win_findbuf(args.buf)) do
+              pre_folds[w] = _G.capture_closed_folds(w)
+            end
+          end
           pcall(vim.api.nvim_buf_call, args.buf, function()
             local view = vim.fn.winsaveview()
             vim.cmd([[silent! keeppatterns %s/\s\+$//e]])
             vim.fn.winrestview(view)
           end)
+          if _G.refresh_folds_preserving_closed then
+            for w, closed in pairs(pre_folds) do
+              _G.refresh_folds_preserving_closed(w, closed)
+            end
+          end
         end
       else
         vim.b[args.buf].just_formatted = nil

@@ -1651,6 +1651,12 @@ _G.format_buffer = function(opts)
   end
 
   ensure_conform()
+  local pre_folds = {}
+  if _G.capture_closed_folds then
+    for _, w in ipairs(vim.fn.win_findbuf(bufnr)) do
+      pre_folds[w] = _G.capture_closed_folds(w)
+    end
+  end
   if not opts.skip_auto_imports then
     pcall(organize_lsp_imports, bufnr)
   end
@@ -1684,6 +1690,12 @@ _G.format_buffer = function(opts)
     pcall(vim.cmd, "silent! keepjumps normal! gg=G")
     vim.fn.winrestview(view)
     formatted = true
+  end
+
+  if _G.refresh_folds_preserving_closed then
+    for w, closed in pairs(pre_folds) do
+      _G.refresh_folds_preserving_closed(w, closed)
+    end
   end
 
   if not opts.silent then
