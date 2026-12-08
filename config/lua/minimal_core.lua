@@ -431,6 +431,14 @@ _G.save_minimal_prefs = function()
   end
 end
 
+_G.get_input_cursor_glyph = function()
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local style = p.cursorStyle or "line"
+  if style == "block" then return "█" end
+  if style == "underline" then return "▁" end
+  return "▏"
+end
+
 _G.get_default_guicursor = function()
   local p = _G.minimal_prefs or _G.minimal_default_prefs
   local style = p.cursorStyle or "line"
@@ -441,8 +449,7 @@ _G.get_default_guicursor = function()
     shape = "hor25"
   end
   local blink = (p.cursorBlinking == false) and "blinkoff0" or "blinkon500-blinkoff500"
-  local term_blink = (p.terminalCursorBlink == false) and "blinkoff0" or "blinkon500-blinkoff500"
-  return string.format("n-v-c-sm:%s-%s,i-ci-ve:%s-%s,r-cr-o:hor20,t:block-%s", shape, blink, shape, blink, term_blink)
+  return string.format("n-v-c-sm:%s-%s,i-ci-ve:%s-%s,r-cr-o:hor20,t:%s-%s", shape, blink, shape, blink, shape, blink)
 end
 
 _G.reset_minimal_prefs = function(key)
@@ -589,6 +596,26 @@ _G.safe_autocmd({ "BufWinEnter", "BufEnter", "FileType" }, {
   end,
 })
 
+_G.safe_autocmd("BufReadPost", {
+  pattern = "*",
+  callback = function(args)
+    if not args.buf or not vim.api.nvim_buf_is_valid(args.buf) then return end
+    vim.schedule(function()
+      if not vim.api.nvim_buf_is_valid(args.buf) then return end
+      for _, w in ipairs(vim.fn.win_findbuf(args.buf)) do
+        if vim.api.nvim_win_is_valid(w) then
+          _G.sync_window_editor_options(w)
+          if vim.wo[w].foldenable and vim.wo[w].foldmethod == "expr" then
+            pcall(vim.api.nvim_win_call, w, function()
+              vim.cmd("silent! normal! zx")
+            end)
+          end
+        end
+      end
+    end)
+  end,
+})
+
 _G.safe_autocmd("WinNew", {
   pattern = "*",
   callback = function()
@@ -689,6 +716,8 @@ _G.apply_minimal_prefs = function(opts)
   vim.opt_global.foldenable = false
   vim.opt_global.foldmethod = "manual"
   vim.opt_global.foldcolumn = "0"
+  vim.opt_global.foldlevel = 99
+  vim.opt_global.foldlevelstart = 99
   vim.opt_global.confirm = (p.confirmUnsavedOnQuit ~= false)
   vim.opt_global.autoindent = (p.autoIndent ~= false)
   vim.opt_global.smartindent = (p.smartIndent ~= false)
@@ -716,6 +745,10 @@ _G.apply_minimal_prefs = function(opts)
     elseif vim.lsp.codelens.enable then
       pcall(vim.lsp.codelens.enable, true)
     end
+  end
+
+  if not p.modalVimMode and _G.vim_mode_active and _G.set_vim_mode then
+    pcall(_G.set_vim_mode, false)
   end
 
   if _G.apply_focus_mode then pcall(_G.apply_focus_mode, p.focusMode == true) end
@@ -1057,8 +1090,14 @@ pcall(function() require("vim._core.ui2").enable({}) end)
 _G.get_minimal_statusline = function()
   local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
   local minimal = (p.statusBarItems == "minimal")
-  local buf = vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(buf) then return "" end
+  local win = (vim.g.statusline_winid and vim.g.statusline_winid ~= 0) and vim.g.statusline_winid or vim.api.nvim_get_current_win()
+  if not win or not vim.api.nvim_win_is_valid(win) then return "%#WinSeparator#%=" end
+  local buf = vim.api.nvim_win_get_buf(win)
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then return "%#WinSeparator#%=" end
+  local tw = _G.get_term_win and _G.get_term_win()
+  if vim.o.laststatus == 0 or (tw and vim.api.nvim_win_is_valid(tw)) then
+    return "%#WinSeparator#%="
+  end
   local ft = vim.bo[buf].filetype
   local bt = vim.bo[buf].buftype
   if ft == "NvimTree" or ft == "minimal_home" or bt == "nofile" or bt == "terminal" then
@@ -1121,6 +1160,7 @@ _G.get_minimal_statusline = function()
   return left .. mid .. right
 end
 
+vim.opt_global.statusline = "%!v:lua._G.get_minimal_statusline()"
 vim.opt.statusline = "%!v:lua._G.get_minimal_statusline()"
 
 -- Refresh statusline on mode / buffer / resize changes only.
@@ -1146,14 +1186,21 @@ _G.hide_sidebar_cursor = function()
   if vim.bo[cur_buf].filetype ~= "NvimTree" then return end
 
   pcall(function()
-    local cur_line_hl = vim.api.nvim_get_hl(0, { name = "NvimTreeCursorLine", link = false })
-    if not (cur_line_hl and (cur_line_hl.bg or cur_line_hl.background)) then
-      cur_line_hl = vim.api.nvim_get_hl(0, { name = "CursorLine", link = false })
+    if _G._sidebar_sel_bg_focused then
+      vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = _G._sidebar_sel_bg_focused })
+      vim.api.nvim_set_hl(0, "NvimTreeCursorLineNr", { bg = _G._sidebar_sel_bg_focused })
+      pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursor", { bg = _G._sidebar_sel_bg_focused })
     end
-    local bg_col = cur_line_hl and (cur_line_hl.bg or cur_line_hl.background)
-    local hex = bg_col and string.format("#%06x", bg_col) or "#2a2e38"
-    vim.api.nvim_set_hl(0, "SidebarCursor", { blend = 100, nocombine = true, fg = hex, bg = hex })
-    vim.opt.guicursor = "n-v-c-sm:hor1-SidebarCursor/lSidebarCursor-blinkoff0,i-ci-ve:ver25-blinkon500-blinkoff500,r-cr-o:hor20,t:block-blinkon500-blinkoff500"
+    local accent = _G._sidebar_accent_fg
+    if not accent then
+      local fn_hl = vim.api.nvim_get_hl(0, { name = "Function", link = false })
+      accent = (fn_hl and fn_hl.fg) and string.format("#%06x", fn_hl.fg) or "#61afef"
+    end
+    -- Crisp horizontal accent bar cursor under the icon so Neovide animates the
+    -- focus glide from editor to sidebar without ever covering the file icon.
+    vim.api.nvim_set_hl(0, "SidebarCursor", { nocombine = true, fg = accent, bg = accent })
+    local base_gc = _G.get_default_guicursor and _G.get_default_guicursor() or "n-v-c-sm:ver25-blinkoff0,i-ci-ve:ver25-blinkoff0,r-cr-o:hor20,t:ver25-blinkoff0"
+    vim.opt.guicursor = base_gc:gsub("^n%-v%-c%-sm:[^,]+", "n-v-c-sm:hor20-SidebarCursor/lSidebarCursor-blinkoff0")
     sidebar_cursor_hidden = true
   end)
 end
@@ -1161,6 +1208,13 @@ end
 _G.restore_sidebar_cursor = function()
   if not sidebar_cursor_hidden then return end
   sidebar_cursor_hidden = false
+  pcall(function()
+    if _G._sidebar_sel_bg_unfocused then
+      vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = _G._sidebar_sel_bg_unfocused })
+      vim.api.nvim_set_hl(0, "NvimTreeCursorLineNr", { bg = _G._sidebar_sel_bg_unfocused })
+      pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursor", { bg = _G._sidebar_sel_bg_unfocused })
+    end
+  end)
   if _G.active_menu_close_fn ~= nil and _G.set_picker_cursor then
     pcall(_G.set_picker_cursor, "MenuCursorHidden")
     return
@@ -1338,25 +1392,57 @@ local function _unblock_ctrl_keys()
   end
 end
 
-_G.toggle_vim_mode = function()
-  if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
-    vim.notify("Enable 'Modal Vim Mode' in Settings to use Vim keybinds (Alt+; to toggle).", vim.log.levels.INFO)
+_G.set_vim_mode = function(active, opts)
+  opts = opts or {}
+  if active and not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
+    vim.notify("Enable 'Modal Vim Mode' in Settings to use Vim keybinds (Esc / Alt+;).", vim.log.levels.INFO)
     return
   end
-  _G.vim_mode_active = not _G.vim_mode_active
-  if _G.vim_mode_active then
+  local target = (active == true)
+  local changed = (_G.vim_mode_active ~= target)
+  _G.vim_mode_active = target
+  if target then
     -- Restore colon command line and unblock ctrl keys for real Vim.
     pcall(vim.keymap.del, "n", ":")
     _unblock_ctrl_keys()
     pcall(vim.cmd, "stopinsert")
-    vim.notify("Vim mode: ON. Use Neovim keys; Alt+; to return to insert.", vim.log.levels.INFO)
+    if changed then
+      vim.notify("Vim mode active (Normal)", vim.log.levels.INFO, { timeout = 1500 })
+    end
   else
     -- Re-block ctrl keys and remap colon back to insert mode.
     _block_ctrl_keys()
     pcall(vim.keymap.set, "n", ":", "<cmd>startinsert<cr>", {})
-    vim.notify("Vim mode: OFF (insert mode).", vim.log.levels.INFO)
-    pcall(enforce_buffer_mode)
+    if changed then
+      vim.notify("Insert mode active", vim.log.levels.INFO, { timeout = 1500 })
+    end
+    if not opts.skip_enforce then
+      pcall(enforce_buffer_mode)
+    end
   end
+end
+
+_G.safe_autocmd("InsertEnter", {
+  pattern = "*",
+  callback = function(args)
+    if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then return end
+    if not _G.vim_mode_active then return end
+    if _G.active_menu_close_fn ~= nil or vim.g.minimal_mc_active then return end
+    local buf = args.buf
+    local win = vim.api.nvim_get_current_win()
+    if not buf or not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_win_is_valid(win) then return end
+    if vim.api.nvim_win_get_config(win).relative ~= "" then return end
+    local bt = vim.bo[buf].buftype
+    local ft = vim.bo[buf].filetype
+    if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or ft == "color-picker" or vim.b[buf].is_picker or vim.b[buf].is_homescreen or vim.b[buf].is_renaming then
+      return
+    end
+    _G.set_vim_mode(false, { skip_enforce = true })
+  end,
+})
+
+_G.toggle_vim_mode = function()
+  _G.set_vim_mode(not _G.vim_mode_active)
 end
 vim.api.nvim_create_user_command("MinimalVimMode", function() _G.toggle_vim_mode() end, {})
 
@@ -1525,11 +1611,11 @@ _G.set_picker_cursor = function(hl_group)
     local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg) or (is_light and "#dce4f0" or "#2d3545")
     local accent = is_light and "#0052cc" or "#61afef"
     if hl == "FolderCursorHidden" then
-      vim.api.nvim_set_hl(0, "FolderCursorHidden", { nocombine = true, fg = accent, bg = accent })
+      vim.api.nvim_set_hl(0, "FolderCursorHidden", { blend = 100, nocombine = true, fg = accent, bg = accent })
     elseif hl == "HomescreenCursorHidden" then
       vim.api.nvim_set_hl(0, "HomescreenCursorHidden", { blend = 100, fg = norm_bg, bg = norm_bg })
     else
-      vim.api.nvim_set_hl(0, "MenuCursorHidden", { nocombine = true, fg = accent, bg = accent })
+      vim.api.nvim_set_hl(0, "MenuCursorHidden", { blend = 100, nocombine = true, fg = accent, bg = accent })
     end
     vim.opt.guicursor = "n-v-c-sm-i-ci-ve-r-cr-o:hor1-blinkoff0-" .. hl
   end)

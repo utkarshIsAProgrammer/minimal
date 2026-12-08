@@ -297,6 +297,7 @@ function M.show_location_picker(title, items)
 
   local function close_fn()
     _G.clear_active_menu(close_fn)
+    if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
     if win and vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
     end
@@ -1331,6 +1332,7 @@ function M.prompt_save_as(bufnr)
 
   local function close_fn()
     _G.clear_active_menu(close_fn)
+    if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
     if win and vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
     end

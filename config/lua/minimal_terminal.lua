@@ -24,9 +24,14 @@ local function sync_statusline_with_terminal()
   local p = _G.minimal_prefs or {}
   local base = (p.showStatusBar == false) and 0 or 2
   if is_valid_win(term_win) then
-    -- Always drop the status bar while the terminal drawer is open; the drawer
-    -- gets a simple straight separator line instead of a status line.
+    -- Always drop the status bar while the terminal drawer is open; upper windows
+    -- render a clean straight separator line instead of buffer/status text.
     vim.o.laststatus = 0
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(w) and w ~= term_win and vim.api.nvim_win_get_config(w).relative == "" then
+        pcall(function() vim.wo[w].statusline = "%!v:lua._G.get_minimal_statusline()" end)
+      end
+    end
     pcall(function() vim.wo[term_win].winhighlight = "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal,WinBar:Normal,WinBarNC:Normal" end)
   else
     vim.o.laststatus = base
@@ -477,10 +482,12 @@ _G.rename_terminal_tab = function()
   local float_col = wpos[2] + prefix_width
 
   local buf = vim.api.nvim_create_buf(false, true)
-  vim.b[buf].is_picker = true
+  vim.b[buf].is_renaming = true
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].swapfile = false
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { cur_name })
 
   local width = math.max(16, #cur_name + 6)
   local height = 1
@@ -528,23 +535,15 @@ _G.rename_terminal_tab = function()
     zindex = 65,
   })
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  vim.cmd("stopinsert")
-
-  local render
-  local sb = _G.make_searchbar(cur_name, function() if render then render() end end)
-
-  render = function()
-    if not (win and vim.api.nvim_win_is_valid(win)) then return end
-    local disp = sb.get_display_line("", "")
-    vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { disp })
-    vim.bo[buf].modifiable = false
+  vim.wo[win].sidescrolloff = 0
+  vim.wo[win].wrap = false
+  if _G.get_default_guicursor then
+    vim.opt.guicursor = _G.get_default_guicursor()
   end
-
-  _G.bind_searchbar_keys(buf, sb)
+  pcall(vim.api.nvim_win_set_cursor, win, { 1, #cur_name })
 
   local function commit()
-    local text = vim.trim(sb.get_text())
+    local text = vim.trim(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or "")
     close_float()
     if text ~= "" and text ~= cur_name then
       inst.name = text
@@ -560,15 +559,45 @@ _G.rename_terminal_tab = function()
     restore_terminal_focus()
   end
 
-  vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", commit, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", cancel, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", cancel, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s" }, "<CR>", commit, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s" }, "<Esc>", cancel, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s" }, "<C-c>", cancel, { buffer = buf, nowait = true })
 
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = function()
-    if not closed then cancel() end
-  end })
+  -- Allow Left/Right/Home/End navigation out of Select mode into Insert mode
+  vim.keymap.set("s", "<Left>", function()
+    vim.cmd("stopinsert")
+    vim.api.nvim_win_set_cursor(win, { 1, 0 })
+    vim.cmd("startinsert")
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set("s", "<Home>", function()
+    vim.cmd("stopinsert")
+    vim.api.nvim_win_set_cursor(win, { 1, 0 })
+    vim.cmd("startinsert")
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set("s", "<Right>", function()
+    vim.cmd("stopinsert")
+    local line = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
+    vim.api.nvim_win_set_cursor(win, { 1, #line })
+    vim.cmd("startinsert!")
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set("s", "<End>", function()
+    vim.cmd("stopinsert")
+    local line = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
+    vim.api.nvim_win_set_cursor(win, { 1, #line })
+    vim.cmd("startinsert!")
+  end, { buffer = buf, nowait = true })
 
-  render()
+  vim.api.nvim_create_autocmd({ "BufLeave", "WinLeave" }, {
+    buffer = buf,
+    once = true,
+    callback = function()
+      if not closed then cancel() end
+    end,
+  })
+
+  -- Auto-select existing tab name in Select mode so typing immediately replaces it
+  vim.cmd("stopinsert")
+  vim.cmd("normal! 0v$" .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
   return true
 end
 

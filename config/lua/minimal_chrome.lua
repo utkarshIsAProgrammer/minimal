@@ -348,6 +348,7 @@ _G.inline_rename = function()
   vim.wo[float_win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   vim.wo[float_win].sidescrolloff = 0
   vim.wo[float_win].wrap = false
+  if _G.restore_sidebar_cursor then _G.restore_sidebar_cursor() end
   pcall(vim.api.nvim_win_set_cursor, float_win, { 1, #node.name })
 
   local function commit_rename()
@@ -355,6 +356,7 @@ _G.inline_rename = function()
     pcall(vim.api.nvim_win_close, float_win, true)
     if tree_win and vim.api.nvim_win_is_valid(tree_win) then
       vim.api.nvim_set_current_win(tree_win)
+      if _G.hide_sidebar_cursor then _G.hide_sidebar_cursor() end
     end
     if text == "" or text == node.name then
       return
@@ -402,6 +404,7 @@ _G.inline_rename = function()
     pcall(vim.api.nvim_win_close, float_win, true)
     if tree_win and vim.api.nvim_win_is_valid(tree_win) then
       vim.api.nvim_set_current_win(tree_win)
+      if _G.hide_sidebar_cursor then _G.hide_sidebar_cursor() end
     end
   end
 
@@ -1104,17 +1107,24 @@ _G.ensure_ui_chrome = function()
       or (kw_hl and kw_hl.fg) and string.format("#%06x", kw_hl.fg)
       or (is_light and "#2468c8" or "#61afef")
 
-    -- Theme-aware tint: very subtle nudge of Normal bg toward the accent color
-    -- so the sidebar selection stays light and not distracting.
-    local sidebar_sel_bg = mix(norm_bg, accent, is_light and 0.06 or 0.08)
-    -- Guarantee it is not identical to the editor Visual selection color.
-    if sidebar_sel_bg:lower() == vis_bg:lower() then
-      sidebar_sel_bg = mix(norm_bg, accent, is_light and 0.12 or 0.14)
+    -- Theme-aware tint: subtle when unfocused, distinct accent tint when focused
+    -- so the user always knows whether focus is in the sidebar vs editor.
+    local sidebar_sel_bg_unfocused = mix(norm_bg, accent, is_light and 0.05 or 0.07)
+    if sidebar_sel_bg_unfocused:lower() == vis_bg:lower() then
+      sidebar_sel_bg_unfocused = mix(norm_bg, accent, is_light and 0.10 or 0.12)
     end
-    -- If still too close, fall back to a clearly distinct but light shifted tint.
-    if sidebar_sel_bg:lower() == vis_bg:lower() then
-      sidebar_sel_bg = is_light and "#eef2f7" or "#252a33"
+    if sidebar_sel_bg_unfocused:lower() == vis_bg:lower() then
+      sidebar_sel_bg_unfocused = is_light and "#eef2f7" or "#252a33"
     end
+    local sidebar_sel_bg_focused = mix(norm_bg, accent, is_light and 0.17 or 0.22)
+    if sidebar_sel_bg_focused:lower() == vis_bg:lower() then
+      sidebar_sel_bg_focused = mix(norm_bg, accent, is_light and 0.24 or 0.28)
+    end
+    _G._sidebar_sel_bg_unfocused = sidebar_sel_bg_unfocused
+    _G._sidebar_sel_bg_focused = sidebar_sel_bg_focused
+    _G._sidebar_accent_fg = accent
+    local is_sb_focused = (vim.bo.filetype == "NvimTree")
+    local sidebar_sel_bg = is_sb_focused and sidebar_sel_bg_focused or sidebar_sel_bg_unfocused
 
     vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = sidebar_sel_bg })
     vim.api.nvim_set_hl(0, "NvimTreeCursorLineNr", { bg = sidebar_sel_bg })

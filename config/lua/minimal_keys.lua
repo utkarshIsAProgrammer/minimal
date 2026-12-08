@@ -703,12 +703,54 @@ local map = function(modes, lhs, rhs, opts)
   return _orig_map(modes, lhs, rhs, opts)
 end
 
--- Folding shortcuts (leader-prefixed so they are easy to find and rebind)
-map("n", "<leader>za", "za", { desc = "Fold: toggle under cursor" })
-map("n", "<leader>zo", "zo", { desc = "Fold: open under cursor" })
-map("n", "<leader>zc", "zc", { desc = "Fold: close under cursor" })
-map("n", "<leader>zM", "zM", { desc = "Fold: close all" })
-map("n", "<leader>zR", "zR", { desc = "Fold: open all" })
+-- Smart folding helper: if cursor sits on a block header line (foldlevel == 0)
+-- whose next line opens a foldable block (foldlevel > 0), apply the fold on
+-- the block body while keeping the cursor on the header line.
+_G.fold_action = function(op)
+  local w = vim.api.nvim_get_current_win()
+  if not w or not vim.api.nvim_win_is_valid(w) then return end
+  local b = vim.api.nvim_win_get_buf(w)
+  if vim.bo[b].buftype ~= "" or vim.bo[b].filetype == "NvimTree" or vim.bo[b].filetype == "minimal_home" then
+    return
+  end
+  if not vim.wo[w].foldenable then
+    vim.notify("Enable Folding in Settings (Editor → Enable Folding)", vim.log.levels.INFO)
+    return
+  end
+  if op == "zM" or op == "zR" then
+    pcall(vim.cmd, "silent! normal! " .. op)
+    return
+  end
+  local cur = vim.api.nvim_win_get_cursor(w)
+  local lnum = cur[1]
+  local max_l = vim.api.nvim_buf_line_count(b)
+  local lvl = vim.fn.foldlevel(lnum)
+  if lvl == 0 and vim.fn.foldclosed(lnum) == -1 then
+    if lnum < max_l and vim.fn.foldlevel(lnum + 1) > 0 then
+      pcall(vim.api.nvim_win_set_cursor, w, { lnum + 1, 0 })
+      pcall(vim.cmd, "silent! normal! " .. op)
+      pcall(vim.api.nvim_win_set_cursor, w, { lnum, cur[2] })
+      return
+    end
+    vim.notify("No foldable block (2+ lines) at cursor", vim.log.levels.INFO)
+    return
+  end
+  pcall(vim.cmd, "silent! normal! " .. op)
+end
+
+-- Folding shortcuts (Normal mode: direct z* + \z*, plus Insert/Normal Ctrl+Shift+[ / ])
+map("n", "za", function() _G.fold_action("za") end, { desc = "Fold: toggle under cursor" })
+map("n", "zo", function() _G.fold_action("zo") end, { desc = "Fold: open under cursor" })
+map("n", "zc", function() _G.fold_action("zc") end, { desc = "Fold: close under cursor" })
+map("n", "<leader>za", function() _G.fold_action("za") end, { desc = "Fold: toggle under cursor" })
+map("n", "<leader>zo", function() _G.fold_action("zo") end, { desc = "Fold: open under cursor" })
+map("n", "<leader>zc", function() _G.fold_action("zc") end, { desc = "Fold: close under cursor" })
+map("n", "<leader>zM", function() _G.fold_action("zM") end, { desc = "Fold: close all" })
+map("n", "<leader>zR", function() _G.fold_action("zR") end, { desc = "Fold: open all" })
+map({ "i", "n", "v", "s" }, "<C-S-[>", function() _G.fold_action("zc") end, { desc = "Fold: close block under cursor" })
+map({ "i", "n", "v", "s" }, "<C-{>", function() _G.fold_action("zc") end, { desc = "Fold: close block under cursor" })
+map({ "i", "n", "v", "s" }, "<C-S-]>", function() _G.fold_action("zo") end, { desc = "Fold: open block under cursor" })
+map({ "i", "n", "v", "s" }, "<C-}>", function() _G.fold_action("zo") end, { desc = "Fold: open block under cursor" })
 
 -- Ctrl+C and Ctrl+X Line/Selection Behavior
 local function copy_action()
@@ -2307,10 +2349,75 @@ _G.handle_escape = function()
   end
 end
 
--- Escape: Deselects / Clears multi-cursors and search, stays in Insert Mode
-if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
-  map({ "i", "s", "x", "n" }, "<Esc>", _G.handle_escape, { desc = "Clear Selection / Multi-Cursors / Keep Typing" })
+-- Smart Escape:
+--   - When Modal Vim Mode is OFF: clears popups/multi-cursors/selection and stays in Insert Mode.
+--   - When Modal Vim Mode is ON:
+--       1. Dismisses open completion/popups/multi-cursors/selection first (keeping current mode).
+--       2. Otherwise toggles between Insert mode <-> Normal mode.
+_G.smart_escape = function()
+  if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
+    _G.handle_escape()
+    return
+  end
+
+  local cur_buf = vim.api.nvim_get_current_buf()
+  local cur_ft = vim.bo[cur_buf].filetype
+  if vim.bo[cur_buf].buftype ~= ""
+    or cur_ft == "NvimTree"
+    or cur_ft == "minimal_home"
+    or vim.b[cur_buf].is_homescreen
+    or vim.b[cur_buf].is_picker
+    or vim.b[cur_buf].is_renaming
+  then
+    return
+  end
+
+  if package.loaded["cmp"] then
+    local ok_cmp, cmp = pcall(require, "cmp")
+    if ok_cmp and cmp.visible and cmp.visible() then
+      pcall(cmp.abort)
+      return
+    end
+  end
+
+  if _G.dismiss_active_popups() then
+    return
+  end
+
+  if vim.g.minimal_mc_active then
+    _G.handle_escape()
+    return
+  end
+
+  local m = vim.fn.mode()
+  if m:match("[vVsS\x16\x13]") then
+    if _G.vim_mode_active and m:match("[vV\x16]") then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>", true, false, true), "nx", false)
+    else
+      _G.handle_escape()
+    end
+    return
+  end
+
+  if m:match("^i") then
+    if _G.set_vim_mode then
+      _G.set_vim_mode(true)
+    else
+      pcall(vim.cmd, "stopinsert")
+    end
+    return
+  end
+
+  -- Already in Normal mode with nothing open: clear search highlight and return to Insert mode.
+  pcall(vim.cmd, "nohlsearch")
+  if _G.set_vim_mode then
+    _G.set_vim_mode(false)
+  else
+    pcall(vim.cmd, "startinsert")
+  end
 end
+
+map({ "i", "s", "x", "n" }, "<Esc>", _G.smart_escape, { desc = "Smart Escape (Dismiss Popups / Enter Normal Mode)" })
 
 -- Single LeftMouse click in Normal mode enters Insert mode immediately (keep native drag/select in terminals)
 map("n", "<LeftMouse>", function()
@@ -2490,46 +2597,9 @@ map("s", "<C-Up>", "<C-g><C-y><C-g>", { desc = "Scroll Viewport Up" })
 map("s", "<C-Down>", "<C-g><C-e><C-g>", { desc = "Scroll Viewport Down" })
 
 
--- KEYBINDINGS VIEWER (VS Code-like): list all keymaps
-_G.open_keybindings_viewer = function()
-  local modes = { "n", "i", "v", "x", "s", "o", "t", "c" }
-  local lines = { "Minimal Keybindings (read-only). Press q to close." }
-  for _, m in ipairs(modes) do
-    local maps = vim.api.nvim_get_keymap(m)
-    if maps and #maps > 0 then
-      table.insert(lines, "")
-      table.insert(lines, "=== MODE: " .. m .. " ===")
-      for _, km in ipairs(maps) do
-        local lhs = km.lhs or ""
-        local desc = km.desc or km.rhs or ""
-        table.insert(lines, string.format("%-24s  %s", lhs, desc))
-      end
-    end
-  end
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.bo[buf].buftype = "nofile"
-  vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].modifiable = false
-  vim.bo[buf].filetype = "minimal_keybinds"
-  local width = math.min(120, vim.o.columns - 4)
-  local height = math.min(#lines + 2, vim.o.lines - 4)
-  local win = vim.api.nvim_open_win(buf, true, {
-    relative = "editor",
-    width = width,
-    height = height,
-    col = math.floor((vim.o.columns - width) / 2),
-    row = math.floor((vim.o.lines - height) / 2),
-    style = "minimal",
-    border = "rounded",
-    title = " Keybindings ",
-    title_pos = "center",
-  })
-  vim.keymap.set("n", "q", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
-  vim.keymap.set("n", "<Esc>", function() vim.api.nvim_win_close(win, true) end, { buffer = buf, silent = true })
-end
-vim.api.nvim_create_user_command("Keybindings", function() _G.open_keybindings_panel() end, {})
-vim.api.nvim_create_user_command("MinimalKeybinds", function() _G.open_keybindings_viewer() end, {})
+-- Keyboard Shortcuts command aliases (use the curated Shortcuts Panel from minimal_pickers.lua)
+vim.api.nvim_create_user_command("Keybindings", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, {})
+vim.api.nvim_create_user_command("MinimalKeybinds", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, {})
 
 -- Apply fallback auto-pairs if nvim-autopairs is unavailable
 pcall(_fallback_autopairs_setup)
@@ -2772,7 +2842,7 @@ _G.open_keybindings_editor = function()
 
     local width = math.max(24, #e.lhs + 6)
     local prev_guicursor = vim.o.guicursor
-    vim.o.guicursor = "n-v-c:block,i-ci-ve:ver25,r-cr:hor20,o:hor50,v:ver25,a:blinkwait700-blinkoff400-blinkon250-Cursor/lCursor,sm:block-blinkwait175-blinkoff150-blinkon175"
+    vim.o.guicursor = (_G.get_default_guicursor and _G.get_default_guicursor()) or prev_guicursor
     local float_win = vim.api.nvim_open_win(buf, true, {
       relative = "win",
       win = parent_win,

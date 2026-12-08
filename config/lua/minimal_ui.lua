@@ -527,6 +527,9 @@ function M.notify(msg, level, _opts)
     icon = "󰄬 "
     icon_hl = "DiagnosticOk"
   end
+  if type(_opts) == "table" and tonumber(_opts.timeout) then
+    timeout_ms = math.max(400, tonumber(_opts.timeout))
+  end
 
   local display = " " .. icon .. " " .. first_line .. " "
   local max_w = math.max(24, math.min(64, (ui.width or 100) - 6))

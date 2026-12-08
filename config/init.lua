@@ -141,6 +141,18 @@ if not vim.tbl_contains(vim.opt.runtimepath:get(), minimal_cfg) then
   vim.opt.runtimepath:prepend(minimal_cfg)
 end
 
+-- Ensure bundled Neovim parsers (e.g. vim.so for cmdline highlighting) under
+-- <prefix>/lib/nvim are on runtimepath when nvim binary is copied outside bin/.
+do
+  local vr = vim.env.VIMRUNTIME
+  if vr and vr ~= "" then
+    local rt_lib = vim.fn.fnamemodify(vr, ":h:h:h") .. "/lib/nvim"
+    if vim.fn.isdirectory(rt_lib .. "/parser") == 1 and not vim.tbl_contains(vim.opt.runtimepath:get(), rt_lib) then
+      vim.opt.runtimepath:append(rt_lib)
+    end
+  end
+end
+
 -- Migrate deferred plugins out of start/ into opt/ once so startup stays fast (~20-25ms)
 local lazy_start_dir = minimal_site .. "/pack/plugins/start"
 local lazy_opt_dir = minimal_site .. "/pack/plugins/opt"

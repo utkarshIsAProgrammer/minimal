@@ -49,6 +49,9 @@ local function pref_item(spec)
     category = spec.category,
     label = spec.label,
     desc = spec.desc,
+    on_desc = spec.on_desc,
+    off_desc = spec.off_desc,
+    value_desc = spec.value_desc,
     kind = spec.kind,
     options = spec.options,
     min = spec.min,
@@ -129,6 +132,10 @@ local function build_schema()
       unit = "spaces",
       pref_key = "tabSize",
       apply_opts = { apply_indent_open = true },
+      value_desc = function(v)
+        local n = tonumber(v) or 2
+        return string.format("Each indentation level uses %d %s (unless overridden by Detect Indentation).", n, n == 1 and "space" or "spaces")
+      end,
     }),
     pref_item({
       id = "editor.insertSpaces",
@@ -138,6 +145,8 @@ local function build_schema()
       kind = "bool",
       pref_key = "insertSpaces",
       apply_opts = { apply_indent_open = true },
+      on_desc = "Pressing Tab inserts spaces (soft tabs).",
+      off_desc = "Pressing Tab inserts literal tab (\\t) characters.",
     }),
     pref_item({
       id = "editor.detectIndentation",
@@ -147,6 +156,8 @@ local function build_schema()
       kind = "bool",
       pref_key = "detectIndentation",
       apply_opts = { apply_indent_open = true },
+      on_desc = "Opening a file overrides Tab Size & Insert Spaces to match that file's existing style.",
+      off_desc = "Always enforces your configured Tab Size and Insert Spaces on every file.",
     }),
     pref_item({
       id = "editor.wordWrap",
@@ -155,6 +166,8 @@ local function build_schema()
       desc = "Wrap long lines cleanly inside the editor viewport.",
       kind = "bool",
       pref_key = "wrap",
+      on_desc = "Long lines wrap visually at the window edge without horizontal scrolling.",
+      off_desc = "Long lines stay on a single line and scroll horizontally.",
     }),
     pref_item({
       id = "editor.lineNumbers",
@@ -163,9 +176,9 @@ local function build_schema()
       desc = "Display sequential, relative distance, or hidden line numbers.",
       kind = "enum",
       options = {
-        { value = "on", label = "Absolute Number Lines" },
-        { value = "relative", label = "Relative Number Lines" },
-        { value = "off", label = "Off" },
+        { value = "on", label = "Absolute Number Lines", desc = "Shows standard 1, 2, 3... line numbers in the left gutter." },
+        { value = "relative", label = "Relative Number Lines", desc = "Shows distance from the cursor line (and current line number) for fast jumps." },
+        { value = "off", label = "Off", desc = "Hides all line numbers from the gutter for a distraction-free view." },
       },
       pref_key = "lineNumbers",
     }),
@@ -176,9 +189,9 @@ local function build_schema()
       desc = "Choose vertical bar, solid block, or underline cursor.",
       kind = "enum",
       options = {
-        { value = "line", label = "Line" },
-        { value = "block", label = "Block" },
-        { value = "underline", label = "Underline" },
+        { value = "line", label = "Line", desc = "Thin vertical bar cursor (standard modern editor feel)." },
+        { value = "block", label = "Block", desc = "Full-character solid block cursor." },
+        { value = "underline", label = "Underline", desc = "Horizontal underline cursor beneath the current character." },
       },
       pref_key = "cursorStyle",
     }),
@@ -189,6 +202,8 @@ local function build_schema()
       desc = "Animate cursor blinking while editing.",
       kind = "bool",
       pref_key = "cursorBlinking",
+      on_desc = "Cursor blinks smoothly while idle.",
+      off_desc = "Cursor stays steady without blinking.",
     }),
     pref_item({
       id = "editor.cursorLineHighlight",
@@ -197,14 +212,18 @@ local function build_schema()
       desc = "Subtly highlight the active line under your cursor.",
       kind = "bool",
       pref_key = "cursorLineHighlight",
+      on_desc = "Highlights the entire line containing the cursor.",
+      off_desc = "Leaves the active line background unhighlighted.",
     }),
     pref_item({
       id = "editor.modalVimMode",
       category = "Editor",
       label = "Modal Vim Mode",
-      desc = "Toggle (Alt+;) to enter real Neovim Normal mode with motions and commands. Default stays insert-only. Stable.",
+      desc = "Use Smart Esc or Alt+; to enter real Neovim Normal mode with motions and commands. Default stays insert-only.",
       kind = "bool",
       pref_key = "modalVimMode",
+      on_desc = "Smart Esc toggles Insert <-> Normal mode (after closing popups/selections); Alt+; also toggles.",
+      off_desc = "Disables Normal mode toggle; Esc clears popups/selections and keeps you in Insert mode.",
     }),
     pref_item({
       id = "editor.scrollOff",
@@ -217,6 +236,13 @@ local function build_schema()
       step = 1,
       unit = "lines",
       pref_key = "scrollOff",
+      value_desc = function(v)
+        local n = tonumber(v) or 0
+        if n <= 0 then
+          return "Cursor can move all the way to the top/bottom edge before scrolling."
+        end
+        return string.format("Keeps at least %d %s visible above and below the cursor while scrolling.", n, n == 1 and "line" or "lines")
+      end,
     }),
     pref_item({
       id = "editor.mouseSupport",
@@ -225,6 +251,8 @@ local function build_schema()
       desc = "Enable clicking tabs, selecting text, and wheel scrolling.",
       kind = "bool",
       pref_key = "mouseSupport",
+      on_desc = "Mouse clicks, drag selection, tab switching, and wheel scrolling are active.",
+      off_desc = "Disables Neovim mouse handling (keyboard-only navigation).",
     }),
     pref_item({
       id = "editor.indentGuides",
@@ -233,6 +261,8 @@ local function build_schema()
       desc = "Draw vertical guide lines for nested blocks.",
       kind = "bool",
       pref_key = "indent_guides",
+      on_desc = "Renders vertical indent guide lines at each indentation level.",
+      off_desc = "Hides vertical indent guide lines.",
     }),
     pref_item({
       id = "editor.rainbowIndentBlocks",
@@ -241,6 +271,8 @@ local function build_schema()
       desc = "Highlight the 7 indentation levels with tinted background blocks.",
       kind = "bool",
       pref_key = "rainbowIndentBlocks",
+      on_desc = "Applies subtle 7-color tinted guides across nested indentation levels.",
+      off_desc = "Uses monochrome indent guides instead of rainbow colors.",
     }),
     pref_item({
       id = "editor.rainbowBrackets",
@@ -249,6 +281,8 @@ local function build_schema()
       desc = "Colorize matching parentheses, brackets, and braces by depth.",
       kind = "bool",
       pref_key = "rainbowBrackets",
+      on_desc = "Colors matching (), [], {} pairs by nesting depth.",
+      off_desc = "Renders brackets in standard theme syntax colors.",
     }),
     pref_item({
       id = "editor.breadcrumbs",
@@ -257,6 +291,8 @@ local function build_schema()
       desc = "Show current file and symbol path above editor windows.",
       kind = "bool",
       pref_key = "breadcrumbs",
+      on_desc = "Shows clickable file path + enclosing symbol in the top bar of each editor window.",
+      off_desc = "Hides the breadcrumb path bar above editor windows.",
     }),
     pref_item({
       id = "editor.stickyScope",
@@ -265,6 +301,8 @@ local function build_schema()
       desc = "Display enclosing function or class name at top when Breadcrumbs are off.",
       kind = "bool",
       pref_key = "stickyScope",
+      on_desc = "Shows the enclosing function/class name at the top when Breadcrumbs are Off.",
+      off_desc = "Does not display a sticky enclosing scope header.",
     }),
     pref_item({
       id = "editor.debugAdapter",
@@ -273,6 +311,8 @@ local function build_schema()
       desc = "Enable in-editor debugging with breakpoints, stepping, and variable inspection.",
       kind = "bool",
       pref_key = "debugAdapter",
+      on_desc = "Loads nvim-dap on demand so breakpoints and debugging commands work.",
+      off_desc = "Keeps Debug Adapter disabled to minimize memory and startup overhead.",
     }),
     pref_item({
       id = "editor.testRunner",
@@ -281,6 +321,8 @@ local function build_schema()
       desc = "Enable running the nearest test in a terminal.",
       kind = "bool",
       pref_key = "testRunner",
+      on_desc = "Enables Leader+tn / Leader+tN to run the nearest test.",
+      off_desc = "Disables built-in test runner shortcuts.",
     }),
     pref_item({
       id = "editor.fileWatcher",
@@ -289,6 +331,8 @@ local function build_schema()
       desc = "Automatically reload files changed on disk.",
       kind = "bool",
       pref_key = "fileWatcher",
+      on_desc = "Reloads unmodified files automatically when changed on disk (warns if modified).",
+      off_desc = "Ignores external disk changes until you reload manually.",
     }),
     pref_item({
       id = "editor.autoPairsFallback",
@@ -297,6 +341,8 @@ local function build_schema()
       desc = "Insert matching brackets/quotes when nvim-autopairs is unavailable.",
       kind = "bool",
       pref_key = "autoPairsFallback",
+      on_desc = "Uses lightweight built-in bracket/quote pairing if nvim-autopairs isn't loaded.",
+      off_desc = "Relies solely on nvim-autopairs without fallback mappings.",
     }),
     pref_item({
       id = "editor.clickableBreadcrumbs",
@@ -305,6 +351,8 @@ local function build_schema()
       desc = "Click breadcrumbs to reveal files in the explorer.",
       kind = "bool",
       pref_key = "clickableBreadcrumbs",
+      on_desc = "Clicking the breadcrumb bar reveals the current file in the sidebar explorer.",
+      off_desc = "Breadcrumbs are display-only and ignore mouse clicks.",
     }),
     pref_item({
       id = "editor.restoreCursorPosition",
@@ -313,6 +361,8 @@ local function build_schema()
       desc = "Reopen files at the last edited cursor position.",
       kind = "bool",
       pref_key = "restoreCursorPosition",
+      on_desc = "Jumps back to your last edited line and column when reopening a file.",
+      off_desc = "Always opens files with the cursor at line 1, column 1.",
     }),
     pref_item({
       id = "editor.spellCheckCode",
@@ -321,6 +371,8 @@ local function build_schema()
       desc = "Check spelling inside code comments while ignoring identifiers.",
       kind = "bool",
       pref_key = "spell_in_code",
+      on_desc = "Underlines spelling mistakes inside code comments while ignoring identifiers.",
+      off_desc = "Does not spell-check code files.",
     }),
     pref_item({
       id = "editor.spellCheckProse",
@@ -329,6 +381,8 @@ local function build_schema()
       desc = "Automatically check spelling in Markdown and text documents.",
       kind = "bool",
       pref_key = "spell_in_prose",
+      on_desc = "Underlines spelling mistakes in Markdown, text, and commit messages.",
+      off_desc = "Disables spell-checking in prose documents.",
     }),
 
     -- FORMATTING
@@ -339,6 +393,8 @@ local function build_schema()
       desc = "Automatically format the document when saving.",
       kind = "bool",
       pref_key = "formatOnSave",
+      on_desc = "Runs formatter (conform.nvim / LSP) automatically every time you save.",
+      off_desc = "Saves files as-is without auto-formatting.",
     }),
     pref_item({
       id = "editor.formatOnType",
@@ -347,6 +403,8 @@ local function build_schema()
       desc = "Format the current line/region as you type (when supported).",
       kind = "bool",
       pref_key = "formatOnType",
+      on_desc = "Triggers LSP on-type formatting on newline/semicolon/brace when supported.",
+      off_desc = "Does not reformat automatically while typing.",
     }),
     pref_item({
       id = "editor.formatOnPaste",
@@ -355,6 +413,8 @@ local function build_schema()
       desc = "Format pasted text to match the document.",
       kind = "bool",
       pref_key = "formatOnPaste",
+      on_desc = "Re-indents pasted code blocks to match surrounding indentation.",
+      off_desc = "Pastes text verbatim without re-indenting.",
     }),
     pref_item({
       id = "editor.formatUseEditorIndent",
@@ -364,6 +424,8 @@ local function build_schema()
       kind = "bool",
       pref_key = "formatUseEditorIndent",
       apply_opts = { apply_indent_open = true },
+      on_desc = "Passes your current Tab Size & Insert Spaces to formatters lacking project configs.",
+      off_desc = "Lets formatters use their own defaults unless a project config exists.",
     }),
     pref_item({
       id = "editor.autoImportsOnSave",
@@ -372,6 +434,8 @@ local function build_schema()
       desc = "Add missing imports and sort import statements on save.",
       kind = "bool",
       pref_key = "autoImportsOnSave",
+      on_desc = "Organizes and adds missing imports via LSP before saving.",
+      off_desc = "Leaves imports untouched when saving.",
     }),
     pref_item({
       id = "files.trimTrailingWhitespace",
@@ -380,6 +444,8 @@ local function build_schema()
       desc = "Remove trailing spaces from every line when saving.",
       kind = "bool",
       pref_key = "trimTrailingWhitespaceOnSave",
+      on_desc = "Strips trailing spaces/tabs from line ends on save.",
+      off_desc = "Preserves trailing whitespace when saving.",
     }),
     pref_item({
       id = "files.insertFinalNewline",
@@ -388,6 +454,8 @@ local function build_schema()
       desc = "Ensure saved files end with a trailing newline.",
       kind = "bool",
       pref_key = "insertFinalNewline",
+      on_desc = "Ensures every saved file ends with a newline character.",
+      off_desc = "Saves without forcing a trailing newline at EOF.",
     }),
     pref_item({
       id = "editor.autoClosingBrackets",
@@ -396,6 +464,8 @@ local function build_schema()
       desc = "Automatically insert closing brackets and quotes as you type.",
       kind = "bool",
       pref_key = "autoClosingBrackets",
+      on_desc = "Typing (, [, {, \", ' automatically inserts the matching closing pair.",
+      off_desc = "Inserts only the single character you type without auto-closing.",
     }),
     pref_item({
       id = "editor.surroundSelection",
@@ -404,6 +474,8 @@ local function build_schema()
       desc = "Wrap selected text when pressing quotes or bracket keys.",
       kind = "bool",
       pref_key = "surroundSelection",
+      on_desc = "Pressing quotes or brackets while text is selected wraps the selection.",
+      off_desc = "Pressing quotes or brackets replaces the selected text normally.",
     }),
 
     -- INTELLIGENCE
@@ -414,6 +486,8 @@ local function build_schema()
       desc = "Show LSP, snippet, and path completions while typing.",
       kind = "bool",
       pref_key = "autoComplete",
+      on_desc = "Pops up completion suggestions automatically as you type.",
+      off_desc = "Hides automatic completion popups (you can still trigger manually).",
     }),
     pref_item({
       id = "diagnostics.inlineText",
@@ -422,6 +496,8 @@ local function build_schema()
       desc = "Show concise error and warning hints at the end of lines.",
       kind = "bool",
       pref_key = "inline_diagnostics",
+      on_desc = "Displays error/warning messages inline at the end of affected lines.",
+      off_desc = "Hides inline virtual diagnostic text (signs/underlines still follow Diagnostic Severity).",
     }),
     pref_item({
       id = "diagnostics.level",
@@ -430,9 +506,9 @@ local function build_schema()
       desc = "Minimum severity shown for inline hints, signs, and underlines.",
       kind = "enum",
       options = {
-        { value = "all", label = "All" },
-        { value = "warn", label = "Warnings & Errors" },
-        { value = "error", label = "Errors Only" },
+        { value = "all", label = "All", desc = "Shows Errors, Warnings, Info, and Hints." },
+        { value = "warn", label = "Warnings & Errors", desc = "Shows Errors and Warnings; hides Info and Hints." },
+        { value = "error", label = "Errors Only", desc = "Shows only Errors; hides Warnings, Info, and Hints." },
       },
       pref_key = "diagnosticLevel",
     }),
@@ -443,6 +519,8 @@ local function build_schema()
       desc = "Refresh diagnostics continuously during insert mode.",
       kind = "bool",
       pref_key = "diagnosticsInInsert",
+      on_desc = "Updates diagnostic underlines and messages live while typing.",
+      off_desc = "Updates diagnostics after leaving insert mode or pausing/saving.",
     }),
     pref_item({
       id = "editor.signColumn",
@@ -451,10 +529,10 @@ local function build_schema()
       desc = "Width of the left gutter for diagnostics and Git indicators.",
       kind = "enum",
       options = {
-        { value = "yes:1", label = "1 Column" },
-        { value = "yes:2", label = "2 Columns" },
-        { value = "auto", label = "Auto" },
-        { value = "no", label = "Hidden" },
+        { value = "yes:1", label = "1 Column", desc = "Always reserves 1 gutter column for Git/LSP signs so code never shifts." },
+        { value = "yes:2", label = "2 Columns", desc = "Always reserves 2 gutter columns for simultaneous Git and diagnostic signs." },
+        { value = "auto", label = "Auto", desc = "Shows the sign column only when signs exist; hides it otherwise." },
+        { value = "no", label = "Hidden", desc = "Hides the sign column completely." },
       },
       pref_key = "signColumn",
     }),
@@ -467,9 +545,9 @@ local function build_schema()
       desc = "Save named files automatically after delay, focus change, or off.",
       kind = "enum",
       options = {
-        { value = "afterDelay", label = "After Delay" },
-        { value = "onFocusChange", label = "On Focus Change" },
-        { value = "off", label = "Off" },
+        { value = "afterDelay", label = "After Delay", desc = "Automatically saves modified named files after the configured Auto Save Delay." },
+        { value = "onFocusChange", label = "On Focus Change", desc = "Automatically saves modified files when switching windows or leaving Minimal." },
+        { value = "off", label = "Off", desc = "Never auto-saves; you must save manually with Ctrl+S." },
       },
       pref_key = "autoSave",
     }),
@@ -484,6 +562,9 @@ local function build_schema()
       step = 250,
       unit = "ms",
       pref_key = "autoSaveDelayMs",
+      value_desc = function(v)
+        return string.format("Waits %d ms after typing stops before auto-saving (active when Auto Save = After Delay).", tonumber(v) or 1000)
+      end,
     }),
     pref_item({
       id = "files.autoReload",
@@ -492,6 +573,8 @@ local function build_schema()
       desc = "Reload clean buffers when modified externally on disk.",
       kind = "bool",
       pref_key = "autoReload",
+      on_desc = "Reloads clean buffers automatically when modified outside Minimal.",
+      off_desc = "Keeps current buffer contents until you manually reload.",
     }),
     pref_item({
       id = "workbench.restoreSession",
@@ -500,6 +583,8 @@ local function build_schema()
       desc = "Reopen previously active workspace files on startup.",
       kind = "bool",
       pref_key = "restoreSession",
+      on_desc = "Reopens your previous workspace's open files when launching Minimal.",
+      off_desc = "Starts fresh on the Homescreen instead of restoring prior buffers.",
     }),
     pref_item({
       id = "files.largeFileLimitMB",
@@ -513,6 +598,9 @@ local function build_schema()
       unit = "MB",
       round = function(v) return math.floor(v * 10 + 0.5) / 10 end,
       pref_key = "largeFileLimitMB",
+      value_desc = function(v)
+        return string.format("Files larger than %.1f MB open in fast mode (syntax, LSP, folding, and undofile disabled).", tonumber(v) or 1.5)
+      end,
     }),
 
     -- EXPLORER
@@ -523,6 +611,8 @@ local function build_schema()
       desc = "Automatically open the file tree sidebar at startup.",
       kind = "bool",
       pref_key = "explorerShowOnStartup",
+      on_desc = "Opens the file explorer sidebar automatically on startup.",
+      off_desc = "Starts with the sidebar closed (toggle anytime with Ctrl+B).",
     }),
     pref_item({
       id = "explorer.showHiddenFiles",
@@ -531,6 +621,8 @@ local function build_schema()
       desc = "Display dotfiles such as .env and .gitignore in the sidebar.",
       kind = "bool",
       pref_key = "explorerShowHidden",
+      on_desc = "Shows dotfiles (.env, .gitignore, etc.) in the sidebar explorer.",
+      off_desc = "Hides dotfiles in the sidebar explorer (toggle anytime with H).",
     }),
     pref_item({
       id = "explorer.openOnSingleClick",
@@ -539,6 +631,8 @@ local function build_schema()
       desc = "Open clicked files immediately instead of only focusing the sidebar.",
       kind = "bool",
       pref_key = "explorerOpenOnSingleClick",
+      on_desc = "Single-clicking a file in the sidebar opens it immediately.",
+      off_desc = "Single-click selects a file in the sidebar; double-click or Enter opens it.",
     }),
     pref_item({
       id = "workbench.showStatusBar",
@@ -547,6 +641,8 @@ local function build_schema()
       desc = "Display bottom status bar with line/col, encoding, file size, and git branch.",
       kind = "bool",
       pref_key = "showStatusBar",
+      on_desc = "Displays the bottom status bar (mode, cursor position, encoding, git branch).",
+      off_desc = "Hides the bottom status bar for maximum vertical code space.",
     }),
     pref_item({
       id = "explorer.compactIcons",
@@ -556,6 +652,8 @@ local function build_schema()
       kind = "bool",
       pref_key = "compactIcons",
       apply_opts = { apply_font = true },
+      on_desc = "Forces Nerd Font Mono icon sizing so icons align cleanly without clipping.",
+      off_desc = "Uses proportional Nerd Font icon glyphs.",
     }),
     pref_item({
       id = "workbench.showTopTabBar",
@@ -564,6 +662,8 @@ local function build_schema()
       desc = "Display open file tabs along the top of the editor.",
       kind = "bool",
       pref_key = "showTopTabBar",
+      on_desc = "Shows the open file tabs bar across the top of the editor.",
+      off_desc = "Hides the top file tab bar.",
     }),
     pref_item({
       id = "workbench.showTerminalBar",
@@ -573,6 +673,8 @@ local function build_schema()
       kind = "bool",
       pref_key = "showTerminalBar",
       apply_opts = { apply_font = true },
+      on_desc = "Allows opening the bottom integrated terminal drawer via Ctrl+` / Ctrl+J.",
+      off_desc = "Disables the integrated terminal drawer.",
     }),
     {
       id = "explorer.scalePreset",
@@ -582,9 +684,14 @@ local function build_schema()
       kind = "enum",
       options = function()
         local out = {}
-        local presets = (_G.FontEngine and _G.FontEngine.scale_presets) or { { id = "standard", name = "Standard" } }
+        local presets = (_G.FontEngine and _G.FontEngine.scale_presets) or { { id = "standard", name = "Standard", width = 24, padding = " ", indent = 2 } }
         for idx, sc in ipairs(presets) do
-          table.insert(out, { value = idx, label = sc.id:sub(1, 1):upper() .. sc.id:sub(2) })
+          local pad_n = #(sc.padding or " ")
+          table.insert(out, {
+            value = idx,
+            label = sc.id:sub(1, 1):upper() .. sc.id:sub(2),
+            desc = string.format("Sets sidebar width to %d cols, icon padding to %d space(s), and tree indent to %d.", sc.width or 24, pad_n, sc.indent or 2),
+          })
         end
         return out
       end,
@@ -618,10 +725,10 @@ local function build_schema()
       desc = "Space between file/folder icons and names in the sidebar.",
       kind = "enum",
       options = {
-        { value = "", label = "None" },
-        { value = " ", label = "1 Space" },
-        { value = "  ", label = "2 Spaces" },
-        { value = "   ", label = "3 Spaces" },
+        { value = "", label = "None", desc = "Places file and folder names directly next to their icons." },
+        { value = " ", label = "1 Space", desc = "Adds 1 space between icons and file/folder names." },
+        { value = "  ", label = "2 Spaces", desc = "Adds 2 spaces between icons and file/folder names." },
+        { value = "   ", label = "3 Spaces", desc = "Adds 3 spaces between icons and file/folder names." },
       },
       get = function() return tostring(font_cfg().sidebar.icon_padding or " ") end,
       set = function(val)
@@ -646,6 +753,9 @@ local function build_schema()
       max = 50,
       step = 2,
       unit = "cols",
+      value_desc = function(v)
+        return string.format("Explorer sidebar panel occupies %d columns.", tonumber(v) or 24)
+      end,
       get = function() return tonumber(font_cfg().sidebar.width) or 24 end,
       set = function(val)
         local c = font_cfg()
@@ -669,6 +779,10 @@ local function build_schema()
       max = 4,
       step = 1,
       unit = "sp",
+      value_desc = function(v)
+        local n = tonumber(v) or 2
+        return string.format("Each nested folder level in the sidebar indents by %d %s.", n, n == 1 and "space" or "spaces")
+      end,
       get = function() return tonumber(font_cfg().sidebar.indent_width) or 2 end,
       set = function(val)
         local c = font_cfg()
@@ -690,9 +804,14 @@ local function build_schema()
       kind = "enum",
       options = function()
         local out = {}
-        local styles = (_G.FontEngine and _G.FontEngine.chevron_styles) or { { id = "sleek", name = "Minimalist Sleek" } }
+        local styles = (_G.FontEngine and _G.FontEngine.chevron_styles) or { { id = "sleek", name = "Minimalist Sleek", closed = "›", open = "⌄" } }
         for idx, s in ipairs(styles) do
-          table.insert(out, { value = idx, label = s.name:gsub(" %(.*", "") })
+          local lbl = s.name:gsub(" %(.*", "")
+          table.insert(out, {
+            value = idx,
+            label = lbl,
+            desc = string.format("Uses '%s' (%s / %s) chevrons beside sidebar folders.", lbl, s.closed or "›", s.open or "⌄"),
+          })
         end
         return out
       end,
@@ -719,7 +838,12 @@ local function build_schema()
         local out = {}
         local styles = (_G.FontEngine and _G.FontEngine.git_badge_styles) or { { id = "dot", name = "Badge Dot" } }
         for idx, s in ipairs(styles) do
-          table.insert(out, { value = idx, label = s.name:gsub(" %(.*", "") })
+          local lbl = s.name:gsub(" %(.*", "")
+          table.insert(out, {
+            value = idx,
+            label = lbl,
+            desc = string.format("Displays sidebar git status indicators using the '%s' style.", lbl),
+          })
         end
         return out
       end,
@@ -748,6 +872,9 @@ local function build_schema()
       max = 40,
       step = 2,
       unit = "rows",
+      value_desc = function(v)
+        return string.format("Integrated terminal drawer opens at %d rows tall.", tonumber(v) or 24)
+      end,
       get = function() return tonumber(font_cfg().terminal.height) or 24 end,
       set = function(val)
         local c = font_cfg()
@@ -772,7 +899,10 @@ local function build_schema()
         local out = {}
         local shells = (_G.FontEngine and _G.FontEngine.terminal_shells) or { { id = "auto", name = "Auto-Detect" } }
         for _, sh in ipairs(shells) do
-          table.insert(out, { value = sh.id, label = sh.id })
+          local d = (sh.id == "auto")
+            and "Automatically picks your system shell (bash/zsh/pwsh) for new terminal tabs."
+            or string.format("Launches '%s' (%s) in new integrated terminal tabs.", sh.id, sh.name or sh.id)
+          table.insert(out, { value = sh.id, label = sh.id, desc = d })
         end
         return out
       end,
@@ -797,6 +927,8 @@ local function build_schema()
       desc = "Blink the cursor in terminal buffers.",
       kind = "bool",
       pref_key = "terminalCursorBlink",
+      on_desc = "Terminal cursor blinks while active.",
+      off_desc = "Terminal cursor remains solid without blinking.",
     }),
     {
       id = "terminal.lineSpacing",
@@ -808,6 +940,9 @@ local function build_schema()
       max = 8,
       step = 1,
       unit = "px",
+      value_desc = function(v)
+        return string.format("Adds %d px vertical spacing between terminal lines in Neovide.", tonumber(v) or 0)
+      end,
       get = function() return tonumber(font_cfg().terminal.line_space) or 0 end,
       set = function(val)
         local c = font_cfg()
@@ -830,6 +965,9 @@ local function build_schema()
       label = "Color Theme",
       desc = "Cycle themes with Left/Right or press Enter for Theme Picker.",
       kind = "theme",
+      value_desc = function(_, lbl)
+        return string.format("Active theme '%s'. Left/Right cycles themes; Enter opens Theme Picker.", tostring(lbl or "onedark"))
+      end,
       options = function()
         local out = {}
         local list = (_G.ThemeEngine and _G.ThemeEngine.themes) or {}
@@ -867,6 +1005,9 @@ local function build_schema()
       label = "Font Family",
       desc = "Press Enter to choose from installed system fonts in Neovide.",
       kind = "font",
+      value_desc = function(v)
+        return string.format("Using '%s'. Press Enter to browse and live-preview installed fonts.", tostring(v or "CaskaydiaCove Nerd Font"))
+      end,
       get = function() return tostring(font_cfg().editor.family or "CaskaydiaCove Nerd Font") end,
       set = function(_) end,
       open_picker = function()
@@ -891,6 +1032,9 @@ local function build_schema()
       max = 30,
       step = 0.5,
       unit = "pt",
+      value_desc = function(v)
+        return string.format("Renders editor, tabs, and sidebar at %s pt in Neovide.", tostring(v or "11.5"))
+      end,
       get = function() return tonumber(font_cfg().editor.size or "11.5") end,
       set = function(val)
         local c = font_cfg()
@@ -920,7 +1064,12 @@ local function build_schema()
         local out = {}
         local wts = (_G.FontEngine and _G.FontEngine.font_weights) or { { id = "regular", name = "Regular" } }
         for _, w in ipairs(wts) do
-          table.insert(out, { value = w.id, label = w.name:gsub(" %(.*", "") })
+          local lbl = w.name:gsub(" %(.*", "")
+          table.insert(out, {
+            value = w.id,
+            label = lbl,
+            desc = string.format("Renders editor text with '%s' font weight in Neovide.", lbl),
+          })
         end
         return out
       end,
@@ -949,6 +1098,9 @@ local function build_schema()
       max = 12,
       step = 1,
       unit = "px",
+      value_desc = function(v)
+        return string.format("Adds %d px vertical spacing between editor lines in Neovide.", tonumber(v) or 0)
+      end,
       get = function() return tonumber(font_cfg().editor.line_space) or 0 end,
       set = function(val)
         local c = font_cfg()
@@ -970,15 +1122,15 @@ local function build_schema()
       desc = "Choose the file icon theme used in the sidebar and tabs.",
       kind = "enum",
       options = {
-        { value = "signature", label = "Signature" },
-        { value = "vivid", label = "Vivid" },
-        { value = "aurora", label = "Aurora" },
-        { value = "ember", label = "Ember" },
-        { value = "ocean", label = "Ocean" },
-        { value = "mono", label = "Mono" },
-        { value = "sunset", label = "Sunset" },
-        { value = "forest", label = "Forest" },
-        { value = "rose", label = "Rose" },
+        { value = "signature", label = "Signature", desc = "Balanced curated colors with clean contrast across dark & light themes." },
+        { value = "vivid", label = "Vivid", desc = "High-saturation vibrant file and folder icon palette." },
+        { value = "aurora", label = "Aurora", desc = "Cool northern-lights cyan, teal, and violet icon palette." },
+        { value = "ember", label = "Ember", desc = "Warm amber, coral, and copper icon palette." },
+        { value = "ocean", label = "Ocean", desc = "Deep-sea blue, aqua, and slate icon palette." },
+        { value = "mono", label = "Mono", desc = "Minimalist monochrome icon palette." },
+        { value = "sunset", label = "Sunset", desc = "Warm dusk gold, magenta, and rose icon palette." },
+        { value = "forest", label = "Forest", desc = "Earthy emerald, moss, and sage icon palette." },
+        { value = "rose", label = "Rose", desc = "Soft blush, mauve, and rose-gold icon palette." },
       },
       get = function()
         local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
@@ -1017,6 +1169,8 @@ local function build_schema()
       desc = "Dim editor background while floating menus are open.",
       kind = "bool",
       pref_key = "dimMenuBackdrop",
+      on_desc = "Dims the editor behind open floating menus and panels.",
+      off_desc = "Keeps editor brightness unchanged behind floating menus.",
     }),
     pref_item({
       id = "workbench.focusMode",
@@ -1025,6 +1179,8 @@ local function build_schema()
       desc = "Hide sidebar, tabs, and terminal for a focused writing view.",
       kind = "bool",
       pref_key = "focusMode",
+      on_desc = "Hides sidebar, tab bar, and terminal so only your active code is visible.",
+      off_desc = "Shows normal layout (sidebar, tabs, and bars per your settings).",
     }),
     pref_item({
       id = "workbench.zenDim",
@@ -1033,6 +1189,8 @@ local function build_schema()
       desc = "Dim inactive editor windows for focus.",
       kind = "bool",
       pref_key = "zenDim",
+      on_desc = "Dims inactive split windows so the focused split stands out.",
+      off_desc = "Keeps all split windows at full brightness.",
     }),
     pref_item({
       id = "neovide.opacity",
@@ -1045,6 +1203,11 @@ local function build_schema()
       step = 0.05,
       round = function(v) return math.floor(v * 100 + 0.5) / 100 end,
       pref_key = "neovideOpacity",
+      value_desc = function(v)
+        local n = tonumber(v) or 1.0
+        if n >= 0.999 then return "Neovide window is fully opaque (1.00)." end
+        return string.format("Neovide window renders translucent at %.0f%% opacity.", n * 100)
+      end,
     }),
     pref_item({
       id = "workbench.smoothMotion",
@@ -1053,6 +1216,8 @@ local function build_schema()
       desc = "Let the cursor glide and the viewport ease between positions for a flowing feel (Neovide).",
       kind = "bool",
       pref_key = "smoothMotion",
+      on_desc = "Animates cursor gliding and viewport scrolling in Neovide.",
+      off_desc = "Snaps cursor and viewport immediately without motion animation.",
     }),
     pref_item({
       id = "workbench.smoothMotionStrength",
@@ -1061,9 +1226,9 @@ local function build_schema()
       desc = "Tune the gliding intensity: Subtle, Flowing, or Instant (off).",
       kind = "enum",
       options = {
-        { value = "subtle", label = "Subtle" },
-        { value = "flowing", label = "Flowing" },
-        { value = "instant", label = "Instant" },
+        { value = "subtle", label = "Subtle", desc = "Short, crisp cursor and scroll animations." },
+        { value = "flowing", label = "Flowing", desc = "Smooth, fluid cursor glide and viewport easing." },
+        { value = "instant", label = "Instant", desc = "Disables motion smoothing for zero animation delay." },
       },
       pref_key = "smoothMotionStrength",
     }),
@@ -1074,6 +1239,8 @@ local function build_schema()
       desc = "Disable all cursor/scroll animations for accessibility or minimal feel.",
       kind = "bool",
       pref_key = "reducedMotion",
+      on_desc = "Turns off cursor and scroll animations globally.",
+      off_desc = "Allows configured cursor and scroll animations.",
     }),
     pref_item({
       id = "workbench.screenReaderMode",
@@ -1082,6 +1249,8 @@ local function build_schema()
       desc = "Optimize UI for screen readers: disable animations, use plain text labels, avoid decorative glyphs.",
       kind = "bool",
       pref_key = "screenReaderMode",
+      on_desc = "Disables animations and uses screen-reader-friendly plain text labels.",
+      off_desc = "Uses standard visual icons and animations.",
     }),
     pref_item({
       id = "workbench.disableAltShortcuts",
@@ -1090,6 +1259,8 @@ local function build_schema()
       desc = "Turn off Alt-based keybinds when your OS/WM grabs them (Alt+Tab, Alt+F4, etc.). Restart required. See :AltShortcuts for the sacrificed keys and Ctrl+Shift+P / Ctrl+P for fallbacks.",
       kind = "bool",
       pref_key = "disableAltShortcuts",
+      on_desc = "Disables Alt-key shortcuts on next restart to avoid OS/WM conflicts.",
+      off_desc = "Enables Alt-based shortcuts (Alt+;, Alt+Up/Down, etc.).",
     }),
     pref_item({
       id = "workbench.oledBlack",
@@ -1098,6 +1269,8 @@ local function build_schema()
       desc = "Use pure black editor background (OLED-friendly).",
       kind = "bool",
       pref_key = "oledBlack",
+      on_desc = "Overrides editor backgrounds to pure #000000 black.",
+      off_desc = "Uses the active Color Theme's native background colors.",
     }),
     pref_item({
       id = "workbench.instantPickerScroll",
@@ -1106,6 +1279,8 @@ local function build_schema()
       desc = "Disable scroll animation inside menus/panels to avoid trailing selection.",
       kind = "bool",
       pref_key = "instantPickerScroll",
+      on_desc = "Jumps immediately inside menus/pickers without scroll animation lag.",
+      off_desc = "Applies Neovide smooth scrolling inside menus/pickers too.",
     }),
     pref_item({
       id = "workbench.cursorVfx",
@@ -1114,46 +1289,261 @@ local function build_schema()
       desc = "Particle trail effect on cursor movement (Neovide).",
       kind = "enum",
       options = {
-        { value = "", label = "None" },
-        { value = "sonicboom", label = "Sonic Boom" },
-        { value = "railgun", label = "Railgun" },
-        { value = "pixiedust", label = "Pixie Dust" },
-        { value = "torpedo", label = "Torpedo" },
-        { value = "ripple", label = "Ripple" },
-        { value = "wireframe", label = "Wireframe" },
+        { value = "", label = "None", desc = "No particle trail effect on cursor movement." },
+        { value = "sonicboom", label = "Sonic Boom", desc = "Expanding shockwave ring on cursor jumps (Neovide)." },
+        { value = "railgun", label = "Railgun", desc = "High-speed energy beam particles trailing the cursor (Neovide)." },
+        { value = "pixiedust", label = "Pixie Dust", desc = "Sparkling dust particles around cursor movement (Neovide)." },
+        { value = "torpedo", label = "Torpedo", desc = "Directional streak particles behind cursor jumps (Neovide)." },
+        { value = "ripple", label = "Ripple", desc = "Soft ripple ring at the cursor landing position (Neovide)." },
+        { value = "wireframe", label = "Wireframe", desc = "Wireframe outline trail on cursor jumps (Neovide)." },
       },
       pref_key = "cursorVfxMode",
     }),
 
     -- Editor extras
-    pref_item({ id = "editor.showWhitespace", category = "Editor", label = "Show Whitespace", desc = "Render spaces, tabs, and trailing spaces visibly.", kind = "bool", pref_key = "showWhitespace" }),
-    pref_item({ id = "editor.foldEnabled", category = "Editor", label = "Enable Folding", desc = "Allow collapsing code regions.", kind = "bool", pref_key = "foldEnabled" }),
-    pref_item({ id = "editor.foldMethod", category = "Editor", label = "Fold Method", desc = "How folds are detected.", kind = "enum", options = { { value = "indent", label = "Indent" }, { value = "syntax", label = "Syntax" }, { value = "marker", label = "Marker" }, { value = "manual", label = "Manual" } }, pref_key = "foldMethod" }),
-    pref_item({ id = "editor.foldColumn", category = "Editor", label = "Fold Column", desc = "Show fold indicators in gutter.", kind = "enum", options = { { value = "0", label = "Off" }, { value = "1", label = "On" }, { value = "2", label = "Wide" } }, pref_key = "foldColumn" }),
-    pref_item({ id = "editor.confirmUnsavedOnQuit", category = "Editor", label = "Confirm Unsaved on Quit", desc = "Prompt before closing with unsaved changes.", kind = "bool", pref_key = "confirmUnsavedOnQuit" }),
-    pref_item({ id = "editor.autoIndent", category = "Editor", label = "Auto Indent", desc = "Indent new lines automatically.", kind = "bool", pref_key = "autoIndent" }),
-    pref_item({ id = "editor.smartIndent", category = "Editor", label = "Smart Indent", desc = "Context-aware indentation for code.", kind = "bool", pref_key = "smartIndent" }),
-    pref_item({ id = "editor.smoothScroll", category = "Editor", label = "Smooth Scroll", desc = "Animate scrolling instead of jumping.", kind = "bool", pref_key = "smoothScroll" }),
+    pref_item({
+      id = "editor.showWhitespace",
+      category = "Editor",
+      label = "Show Whitespace",
+      desc = "Render spaces, tabs, and trailing spaces visibly.",
+      kind = "bool",
+      pref_key = "showWhitespace",
+      on_desc = "Displays · for spaces and → for tabs inside editor windows.",
+      off_desc = "Keeps spaces and tabs invisible.",
+    }),
+    pref_item({
+      id = "editor.foldEnabled",
+      category = "Editor",
+      label = "Enable Folding",
+      desc = "Allow collapsing code regions.",
+      kind = "bool",
+      pref_key = "foldEnabled",
+      on_desc = "Enables code folding (collapse/expand blocks with arrows or Leader+za/zc/zM/zR).",
+      off_desc = "Disables code folding; all blocks stay expanded.",
+    }),
+    pref_item({
+      id = "editor.foldMethod",
+      category = "Editor",
+      label = "Fold Method",
+      desc = "How folds are detected.",
+      kind = "enum",
+      options = {
+        { value = "indent", label = "Indent", desc = "Folds indented blocks (>= 2 lines per block; shows arrows in all languages)." },
+        { value = "syntax", label = "Syntax", desc = "Uses Vim legacy syntax fold rules (shows arrows only if the syntax file defines folds)." },
+        { value = "marker", label = "Marker", desc = "Only folds regions marked with {{{ and }}} in comments (no arrows otherwise)." },
+        { value = "manual", label = "Manual", desc = "No automatic folds or arrows; create and toggle folds manually with zf / za." },
+      },
+      pref_key = "foldMethod",
+    }),
+    pref_item({
+      id = "editor.foldColumn",
+      category = "Editor",
+      label = "Fold Column",
+      desc = "Show fold indicators in gutter.",
+      kind = "enum",
+      options = {
+        { value = "0", label = "Off", desc = "Hides the fold gutter column (keyboard fold shortcuts still work when Folding is On)." },
+        { value = "1", label = "On", desc = "Shows a 1-column fold gutter with ▼ / ▶ arrows on foldable blocks." },
+        { value = "2", label = "Wide", desc = "Shows a 2-column fold gutter with extra room for nested fold arrows." },
+      },
+      pref_key = "foldColumn",
+    }),
+    pref_item({
+      id = "editor.confirmUnsavedOnQuit",
+      category = "Editor",
+      label = "Confirm Unsaved on Quit",
+      desc = "Prompt before closing with unsaved changes.",
+      kind = "bool",
+      pref_key = "confirmUnsavedOnQuit",
+      on_desc = "Prompts before closing if any buffer has unsaved changes.",
+      off_desc = "Closes immediately without prompting on unsaved buffers.",
+    }),
+    pref_item({
+      id = "editor.autoIndent",
+      category = "Editor",
+      label = "Auto Indent",
+      desc = "Indent new lines automatically.",
+      kind = "bool",
+      pref_key = "autoIndent",
+      on_desc = "New lines automatically inherit the indentation of the previous line.",
+      off_desc = "New lines start at column 0 unless Smart Indent applies.",
+    }),
+    pref_item({
+      id = "editor.smartIndent",
+      category = "Editor",
+      label = "Smart Indent",
+      desc = "Context-aware indentation for code.",
+      kind = "bool",
+      pref_key = "smartIndent",
+      on_desc = "Automatically increases indentation after opening braces/blocks in code.",
+      off_desc = "Only copies previous line indentation without block-aware indenting.",
+    }),
+    pref_item({
+      id = "editor.smoothScroll",
+      category = "Editor",
+      label = "Smooth Scroll",
+      desc = "Animate scrolling instead of jumping.",
+      kind = "bool",
+      pref_key = "smoothScroll",
+      on_desc = "Scrolls smoothly by screen lines when wrapping or jumping.",
+      off_desc = "Scrolls in whole physical line steps.",
+    }),
 
     -- Intelligence extras
-    pref_item({ id = "intelligence.inlayHints", category = "Intelligence", label = "Inlay Hints", desc = "Show inline type/parameter hints from LSP.", kind = "bool", pref_key = "inlayHints" }),
-    pref_item({ id = "intelligence.codeLens", category = "Intelligence", label = "Code Lens", desc = "Show actionable inline references/run tests.", kind = "bool", pref_key = "codeLens" }),
-    pref_item({ id = "intelligence.semanticTokens", category = "Intelligence", label = "Semantic Tokens", desc = "Use LSP semantic highlighting.", kind = "bool", pref_key = "semanticTokens" }),
-    pref_item({ id = "intelligence.completionAcceptKey", category = "Intelligence", label = "Completion Accept Key", desc = "How to accept a completion.", kind = "enum", options = { { value = "tab", label = "Tab" }, { value = "enter", label = "Enter" }, { value = "both", label = "Both" } }, pref_key = "completionAcceptKey" }),
+    pref_item({
+      id = "intelligence.inlayHints",
+      category = "Intelligence",
+      label = "Inlay Hints",
+      desc = "Show inline type/parameter hints from LSP.",
+      kind = "bool",
+      pref_key = "inlayHints",
+      on_desc = "Displays inline LSP parameter names and inferred types directly in code.",
+      off_desc = "Hides inline LSP type/parameter hints.",
+    }),
+    pref_item({
+      id = "intelligence.codeLens",
+      category = "Intelligence",
+      label = "Code Lens",
+      desc = "Show actionable inline references/run tests.",
+      kind = "bool",
+      pref_key = "codeLens",
+      on_desc = "Shows actionable LSP CodeLens annotations (references, run test, etc.).",
+      off_desc = "Hides LSP CodeLens annotations.",
+    }),
+    pref_item({
+      id = "intelligence.semanticTokens",
+      category = "Intelligence",
+      label = "Semantic Tokens",
+      desc = "Use LSP semantic highlighting.",
+      kind = "bool",
+      pref_key = "semanticTokens",
+      on_desc = "Enhances syntax colors using LSP semantic token classification.",
+      off_desc = "Uses Tree-sitter/syntax highlighting without LSP semantic overrides.",
+    }),
+    pref_item({
+      id = "intelligence.completionAcceptKey",
+      category = "Intelligence",
+      label = "Completion Accept Key",
+      desc = "How to accept a completion.",
+      kind = "enum",
+      options = {
+        { value = "tab", label = "Tab", desc = "Press Tab to accept the highlighted completion (Enter inserts a newline)." },
+        { value = "enter", label = "Enter", desc = "Press Enter to accept the highlighted completion (Tab indents/navigates)." },
+        { value = "both", label = "Both", desc = "Either Tab or Enter accepts the highlighted completion item." },
+      },
+      pref_key = "completionAcceptKey",
+    }),
 
     -- Explorer & Tabs extras
-    pref_item({ id = "explorer.showFileIcons", category = "Explorer", label = "Show File Icons", desc = "Display file type icons in explorer.", kind = "bool", pref_key = "showFileIcons" }),
-    pref_item({ id = "explorer.showFolderIcons", category = "Explorer", label = "Show Folder Icons", desc = "Display folder icons in explorer.", kind = "bool", pref_key = "showFolderIcons" }),
-    pref_item({ id = "explorer.gitBlameInline", category = "Explorer", label = "Inline Git Blame", desc = "Show last commit author inline.", kind = "bool", pref_key = "gitBlameInline" }),
-    pref_item({ id = "explorer.closeEmptyTabs", category = "Explorer", label = "Close Empty Tabs", desc = "Close tab when its buffer is deleted.", kind = "bool", pref_key = "closeEmptyTabs" }),
-    pref_item({ id = "explorer.reuseWindow", category = "Explorer", label = "Reuse Window", desc = "Open files in existing empty window.", kind = "bool", pref_key = "reuseWindow" }),
+    pref_item({
+      id = "explorer.showFileIcons",
+      category = "Explorer",
+      label = "Show File Icons",
+      desc = "Display file type icons in explorer.",
+      kind = "bool",
+      pref_key = "showFileIcons",
+      on_desc = "Shows file-type icons next to files in the sidebar and top tabs.",
+      off_desc = "Hides file icons in the sidebar and top tabs.",
+    }),
+    pref_item({
+      id = "explorer.showFolderIcons",
+      category = "Explorer",
+      label = "Show Folder Icons",
+      desc = "Display folder icons in explorer.",
+      kind = "bool",
+      pref_key = "showFolderIcons",
+      on_desc = "Shows folder icons next to directories in the sidebar.",
+      off_desc = "Hides folder icons (only folder names and chevrons are shown).",
+    }),
+    pref_item({
+      id = "explorer.gitBlameInline",
+      category = "Explorer",
+      label = "Inline Git Blame",
+      desc = "Show last commit author inline.",
+      kind = "bool",
+      pref_key = "gitBlameInline",
+      on_desc = "Shows the last commit author and message inline at the end of the cursor line.",
+      off_desc = "Hides inline git blame annotations.",
+    }),
+    pref_item({
+      id = "explorer.closeEmptyTabs",
+      category = "Explorer",
+      label = "Close Empty Tabs",
+      desc = "Close tab when its buffer is deleted.",
+      kind = "bool",
+      pref_key = "closeEmptyTabs",
+      on_desc = "Automatically closes empty unnamed split windows left after closing a file.",
+      off_desc = "Keeps empty unnamed windows open when their buffer is closed.",
+    }),
+    pref_item({
+      id = "explorer.reuseWindow",
+      category = "Explorer",
+      label = "Reuse Window",
+      desc = "Open files in existing empty window.",
+      kind = "bool",
+      pref_key = "reuseWindow",
+      on_desc = "Reuses an existing empty unnamed editor window when opening a file.",
+      off_desc = "Opens files into the target/new split without reusing empty windows.",
+    }),
 
     -- Appearance extras
-    pref_item({ id = "appearance.cursorSmoothness", category = "Appearance", label = "Cursor Smoothness", desc = "Neovide cursor animation style.", kind = "enum", options = { { value = "instant", label = "Instant" }, { value = "subtle", label = "Subtle" }, { value = "flowing", label = "Flowing" } }, pref_key = "cursorSmoothness" }),
-    pref_item({ id = "appearance.cursorTrail", category = "Appearance", label = "Cursor Trail VFX", desc = "Enable cursor visual effects.", kind = "bool", pref_key = "cursorTrail" }),
-    pref_item({ id = "appearance.fontLigatures", category = "Appearance", label = "Font Ligatures", desc = "Enable programming ligatures if font supports.", kind = "bool", pref_key = "fontLigatures" }),
-    pref_item({ id = "appearance.tabBarStyle", category = "Appearance", label = "Tab Bar Style", desc = "Slim or full tab bar.", kind = "enum", options = { { value = "slim", label = "Slim" }, { value = "full", label = "Full" } }, pref_key = "tabBarStyle" }),
-    pref_item({ id = "appearance.statusBarItems", category = "Appearance", label = "Status Bar Items", desc = "Show all or minimal status items.", kind = "enum", options = { { value = "all", label = "All" }, { value = "minimal", label = "Minimal" } }, pref_key = "statusBarItems" }),
+    pref_item({
+      id = "appearance.cursorSmoothness",
+      category = "Appearance",
+      label = "Cursor Smoothness",
+      desc = "Neovide cursor animation style.",
+      kind = "enum",
+      options = {
+        { value = "instant", label = "Instant", desc = "0 ms animation: cursor snaps immediately (fastest response)." },
+        { value = "subtle", label = "Subtle", desc = "0.06 s subtle cursor glide with minimal trail." },
+        { value = "flowing", label = "Flowing", desc = "0.12 s flowing cursor glide and smooth trail." },
+      },
+      pref_key = "cursorSmoothness",
+    }),
+    pref_item({
+      id = "appearance.cursorTrail",
+      category = "Appearance",
+      label = "Cursor Trail VFX",
+      desc = "Enable cursor visual effects.",
+      kind = "bool",
+      pref_key = "cursorTrail",
+      on_desc = "Renders the selected Cursor VFX particle trail on movement in Neovide.",
+      off_desc = "Disables Cursor VFX particle trails while keeping Cursor Smoothness.",
+    }),
+    pref_item({
+      id = "appearance.fontLigatures",
+      category = "Appearance",
+      label = "Font Ligatures",
+      desc = "Enable programming ligatures if font supports.",
+      kind = "bool",
+      pref_key = "fontLigatures",
+      on_desc = "Enables font ligatures (e.g. =>, !=, ===) when supported by your font.",
+      off_desc = "Renders multi-character operators as separate individual glyphs.",
+    }),
+    pref_item({
+      id = "appearance.tabBarStyle",
+      category = "Appearance",
+      label = "Tab Bar Style",
+      desc = "Slim or full tab bar.",
+      kind = "enum",
+      options = {
+        { value = "slim", label = "Slim", desc = "Compact tab bar without close icons or indicators, using thin separators." },
+        { value = "full", label = "Full", desc = "Full tab bar showing close buttons, active indicators, and spacing." },
+      },
+      pref_key = "tabBarStyle",
+    }),
+    pref_item({
+      id = "appearance.statusBarItems",
+      category = "Appearance",
+      label = "Status Bar Items",
+      desc = "Show all or minimal status items.",
+      kind = "enum",
+      options = {
+        { value = "all", label = "All", desc = "Shows all status bar items (branch, diagnostics, cursor, encoding, file size)." },
+        { value = "minimal", label = "Minimal", desc = "Shows a stripped-down minimal status bar." },
+      },
+      pref_key = "statusBarItems",
+    }),
   }
 end
 
@@ -1179,6 +1569,29 @@ local function format_value(item)
     return tostring(v or "")
   end
   return tostring(v or "")
+end
+
+local function describe_current_option(item)
+  if not item then return "", "" end
+  local v = item.get()
+  local val_label = format_value(item)
+  if type(item.value_desc) == "function" then
+    return val_label, item.value_desc(v, val_label)
+  elseif item.kind == "bool" then
+    if v == true and item.on_desc then
+      return val_label, item.on_desc
+    elseif v ~= true and item.off_desc then
+      return val_label, item.off_desc
+    end
+  elseif item.kind == "enum" or item.kind == "theme" then
+    local opts = type(item.options) == "function" and item.options() or (item.options or {})
+    for _, o in ipairs(opts) do
+      if o.value == v and o.desc and o.desc ~= "" then
+        return o.label or val_label, o.desc
+      end
+    end
+  end
+  return val_label, string.format("Currently set to %s.", val_label)
 end
 
 local function adjust_item(item, dir, close_and_run_picker)
@@ -1401,18 +1814,85 @@ function M.open(initial_cat)
     end
   end
 
+  local function wrap_text(txt, max_w)
+    local out = {}
+    local cur = ""
+    for word in (txt or ""):gmatch("%S+") do
+      if cur == "" then
+        cur = word
+      elseif vim.fn.strdisplaywidth(cur .. " " .. word) <= max_w then
+        cur = cur .. " " .. word
+      else
+        table.insert(out, cur)
+        cur = word
+      end
+    end
+    if cur ~= "" then table.insert(out, cur) end
+    if #out == 0 then table.insert(out, "") end
+    return out
+  end
+
   local function render()
     if closed or not vim.api.nvim_buf_is_valid(buf) then return end
+
+    local pad_side = 3
+    local margin = string.rep(" ", pad_side)
+    local inner_w = math.max(36, width - (pad_side * 2))
+
+    if #filtered > 0 then
+      selected = math.max(1, math.min(#filtered, selected))
+    else
+      selected = 1
+      scroll_top = 1
+    end
+
+    -- Build footer first so list_rows/visible_slots match the exact remaining space
+    local sel_item = filtered[selected]
+    local footer_lines = {}
+    local footer_spans = {} -- { rel_line_idx, s_col, e_col, hl_group }
+    local f_div = margin .. string.rep("─", math.max(10, inner_w - 2))
+    table.insert(footer_lines, f_div)
+    table.insert(footer_spans, { #footer_lines, pad_side, #f_div, "Comment" })
+
+    if sel_item then
+      local desc_wrapped = wrap_text(sel_item.desc or "", inner_w)
+      for _, wline in ipairs(desc_wrapped) do
+        local fl = margin .. wline
+        table.insert(footer_lines, fl)
+        table.insert(footer_spans, { #footer_lines, pad_side, #fl, "Comment" })
+      end
+
+      local val_label, opt_effect = describe_current_option(sel_item)
+      local prefix = string.format("Current (%s): ", val_label)
+      local eff_wrapped = wrap_text(prefix .. opt_effect, inner_w)
+      local prefix_hl = "DiagnosticInfo"
+      if sel_item.kind == "bool" then
+        prefix_hl = (sel_item.get() == true) and "DiagnosticOk" or "Comment"
+      end
+      for idx_e, eline in ipairs(eff_wrapped) do
+        local fl = margin .. eline
+        table.insert(footer_lines, fl)
+        if idx_e == 1 then
+          table.insert(footer_spans, { #footer_lines, pad_side, pad_side + #prefix, prefix_hl })
+          table.insert(footer_spans, { #footer_lines, pad_side + #prefix, #fl, "Normal" })
+        else
+          table.insert(footer_spans, { #footer_lines, pad_side, #fl, "Normal" })
+        end
+      end
+    end
+
+    list_rows = math.max(5, height - header_rows - #footer_lines)
+    visible_slots = list_rows
     clamp_scroll()
+    -- Re-fetch sel_item after clamp_scroll in case filtered changed
+    if filtered[selected] ~= sel_item then
+      sel_item = filtered[selected]
+    end
 
     local lines = {}
     local spans = {}
     tab_bounds = {}
     row_item_map = {}
-
-    local pad_side = 3
-    local margin = string.rep(" ", pad_side)
-    local inner_w = math.max(36, width - (pad_side * 2))
 
     -- Line 1: Search + count
     local search_prompt = "❯ "
@@ -1528,35 +2008,12 @@ function M.open(initial_cat)
       table.insert(lines, "")
     end
 
-    -- Space above active setting description
-    table.insert(lines, "")
-
-    -- Quiet 1-line description for the active setting (zero footer shortcut clutter)
-    local sel_item = filtered[selected]
-    local desc_txt = sel_item and sel_item.desc or ""
-    -- Wrap long descriptions instead of truncating so nothing is hidden
-    local function wrap_text(txt, width)
-      local out = {}
-      local cur = ""
-      for word in txt:gmatch("%S+") do
-        if cur == "" then
-          cur = word
-        elseif vim.fn.strdisplaywidth(cur .. " " .. word) <= width then
-          cur = cur .. " " .. word
-        else
-          table.insert(out, cur)
-          cur = word
-        end
-      end
-      if cur ~= "" then table.insert(out, cur) end
-      if #out == 0 then table.insert(out, "") end
-      return out
+    local base_line = #lines
+    for _, fl in ipairs(footer_lines) do
+      table.insert(lines, fl)
     end
-    local wrapped = wrap_text(desc_txt, inner_w)
-    for _, wline in ipairs(wrapped) do
-      local foot_line = margin .. wline
-      table.insert(lines, foot_line)
-      table.insert(spans, { #lines, pad_side, #foot_line, "Comment" })
+    for _, fs in ipairs(footer_spans) do
+      table.insert(spans, { base_line + fs[1], fs[2], fs[3], fs[4] })
     end
 
     vim.bo[buf].modifiable = true
