@@ -14,6 +14,11 @@ detect_libc() {
 }
 LIBC="$(detect_libc)"
 
+# Set VIMRUNTIME so bundled nvim finds its runtime files and parsers
+for cand in "$ROOT_DIR/bin/$LIBC/share/nvim/runtime" "$ROOT_DIR/bin/glibc/share/nvim/runtime"; do
+  if [ -d "$cand" ]; then export VIMRUNTIME="$cand"; break; fi
+done
+
 # Try Neovide first (GUI) if available and graphics work
 NEOVIDE=""
 for cand in "$ROOT_DIR/bin/neovide" "$ROOT_DIR/bin/neovide-linux-x86_64/neovide"; do
@@ -29,11 +34,10 @@ done
 
 # If GUI requested (default) and neovide present, use it
 if [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -n "$NEOVIDE" ]; then
-  # Check for GL libs
-  if ldconfig -p 2>/dev/null | grep -qi 'libGL\|libEGL\|libvulkan'; then
+  if ldconfig -p 2>/dev/null | grep -qiE 'libGL|libEGL|libvulkan' || compgen -G '/usr/lib/libGL.so*' >/dev/null || compgen -G '/usr/lib/*/libGL.so*' >/dev/null; then
     export NVIM_APPNAME=minimal
     export MINIMAL_ROOT="$ROOT_DIR"
-    exec "$NEOVIDE" --neovim-bin "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "$@"
+    exec "$NEOVIDE" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "$@"
   fi
 fi
 
@@ -44,6 +48,3 @@ fi
 export NVIM_APPNAME=minimal
 export MINIMAL_ROOT="$ROOT_DIR"
 exec "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "$@"
-EOF
-chmod +x ~/.local/share/minimal/repo/packaging/minimal-gui-launcher.sh
-echo done

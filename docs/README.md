@@ -6,15 +6,30 @@ snippets, multi-root workspaces, and a visual settings UI.
 
 ## Quick start
 
-### One-command GUI bundle (recommended — Linux x86_64)
+### One-command GUI bundle (recommended)
+
+**Linux (`x86_64` GUI + terminal / `aarch64` terminal fallback, glibc or musl):**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui.sh | bash
 minimal
 ```
 
-Bundles Neovim + Neovide. No system Neovim/Neovide required. Auto-detects
-glibc/musl. Creates a `minimal` launcher and desktop entry with the app icon.
+**macOS (Intel / Apple Silicon):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui-macos.sh | bash
+minimal
+```
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.ps1 | iex
+minimal
+```
+
+Bundles or installs Neovim + Neovide. Re-running the same command updates Minimal to the latest `main`.
 
 ### System install (Linux)
 
@@ -96,14 +111,14 @@ bash packaging/build-appimage.sh 0.1.0
 
 ## Supported platforms
 
-**GUI installer:** Linux x86_64 (glibc or musl).
-**Portable/AppImage:** Linux x86_64 + aarch64 (glibc/musl).
-**System install:** Linux, macOS (Homebrew), Windows.
+**GUI installer (Linux):** Linux `x86_64` (GUI + terminal) and `aarch64` (terminal), glibc or musl.
+**GUI installer (macOS):** Apple Silicon (`arm64`) and Intel (`x86_64`).
+**Portable/AppImage:** Linux `x86_64` + `aarch64` (glibc/musl).
+**System/Isolated install:** Linux (`install.sh`), Windows (`install.ps1`).
 
 ## Supported targets
 
-x86_64 and aarch64. Ubuntu, Debian, Fedora, Arch, openSUSE, Alpine, musl/glibc.
-GUI installer targets Linux x86_64 (glibc/musl).
+x86_64 and aarch64. Ubuntu, Debian, Fedora, Arch, openSUSE, Alpine, macOS, Windows 10/11.
 
 ## Troubleshooting
 
@@ -111,10 +126,18 @@ GUI installer targets Linux x86_64 (glibc/musl).
 - No GUI — graphics libs missing; terminal fallback.
 - E486 suppressed automatically.
 - Missing LSP — run `:Onboard`.
-- Slow first launch — migrates plugins `start/` -> `opt/`.
+- Slow first launch — first run builds Neovim Lua bytecode cache (`luac`).
 
 ## Uninstall
 
+**Linux / macOS:**
+
 ```bash
-bash ~/.local/share/minimal/repo/uninstall.sh
+curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/uninstall.sh | bash -s -- -y
+```
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/uninstall.ps1 | iex
 ```

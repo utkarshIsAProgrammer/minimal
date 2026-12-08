@@ -8,6 +8,3 @@ Maintainer: Utkarsh Yadav <utkarshprogrammer2005@gmail.com>
 Description: Minimal - The Fluent, Modeless Code Editor
  A VS Code-like editor built on Neovim. Ships a bundled Neovim
  binary so no separate installation is required.
-EOF
-mkdir -p ~/.local/share/minimal/repo/packaging/deb
-echo done

@@ -210,15 +210,21 @@ sync_repository() {
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
 
   if [ -f "$script_dir/config/init.lua" ]; then
-    log_info "Installing from local repository ($script_dir)..."
-    mkdir -p "$INSTALL_DIR"
-    cp -rf "$script_dir"/* "$INSTALL_DIR"/ 2>/dev/null || true
+    if [ "$script_dir" != "$INSTALL_DIR" ]; then
+      log_info "Installing from local repository ($script_dir)..."
+      mkdir -p "$INSTALL_DIR"
+      cp -rf "$script_dir"/* "$INSTALL_DIR"/ 2>/dev/null || true
+    elif [ -d "$INSTALL_DIR/.git" ]; then
+      log_info "Updating repository in $INSTALL_DIR..."
+      git -C "$INSTALL_DIR" pull --ff-only --quiet || true
+    fi
   else
     log_info "Fetching latest Minimal from GitHub..."
     local repo_url="https://github.com/utkarshIsAProgrammer/minimal.git"
     if [ -d "$INSTALL_DIR/.git" ]; then
       log_step "Updating existing clone in $INSTALL_DIR..."
-      git -C "$INSTALL_DIR" pull --quiet || true
+      git -C "$INSTALL_DIR" fetch --depth 1 origin main --quiet 2>/dev/null || true
+      git -C "$INSTALL_DIR" reset --hard origin/main --quiet 2>/dev/null || true
     else
       log_step "Cloning Minimal into $INSTALL_DIR..."
       rm -rf "$INSTALL_DIR"
@@ -281,7 +287,9 @@ provision_plugins() {
     "windwp/nvim-ts-autotag"
   )
 
-  for item in "${opt_plugins[@]}"; do
+  local all_plugins=("${core_plugins[@]}" "${opt_plugins[@]}")
+
+  for item in "${all_plugins[@]}"; do
     local pname="${item##*/}"
     if [ -d "$PLUGINS_DIR/$pname" ] && [ ! -d "$OPT_PLUGINS_DIR/$pname" ]; then
       mv "$PLUGINS_DIR/$pname" "$OPT_PLUGINS_DIR/$pname" 2>/dev/null || true
@@ -289,31 +297,30 @@ provision_plugins() {
   done
 
   local pending=()
-  for item in "${core_plugins[@]}"; do
-    local pname="${item##*/}"
-    if [ ! -d "$PLUGINS_DIR/$pname" ]; then
-      pending+=("start:$item")
-    fi
-  done
-  for item in "${opt_plugins[@]}"; do
+  local existing=()
+  for item in "${all_plugins[@]}"; do
     local pname="${item##*/}"
     if [ ! -d "$OPT_PLUGINS_DIR/$pname" ]; then
-      pending+=("opt:$item")
+      pending+=("$item")
+    elif [ -d "$OPT_PLUGINS_DIR/$pname/.git" ]; then
+      existing+=("$OPT_PLUGINS_DIR/$pname")
     fi
   done
 
+  if [ ${#existing[@]} -gt 0 ]; then
+    log_step "Updating ${#existing[@]} installed plugins..."
+    for pdir in "${existing[@]}"; do
+      git -C "$pdir" pull --ff-only --quiet 2>/dev/null &
+    done
+    wait
+  fi
+
   if [ ${#pending[@]} -gt 0 ]; then
     log_step "Cloning ${#pending[@]} missing plugins..."
-    for entry in "${pending[@]}"; do
-      local kind="${entry%%:*}"
-      local item="${entry#*:}"
+    for item in "${pending[@]}"; do
       local pname="${item##*/}"
       local purl="https://github.com/${item}.git"
-      local dest_base="$PLUGINS_DIR"
-      if [ "$kind" = "opt" ]; then
-        dest_base="$OPT_PLUGINS_DIR"
-      fi
-      git clone --depth 1 "$purl" "$dest_base/$pname" --quiet 2>/dev/null &
+      git clone --depth 1 "$purl" "$OPT_PLUGINS_DIR/$pname" --quiet 2>/dev/null &
     done
     wait
   fi
@@ -484,6 +491,7 @@ install_desktop_integration() {
 # 9. Pre-warm Bytecode Cache
 preheat_cache() {
   log_info "Pre-warming runtime and verifying configuration..."
+  rm -rf "$CACHE_DIR/luac"
   NVIM_APPNAME=minimal nvim --headless -c "qall!" 2>/dev/null || true
   log_success "Cold startup verified."
 }

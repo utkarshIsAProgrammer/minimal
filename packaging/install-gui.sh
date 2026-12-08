@@ -1,16 +1,38 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# MINIMAL GUI — One-Command Installer (bundled Neovim + Neovide)
-# Usage: bash install-gui.sh   (or: curl -fsSL <url> | bash)
-# Supports: Linux x86_64 (glibc or musl). Auto-detects arch/libc.
+# MINIMAL GUI — One-Command Installer & Updater (bundled Neovim + Neovide)
+# Usage: bash install-gui.sh [--clean] [--update-deps]
+#        curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui.sh | bash
+# Supports: Linux x86_64 & aarch64 (glibc or musl). Auto-detects arch/libc.
 # ==============================================================================
 set -euo pipefail
 
 VERSION="1.0.0"
 INSTALL_DIR="${MINIMAL_INSTALL_DIR:-$HOME/.local/share/minimal-gui}"
 BIN_DIR="$HOME/.local/bin"
-DESKTOP_DIR="$HOME/.local/share/applications"
-ICON_DIR="$HOME/.local/share/icons"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
+DESKTOP_DIR="$DATA_DIR/applications"
+ICON_DIR="$DATA_DIR/icons"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/minimal-gui-build"
+
+CLEAN_INSTALL=false
+UPDATE_DEPS="${MINIMAL_UPDATE_DEPS:-0}"
+for arg in "$@"; do
+  case "$arg" in
+    --clean|-c) CLEAN_INSTALL=true ;;
+    --update-deps|-u) UPDATE_DEPS=1 ;;
+    --help|-h)
+      echo "Minimal GUI Installer & Updater"
+      echo "Usage: install-gui.sh [options]"
+      echo ""
+      echo "Options:"
+      echo "  --clean, -c        Re-download binaries, config, and plugins from scratch"
+      echo "  --update-deps, -u  Re-download cached Neovim and Neovide binaries"
+      echo "  --help, -h         Show this help message"
+      exit 0
+      ;;
+  esac
+done
 
 # Colors
 BOLD="\033[1m"
@@ -49,7 +71,7 @@ banner
 ARCH="$(uname -m)"
 case "$ARCH" in
   x86_64|amd64) NVIM_ARCH="x86_64"; NEOVIDE_ARCH="x86_64" ;;
-  aarch64|arm64) NVIM_ARCH="arm64"; NEOVIDE_ARCH="aarch64" ;;
+  aarch64|arm64) NVIM_ARCH="arm64"; NEOVIDE_ARCH="" ;;
   *) err "Unsupported arch: $ARCH (supported: x86_64, aarch64)"; exit 1 ;;
 esac
 
@@ -62,59 +84,57 @@ LIBC="$(detect_libc)"
 SUFFIX=""; [ "$LIBC" = "musl" ] && SUFFIX="-musl"
 
 # --- Dependency check ---
-for cmd in curl tar; do
+for cmd in curl tar git; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     err "Missing required command: $cmd"; exit 1
   fi
 done
 
-CACHE_DIR="${HOME}/.cache/minimal-gui-build"
-mkdir -p "$CACHE_DIR" "$INSTALL_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
+if [ "$CLEAN_INSTALL" = true ]; then
+  rm -rf "$CACHE_DIR"
+fi
+mkdir -p "$CACHE_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 
 step "Detecting platform"
 log "Platform: $ARCH / $LIBC"
 log "Install dir: $INSTALL_DIR"
 
-# --- Download Neovim (latest) ---
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 STAGE="$WORK/minimal-gui"
 mkdir -p "$STAGE/bin" "$STAGE/config"
 
+# --- Download Neovim (latest) ---
 NVIM_TAR="$CACHE_DIR/nvim-linux-${NVIM_ARCH}${SUFFIX}.tar.gz"
 NVIM_URL="https://github.com/neovim/neovim/releases/latest/download/nvim-linux-${NVIM_ARCH}${SUFFIX}.tar.gz"
-if [ ! -f "$NVIM_TAR" ]; then
+if [ "$UPDATE_DEPS" = "1" ] || [ ! -f "$NVIM_TAR" ]; then
   step "Downloading Neovim (latest)"
-log "Fetching Neovim ($LIBC)..."
-  curl -fsSL "$NVIM_URL" -o "$NVIM_TAR" || { err "Failed to download Neovim"; exit 1; }
+  log "Fetching Neovim ($LIBC)..."
+  curl -fsSL "$NVIM_URL" -o "$NVIM_TAR.tmp" || { rm -f "$NVIM_TAR.tmp"; err "Failed to download Neovim"; exit 1; }
+  mv "$NVIM_TAR.tmp" "$NVIM_TAR"
 fi
-log "Extracting..."
+log "Extracting Neovim..."
 mkdir -p "$STAGE/bin/$LIBC"
 tar -xzf "$NVIM_TAR" -C "$STAGE/bin/$LIBC" --strip-components=1
 if [ -x "$STAGE/bin/$LIBC/bin/nvim" ]; then
   mv "$STAGE/bin/$LIBC/bin"/* "$STAGE/bin/$LIBC/" 2>/dev/null || true
   rmdir "$STAGE/bin/$LIBC/bin" 2>/dev/null || true
 fi
-# Also copy glibc binary as default
-if [ "$LIBC" = "glibc" ] && [ -x "$STAGE/bin/glibc/nvim" ]; then
-  cp "$STAGE/bin/glibc/nvim" "$STAGE/bin/nvim"
-elif [ -x "$STAGE/bin/$LIBC/nvim" ]; then
+if [ -x "$STAGE/bin/$LIBC/nvim" ]; then
   cp "$STAGE/bin/$LIBC/nvim" "$STAGE/bin/nvim"
 fi
 
-# --- Download Neovide (latest) ---
+# --- Download Neovide (latest, x86_64 Linux) ---
 if [ -n "$NEOVIDE_ARCH" ]; then
   NEOVIDE_TAR="$CACHE_DIR/neovide-linux-${NEOVIDE_ARCH}.tar.gz"
   NEOVIDE_URL="https://github.com/neovide/neovide/releases/latest/download/neovide-linux-${NEOVIDE_ARCH}.tar.gz"
-  if [ ! -f "$NEOVIDE_TAR" ]; then
+  if [ "$UPDATE_DEPS" = "1" ] || [ ! -f "$NEOVIDE_TAR" ]; then
     step "Downloading Neovide (latest)"
-log "Fetching Neovide..."
-    if curl -fsSL "$NEOVIDE_URL" -o "$NEOVIDE_TAR" 2>/dev/null; then
-      :
+    log "Fetching Neovide..."
+    if curl -fsSL "$NEOVIDE_URL" -o "$NEOVIDE_TAR.tmp" 2>/dev/null; then
+      mv "$NEOVIDE_TAR.tmp" "$NEOVIDE_TAR"
     else
-      # Try alternative URL format
-      NEOVIDE_URL="https://github.com/neovide/neovide/releases/latest/download/neovide"
-      curl -fsSL "$NEOVIDE_URL" -o "$NEOVIDE_TAR" 2>/dev/null || true
+      rm -f "$NEOVIDE_TAR.tmp"
     fi
   fi
   if [ -f "$NEOVIDE_TAR" ]; then
@@ -126,86 +146,123 @@ log "Fetching Neovide..."
       chmod +x "$STAGE/bin/neovide"
       ok "Neovide ready"
     else
-      # Maybe it's a raw binary
-      if file "$NEOVIDE_TAR" 2>/dev/null | grep -qi "executable\|ELF"; then
-        cp "$NEOVIDE_TAR" "$STAGE/bin/neovide"
-        chmod +x "$STAGE/bin/neovide"
-        ok "Neovide ready"
-      else
-        log "Neovide download failed — will use terminal fallback."
-      fi
+      warn "Neovide binary not found in archive — terminal fallback will be used."
     fi
     rm -rf "$STAGE/bin/neovide-extract"
   fi
+else
+  log "Neovide Linux prebuilt is x86_64 only — using terminal mode on $ARCH."
 fi
 
-# --- Copy Minimal config ---
+# --- Sync Minimal config & assets ---
 step "Installing Minimal config"
-# Find the repo (either cwd or clone)
-REPO_DIR=""
-for cand in "$(pwd)" "$HOME/minimal" "/tmp/minimal" "/tmp/minimal-test/minimal"; do
-  if [ -f "$cand/config/init.lua" ] || [ -f "$cand/lua/minimal_runtime.lua" ]; then
-    REPO_DIR="$cand"; break
+SRC_ROOT=""
+if [ -f "$(pwd)/config/init.lua" ] && [ -f "$(pwd)/packaging/install-gui.sh" ]; then
+  SRC_ROOT="$(pwd)"
+  log "Using local repository ($SRC_ROOT)..."
+else
+  log "Downloading latest Minimal config from GitHub (main)..."
+  CONFIG_TAR="$WORK/minimal-main.tar.gz"
+  curl -fsSL "https://github.com/utkarshIsAProgrammer/minimal/archive/refs/heads/main.tar.gz" -o "$CONFIG_TAR" \
+    || { err "Failed to download Minimal source from GitHub"; exit 1; }
+  mkdir -p "$STAGE/config-extract"
+  tar -xzf "$CONFIG_TAR" -C "$STAGE/config-extract" --strip-components=1
+  SRC_ROOT="$STAGE/config-extract"
+fi
+
+cp -r "$SRC_ROOT/config/." "$STAGE/config/"
+if [ -d "$SRC_ROOT/assets" ]; then
+  mkdir -p "$STAGE/assets"
+  cp -r "$SRC_ROOT/assets/." "$STAGE/assets/"
+fi
+if [ -f "$SRC_ROOT/uninstall.sh" ]; then
+  cp "$SRC_ROOT/uninstall.sh" "$STAGE/uninstall.sh"
+  chmod +x "$STAGE/uninstall.sh"
+fi
+rm -rf "$STAGE/config-extract"
+
+# --- Clone / update plugins into bundle (all lazy-loaded in opt/) ---
+step "Syncing plugins"
+SITE_DIR="$STAGE/site"
+OPT_PLUGINS_DIR="$SITE_DIR/pack/plugins/opt"
+mkdir -p "$SITE_DIR/pack/plugins/start" "$OPT_PLUGINS_DIR"
+
+if [ "$CLEAN_INSTALL" = false ] && [ -d "$INSTALL_DIR/site/pack/plugins" ]; then
+  cp -a "$INSTALL_DIR/site/pack/plugins/." "$SITE_DIR/pack/plugins/" 2>/dev/null || true
+fi
+
+PLUGINS=(
+  "akinsho/bufferline.nvim"
+  "nvim-tree/nvim-tree.lua"
+  "nvim-tree/nvim-web-devicons"
+  "L3MON4D3/LuaSnip"
+  "rafamadriz/friendly-snippets"
+  "hrsh7th/nvim-cmp"
+  "hrsh7th/cmp-buffer"
+  "saadparwaiz1/cmp_luasnip"
+  "hrsh7th/cmp-nvim-lsp"
+  "hrsh7th/cmp-nvim-lua"
+  "hrsh7th/cmp-path"
+  "windwp/nvim-autopairs"
+  "mattn/emmet-vim"
+  "stevearc/conform.nvim"
+  "norcalli/nvim-colorizer.lua"
+  "ziontee113/color-picker.nvim"
+  "lukas-reineke/indent-blankline.nvim"
+  "brenton-leighton/multiple-cursors.nvim"
+  "neovim/nvim-lspconfig"
+  "nvim-treesitter/nvim-treesitter"
+  "lewis6991/gitsigns.nvim"
+  "HiPhish/rainbow-delimiters.nvim"
+  "folke/lazydev.nvim"
+  "mfussenegger/nvim-lint"
+  "folke/ts-comments.nvim"
+  "windwp/nvim-ts-autotag"
+)
+
+# Migrate any legacy start/ plugins directly into opt/
+for repo in "${PLUGINS[@]}"; do
+  pname="${repo##*/}"
+  if [ -d "$SITE_DIR/pack/plugins/start/$pname" ] && [ ! -d "$OPT_PLUGINS_DIR/$pname" ]; then
+    mv "$SITE_DIR/pack/plugins/start/$pname" "$OPT_PLUGINS_DIR/$pname" 2>/dev/null || true
   fi
 done
 
-if [ -n "$REPO_DIR" ] && [ -d "$REPO_DIR/config" ]; then
-  cp -r "$REPO_DIR/config" "$STAGE/"
-elif [ -n "$REPO_DIR" ] && [ -d "$REPO_DIR/lua" ]; then
-  mkdir -p "$STAGE/config"
-  cp -r "$REPO_DIR"/*.lua "$STAGE/config/" 2>/dev/null || true
-  cp -r "$REPO_DIR/lua" "$STAGE/config/" 2>/dev/null || true
-else
-  # Download config from GitHub
-  log "Downloading Minimal config from GitHub..."
-  CONFIG_TAR="$CACHE_DIR/minimal-config.tar.gz"
-  if [ ! -f "$CONFIG_TAR" ]; then
-    curl -fsSL "https://github.com/utkarshIsAProgrammer/minimal/archive/refs/heads/main.tar.gz" -o "$CONFIG_TAR"
+# Replace legacy NvChad colorizer fork if present (config targets norcalli/nvim-colorizer.lua)
+if [ -d "$OPT_PLUGINS_DIR/nvim-colorizer.lua/.git" ]; then
+  origin_url="$(git -C "$OPT_PLUGINS_DIR/nvim-colorizer.lua" remote get-url origin 2>/dev/null || true)"
+  if [[ "$origin_url" != *"norcalli/nvim-colorizer.lua"* ]]; then
+    rm -rf "$OPT_PLUGINS_DIR/nvim-colorizer.lua"
   fi
-  mkdir -p "$STAGE/config-extract"
-  tar -xzf "$CONFIG_TAR" -C "$STAGE/config-extract" --strip-components=1
-  if [ -d "$STAGE/config-extract/config" ]; then
-    cp -r "$STAGE/config-extract/config" "$STAGE/"
-  fi
-  rm -rf "$STAGE/config-extract"
 fi
 
-# --- Clone plugins into bundle ---
-step "Cloning plugins"
-SITE_DIR="$STAGE/site"
-mkdir -p "$SITE_DIR/pack/plugins/start" "$SITE_DIR/pack/plugins/opt"
-PLUGINS_DIR="$SITE_DIR/pack/plugins/start"
-OPT_PLUGINS_DIR="$SITE_DIR/pack/plugins/opt"
-clone_plugin() {
-  local repo="$1" lazy="$2" dest_base="$PLUGINS_DIR"
-  [ "$lazy" = "true" ] && dest_base="$OPT_PLUGINS_DIR"
-  local pname="${repo##*/}"
-  [ -d "$dest_base/$pname" ] && return 0
-  git clone --depth 1 "https://github.com/$repo.git" "$dest_base/$pname" 2>/dev/null || true
-}
-for p in "akinsho/bufferline.nvim" "nvim-tree/nvim-tree.lua" "nvim-tree/nvim-web-devicons"; do clone_plugin "$p" true; done
-for p in "L3MON4D3/LuaSnip" "rafamadriz/friendly-snippets" "hrsh7th/nvim-cmp" "hrsh7th/cmp-buffer" "saadparwaiz1/cmp_luasnip" "hrsh7th/cmp-nvim-lsp" "hrsh7th/cmp-nvim-lua" "hrsh7th/cmp-path" "windwp/nvim-autopairs" "mattn/emmet-vim" "stevearc/conform.nvim" "NvChad/nvim-colorizer.lua" "lukas-reineke/indent-blankline.nvim" "brenton-leighton/multiple-cursors.nvim" "neovim/nvim-lspconfig" "nvim-treesitter/nvim-treesitter" "lewis6991/gitsigns.nvim" "HiPhish/rainbow-delimiters.nvim"; do clone_plugin "$p" true; done
-
-# Ensure init.lua exists
-if [ ! -f "$STAGE/config/init.lua" ]; then
-  cat > "$STAGE/config/init.lua" <<'EOF'
-vim.opt.runtimepath:prepend(vim.fn.stdpath("config"))
-require("minimal_runtime").boot_after_paint()
-EOF
-fi
+for repo in "${PLUGINS[@]}"; do
+  pname="${repo##*/}"
+  dest="$OPT_PLUGINS_DIR/$pname"
+  (
+    if [ -d "$dest/.git" ]; then
+      git -C "$dest" pull --ff-only --quiet 2>/dev/null || true
+    else
+      rm -rf "$dest"
+      git clone --depth 1 "https://github.com/$repo.git" "$dest" --quiet 2>/dev/null || true
+    fi
+  ) &
+done
+wait
+ok "All ${#PLUGINS[@]} plugins ready"
 
 # --- Create launcher ---
-cp -r /dev/null /dev/null 2>/dev/null || true
 cat > "$STAGE/minimal" <<'LAUNCHER'
 #!/usr/bin/env bash
 set -euo pipefail
-SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
-SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
-ROOT_DIR="$SCRIPT_DIR"
-export NVIM_APPNAME=minimal
-export MINIMAL_ROOT="$ROOT_DIR"
 
-# Detect libc
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+ROOT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
+
+export NVIM_APPNAME="minimal"
+export MINIMAL_ROOT="$ROOT_DIR"
+export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
+
 detect_libc() {
   if [ -f /lib/ld-musl-x86_64.so.1 ] || [ -f /lib/ld-musl-aarch64.so.1 ]; then echo musl; return; fi
   if command -v ldd >/dev/null 2>&1 && ldd --version 2>&1 | grep -qi musl; then echo musl; return; fi
@@ -213,7 +270,7 @@ detect_libc() {
 }
 LIBC="$(detect_libc)"
 
-# Set VIMRUNTIME so bundled nvim finds its runtime files
+# Set VIMRUNTIME so bundled nvim finds its runtime files and parsers
 for cand in "$ROOT_DIR/bin/$LIBC/share/nvim/runtime" "$ROOT_DIR/bin/glibc/share/nvim/runtime"; do
   if [ -d "$cand" ]; then export VIMRUNTIME="$cand"; break; fi
 done
@@ -224,18 +281,97 @@ for cand in "$ROOT_DIR/bin/$LIBC/nvim" "$ROOT_DIR/bin/glibc/nvim" "$ROOT_DIR/bin
   if [ -x "$cand" ]; then NVIM_BIN="$cand"; break; fi
 done
 [ -z "$NVIM_BIN" ] && command -v nvim >/dev/null 2>&1 && NVIM_BIN="$(command -v nvim)"
+[ -z "$NVIM_BIN" ] && { echo "Error: Neovim binary not found." >&2; exit 1; }
 
-# Try Neovide (GUI) first
-if [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -x "$ROOT_DIR/bin/neovide" ]; then
-  if ldconfig -p 2>/dev/null | grep -qi 'libGL\\|libEGL\\|libvulkan' || ls /usr/lib/libGL.so* >/dev/null 2>&1; then
-    # Strip --gui flag (already GUI mode)
-    ARGS=()
-    for a in "$@"; do [ "$a" != "--gui" ] && ARGS+=("$a"); done
-    exec "$ROOT_DIR/bin/neovide" --neovim-bin "$NVIM_BIN" "${ARGS[@]}" -- -u "$ROOT_DIR/config/init.lua"
-  fi
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-v" ]; then
+  echo "Minimal Code Editor (GUI Bundle) - crafted by indiedev"
+  "$NVIM_BIN" --version | head -n1
+  exit 0
 fi
 
-# Fallback to terminal
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+  echo "Minimal Code Editor - The Fluent, Modeless Code Editor"
+  echo ""
+  echo "Usage:"
+  echo "  minimal                     Launch editor (Homescreen / Current folder)"
+  echo "  minimal <file>              Open or create file"
+  echo "  minimal <directory>         Open directory in editor"
+  echo "  minimal --diff <f1> <f2>    Compare two files side-by-side"
+  echo "  minimal --gui [args...]     Launch in Neovide GUI mode (default when available)"
+  echo "  minimal --tui [args...]     Launch inside terminal"
+  echo "  minimal --version           Show version information"
+  echo "  minimal --help              Show this help message"
+  exit 0
+fi
+
+DIFF_MODE=false
+FORCE_TUI=false
+ARGS=()
+for a in "$@"; do
+  case "$a" in
+    --gui) ;;
+    --tui|--cli) FORCE_TUI=true ;;
+    --diff|-d) DIFF_MODE=true ;;
+    *) ARGS+=("$a") ;;
+  esac
+done
+set -- "${ARGS[@]}"
+
+# Forward file opens if called inside Minimal's integrated terminal drawer
+if [ -n "${NVIM:-}" ]; then
+  if [ "$#" -eq 0 ]; then
+    "$NVIM_BIN" --server "$NVIM" --remote-send "<Cmd>lua _G.focus_editor_from_terminal()<CR>" 2>/dev/null || true
+    exit 0
+  fi
+  for target in "$@"; do
+    if [ -n "$target" ]; then
+      if [[ "$target" = /* ]]; then
+        abs_path="$target"
+      else
+        abs_path="$(realpath -m "$target" 2>/dev/null || readlink -m "$target" 2>/dev/null || echo "$PWD/$target")"
+      fi
+      escaped_path="${abs_path//\\/\\\\}"
+      escaped_path="${escaped_path//\'/\\\'}"
+      "$NVIM_BIN" --server "$NVIM" --remote-send "<Cmd>lua _G.open_file_from_terminal('$escaped_path')<CR>" 2>/dev/null || true
+    fi
+  done
+  exit 0
+fi
+
+# Single directory argument: enter cleanly before opening Homescreen/workspace
+if [ "$#" -eq 1 ] && [ -d "$1" ]; then
+  cd "$1"
+  set --
+fi
+
+NVIM_EXTRA_ARGS=()
+if [ "$DIFF_MODE" = true ]; then
+  NVIM_EXTRA_ARGS+=(-d)
+fi
+
+has_gl() {
+  if ldconfig -p 2>/dev/null | grep -qiE 'libGL|libEGL|libvulkan'; then return 0; fi
+  compgen -G '/usr/lib/libGL.so*' >/dev/null && return 0
+  compgen -G '/usr/lib/*/libGL.so*' >/dev/null && return 0
+  compgen -G '/usr/lib64/libGL.so*' >/dev/null && return 0
+  return 1
+}
+
+# Try Neovide (GUI) first unless --tui or MINIMAL_TERMINAL=1
+if [ "$FORCE_TUI" = false ] && [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -x "$ROOT_DIR/bin/neovide" ] && has_gl; then
+  export NEOVIDE_APP_ID="minimal"
+  export NEOVIDE_WM_CLASS="minimal"
+  export NEOVIDE_WM_CLASS_INSTANCE="minimal"
+  NEOVIDE_ARGS=(--wayland-app-id minimal --x11-wm-class minimal --x11-wm-class-instance minimal)
+  ICON_PATH="$ROOT_DIR/assets/minimal.png"
+  [ -f "$ICON_PATH" ] || ICON_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.png"
+  if [ -f "$ICON_PATH" ]; then
+    NEOVIDE_ARGS+=(--icon "$ICON_PATH")
+  fi
+  exec "$ROOT_DIR/bin/neovide" "${NEOVIDE_ARGS[@]}" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "${NVIM_EXTRA_ARGS[@]}" "$@"
+fi
+
+# Fallback to terminal (spawn terminal window if launched without a TTY)
 if [ ! -t 0 ] && [ ! -t 1 ]; then
   TERM_CMD=""
   for t in x-terminal-emulator kitty alacritty wezterm gnome-terminal konsole xfce4-terminal foot xterm; do
@@ -243,14 +379,16 @@ if [ ! -t 0 ] && [ ! -t 1 ]; then
   done
   if [ -n "$TERM_CMD" ]; then
     case "$TERM_CMD" in
-      gnome-terminal) exec gnome-terminal -- "$ROOT_DIR/minimal" "$@" ;;
-      konsole) exec konsole -e "$ROOT_DIR/minimal" "$@" ;;
-      *) exec "$TERM_CMD" -e "$ROOT_DIR/minimal" "$@" ;;
+      gnome-terminal) exec gnome-terminal -- "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
+      konsole) exec konsole -e "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
+      wezterm) exec wezterm start -- "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
+      foot) exec foot "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
+      *) exec "$TERM_CMD" -e "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
     esac
   fi
 fi
 
-exec "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "$@"
+exec "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "${NVIM_EXTRA_ARGS[@]}" "$@"
 LAUNCHER
 chmod +x "$STAGE/minimal"
 
@@ -258,28 +396,67 @@ chmod +x "$STAGE/minimal"
 step "Installing"
 rm -rf "$INSTALL_DIR"
 mkdir -p "$INSTALL_DIR"
-cp -r "$STAGE"/* "$INSTALL_DIR/"
+cp -a "$STAGE/." "$INSTALL_DIR/"
+
+# Clear stale Lua bytecode cache so updated config modules take effect immediately
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/minimal/luac"
+
+# Compile spell dictionary and pre-warm bytecode cache
+if [ -x "$INSTALL_DIR/bin/nvim" ]; then
+  VIMRT=""
+  for cand in "$INSTALL_DIR/bin/$LIBC/share/nvim/runtime" "$INSTALL_DIR/bin/glibc/share/nvim/runtime"; do
+    [ -d "$cand" ] && { VIMRT="$cand"; break; }
+  done
+  if [ -f "$INSTALL_DIR/config/spell/en.utf-8.add" ] && [ ! -f "$INSTALL_DIR/config/spell/en.utf-8.add.spl" ]; then
+    NVIM_APPNAME=minimal MINIMAL_ROOT="$INSTALL_DIR" VIMRUNTIME="$VIMRT" \
+      "$INSTALL_DIR/bin/nvim" --headless -u "$INSTALL_DIR/config/init.lua" \
+      -c "silent! mkspell! $INSTALL_DIR/config/spell/en.utf-8.add" -c "qall!" 2>/dev/null || true
+  fi
+  NVIM_APPNAME=minimal MINIMAL_ROOT="$INSTALL_DIR" VIMRUNTIME="$VIMRT" \
+    "$INSTALL_DIR/bin/nvim" --headless -u "$INSTALL_DIR/config/init.lua" -c "qall!" 2>/dev/null || true
+fi
 
 # Symlink launcher
 ln -sf "$INSTALL_DIR/minimal" "$BIN_DIR/minimal"
 ok "Launcher: $BIN_DIR/minimal"
 
-# Desktop entry
+# Desktop entry & icons
+if [ -f "$INSTALL_DIR/assets/minimal.svg" ]; then
+  mkdir -p "$ICON_DIR/hicolor/scalable/apps"
+  cp -f "$INSTALL_DIR/assets/minimal.svg" "$ICON_DIR/minimal.svg"
+  cp -f "$INSTALL_DIR/assets/minimal.svg" "$ICON_DIR/hicolor/scalable/apps/minimal.svg"
+fi
+if [ -f "$INSTALL_DIR/assets/minimal.png" ]; then
+  mkdir -p "$ICON_DIR/hicolor/512x512/apps"
+  cp -f "$INSTALL_DIR/assets/minimal.png" "$ICON_DIR/minimal.png"
+  cp -f "$INSTALL_DIR/assets/minimal.png" "$ICON_DIR/hicolor/512x512/apps/minimal.png"
+fi
+
 cat > "$DESKTOP_DIR/minimal.desktop" <<EOF
 [Desktop Entry]
+Version=1.0
 Name=Minimal
-Comment=The Fluent Code Editor
+Comment=The Fluent, Modeless Code Editor for Linux
+GenericName=Code Editor
 Exec=$INSTALL_DIR/minimal --gui %F
 Icon=minimal
 Type=Application
-Categories=Development;TextEditor;
+Categories=Development;TextEditor;IDE;
+MimeType=text/plain;text/x-python;text/x-c;text/x-c++;text/x-go;text/x-rust;text/javascript;text/x-typescript;application/json;text/markdown;text/x-shellscript;
+Keywords=editor;code;text;terminal;ide;neovim;neovide;modeless;minimal;
 Terminal=false
+StartupNotify=true
+StartupWMClass=minimal
 EOF
+chmod +x "$DESKTOP_DIR/minimal.desktop"
 ok "Desktop entry created"
 
-# Icon (if available)
-if [ -f "$INSTALL_DIR/assets/minimal.png" ]; then
-  cp "$INSTALL_DIR/assets/minimal.png" "$ICON_DIR/minimal.png" 2>/dev/null || true
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -f -t "$ICON_DIR/hicolor" 2>/dev/null || true
+  gtk-update-icon-cache -f -t "$ICON_DIR" 2>/dev/null || true
 fi
 
 echo ""
@@ -287,4 +464,7 @@ echo -e "${GREEN}${BOLD}  ✅ Installation complete!${RESET}"
 echo ""
 echo -e "  ${BOLD}Run:${RESET} ${CYAN}minimal${RESET}"
 echo -e "  ${DIM}(GUI mode if GL libs present, else terminal fallback)${RESET}"
+if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
+  echo -e "  ${YELLOW}Notice:${RESET} Add ${BOLD}$BIN_DIR${RESET} to your PATH to run ${CYAN}minimal${RESET} directly."
+fi
 echo ""

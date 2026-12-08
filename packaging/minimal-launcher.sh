@@ -18,7 +18,7 @@ fi
 
 export NVIM_APPNAME=minimal
 export MINIMAL_ROOT="$ROOT_DIR"
+for cand in "$ROOT_DIR/bin/glibc/share/nvim/runtime" "$ROOT_DIR/bin/musl/share/nvim/runtime"; do
+  if [ -d "$cand" ]; then export VIMRUNTIME="$cand"; break; fi
+done
 exec "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "$@"
-EOF
-chmod +x ~/.local/share/minimal/repo/packaging/minimal-launcher.sh
-echo done

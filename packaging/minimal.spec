@@ -22,5 +22,4 @@ ln -s /opt/minimal/minimal %{buildroot}/usr/bin/minimal
 %changelog
 * Mon Dec 07 2026 Utkarsh Yadav <utkarshprogrammer2005@gmail.com> - 0.1.0-1
 - Initial release
-EOF
 echo done

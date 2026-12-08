@@ -62,10 +62,13 @@ if [ -L "$CONFIG_DIR" ] || [ -d "$CONFIG_DIR" ]; then
   echo -e "  ${GREEN}✔${RESET} Removed configuration: $CONFIG_DIR"
 fi
 
-# 3. Remove Data, Plugins, State, and Cache
-rm -rf "$HOME/.local/share/minimal"
-rm -rf "$HOME/.local/state/minimal"
+# 3. Remove Data, Plugins, State, and Cache (standard + GUI bundle)
+rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/minimal"
+rm -rf "${MINIMAL_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/minimal-gui}"
+rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/minimal"
 rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/minimal"
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/minimal-gui-build"
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/minimal-build"
 echo -e "  ${GREEN}✔${RESET} Purged data, plugins, and cache"
 
 # 3b. Remove tool symlinks the installer created (only if they are symlinks,

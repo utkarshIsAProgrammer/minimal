@@ -27,6 +27,3 @@ modules:
     sources:
       - type: dir
         path: ../..
-EOF
-mkdir -p ~/.local/share/minimal/repo/packaging/flatpak
-echo done

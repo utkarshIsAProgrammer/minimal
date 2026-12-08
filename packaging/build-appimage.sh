@@ -77,6 +77,3 @@ else
   echo "appimagetool not found. AppDir prepared at: $APPDIR"
   echo "Install appimagetool then run: ARCH=$APPARCH appimagetool $APPDIR $OUTDIR/Minimal-$VERSION-$APPARCH.AppImage"
 fi
-EOF
-chmod +x ~/.local/share/minimal/repo/packaging/build-appimage.sh
-echo done

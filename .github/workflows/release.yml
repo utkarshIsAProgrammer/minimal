@@ -12,17 +12,24 @@ permissions:
 jobs:
   build-linux:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        arch: [x86_64, aarch64]
     steps:
       - uses: actions/checkout@v4
-      - name: Build Linux GUI bundle
-        run: bash packaging/build-gui.sh 0.1.0
+      - name: Determine release version
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF_NAME:-}" == v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.1.0" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build Linux GUI bundle (x86_64)
+        run: bash packaging/build-gui.sh "${{ steps.ver.outputs.version }}"
+      - name: Build Linux portable bundle (x86_64)
+        run: bash packaging/build-portable.sh "${{ steps.ver.outputs.version }}"
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: minimal-gui-linux-${{ matrix.arch }}
+          name: minimal-linux-x86_64
           path: dist/*.tar.gz
 
   build-macos:
@@ -32,7 +39,9 @@ jobs:
       - name: Build macOS bundle
         run: bash packaging/install-gui-macos.sh
       - name: Package
-        run: tar -czf dist/minimal-gui-macos.tar.gz -C "$HOME/.local/share/minimal-gui" .
+        run: |
+          mkdir -p dist
+          tar -czf dist/minimal-gui-macos.tar.gz -C "$HOME/.local/share/minimal-gui" .
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -46,7 +55,9 @@ jobs:
       - name: Run installer
         run: powershell -ExecutionPolicy Bypass -File .\install.ps1
       - name: Package
-        run: Compress-Archive -Path "$env:LOCALAPPDATA\minimal", "$env:LOCALAPPDATA\minimal-data" -DestinationPath dist/minimal-windows.zip
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path "$env:LOCALAPPDATA\minimal", "$env:LOCALAPPDATA\minimal-data" -DestinationPath dist/minimal-windows.zip
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

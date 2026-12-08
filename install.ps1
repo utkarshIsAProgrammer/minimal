@@ -148,7 +148,8 @@ if (Test-Path $LocalConfigInit) {
   $RepoUrl = "https://github.com/utkarshIsAProgrammer/minimal.git"
   if (Test-Path (Join-Path $RepoDir ".git")) {
     Write-Step "Updating clone in $RepoDir..."
-    & git -C $RepoDir pull --quiet 2>$null
+    & git -C $RepoDir fetch --depth 1 origin main --quiet 2>$null
+    & git -C $RepoDir reset --hard origin/main --quiet 2>$null
   } else {
     Write-Step "Cloning Minimal into $RepoDir..."
     if (Test-Path $RepoDir) { Remove-Item -Recurse -Force $RepoDir }
@@ -199,6 +200,8 @@ foreach ($repo in $Plugins) {
   if (-not (Test-Path $dest)) {
     Write-Step "Cloning $repo..."
     & git clone --depth 1 "https://github.com/$repo.git" $dest --quiet
+  } elseif (Test-Path (Join-Path $dest ".git")) {
+    & git -C $dest pull --ff-only --quiet 2>$null
   }
 }
 
@@ -230,6 +233,8 @@ try {
     Write-Step "Compiling spell dictionary..."
     & nvim --headless -c "silent! mkspell! $($SpellFile -replace '\\','/')" -c "qall!" 2>$null
   }
+  $LuacDir = Join-Path $CacheDir "luac"
+  if (Test-Path $LuacDir) { Remove-Item -Recurse -Force $LuacDir -ErrorAction SilentlyContinue }
   Write-Info "Verifying Minimal headless startup..."
   & nvim --headless -c "qall!" 2>$null
   Write-Ok "Headless verification passed."

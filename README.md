@@ -1,7 +1,7 @@
 # Minimal — The Fluent, Modeless Code Editor
 
 <p align="center">
-  <img src="assets/logo.png" alt="Minimal" width="120" />
+  <img src="assets/minimal.png" alt="Minimal" width="120" />
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/utkarshIsAProgrammer/minimal/releases"><img src="https://img.shields.io/github/v/release/utkarshIsAProgrammer/minimal?style=flat-square" alt="Release" /></a>
   <a href="https://github.com/utkarshIsAProgrammer/minimal/blob/main/LICENSE"><img src="https://img.shields.io/github/license/utkarshIsAProgrammer/minimal?style=flat-square" alt="License" /></a>
-  <img src="https://img.shields.io/badge/platform-Linux-blue?style=flat-square" alt="Platform" />
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square" alt="Platform" />
   <img src="https://img.shields.io/badge/neovim-0.10%2B-green?style=flat-square" alt="Neovim" />
 </p>
 
@@ -20,9 +20,9 @@
 
 ## Install
 
-### ⭐ One-command install (recommended)
+### ⭐ One-command install & update (recommended)
 
-**Linux (x86_64 / aarch64, glibc or musl):**
+**Linux (`x86_64` GUI + terminal / `aarch64` terminal fallback, glibc or musl):**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui.sh | bash
@@ -34,11 +34,18 @@ curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/p
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui-macos.sh | bash
 ```
 
-Bundles Neovim + Neovide. No system Neovim/Neovide needed. After install, run `minimal`.
+**Windows (PowerShell):**
 
-> Supported today: Linux x86_64 on glibc or musl distros. See "Supported platforms" below.
+```powershell
+irm https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.ps1 | iex
+```
 
-### Other platforms — step-by-step
+Bundles or provisions Neovim + Neovide automatically. Re-running the same command updates Minimal config and plugins to the latest `main` cleanly.
+
+* Linux / macOS update flags: pass `bash -s -- --update-deps` to re-download cached Neovim/Neovide binaries, or `--clean` for a fresh install.
+* After install, run `minimal` (or launch "Minimal" from your app menu / Start Menu).
+
+### Manual & advanced install
 
 **Linux (system Neovim, auto-detects distro):**
 
@@ -47,6 +54,8 @@ git clone https://github.com/utkarshIsAProgrammer/minimal.git
 cd minimal
 bash install.sh
 ```
+
+*(Also supports `curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.sh | bash`, `--clean`, `--doctor`, and `--check`.)*
 
 **Linux (portable bundle, no system Neovim):**
 
@@ -78,7 +87,7 @@ chmod +x dist/Minimal-*.AppImage
 ./dist/Minimal-*.AppImage
 ```
 
-**Windows (PowerShell):**
+**Windows (manual clone):**
 
 ```powershell
 git clone https://github.com/utkarshIsAProgrammer/minimal.git
@@ -86,37 +95,32 @@ cd minimal
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-Then launch from Start Menu / Desktop shortcut ("Minimal") or run `minimal` in a new terminal. Keybinds work in the Neovide GUI (default on Windows).
-
-**macOS:**
-
-```bash
-git clone https://github.com/utkarshIsAProgrammer/minimal.git
-cd minimal
-bash install.sh   # uses Homebrew for dependencies
-```
+Then launch from Start Menu / Desktop shortcut ("Minimal") or run `minimal` in a new terminal.
 
 ### Uninstall
 
+**Linux / macOS:**
+
 ```bash
-bash ~/.local/share/minimal/repo/uninstall.sh
+curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/uninstall.sh | bash -s -- -y
+```
+
+*(Or locally: `bash ~/.local/share/minimal-gui/uninstall.sh` or `bash ~/.local/share/minimal/repo/uninstall.sh`)*
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/uninstall.ps1 | iex
 ```
 
 ---
 
 ## ✅ Supported platforms
 
-**One-command GUI installer (`install-gui.sh`):**
-
-- Linux x86_64 — glibc or musl (Ubuntu, Debian, Linux Mint, Fedora, RHEL, Arch, Manjaro, openSUSE, Alpine, Void, and most other distros).
-
-**Other install methods (broader coverage):**
-
-- Portable bundle / AppImage: Linux x86_64 + aarch64 (arm64), glibc or musl.
-- System install (`install.sh`): Linux (auto-detects distro package manager) + macOS (Homebrew) + Windows (`install.ps1`).
-- Flatpak / .deb / .rpm: Linux.
-
-**Not yet supported by the GUI installer:** macOS and Windows (use system/portable methods above).
+* **Linux (`install-gui.sh` & `install.sh`):** `x86_64` (Neovide GUI + terminal) and `aarch64` (terminal), glibc or musl (Ubuntu, Debian, Linux Mint, Fedora, RHEL, Arch, Manjaro, openSUSE, Alpine, Void, etc.).
+* **macOS (`install-gui-macos.sh`):** Apple Silicon (`arm64`) and Intel (`x86_64`) with bundled Neovim + Neovide.
+* **Windows (`install.ps1`):** Windows 10/11 (PowerShell, isolated per-user install under `%LOCALAPPDATA%` with Neovim + Neovide via `winget`).
+* **Portable / AppImage / Flatpak / `.deb` / `.rpm`:** Linux packaging under `packaging/`.
 
 ---
 
@@ -153,7 +157,7 @@ Full reference: docs/keybindings-cheatsheet.md
 - No GUI — graphics libs missing; terminal fallback used.
 - E486 suppressed automatically.
 - Missing LSP — run :Onboard.
-- Slow first launch — first run migrates plugins start/ -> opt/.
+- Slow first launch — first run builds Neovim Lua bytecode cache (`luac`).
 
 ## Documentation
 

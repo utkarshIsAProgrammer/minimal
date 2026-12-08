@@ -52,14 +52,34 @@ if [ -n "$NEOVIDE_BIN" ]; then
 fi
 rm -rf "$STAGE/bin/neovide-extract"
 
-# 3. Copy Minimal config
+# 3. Copy Minimal config & assets
 cp -r config "$STAGE/"
+[ -d assets ] && cp -r assets "$STAGE/"
+[ -f uninstall.sh ] && cp uninstall.sh "$STAGE/" && chmod +x "$STAGE/uninstall.sh"
 if [ ! -f "$STAGE/config/init.lua" ] && [ -f "$STAGE/config/lua/minimal_runtime.lua" ]; then
   cat > "$STAGE/config/init.lua" <<'EOF'
 vim.opt.runtimepath:prepend(vim.fn.stdpath("config"))
 require("minimal_runtime").boot_after_paint()
 EOF
 fi
+
+# 3b. Clone plugins into opt/
+OPT_DIR="$STAGE/site/pack/plugins/opt"
+mkdir -p "$OPT_DIR"
+for repo in \
+  "akinsho/bufferline.nvim" "nvim-tree/nvim-tree.lua" "nvim-tree/nvim-web-devicons" \
+  "L3MON4D3/LuaSnip" "rafamadriz/friendly-snippets" "hrsh7th/nvim-cmp" \
+  "hrsh7th/cmp-buffer" "saadparwaiz1/cmp_luasnip" "hrsh7th/cmp-nvim-lsp" \
+  "hrsh7th/cmp-nvim-lua" "hrsh7th/cmp-path" "windwp/nvim-autopairs" \
+  "mattn/emmet-vim" "stevearc/conform.nvim" "norcalli/nvim-colorizer.lua" \
+  "ziontee113/color-picker.nvim" "lukas-reineke/indent-blankline.nvim" \
+  "brenton-leighton/multiple-cursors.nvim" "neovim/nvim-lspconfig" \
+  "nvim-treesitter/nvim-treesitter" "lewis6991/gitsigns.nvim" \
+  "HiPhish/rainbow-delimiters.nvim" "folke/lazydev.nvim" \
+  "mfussenegger/nvim-lint" "folke/ts-comments.nvim" "windwp/nvim-ts-autotag"; do
+  git clone --depth 1 "https://github.com/$repo.git" "$OPT_DIR/${repo##*/}" --quiet 2>/dev/null &
+done
+wait
 
 # 4. Launcher
 cp packaging/minimal-gui-launcher.sh "$STAGE/minimal"
