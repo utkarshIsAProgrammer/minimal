@@ -464,6 +464,99 @@ _G.reset_minimal_prefs = function(key)
   end
 end
 
+_G.sync_window_editor_options = function(w, opts)
+  if not w or not vim.api.nvim_win_is_valid(w) then return end
+  local b = vim.api.nvim_win_get_buf(w)
+  if not b or not vim.api.nvim_buf_is_valid(b) then return end
+
+  local cfg = vim.api.nvim_win_get_config(w)
+  local bt = vim.bo[b].buftype
+  local ft = vim.bo[b].filetype
+  local is_editor = (
+    cfg.relative == ""
+    and not vim.wo[w].diff
+    and bt == ""
+    and ft ~= "NvimTree"
+    and ft ~= "minimal_home"
+    and ft ~= "color-picker"
+    and not vim.b[b].is_picker
+    and not vim.b[b].is_homescreen
+  )
+
+  if not is_editor then
+    pcall(function()
+      vim.wo[w].foldenable = false
+      vim.wo[w].foldcolumn = "0"
+      if vim.wo[w].foldmethod ~= "manual" then
+        vim.wo[w].foldmethod = "manual"
+      end
+      vim.wo[w].list = false
+      if vim.b[b].is_picker or cfg.relative ~= "" or ft == "minimal_home" or vim.b[b].is_homescreen then
+        vim.wo[w].number = false
+        vim.wo[w].relativenumber = false
+        vim.wo[w].cursorline = false
+        vim.wo[w].signcolumn = "no"
+        vim.wo[w].spell = false
+      end
+    end)
+    return
+  end
+
+  local p = _G.minimal_prefs or _G.minimal_default_prefs
+  local ts = math.max(1, math.min(16, tonumber(p.tabSize) or 2))
+  local exp = (p.insertSpaces ~= false)
+  vim.wo[w].number = (p.lineNumbers ~= "off")
+  vim.wo[w].relativenumber = (p.lineNumbers == "relative")
+  vim.wo[w].cursorline = (p.cursorLineHighlight ~= false)
+  vim.wo[w].signcolumn = p.signColumn or "yes:1"
+  vim.wo[w].scrolloff = math.max(0, math.min(20, tonumber(p.scrollOff) or 2))
+  vim.wo[w].wrap = (not vim.b[b].minimal_large_file) and (p.wrap ~= false)
+  vim.wo[w].list = (p.showWhitespace == true)
+
+  local target_fe = (p.foldEnabled == true)
+  local target_fm = vim.b[b].minimal_large_file and "manual" or (p.foldMethod or "indent")
+  if vim.wo[w].foldmethod ~= target_fm then
+    vim.wo[w].foldmethod = target_fm
+  end
+  if vim.wo[w].foldenable ~= target_fe then
+    vim.wo[w].foldenable = target_fe
+  end
+  vim.wo[w].foldcolumn = tostring(p.foldColumn or "0")
+  vim.wo[w].smoothscroll = (p.smoothScroll ~= false)
+
+  vim.bo[b].fixeol = (p.insertFinalNewline ~= false)
+  vim.bo[b].autoindent = (p.autoIndent ~= false)
+  vim.bo[b].smartindent = (p.smartIndent ~= false)
+  if opts and opts.apply_indent_open then
+    if p.detectIndentation == false then
+      vim.bo[b].tabstop = ts
+      vim.bo[b].shiftwidth = ts
+      vim.bo[b].softtabstop = ts
+      vim.bo[b].expandtab = exp
+    else
+      pcall(_G.detect_and_apply_indent, b)
+    end
+  end
+end
+
+_G.safe_autocmd({ "BufWinEnter", "BufEnter", "FileType" }, {
+  pattern = "*",
+  callback = function(args)
+    if not args.buf or not vim.api.nvim_buf_is_valid(args.buf) then return end
+    for _, w in ipairs(vim.fn.win_findbuf(args.buf)) do
+      _G.sync_window_editor_options(w)
+    end
+  end,
+})
+
+_G.safe_autocmd("WinNew", {
+  pattern = "*",
+  callback = function()
+    local w = vim.api.nvim_get_current_win()
+    _G.sync_window_editor_options(w)
+  end,
+})
+
 _G.apply_minimal_prefs = function(opts)
   opts = opts or {}
   local p = _G.minimal_prefs or _G.minimal_default_prefs
@@ -538,13 +631,14 @@ _G.apply_minimal_prefs = function(opts)
     pcall(vim.api.nvim_set_hl, 0, "EndOfBuffer", { bg = "#000000" })
   end
 
-  -- Editor extras
-  vim.opt_global.list = (p.showWhitespace == true)
-  vim.opt.list = (p.showWhitespace == true)
+  -- Keep global defaults fold/whitespace-free so floating menus, panels, pickers,
+  -- homescreen, and terminal windows never inherit code-editor folding or listchars.
+  vim.opt_global.list = false
+  vim.opt.list = false
   vim.opt_global.listchars = { tab = "→ ", trail = "·", nbsp = "␣", space = "·", extends = "›", precedes = "‹" }
-  vim.opt_global.foldenable = (p.foldEnabled == true)
-  vim.opt_global.foldmethod = p.foldMethod or "indent"
-  vim.opt_global.foldcolumn = tostring(p.foldColumn or "0")
+  vim.opt_global.foldenable = false
+  vim.opt_global.foldmethod = "manual"
+  vim.opt_global.foldcolumn = "0"
   vim.opt_global.confirm = (p.confirmUnsavedOnQuit ~= false)
   vim.opt_global.autoindent = (p.autoIndent ~= false)
   vim.opt_global.smartindent = (p.smartIndent ~= false)
@@ -624,51 +718,10 @@ _G.apply_minimal_prefs = function(opts)
     end
   end
 
-  -- Apply window & buffer local options cleanly on ordinary editor windows
+  -- Apply window & buffer local options cleanly per window (editor vs UI/float)
   for _, w in ipairs(vim.api.nvim_list_wins()) do
-    if vim.api.nvim_win_is_valid(w) then
-      local cfg = vim.api.nvim_win_get_config(w)
-      if cfg.relative == "" and not vim.wo[w].diff then
-        local b = vim.api.nvim_win_get_buf(w)
-        local bt = vim.bo[b].buftype
-        local ft = vim.bo[b].filetype
-        if bt == "" and ft ~= "NvimTree" and ft ~= "minimal_home" and ft ~= "color-picker" and not vim.b[b].is_picker and not vim.b[b].is_homescreen then
-          vim.wo[w].number = (p.lineNumbers ~= "off")
-          vim.wo[w].relativenumber = (p.lineNumbers == "relative")
-          vim.wo[w].cursorline = (p.cursorLineHighlight ~= false)
-          vim.wo[w].signcolumn = p.signColumn or "yes:1"
-          vim.wo[w].scrolloff = math.max(0, math.min(20, tonumber(p.scrollOff) or 2))
-          vim.wo[w].wrap = (not vim.b[b].minimal_large_file) and (p.wrap ~= false)
-          vim.wo[w].list = (p.showWhitespace == true)
-          vim.wo[w].foldenable = (p.foldEnabled == true)
-          vim.wo[w].foldmethod = p.foldMethod or "indent"
-          vim.wo[w].foldcolumn = tostring(p.foldColumn or "0")
-          vim.wo[w].smoothscroll = (p.smoothScroll ~= false)
-          vim.bo[b].fixeol = (p.insertFinalNewline ~= false)
-          vim.bo[b].autoindent = (p.autoIndent ~= false)
-          vim.bo[b].smartindent = (p.smartIndent ~= false)
-          if opts.apply_indent_open then
-            if p.detectIndentation == false then
-              vim.bo[b].tabstop = ts
-              vim.bo[b].shiftwidth = ts
-              vim.bo[b].softtabstop = ts
-              vim.bo[b].expandtab = exp
-            else
-              pcall(_G.detect_and_apply_indent, b)
-            end
-          end
-        end
-      else
-        local b = vim.api.nvim_win_get_buf(w)
-        if b and vim.api.nvim_buf_is_valid(b) and (vim.b[b].is_picker or cfg.relative ~= "") then
-          pcall(function()
-            vim.wo[w].number = false
-            vim.wo[w].relativenumber = false
-            vim.wo[w].cursorline = false
-            vim.wo[w].signcolumn = "no"
-          end)
-        end
-      end
+    if _G.sync_window_editor_options then
+      _G.sync_window_editor_options(w, opts)
     end
   end
 
@@ -737,17 +790,20 @@ _G.apply_minimal_prefs = function(opts)
   if _G.sync_tree_hidden_filter then
     pcall(_G.sync_tree_hidden_filter)
   end
-  -- Apply spell toggle to all windows
+  -- Apply spell toggle to ordinary editor windows only
   pcall(function()
     for _, w in ipairs(vim.api.nvim_list_wins()) do
       if vim.api.nvim_win_is_valid(w) then
         local cfg = vim.api.nvim_win_get_config(w)
-        if cfg.relative == "" then
+        if cfg.relative == "" and not vim.wo[w].diff then
           local b = vim.api.nvim_win_get_buf(w)
+          local bt = vim.bo[b].buftype
           local ft = vim.bo[b].filetype
-          local is_prose = (ft == "markdown" or ft == "text" or ft == "gitcommit")
-          local want = (is_prose and (p.spell_in_prose ~= false)) or (p.spell_in_code == true)
-          pcall(function() vim.wo[w].spell = want end)
+          if bt == "" and ft ~= "NvimTree" and ft ~= "minimal_home" and ft ~= "color-picker" and not vim.b[b].is_picker and not vim.b[b].is_homescreen then
+            local is_prose = (ft == "markdown" or ft == "text" or ft == "gitcommit")
+            local want = (is_prose and (p.spell_in_prose ~= false)) or (p.spell_in_code == true)
+            pcall(function() vim.wo[w].spell = want end)
+          end
         end
       end
     end
@@ -1757,10 +1813,9 @@ local function update_window_winbar(win)
   local ft = vim.bo[buf].filetype
   local name = vim.api.nvim_buf_get_name(buf)
 
-  -- Don't set winbar when terminal drawer is open - keep separator line clean
+  -- Leave terminal drawer winbar managed by minimal_terminal.lua
   local term_win = _G.get_term_win and _G.get_term_win()
-  if term_win and vim.api.nvim_win_is_valid(term_win) then
-    pcall(function() vim.wo[win].winbar = nil end)
+  if bt == "terminal" or (term_win and win == term_win) then
     return
   end
 

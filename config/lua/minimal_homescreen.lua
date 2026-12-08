@@ -119,6 +119,12 @@ local function lock_homescreen_view(win)
   if not win or not vim.api.nvim_win_is_valid(win) then return end
   vim.wo[win].scrolloff = 0
   vim.wo[win].sidescrolloff = 0
+  vim.wo[win].foldenable = false
+  vim.wo[win].foldcolumn = "0"
+  if vim.wo[win].foldmethod ~= "manual" then
+    vim.wo[win].foldmethod = "manual"
+  end
+  vim.wo[win].list = false
   pcall(vim.api.nvim_win_call, win, function()
     local view = vim.fn.winsaveview()
     if view.topline ~= 1 or view.leftcol ~= 0 or view.lnum ~= 1 or view.col ~= 0 then
@@ -429,6 +435,10 @@ _G.open_homescreen = function()
   vim.wo[ed].signcolumn = "no"
   vim.wo[ed].wrap = false
   vim.wo[ed].spell = false
+  vim.wo[ed].list = false
+  vim.wo[ed].foldenable = false
+  vim.wo[ed].foldcolumn = "0"
+  vim.wo[ed].foldmethod = "manual"
   vim.wo[ed].scrolloff = 0
   vim.wo[ed].sidescrolloff = 0
 
@@ -483,14 +493,18 @@ vim.api.nvim_create_autocmd("BufEnter", {
     elseif bt == "" and ft ~= "NvimTree" and ft ~= "color-picker" and not vim.b[buf].is_picker then
       local win = vim.api.nvim_get_current_win()
       if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_config(win).relative == "" then
-        local p = _G.minimal_prefs or {}
-        vim.wo[win].number = (p.lineNumbers ~= "off")
-        vim.wo[win].relativenumber = (p.lineNumbers == "relative")
-        vim.wo[win].cursorline = (p.cursorLineHighlight ~= false)
-        vim.wo[win].signcolumn = p.signColumn or "yes:1"
-        vim.wo[win].scrolloff = tonumber(p.scrollOff) or 2
-        vim.wo[win].wrap = (not vim.b[buf].minimal_large_file) and (p.wrap ~= false)
-        vim.bo[buf].fixeol = (p.insertFinalNewline ~= false)
+        if _G.sync_window_editor_options then
+          _G.sync_window_editor_options(win)
+        else
+          local p = _G.minimal_prefs or {}
+          vim.wo[win].number = (p.lineNumbers ~= "off")
+          vim.wo[win].relativenumber = (p.lineNumbers == "relative")
+          vim.wo[win].cursorline = (p.cursorLineHighlight ~= false)
+          vim.wo[win].signcolumn = p.signColumn or "yes:1"
+          vim.wo[win].scrolloff = tonumber(p.scrollOff) or 2
+          vim.wo[win].wrap = (not vim.b[buf].minimal_large_file) and (p.wrap ~= false)
+          vim.bo[buf].fixeol = (p.insertFinalNewline ~= false)
+        end
       end
     end
   end,
