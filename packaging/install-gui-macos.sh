@@ -57,8 +57,8 @@ banner
 
 ARCH="$(uname -m)"
 case "$ARCH" in
-  x86_64) NVIM_ARCH="x86_64" ;;
-  arm64)  NVIM_ARCH="arm64" ;;
+  x86_64) NVIM_ARCH="x86_64"; NEOVIDE_ARCH="x86_64-apple-darwin" ;;
+  arm64)  NVIM_ARCH="arm64";  NEOVIDE_ARCH="aarch64-apple-darwin" ;;
   *) err "Unsupported arch: $ARCH"; exit 1 ;;
 esac
 
@@ -89,11 +89,13 @@ NVIM_DIR="$(find "$STAGE/bin" -maxdepth 1 -type d -name 'nvim-*' | head -1)"
 ok "Neovim ready"
 
 step "Downloading Neovide (latest)"
-NEOVIDE_DMG="$CACHE_DIR/neovide-macos.dmg"
-NEOVIDE_URL="https://github.com/neovide/neovide/releases/latest/download/Neovide.dmg"
+NEOVIDE_DMG="$CACHE_DIR/neovide-macos-${ARCH}.dmg"
+NEOVIDE_URL="https://github.com/neovide/neovide/releases/latest/download/Neovide-${NEOVIDE_ARCH}.dmg"
 if [ "$UPDATE_DEPS" = "1" ] || [ ! -f "$NEOVIDE_DMG" ]; then
   log "Fetching Neovide..."
   if curl -fsSL --progress-bar "$NEOVIDE_URL" -o "$NEOVIDE_DMG.tmp" 2>/dev/null; then
+    mv "$NEOVIDE_DMG.tmp" "$NEOVIDE_DMG"
+  elif curl -fsSL --progress-bar "https://github.com/neovide/neovide/releases/latest/download/Neovide.dmg" -o "$NEOVIDE_DMG.tmp" 2>/dev/null; then
     mv "$NEOVIDE_DMG.tmp" "$NEOVIDE_DMG"
   else
     rm -f "$NEOVIDE_DMG.tmp"

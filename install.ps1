@@ -69,8 +69,10 @@ function Ensure-WingetPackage($Id, $CommandName, $Label) {
     return $false
   }
   Write-Step "Installing $Label ($Id) via winget..."
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
   try {
-    & winget install --id $Id --exact --accept-package-agreements --accept-source-agreements --silent | Out-Null
+    & winget install --id $Id --exact --accept-package-agreements --accept-source-agreements --silent 2>$null | Out-Null
     Refresh-SessionPath
     if (Get-Command $CommandName -ErrorAction SilentlyContinue) {
       Write-Ok "$Label installed."
@@ -78,19 +80,66 @@ function Ensure-WingetPackage($Id, $CommandName, $Label) {
     }
   } catch {
     Write-Warn "Failed to auto-install ${Label}: $($_.Exception.Message)"
+  } finally {
+    $ErrorActionPreference = $prevEap
   }
   return $false
 }
 
 # 1. Prerequisites
+$LocalApp   = $env:LOCALAPPDATA
+$ConfigDir  = Join-Path $LocalApp "minimal"
+$DataDir    = Join-Path $LocalApp "minimal-data"
+$RepoDir    = Join-Path $DataDir  "repo"
+$OptDir     = Join-Path $DataDir  "site\pack\plugins\opt"
+$StartDir   = Join-Path $DataDir  "site\pack\plugins\start"
+$CacheDir   = Join-Path $LocalApp "minimal-cache"
+$BinDir     = Join-Path $LocalApp "minimal-bin"
+$NvimPortableDir = Join-Path $DataDir "nvim"
+$NvimPortableBin = Join-Path $NvimPortableDir "bin"
+
+if (Test-Path (Join-Path $NvimPortableBin "nvim.exe")) {
+  $env:Path = "$NvimPortableBin;$env:Path"
+}
+
 Write-Info "Checking prerequisites..."
 if (-not (Ensure-WingetPackage "Git.Git" "git" "Git")) {
   Write-Err "Git is required to install Minimal plugins. Install Git and re-run."
   Exit-Or-Return 1
 }
+
 if (-not (Ensure-WingetPackage "Neovim.Neovim" "nvim" "Neovim (v0.10+)")) {
-  Write-Err "Neovim v0.10+ is required. Install Neovim (`winget install Neovim.Neovim`) and re-run."
-  Exit-Or-Return 1
+  if (-not $NoDeps) {
+    Write-Step "Downloading official Neovim Windows binary (nvim-win64.zip)..."
+    try {
+      [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+      $TmpZip = Join-Path $env:TEMP "minimal-nvim-win64.zip"
+      $TmpEx  = Join-Path $env:TEMP "minimal-nvim-extract"
+      if (Test-Path $TmpEx) { Remove-Item -Recurse -Force $TmpEx -ErrorAction SilentlyContinue }
+      Invoke-WebRequest -Uri "https://github.com/neovim/neovim/releases/latest/download/nvim-win64.zip" -OutFile $TmpZip -UseBasicParsing
+      Expand-Archive -Path $TmpZip -DestinationPath $TmpEx -Force
+      $Inner = Get-ChildItem -Path $TmpEx -Directory | Select-Object -First 1
+      if (Test-Path $NvimPortableDir) { Remove-Item -Recurse -Force $NvimPortableDir -ErrorAction SilentlyContinue }
+      if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir -Force | Out-Null }
+      if ($Inner -and (Test-Path (Join-Path $Inner.FullName "bin\nvim.exe"))) {
+        Move-Item -Path $Inner.FullName -Destination $NvimPortableDir -Force
+      } else {
+        Move-Item -Path $TmpEx -Destination $NvimPortableDir -Force
+      }
+      Remove-Item -Force $TmpZip -ErrorAction SilentlyContinue
+      Remove-Item -Recurse -Force $TmpEx -ErrorAction SilentlyContinue
+      if (Test-Path (Join-Path $NvimPortableBin "nvim.exe")) {
+        $env:Path = "$NvimPortableBin;$env:Path"
+        Write-Ok "Neovim portable ready at $NvimPortableBin"
+      }
+    } catch {
+      Write-Warn "Fallback Neovim download failed: $($_.Exception.Message)"
+    }
+  }
+  if (-not (Get-Command nvim -ErrorAction SilentlyContinue)) {
+    Write-Err "Neovim v0.10+ is required. Install Neovim (`winget install Neovim.Neovim`) and re-run."
+    Exit-Or-Return 1
+  }
 }
 
 # Validate Neovim version >= 0.10
@@ -104,25 +153,34 @@ if ($nvimVerRaw -match 'v?(\d+)\.(\d+)') {
   Write-Ok "Neovim active: $nvimVerRaw"
 }
 
-Ensure-WingetPackage "Neovide.Neovide" "neovide" "Neovide GUI (recommended for all keybinds)" | Out-Null
+if (-not (Ensure-WingetPackage "Neovide.Neovide" "neovide" "Neovide GUI (recommended for all keybinds)") -and -not $NoDeps) {
+  Write-Step "Downloading official Neovide Windows binary (neovide-windows-x86_64.zip)..."
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $NvZip = Join-Path $env:TEMP "minimal-neovide.zip"
+    if (-not (Test-Path $BinDir)) { New-Item -ItemType Directory -Path $BinDir -Force | Out-Null }
+    Invoke-WebRequest -Uri "https://github.com/neovide/neovide/releases/latest/download/neovide-windows-x86_64.zip" -OutFile $NvZip -UseBasicParsing
+    Expand-Archive -Path $NvZip -DestinationPath $BinDir -Force
+    Remove-Item -Force $NvZip -ErrorAction SilentlyContinue
+    if (Test-Path (Join-Path $BinDir "neovide.exe")) {
+      $env:Path = "$BinDir;$env:Path"
+      Write-Ok "Neovide ready at $BinDir\neovide.exe"
+    }
+  } catch {
+    Write-Warn "Neovide download skipped: $($_.Exception.Message)"
+  }
+}
 Ensure-WingetPackage "BurntSushi.ripgrep.MSVC" "rg" "ripgrep (fast project search)" | Out-Null
 
 # Best-effort Nerd Font install if winget exists (silently skip if already present or unavailable)
 if (-not $NoDeps -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+  $prevEap = $ErrorActionPreference; $ErrorActionPreference = "Continue"
   try {
     & winget install --id "DEVCOM.JetBrainsMonoNerdFont" --exact --accept-package-agreements --accept-source-agreements --silent 2>$null | Out-Null
-  } catch {}
+  } catch {} finally { $ErrorActionPreference = $prevEap }
 }
 
 # 2. Isolated User Paths
-$LocalApp   = $env:LOCALAPPDATA
-$ConfigDir  = Join-Path $LocalApp "minimal"
-$DataDir    = Join-Path $LocalApp "minimal-data"
-$RepoDir    = Join-Path $DataDir  "repo"
-$OptDir     = Join-Path $DataDir  "site\pack\plugins\opt"
-$StartDir   = Join-Path $DataDir  "site\pack\plugins\start"
-$CacheDir   = Join-Path $LocalApp "minimal-cache"
-$BinDir     = Join-Path $LocalApp "minimal-bin"
 
 if ($Clean) {
   Write-Warn "Clean install requested: removing previous Minimal Windows folders..."
@@ -194,16 +252,19 @@ $Plugins = @(
   "nvim-treesitter/nvim-treesitter"
 )
 
+$prevEapPlugins = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 foreach ($repo in $Plugins) {
   $name = ($repo -split "/")[-1]
   $dest = Join-Path $OptDir $name
   if (-not (Test-Path $dest)) {
     Write-Step "Cloning $repo..."
-    & git clone --depth 1 "https://github.com/$repo.git" $dest --quiet
+    & git clone --depth 1 "https://github.com/$repo.git" $dest --quiet 2>$null
   } elseif (Test-Path (Join-Path $dest ".git")) {
     & git -C $dest pull --ff-only --quiet 2>$null
   }
 }
+$ErrorActionPreference = $prevEapPlugins
 
 # 6. Pre-install Tree-sitter parsers (if compiler available), compile spell & verify headless boot
 $HasCompiler = (Get-Command cc -ErrorAction SilentlyContinue) -or
@@ -220,6 +281,8 @@ $SpellFile = Join-Path $ConfigDir "spell\en.utf-8.add"
 $SpellSpl  = Join-Path $ConfigDir "spell\en.utf-8.add.spl"
 $PrevAppName = $env:NVIM_APPNAME
 try {
+  $prevEapHeadless = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
   $env:NVIM_APPNAME = "minimal"
   if ($HasCompiler -and $HasTsCli) {
     Write-Step "Pre-compiling core Tree-sitter language parsers..."
@@ -239,6 +302,7 @@ try {
   & nvim --headless -c "qall!" 2>$null
   Write-Ok "Headless verification passed."
 } finally {
+  $ErrorActionPreference = $prevEapHeadless
   if ($null -eq $PrevAppName) {
     Remove-Item Env:\NVIM_APPNAME -ErrorAction SilentlyContinue
   } else {
@@ -253,6 +317,13 @@ Copy-Item -Path (Join-Path $RepoDir "bin\minimal.cmd") -Destination (Join-Path $
 $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $PathParts = @()
 if ($UserPath) { $PathParts = $UserPath -split ";" | Where-Object { $_ -ne "" } }
+if (Test-Path (Join-Path $NvimPortableBin "nvim.exe")) {
+  if (-not ($PathParts -contains $NvimPortableBin)) {
+    $PathParts = $PathParts + $NvimPortableBin
+    [Environment]::SetEnvironmentVariable("Path", ($PathParts -join ";"), "User")
+    Write-Ok "Added $NvimPortableBin to your User PATH."
+  }
+}
 if (-not ($PathParts -contains $BinDir)) {
   $NewUserPath = (($PathParts + $BinDir) -join ";")
   [Environment]::SetEnvironmentVariable("Path", $NewUserPath, "User")

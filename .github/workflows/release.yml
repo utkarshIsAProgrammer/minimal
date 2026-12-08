@@ -53,11 +53,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run installer
-        run: powershell -ExecutionPolicy Bypass -File .\install.ps1
+        shell: pwsh
+        run: .\install.ps1 -NoShortcuts
       - name: Package
+        shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path "$env:LOCALAPPDATA\minimal", "$env:LOCALAPPDATA\minimal-data" -DestinationPath dist/minimal-windows.zip
+          Compress-Archive -Path "$env:LOCALAPPDATA\minimal", "$env:LOCALAPPDATA\minimal-data", "$env:LOCALAPPDATA\minimal-bin" -DestinationPath dist/minimal-windows.zip
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
