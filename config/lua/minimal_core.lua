@@ -2078,11 +2078,35 @@ end
 
 pcall(_G.apply_minimal_prefs)
 
+-- Resolve active runtime paths cleanly across GUI bundle, system, and Windows installs
+local function minimal_paths()
+  local mr = vim.env.MINIMAL_ROOT
+  local is_bundle = (mr and mr ~= "" and vim.fn.isdirectory(mr .. "/config/lua") == 1)
+  local site_dir
+  if mr and mr ~= "" and vim.fn.isdirectory(mr .. "/site") == 1 then
+    site_dir = mr .. "/site"
+  else
+    site_dir = is_win and (vim.fn.stdpath("data") .. "/site") or vim.fn.expand("~/.local/share/minimal/site")
+  end
+  local cfg_dir = is_bundle and (mr .. "/config") or vim.fn.stdpath("config")
+  local repo_dir = is_win and (vim.fn.stdpath("data") .. "/repo") or vim.fn.expand("~/.local/share/minimal/repo")
+  local assets_dir = (mr and mr ~= "" and vim.fn.isdirectory(mr) == 1) and (mr .. "/assets") or (repo_dir .. "/assets")
+  return {
+    is_bundle = is_bundle,
+    root = mr,
+    site_dir = site_dir,
+    cfg_dir = cfg_dir,
+    repo_dir = repo_dir,
+    assets_dir = assets_dir,
+    luac_dir = vim.fn.stdpath("cache") .. "/luac",
+  }
+end
+
 -- In-editor health check (mirrors install.sh --check)
 _G.run_minimal_check = function()
-  local data_dir = is_win and vim.fn.stdpath("data") or vim.fn.expand("~/.local/share/minimal")
-  local start_dir = data_dir .. "/site/pack/plugins/start"
-  local opt_dir = data_dir .. "/site/pack/plugins/opt"
+  local paths = minimal_paths()
+  local start_dir = paths.site_dir .. "/pack/plugins/start"
+  local opt_dir = paths.site_dir .. "/pack/plugins/opt"
   local expected = {
     "bufferline.nvim", "nvim-tree.lua", "nvim-web-devicons", "cmp-buffer", "cmp_luasnip",
     "cmp-nvim-lsp", "cmp-nvim-lua", "cmp-path", "color-picker.nvim", "conform.nvim",
@@ -2138,27 +2162,144 @@ _G.run_project_grep = function(q)
 end
 vim.api.nvim_create_user_command("Grep", function(opts) _G.run_project_grep(opts.args) end, { nargs = "?" })
 
--- One-click update (git pull + redeploy config)
+-- One-click update: pulls main config/assets, updates opt/ plugins, and clears luac cache
 _G.run_minimal_update = function()
-  local install_dir = is_win and (vim.fn.stdpath("data") .. "/repo") or vim.fn.expand("~/.local/share/minimal/repo")
-  if vim.fn.isdirectory(install_dir .. "/.git") == 0 then
-    vim.notify("Minimal repo not found at " .. install_dir, vim.log.levels.WARN)
+  if _G._minimal_updating then
+    vim.notify("Minimal update already in progress...", vim.log.levels.INFO)
     return
   end
-  vim.notify("Updating Minimal...", vim.log.levels.INFO)
-  vim.fn.jobstart({ "git", "-C", install_dir, "pull", "--quiet" }, {
+  local paths = minimal_paths()
+  if is_win then
+    if vim.fn.executable("pwsh") == 0 and vim.fn.executable("powershell") == 0 then
+      vim.notify("PowerShell is required for MinimalUpdate on Windows.", vim.log.levels.ERROR)
+      return
+    end
+  else
+    for _, req in ipairs({ "curl", "tar" }) do
+      if vim.fn.executable(req) == 0 and vim.fn.isdirectory(paths.repo_dir .. "/.git") == 0 then
+        vim.notify("MinimalUpdate requires '" .. req .. "' in PATH.", vim.log.levels.ERROR)
+        return
+      end
+    end
+  end
+
+  _G._minimal_updating = true
+  vim.notify("Updating Minimal from GitHub (main)...", vim.log.levels.INFO)
+
+  local env_vars = {
+    MINIMAL_IS_BUNDLE = paths.is_bundle and "1" or "0",
+    MINIMAL_REPO_DIR = paths.repo_dir,
+    MINIMAL_TARGET_CFG = paths.cfg_dir,
+    MINIMAL_SITE_DIR = paths.site_dir,
+    MINIMAL_ASSETS_DIR = paths.assets_dir,
+    MINIMAL_LUAC_DIR = paths.luac_dir,
+  }
+
+  local cmd
+  if is_win then
+    local shell_bin = (vim.fn.executable("pwsh") == 1) and "pwsh" or "powershell"
+    local ps_script = [[
+$ErrorActionPreference = 'Stop'
+$repo = $env:MINIMAL_REPO_DIR
+$cfg  = $env:MINIMAL_TARGET_CFG
+$site = $env:MINIMAL_SITE_DIR
+$luac = $env:MINIMAL_LUAC_DIR
+if (-not (Test-Path $cfg)) { New-Item -ItemType Directory -Force -Path $cfg | Out-Null }
+if ($env:MINIMAL_IS_BUNDLE -ne '1' -and $repo -and (Test-Path (Join-Path $repo '.git'))) {
+  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  & git -C $repo fetch --depth 1 origin main --quiet 2>$null
+  & git -C $repo reset --hard origin/main --quiet 2>$null
+  $ErrorActionPreference = $prev
+  Copy-Item -Path (Join-Path $repo 'config\*') -Destination $cfg -Recurse -Force
+} else {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $zip = Join-Path $env:TEMP ('minimal-upd-' + [guid]::NewGuid().ToString('N') + '.zip')
+  $ex  = Join-Path $env:TEMP ('minimal-upd-' + [guid]::NewGuid().ToString('N'))
+  try {
+    Invoke-WebRequest -Uri 'https://github.com/utkarshIsAProgrammer/minimal/archive/refs/heads/main.zip' -OutFile $zip -UseBasicParsing
+    Expand-Archive -Path $zip -DestinationPath $ex -Force
+    $src = Get-ChildItem -Path $ex -Directory | Select-Object -First 1
+    if (-not $src -or -not (Test-Path (Join-Path $src.FullName 'config\init.lua'))) { throw 'Invalid archive' }
+    Copy-Item -Path (Join-Path $src.FullName 'config\*') -Destination $cfg -Recurse -Force
+  } finally {
+    Remove-Item -Force $zip -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force $ex -ErrorAction SilentlyContinue
+  }
+}
+$opt = Join-Path $site 'pack\plugins\opt'
+if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path $opt)) {
+  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  Get-ChildItem -Path $opt -Directory | ForEach-Object {
+    if (Test-Path (Join-Path $_.FullName '.git')) {
+      & git -C $_.FullName pull --ff-only --quiet 2>$null
+    }
+  }
+  $ErrorActionPreference = $prev
+}
+if ($luac -and (Test-Path $luac)) { Remove-Item -Recurse -Force $luac -ErrorAction SilentlyContinue }
+]]
+    cmd = { shell_bin, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script }
+  else
+    local sh_script = [[
+set -euo pipefail
+mkdir -p "$MINIMAL_TARGET_CFG"
+if [ "${MINIMAL_IS_BUNDLE:-0}" != "1" ] && [ -d "$MINIMAL_REPO_DIR/.git" ] && command -v git >/dev/null 2>&1; then
+  git -C "$MINIMAL_REPO_DIR" fetch --depth 1 origin main --quiet
+  git -C "$MINIMAL_REPO_DIR" reset --hard origin/main --quiet
+  cp -rf "$MINIMAL_REPO_DIR/config/." "$MINIMAL_TARGET_CFG/"
+  if [ -d "$MINIMAL_REPO_DIR/assets" ] && [ -n "${MINIMAL_ASSETS_DIR:-}" ]; then
+    mkdir -p "$MINIMAL_ASSETS_DIR"
+    cp -rf "$MINIMAL_REPO_DIR/assets/." "$MINIMAL_ASSETS_DIR/"
+  fi
+else
+  TMP="$(mktemp -d)"
+  trap 'rm -rf "$TMP"' EXIT
+  curl -fsSL "https://github.com/utkarshIsAProgrammer/minimal/archive/refs/heads/main.tar.gz" -o "$TMP/main.tar.gz"
+  mkdir -p "$TMP/src"
+  tar -xzf "$TMP/main.tar.gz" -C "$TMP/src" --strip-components=1
+  [ -f "$TMP/src/config/init.lua" ] || exit 1
+  cp -rf "$TMP/src/config/." "$MINIMAL_TARGET_CFG/"
+  if [ -d "$TMP/src/assets" ] && [ -n "${MINIMAL_ASSETS_DIR:-}" ]; then
+    mkdir -p "$MINIMAL_ASSETS_DIR"
+    cp -rf "$TMP/src/assets/." "$MINIMAL_ASSETS_DIR/"
+  fi
+fi
+if command -v git >/dev/null 2>&1 && [ -d "$MINIMAL_SITE_DIR/pack/plugins/opt" ]; then
+  for d in "$MINIMAL_SITE_DIR/pack/plugins/opt"/*; do
+    [ -d "$d/.git" ] && git -C "$d" pull --ff-only --quiet 2>/dev/null &
+  done
+  wait
+fi
+[ -n "${MINIMAL_LUAC_DIR:-}" ] && rm -rf "$MINIMAL_LUAC_DIR"
+]]
+    cmd = { "bash", "-c", sh_script }
+  end
+
+  local err_lines = {}
+  vim.fn.jobstart(cmd, {
+    env = env_vars,
+    stderr_buffered = true,
+    on_stderr = function(_, data)
+      if data then
+        for _, line in ipairs(data) do
+          if line ~= "" then table.insert(err_lines, line) end
+        end
+      end
+    end,
     on_exit = function(_, code)
       vim.schedule(function()
+        _G._minimal_updating = false
         if code == 0 then
-          vim.notify("Updated. Restart Minimal to apply.", vim.log.levels.INFO)
+          vim.notify("Minimal updated from main (config + plugins synced). Restart Minimal to apply.", vim.log.levels.INFO)
         else
-          vim.notify("Update failed (exit " .. code .. ")", vim.log.levels.ERROR)
+          local detail = (#err_lines > 0) and (": " .. table.concat(err_lines, " | ")) or ""
+          vim.notify("MinimalUpdate failed (exit " .. code .. ")" .. detail, vim.log.levels.ERROR)
         end
       end)
     end,
   })
 end
-vim.api.nvim_create_user_command("MinimalUpdate", function() _G.run_minimal_update() end, {})
+vim.api.nvim_create_user_command("MinimalUpdate", function() _G.run_minimal_update() end, { desc = "Update Minimal config and plugins from GitHub" })
 
 -- Bookmarks / pinned files
 _G.minimal_bookmarks = _G.minimal_bookmarks or {}

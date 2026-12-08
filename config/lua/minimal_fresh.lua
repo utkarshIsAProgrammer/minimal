@@ -1017,6 +1017,8 @@ local function build_command_list()
     { name = "Snippet: Picker", hint = "Leader+sp", run = function() if _G.snippet_picker then _G.snippet_picker() end end },
     { name = "Snippet: Edit", hint = "Leader+se", run = function() if _G.snippet_edit then _G.snippet_edit() end end },
     { name = "Onboarding: Tooling Detection", hint = "Leader+on", run = function() if _G.minimal_onboard then _G.minimal_onboard() end end },
+    { name = "Minimal: Update Config & Plugins", hint = ":MinimalUpdate", run = function() if _G.run_minimal_update then _G.run_minimal_update() end end },
+    { name = "Minimal: Check Health", hint = ":MinimalCheck", run = function() if _G.run_minimal_check then _G.run_minimal_check() end end },
     { name = "Workspace: Add Folder", hint = "Leader+wa", run = function() if _G.workspace_add then _G.workspace_add() end end },
     { name = "Workspace: Switch Root", hint = "Leader+ws", run = function() if _G.workspace_switch then _G.workspace_switch() end end },
     { name = "Workspace: List Folders", hint = "Leader+wl", run = function() if _G.workspace_list then _G.workspace_list() end end },
