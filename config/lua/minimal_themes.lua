@@ -309,20 +309,6 @@ function ThemeEngine.apply_theme(theme_id)
   vim.api.nvim_set_hl(0, "MinimalHomeHeader", { fg = fn_fg, bold = true })
   vim.api.nvim_set_hl(0, "MinimalHomeRecent", { fg = fn_fg })
   vim.api.nvim_set_hl(0, "MinimalHomeArrow", { fg = fn_fg, bold = true })
-  vim.api.nvim_set_hl(0, "MinimalHomeStreakMeta", { fg = kw_fg, bold = true })
-  if is_light then
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak0", { fg = "#dfe3e8" })
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak1", { fg = "#9be9a8" })
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak2", { fg = "#40c463" })
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak3", { fg = "#30a14e" })
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak4", { fg = "#216e39" })
-  else
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak0", { fg = "#1e2430" })
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak1", { fg = "#0e4429" })
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak2", { fg = "#006d32" })
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak3", { fg = "#26a641" })
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak4", { fg = "#39d353" })
-  end
 
   -- Multi-Cursor & Menu Picker Highlights
   vim.api.nvim_set_hl(0, "MultipleCursorsCursor", { bg = fn_fg, fg = norm_bg, bold = true })
