@@ -1459,8 +1459,44 @@ local surround_pairs = {
   [">"] = { "<", ">" },
 }
 
+local function is_active_snippet_placeholder_selection()
+  local m = vim.api.nvim_get_mode().mode
+  if m ~= "s" and m ~= "S" and m ~= "\19" then return false end
+  if vim.snippet and vim.snippet.active and vim.snippet.active() then
+    return true
+  end
+  local ls = package.loaded["luasnip"]
+  if not ls or not (ls.session and ls.session.current_nodes) then return false end
+  local buf = vim.api.nvim_get_current_buf()
+  local node = ls.session.current_nodes[buf]
+  if not node or not node.mark or not node.mark.pos_begin_end then return false end
+  local ok, b, e = pcall(function() return node.mark:pos_begin_end() end)
+  if not ok or not b or not e then return false end
+  local v = vim.fn.getpos("v")
+  local c = vim.fn.getpos(".")
+  local vr, vc = v[2] - 1, v[3] - 1
+  local cr, cc = c[2] - 1, c[3] - 1
+  local sr, sc, er, ec
+  if vr < cr or (vr == cr and vc <= cc) then
+    sr, sc, er, ec = vr, vc, cr, cc
+  else
+    sr, sc, er, ec = cr, cc, vr, vc
+  end
+  return sr == b[1] and sc == b[2] and er == e[1] and (ec == e[2] or ec + 1 == e[2])
+end
+
 for key, pair in pairs(surround_pairs) do
   map({ "s", "x" }, key, function()
+    local m = vim.api.nvim_get_mode().mode
+    local in_select = (m == "s" or m == "S" or m == "\19")
+    if is_active_snippet_placeholder_selection() or (in_select and _G.minimal_prefs and _G.minimal_prefs.surroundSelection == false) then
+      -- Replace active snippet placeholders (e.g. gopls `name string`) instead of wrapping them in quotes/brackets.
+      -- Queue key BEFORE typeahead with remap ("mi") so autopairs runs, then prepend noremap delete-select ("ni").
+      local replace_keys = vim.api.nvim_replace_termcodes('<C-g>"_c', true, false, true)
+      vim.api.nvim_feedkeys(key, "mi", false)
+      vim.api.nvim_feedkeys(replace_keys, "ni", false)
+      return
+    end
     if _G.minimal_prefs and _G.minimal_prefs.surroundSelection == false then
       local fallback = key
       vim.api.nvim_feedkeys(fallback, "ni", false)
