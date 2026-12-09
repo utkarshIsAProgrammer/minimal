@@ -52,22 +52,9 @@ _minimal_nvim_bin() {
 }
 
 _minimal_last_exit=0
-_minimal_hist_prev="${HISTCMD:-0}"
-_minimal_gap_ready=0
 
 _minimal_prompt_sync() {
   _minimal_last_exit=$?
-  local cur="${HISTCMD:-0}"
-  if [ "${_minimal_gap_ready:-0}" -eq 1 ] && [ "$cur" != "$_minimal_hist_prev" ]; then
-    local last
-    last="$(HISTTIMEFORMAT='' history 1 2>/dev/null)"
-    case "$last" in
-      *" clear"|*" clear "*|*" reset"|*" reset "*) ;;
-      *) printf '\n' ;;
-    esac
-  fi
-  _minimal_hist_prev="$cur"
-  _minimal_gap_ready=1
   if [ -n "$NVIM" ]; then
     local nbin
     nbin="$(_minimal_nvim_bin)"

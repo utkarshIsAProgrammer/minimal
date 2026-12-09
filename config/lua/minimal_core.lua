@@ -649,14 +649,30 @@ _G.minimal_indent_foldexpr = function(lnum)
   return math.min(eff_nonblank_fold_level(prev_nb, sw, max_nest), eff_nonblank_fold_level(next_nb, sw, max_nest))
 end
 
+---Return true only when running `normal! z*` cannot corrupt an active selection or completion menu.
+local function is_safe_for_fold_normal()
+  if vim.g.minimal_mc_active then return false end
+  local mode = vim.api.nvim_get_mode().mode
+  if mode ~= "n" and mode ~= "i" then return false end
+  if vim.fn.pumvisible() == 1 then return false end
+  if package.loaded["cmp"] then
+    local ok_cmp, cmp = pcall(require, "cmp")
+    if ok_cmp and cmp and cmp.visible and cmp.visible() then
+      return false
+    end
+  end
+  return true
+end
+
 -- Clean left-side fold gutter: keeps original left arrow placement + spacing without Neovim's 2/23 fold numbers
 _G.minimal_fold_click = function(minwid, _clicks, _button, _mods)
+  if not is_safe_for_fold_normal() then return end
   local pos = vim.fn.getmousepos()
   local win = (pos and pos.winid ~= 0 and vim.api.nvim_win_is_valid(pos.winid)) and pos.winid or vim.api.nvim_get_current_win()
   local lnum = (minwid and minwid > 0) and minwid or (pos and pos.line or 0)
   if lnum <= 0 or not win or not vim.api.nvim_win_is_valid(win) then return end
   vim.api.nvim_win_call(win, function()
-    if vim.fn.foldlevel(lnum) > 0 then
+    if is_safe_for_fold_normal() and vim.fn.foldlevel(lnum) > 0 then
       pcall(vim.cmd, string.format("silent! %dnormal! za", lnum))
     end
   end)
@@ -886,10 +902,11 @@ _G.safe_autocmd("BufReadPost", {
       for _, w in ipairs(vim.fn.win_findbuf(bufnr)) do
         if vim.api.nvim_win_is_valid(w) then
           _G.sync_window_editor_options(w)
-          local mode = vim.api.nvim_get_mode().mode
-          if (mode == "n" or mode == "i") and vim.fn.pumvisible() == 0 and vim.wo[w].foldenable and vim.wo[w].foldmethod == "expr" then
+          if is_safe_for_fold_normal() and vim.wo[w].foldenable and vim.wo[w].foldmethod == "expr" then
             pcall(vim.api.nvim_win_call, w, function()
-              vim.cmd("silent! normal! zx")
+              if is_safe_for_fold_normal() then
+                vim.cmd("silent! normal! zx")
+              end
             end)
           end
           restore_fold_view(w, bufnr)
@@ -959,14 +976,17 @@ local function refresh_folds_preserving_closed(win, explicit_closed)
   if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
   -- Never run `normal! zx` while selecting text (Select/Visual mode) or while a completion menu is open:
   -- in Select mode (`s`/`S`/`\19`), `normal! zx` deletes the selection and types "zx" into the buffer.
-  local mode = vim.api.nvim_get_mode().mode
-  if (mode ~= "n" and mode ~= "i") or vim.fn.pumvisible() == 1 then
+  if not is_safe_for_fold_normal() then
     _fold_pending_after_select[win] = true
     return
   end
   _fold_pending_after_select[win] = nil
   local closed = explicit_closed or _G.capture_closed_folds(win)
   vim.api.nvim_win_call(win, function()
+    if not is_safe_for_fold_normal() then
+      _fold_pending_after_select[win] = true
+      return
+    end
     local view = vim.fn.winsaveview()
     vim.wo[win].foldmethod = "expr"
     pcall(vim.cmd, "silent! normal! zx")
@@ -986,8 +1006,7 @@ _G.safe_autocmd("ModeChanged", {
   pattern = "*:[ni]*",
   callback = function()
     if next(_fold_pending_after_select) == nil then return end
-    local m = vim.api.nvim_get_mode().mode
-    if (m ~= "n" and m ~= "i") or vim.fn.pumvisible() == 1 then return end
+    if not is_safe_for_fold_normal() then return end
     local pending = _fold_pending_after_select
     _fold_pending_after_select = {}
     for w, _ in pairs(pending) do
@@ -3243,7 +3262,7 @@ vim.api.nvim_create_autocmd("BufReadPost", {
       local mark = vim.api.nvim_buf_get_mark(b, '"')
       if mark and mark[1] > 0 and mark[1] <= vim.api.nvim_buf_line_count(b) then
         pcall(vim.api.nvim_win_set_cursor, 0, { mark[1], mark[2] })
-        if vim.fn.foldclosed(mark[1]) == -1 then
+        if is_safe_for_fold_normal() and vim.fn.foldclosed(mark[1]) == -1 then
           pcall(vim.cmd, "normal! zv")
         end
       end
