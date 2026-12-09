@@ -30,7 +30,8 @@
 | Join lines | `Ctrl+J` |
 | Toggle case | `Ctrl+K Ctrl+U` (upper) / `Ctrl+K Ctrl+L` (lower) |
 | Add cursor above/below | `Ctrl+Alt+Up` / `Ctrl+Alt+Down` |
-| Column (box) selection | `Shift+Alt+Drag` or `Ctrl+Shift+Alt+Arrows` |
+| Add or remove cursor | `Alt+Click` |
+| Column (box) selection | `Ctrl+Shift+B` or `Shift+Alt+Drag` |
 | Smart select expand/shrink | `Shift+Alt+Right` / `Shift+Alt+Left` |
 
 ---
@@ -53,20 +54,21 @@
 
 | Action | Shortcut |
 |---|---|
-| Quick open file | `Ctrl+P` |
+| Quick open / Shortcuts | `Ctrl+P` |
+| Open file / exact path | `Ctrl+O` / `:OpenPath` |
 | Command palette | `Ctrl+Shift+P` |
 | Go to line | `Ctrl+G` |
 | Find in file | `Ctrl+F` |
 | Find & replace | `Ctrl+H` |
-| Go to definition | `F12` / `gd` |
+| Go to definition (all languages & stdlib) | `Ctrl+Click` / `F12` / `gd` |
 | Peek definition | `Alt+F12` |
 | Go to references | `Shift+F12` / `gr` |
 | Go to implementation | `Ctrl+F12` |
 | Go to type definition | `Ctrl+K Ctrl+F12` (custom) |
 | Rename symbol | `F2` |
-| Quick fix / code action | `Ctrl+.` |
-| Hover documentation | `Ctrl+K Ctrl+I` |
-| Go back / forward | `Alt+Left` / `Alt+Right` |
+| Quick fix / code action | `Ctrl+.` / `Alt+Enter` |
+| Hover documentation | `Alt+H` / `Ctrl+K Ctrl+I` |
+| Jump back | `Alt+-` |
 | Go to symbol in file | `Ctrl+Shift+O` |
 | Go to symbol in workspace | `Ctrl+T` |
 | Next/prev error | `F8` / `Shift+F8` |
@@ -87,7 +89,9 @@
 | Source control (Git) | `Ctrl+Shift+G` |
 | Debug panel | `Ctrl+Shift+D` |
 | Extensions | `Ctrl+Shift+X` |
+| Open folder / switch drives | `Ctrl+K Ctrl+O` |
 | Problems panel | `Ctrl+Shift+M` |
+| Cycle inline diagnostic style | `:CycleInlineDiagnosticStyle` |
 | Output panel | `Ctrl+Shift+U` |
 | Toggle maximized panel | `Ctrl+K Ctrl+M` |
 | Focus editor | `Ctrl+1` |
@@ -163,12 +167,14 @@
 
 | Action | Shortcut |
 |---|---|
-| Insert snippet | `Tab` (in snippet context) |
+| Accept suggestion / expand snippet | `Tab` |
 | List snippets | `<leader>sn` / `:Snippets` |
 | New snippet | `<leader>sp` / `:SnippetNew` |
 | Edit snippet | `<leader>se` / `:SnippetEdit` |
 | Next tab-stop | `Tab` |
 | Prev tab-stop | `Shift+Tab` |
+
+> Typing quotes or brackets (`"`, `'`, `` ` ``, `(`, `[`, `{`) on an active snippet placeholder replaces the placeholder instead of surrounding it.
 
 ---
 
@@ -271,5 +277,3 @@ Example: `<leader>kk` = Space, then k, then k.
 ---
 
 *Last updated: December 2026. For the live, searchable list, press `Ctrl+P` → "Shortcuts".*
-EOF
-echo done

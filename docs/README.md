@@ -77,6 +77,9 @@ bash packaging/build-appimage.sh 0.1.0
 - Onboarding: `:Onboard` detects LSPs/formatters.
 - Crash recovery: auto restore on next launch.
 - Lazy plugins: curated plugins live in `opt/`, loaded only when needed (LSP, completion, git signs, DAP, etc. on demand).
+- Multiline diagnostics & styles: full wrapped `virtual_lines` column arrows by default (`:CycleInlineDiagnosticStyle` or `Ctrl+,` → Intelligence).
+- Cross-language Go to Definition: `Ctrl+Click` / `F12` jumps into project symbols and stdlib sources (Go, Rust, Python, C/C++, JS/TS, Java `jdt://`).
+- Deleted workspace recovery: safely falls back to the nearest surviving parent directory (`~`) with recovery prompts instead of failing `cwd` calls.
 
 ## Commands (selection)
 
@@ -91,7 +94,9 @@ bash packaging/build-appimage.sh 0.1.0
 | `:KeybindingsEditor` | Editable keybindings |
 | `:ThemePicker` | Theme picker |
 | `:GitPanel` | Git panel |
-| `:Problems` | Diagnostics list |
+| `:Problems` | Diagnostics list (multiline wrapped) |
+| `:CycleInlineDiagnosticStyle` | Cycle inline diagnostic style (Arrows / Inline) |
+| `:OpenPath` | Open exact path, drive (`C:`/`D:`), `file://`, or UNC path |
 | `:RunNearestTest` | Run nearest test |
 | `:SnippetNew` / `:Snippets` | Snippet manager |
 | `:WorkspaceAdd` / `:WorkspaceList` | Multi-root workspaces |

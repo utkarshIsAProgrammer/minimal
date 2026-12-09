@@ -10,8 +10,8 @@
 | Ctrl+F | Ctrl+F | Find |
 | Ctrl+H | Ctrl+H | Find & replace |
 | Ctrl+G | Ctrl+G | Go to line |
-| F12 | F12 / gd | Go to definition |
-| Shift+F12 | gr | Find references |
+| Ctrl+Click / F12 | Ctrl+Click / F12 / gd | Go to definition (all languages & stdlib) |
+| Shift+F12 | Shift+F12 / gr | Find references |
 | F2 | F2 | Rename symbol |
 | Ctrl+. | Ctrl+. | Quick fix / code actions |
 | Ctrl+Shift+F | Ctrl+Shift+F | Search across files |
@@ -28,6 +28,7 @@
 | Ctrl+Shift+Tab | Ctrl+Shift+Tab | Prev tab |
 | Alt+Up/Down | Alt+Up/Down | Move line |
 | Shift+Alt+Up/Down | Shift+Alt+Up/Down | Copy line |
+| Alt+Click | Alt+Click | Add / remove cursor |
 | Ctrl+D | Ctrl+D | Add selection to next match |
 | Ctrl+Shift+L | Ctrl+Shift+L | Select all occurrences |
 | Ctrl+/ | Ctrl+/ | Toggle comment |

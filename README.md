@@ -233,9 +233,9 @@ irm https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/uninstal
 | **Project Search &amp; Replace** | `Ctrl+Shift+F` | Ripgrep search with live file preview &amp; modal replace |
 | **Problems / Quick Git** | `Ctrl+Shift+M` / `Ctrl+Shift+G` | Workspace diagnostics &amp; git status/hunk actions |
 | **Terminal Drawer &amp; Tabs** | <code>Ctrl+&#96;</code> / `Ctrl+J` / `Alt+N T` | Toggle terminal drawer, open new tab (`Ctrl+PgUp`/`PgDn` to switch), `minimal file` forwarding |
-| **Multi-Cursor &amp; Column Select** | `Ctrl+D` / `Alt+Shift+Arrows` | Add occurrences (`Ctrl+Shift+L` for all) or rectangular block selection |
+| **Multi-Cursor &amp; Column Select** | `Ctrl+D` / `Alt+Click` / `Ctrl+Shift+B` | Add occurrences (`Ctrl+Shift+L` for all), click-add cursors, or rectangular block selection |
 | **Smart Folding** | `Ctrl+Shift+[` / `]` or `za` / `zM` / `zR` | 2+ line indent &amp; Treesitter folds across all modes |
-| **LSP, Debug &amp; Tests** | `F12` / `F2` / `:RunNearestTest` | Go-to-def, rename, `Ctrl+.` quick fixes, `:Onboard`, `.vscode/launch.json` DAP |
+| **LSP, Debug &amp; Tests** | `Ctrl+Click` / `F12` / `F2` | Cross-language Go-to-def (incl. stdlib), multiline diagnostics (`:CycleInlineDiagnosticStyle`), rename, `Ctrl+.`, DAP |
 | **Markdown Studio** | `Ctrl+K Ctrl+V` / `:MdPreview` | Live Markdown preview, outline (`Alt+M`), checkbox toggle (`Alt+X`) &amp; table alignment |
 | **Settings, Themes &amp; Keybinds** | `Ctrl+,` / `Ctrl+K Ctrl+T` / `\kk` | Searchable Settings UI, 13 Color Themes, live Keybindings Editor (`:KeybindingsEditor`) |
 | **Toggle Modal Vim** | `Alt+;` | Switch smoothly between Insert-first &amp; Modal Vim anytime |
