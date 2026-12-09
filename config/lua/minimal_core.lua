@@ -527,7 +527,6 @@ _G.minimal_default_prefs = {
   smoothMotionStrength = "flowing", -- "subtle" | "flowing" | "instant"
   reducedMotion = false,
   screenReaderMode = false,
-  cursorVfxMode = "",
   disableAltShortcuts = false,
   oledBlack = false,
   instantPickerScroll = true,
@@ -677,11 +676,12 @@ _G.minimal_statuscolumn = function()
 
   local fold_cell = " "
   if virt == 0 and vim.wo.foldenable then
-    if vim.fn.foldclosed(lnum) == lnum then
-      fold_cell = string.format("%%%d@v:lua._G.minimal_fold_click@%%#FoldColumn#▶%%*%%T", lnum)
-    else
-      local lvl = vim.fn.foldlevel(lnum)
-      if lvl > 0 then
+    -- Check foldlevel first so non-folded lines (lvl == 0) skip foldclosed() and prev-line FFI lookups.
+    local lvl = vim.fn.foldlevel(lnum)
+    if lvl > 0 then
+      if vim.fn.foldclosed(lnum) == lnum then
+        fold_cell = string.format("%%%d@v:lua._G.minimal_fold_click@%%#FoldColumn#▶%%*%%T", lnum)
+      else
         local prev = (lnum > 1) and vim.fn.foldlevel(lnum - 1) or 0
         if lvl > prev then
           fold_cell = string.format("%%%d@v:lua._G.minimal_fold_click@%%#FoldColumn#▼%%*%%T", lnum)
@@ -999,6 +999,17 @@ _G.safe_autocmd("ModeChanged", {
 })
 
 local _fold_refresh_timers = {}
+local _mc_fold_dirty = {}
+_G.flush_mc_fold_refresh = function(buf)
+  local target = buf or vim.api.nvim_get_current_buf()
+  if not _mc_fold_dirty[target] then return end
+  _mc_fold_dirty[target] = nil
+  if not vim.api.nvim_buf_is_valid(target) then return end
+  for _, w in ipairs(vim.fn.win_findbuf(target)) do
+    refresh_folds_preserving_closed(w)
+  end
+end
+
 _G.safe_autocmd({ "TextChanged", "TextChangedI", "InsertLeave", "BufWritePost" }, {
   pattern = "*",
   callback = function(args)
@@ -1006,6 +1017,11 @@ _G.safe_autocmd({ "TextChanged", "TextChangedI", "InsertLeave", "BufWritePost" }
     if p.foldEnabled ~= true or tostring(p.foldColumn or "0") == "0" then return end
     local buf = args.buf
     if not buf or not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" or vim.b[buf].minimal_large_file then return end
+    -- Defer fold recomputation while multi-cursor edits fire TextChangedI per virtual cursor.
+    if vim.g.minimal_mc_active then
+      _mc_fold_dirty[buf] = true
+      return
+    end
     if _fold_refresh_timers[buf] then
       pcall(function() _fold_refresh_timers[buf]:stop(); _fold_refresh_timers[buf]:close() end)
       _fold_refresh_timers[buf] = nil
@@ -1039,43 +1055,102 @@ _G.safe_autocmd("OptionSet", {
   end,
 })
 
+local _diag_win_metrics = {}
+local _diag_wrap_cache = {}
+local _diag_wrap_count = 0
+local _diag_inline_cache = {}
+local _diag_inline_count = 0
+
+local function reset_diagnostic_caches(buf)
+  _diag_win_metrics = {}
+  if buf then
+    _diag_wrap_cache[buf] = nil
+  else
+    _diag_wrap_cache = {}
+    _diag_wrap_count = 0
+    _diag_inline_cache = {}
+    _diag_inline_count = 0
+  end
+end
+
+_G.safe_autocmd({ "WinResized", "VimResized", "BufWinEnter" }, {
+  pattern = "*",
+  callback = function()
+    _diag_win_metrics = {}
+  end,
+})
+
+_G.safe_autocmd("DiagnosticChanged", {
+  pattern = "*",
+  callback = function(args)
+    if args and args.buf then
+      _diag_wrap_cache[args.buf] = nil
+    end
+  end,
+})
+
+local function get_diag_win_metrics(bufnr)
+  local win = vim.api.nvim_get_current_win()
+  if not (win and vim.api.nvim_win_is_valid(win) and (not bufnr or vim.api.nvim_win_get_buf(win) == bufnr)) then
+    local wins = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and vim.fn.win_findbuf(bufnr) or {}
+    win = (wins and wins[1] and vim.api.nvim_win_is_valid(wins[1])) and wins[1] or nil
+  end
+  if not (win and vim.api.nvim_win_is_valid(win)) then return nil end
+  local cached = _diag_win_metrics[win]
+  if cached then return cached end
+
+  local wb = vim.api.nvim_win_get_buf(win)
+  local wcfg = vim.api.nvim_win_get_config(win)
+  if wcfg.relative ~= "" or vim.bo[wb].filetype == "NvimTree" then
+    return nil
+  end
+  local win_w = vim.api.nvim_win_get_width(win)
+  local info = vim.fn.getwininfo(win)[1]
+  local textoff = (info and info.textoff) or 4
+  cached = { win = win, win_w = win_w, textoff = textoff }
+  _diag_win_metrics[win] = cached
+  return cached
+end
+
 local function wrap_diagnostic_lines(diag)
-  local raw = tostring((diag and diag.message) or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
-  local msg = vim.trim(raw)
-  if msg == "" then
+  local raw_in = (diag and diag.message) or ""
+  if raw_in == "" then
     return diag and diag.code and tostring(diag.code) or ""
   end
 
   local max_w = 78
+  local bufnr = diag and diag.bufnr
   pcall(function()
-    local bufnr = diag and diag.bufnr
-    local win = vim.api.nvim_get_current_win()
-    if not (win and vim.api.nvim_win_is_valid(win) and (not bufnr or vim.api.nvim_win_get_buf(win) == bufnr)) then
-      local wins = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and vim.fn.win_findbuf(bufnr) or {}
-      win = (wins and wins[1] and vim.api.nvim_win_is_valid(wins[1])) and wins[1] or nil
-    end
-    if win and vim.api.nvim_win_is_valid(win) then
-      local wb = vim.api.nvim_win_get_buf(win)
-      local wcfg = vim.api.nvim_win_get_config(win)
-      if wcfg.relative ~= "" or vim.bo[wb].filetype == "NvimTree" then
-        win = nil
-      end
-    end
-    if win then
-      local win_w = vim.api.nvim_win_get_width(win)
-      local info = vim.fn.getwininfo(win)[1]
-      local textoff = (info and info.textoff) or 4
+    local m = get_diag_win_metrics(bufnr)
+    if m then
       local col_indent = 0
       if bufnr and vim.api.nvim_buf_is_valid(bufnr) and type(diag.lnum) == "number" and diag.lnum >= 0 then
         local line = vim.api.nvim_buf_get_lines(bufnr, diag.lnum, diag.lnum + 1, false)[1] or ""
         local col = math.max(0, tonumber(diag.col) or 0)
-        col_indent = vim.fn.strdisplaywidth(line:sub(1, col))
+        if col > 0 then
+          col_indent = vim.fn.strdisplaywidth(line:sub(1, col))
+        end
       end
       -- "└──── " uses 6 cells; keep 2 cells of right margin
-      local avail = win_w - textoff - col_indent - 8
+      local avail = m.win_w - m.textoff - col_indent - 8
       max_w = math.max(40, math.min(92, avail))
     end
   end)
+
+  if bufnr then
+    local bcache = _diag_wrap_cache[bufnr]
+    if bcache then
+      local ckey = string.format("%d:%d:%d:%s", tonumber(diag.lnum) or 0, tonumber(diag.col) or 0, max_w, tostring(raw_in))
+      local hit = bcache[ckey]
+      if hit ~= nil then return hit end
+    end
+  end
+
+  local raw = tostring(raw_in):gsub("\r\n", "\n"):gsub("\r", "\n")
+  local msg = vim.trim(raw)
+  if msg == "" then
+    return diag and diag.code and tostring(diag.code) or ""
+  end
 
   local out = {}
   for line in (msg .. "\n"):gmatch("([^\n]*)\n") do
@@ -1114,20 +1189,43 @@ local function wrap_diagnostic_lines(diag)
       end
     end
   end
-  if #out == 0 then return msg end
-  return table.concat(out, "\n")
+  local result = (#out == 0) and msg or table.concat(out, "\n")
+  if bufnr then
+    if _diag_wrap_count >= 512 then
+      _diag_wrap_cache = {}
+      _diag_wrap_count = 0
+    end
+    _diag_wrap_cache[bufnr] = _diag_wrap_cache[bufnr] or {}
+    local ckey = string.format("%d:%d:%d:%s", tonumber(diag.lnum) or 0, tonumber(diag.col) or 0, max_w, tostring(raw_in))
+    _diag_wrap_cache[bufnr][ckey] = result
+    _diag_wrap_count = _diag_wrap_count + 1
+  end
+  return result
 end
 
 local function format_inline_diagnostic(diag)
-  local raw = tostring((diag and diag.message) or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
-  local msg = vim.trim(raw)
-  if msg == "" then
+  local raw_in = (diag and diag.message) or ""
+  if raw_in == "" then
     return diag and diag.code and tostring(diag.code) or ""
   end
-  return (msg:gsub("%s*\n%s*", " · "):gsub("[ \t]+", " "))
+  local hit = _diag_inline_cache[raw_in]
+  if hit ~= nil then return hit end
+
+  local raw = tostring(raw_in):gsub("\r\n", "\n"):gsub("\r", "\n")
+  local msg = vim.trim(raw)
+  local res = (msg == "") and (diag and diag.code and tostring(diag.code) or "")
+    or (msg:gsub("%s*\n%s*", " · "):gsub("[ \t]+", " "))
+  if _diag_inline_count >= 512 then
+    _diag_inline_cache = {}
+    _diag_inline_count = 0
+  end
+  _diag_inline_cache[raw_in] = res
+  _diag_inline_count = _diag_inline_count + 1
+  return res
 end
 
 _G.apply_minimal_diagnostic_config = function()
+  reset_diagnostic_caches()
   local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
   local sev = vim.diagnostic.severity.WARN
   if p.diagnosticLevel == "error" then
@@ -1335,18 +1433,6 @@ _G.apply_minimal_prefs = function(opts)
       if not is_win or op < 0.999 then
         vim.g.neovide_opacity = op
       end
-      local smooth = (p.cursorSmoothness or "flowing")
-      if smooth == "instant" then
-        vim.g.neovide_cursor_animation_length = 0
-        vim.g.neovide_cursor_trail_size = 0
-      elseif smooth == "subtle" then
-        vim.g.neovide_cursor_animation_length = 0.06
-        vim.g.neovide_cursor_trail_size = 0.2
-      else
-        vim.g.neovide_cursor_animation_length = 0.12
-        vim.g.neovide_cursor_trail_size = 0.35
-      end
-      vim.g.neovide_cursor_vfx_mode = (p.cursorTrail == false) and "" or (p.cursorVfxMode or "")
       if p.fontLigatures == false then
         vim.g.neovide_font_features = {}
       else
@@ -2593,7 +2679,8 @@ _G.apply_neovide_instant_settings = function()
   if not vim.g.neovide then return end
   local p = _G.minimal_prefs or {}
   local strength = p.smoothMotionStrength or "flowing"
-  if p.reducedMotion == true or p.smoothMotion == false or strength == "instant" then
+  local cursor_smooth = p.cursorSmoothness or strength
+  if p.reducedMotion == true or p.smoothMotion == false or (strength == "instant" and cursor_smooth == "instant") then
     vim.g.neovide_cursor_animation_length = 0
     vim.g.neovide_cursor_short_animation_length = 0
     vim.g.neovide_cursor_trail_size = 0
@@ -2605,18 +2692,35 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_position_animation_length = 0
     vim.g.neovide_hide_mouse_when_typing = false
   else
-    local subtle = (strength == "subtle")
-    vim.g.neovide_cursor_animation_length = subtle and 0.06 or 0.12
-    vim.g.neovide_cursor_short_animation_length = subtle and 0.04 or 0.08
-    vim.g.neovide_cursor_trail_size = subtle and 3 or 6
-    vim.g.neovide_cursor_vfx_mode = (p.cursorVfxMode or "")
+    -- Keep trail size in Neovide's [0.0, 1.0] range and animation times crisp so arrow holds never lag.
+    if cursor_smooth == "instant" then
+      vim.g.neovide_cursor_animation_length = 0
+      vim.g.neovide_cursor_short_animation_length = 0
+      vim.g.neovide_cursor_trail_size = 0
+      vim.g.neovide_cursor_animate_in_insert_mode = false
+      vim.g.neovide_cursor_animate_command_line = false
+    else
+      local c_subtle = (cursor_smooth == "subtle")
+      vim.g.neovide_cursor_animation_length = c_subtle and 0.035 or 0.065
+      vim.g.neovide_cursor_short_animation_length = c_subtle and 0.018 or 0.03
+      vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.14 or 0.28)
+      vim.g.neovide_cursor_animate_in_insert_mode = true
+      vim.g.neovide_cursor_animate_command_line = true
+    end
+    vim.g.neovide_cursor_vfx_mode = (p.cursorTrail == false) and "" or (p.cursorVfxMode or "")
     vim.g.neovide_cursor_antialiasing = true
     vim.g.neovide_cursor_smooth_blink = true
-    vim.g.neovide_cursor_animate_in_insert_mode = true
-    vim.g.neovide_cursor_animate_command_line = true
-    vim.g.neovide_scroll_animation_length = subtle and 0.09 or 0.18
-    vim.g.neovide_scroll_animation_far_lines = subtle and 30 or (is_win and 30 or 9999)
-    vim.g.neovide_position_animation_length = is_win and 0 or (subtle and 0.08 or 0.15)
+
+    if strength == "instant" then
+      vim.g.neovide_scroll_animation_length = 0
+      vim.g.neovide_scroll_animation_far_lines = 0
+      vim.g.neovide_position_animation_length = 0
+    else
+      local s_subtle = (strength == "subtle")
+      vim.g.neovide_scroll_animation_length = s_subtle and 0.06 or 0.11
+      vim.g.neovide_scroll_animation_far_lines = s_subtle and 24 or (is_win and 30 or 9999)
+      vim.g.neovide_position_animation_length = is_win and 0 or (s_subtle and 0.04 or 0.08)
+    end
     vim.g.neovide_hide_mouse_when_typing = false
   end
 end

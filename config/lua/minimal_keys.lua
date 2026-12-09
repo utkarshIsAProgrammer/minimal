@@ -429,6 +429,48 @@ local function mc_visual_paste()
   end
 end
 
+local function mc_set_fast_ui(active, buf)
+  if active then
+    if package.loaded["cmp"] then
+      local ok_c, cmp_mod = pcall(require, "cmp")
+      if ok_c and cmp_mod.visible and cmp_mod.visible() then
+        pcall(cmp_mod.abort)
+      end
+    end
+    -- Collapse heavy multiline virtual_lines & pause inlay hints while moving multiple cursors
+    -- so arrow navigation and multi-cursor extmark updates never lag or jump line heights.
+    local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+    if p.inline_diagnostics ~= false and (p.inlineDiagnosticStyle == "virtual_lines" or p.inlineDiagnosticStyle == "current_line" or not p.inlineDiagnosticStyle) then
+      pcall(vim.diagnostic.config, {
+        virtual_lines = false,
+        virtual_text = { prefix = " · ", spacing = 3, current_line = true },
+      })
+    end
+    if p.inlayHints == true and vim.lsp and vim.lsp.inlay_hint then
+      pcall(vim.lsp.inlay_hint.enable, false)
+    end
+    if vim.g.neovide then
+      vim.g.neovide_cursor_trail_size = 0
+      vim.g.neovide_cursor_animation_length = 0.015
+      vim.g.neovide_cursor_short_animation_length = 0
+    end
+  else
+    if _G.apply_minimal_diagnostic_config then
+      pcall(_G.apply_minimal_diagnostic_config)
+    end
+    local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+    if p.inlayHints == true and vim.lsp and vim.lsp.inlay_hint then
+      pcall(vim.lsp.inlay_hint.enable, true)
+    end
+    if _G.apply_neovide_instant_settings then
+      pcall(_G.apply_neovide_instant_settings)
+    end
+    if _G.flush_mc_fold_refresh then
+      pcall(_G.flush_mc_fold_refresh, buf)
+    end
+  end
+end
+
 local function ensure_multicursor()
   if mc_configured then return end
   mc_configured = true
@@ -487,11 +529,13 @@ local function ensure_multicursor()
         vim.g.minimal_mc_active = true
         vim.opt.selection = "inclusive"
         set_autopairs_enabled(false)
+        mc_set_fast_ui(true)
       end,
       post_hook = function()
         vim.g.minimal_mc_active = false
         vim.opt.selection = "exclusive"
         set_autopairs_enabled(true)
+        mc_set_fast_ui(false, args.buf)
       end,
       custom_key_maps = mc_custom_maps,
     })
@@ -499,20 +543,40 @@ local function ensure_multicursor()
 end
 vim.schedule(ensure_multicursor)
 
+local function clear_multicursor_state(target_buf)
+  local was_active = (vim.g.minimal_mc_active == true)
+  local ok_m, mc_mod = pcall(require, "multiple-cursors")
+  if ok_m and mc_mod.deinit then
+    pcall(mc_mod.deinit, true)
+  end
+  local ok_vc, vc = pcall(require, "multiple-cursors.virtual_cursors")
+  if ok_vc and vc.clear then
+    pcall(vc.clear)
+  end
+  local ns = vim.api.nvim_get_namespaces()["multiple-cursors"]
+  if ns then
+    if target_buf and vim.api.nvim_buf_is_valid(target_buf) then
+      pcall(vim.api.nvim_buf_clear_namespace, target_buf, ns, 0, -1)
+    else
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_valid(b) then
+          pcall(vim.api.nvim_buf_clear_namespace, b, ns, 0, -1)
+        end
+      end
+    end
+  end
+  vim.g.minimal_mc_active = false
+  vim.opt.selection = "exclusive"
+  set_autopairs_enabled(true)
+  if was_active then
+    mc_set_fast_ui(false, target_buf)
+  end
+end
+
 vim.api.nvim_create_autocmd("BufLeave", {
   callback = function(args)
     if vim.g.minimal_mc_active then
-      local ok_m, mc_mod = pcall(require, "multiple-cursors")
-      if ok_m and mc_mod.deinit then
-        pcall(mc_mod.deinit, true)
-      end
-      local ns = vim.api.nvim_get_namespaces()["multiple-cursors"]
-      if ns and args.buf and vim.api.nvim_buf_is_valid(args.buf) then
-        pcall(vim.api.nvim_buf_clear_namespace, args.buf, ns, 0, -1)
-      end
-      vim.g.minimal_mc_active = false
-      vim.opt.selection = "exclusive"
-      set_autopairs_enabled(true)
+      clear_multicursor_state(args.buf)
     end
   end,
 })
@@ -2422,25 +2486,7 @@ end
 
 _G.handle_escape = function()
   local dismissed = _G.dismiss_active_popups()
-  local ok_mc_mod, mc_mod = pcall(require, "multiple-cursors")
-  if ok_mc_mod and mc_mod.deinit then
-    pcall(mc_mod.deinit, true)
-  end
-  local ok_vc, vc = pcall(require, "multiple-cursors.virtual_cursors")
-  if ok_vc and vc.clear then
-    pcall(vc.clear)
-  end
-  local ns = vim.api.nvim_get_namespaces()["multiple-cursors"]
-  if ns then
-    for _, b in ipairs(vim.api.nvim_list_bufs()) do
-      if vim.api.nvim_buf_is_valid(b) then
-        pcall(vim.api.nvim_buf_clear_namespace, b, ns, 0, -1)
-      end
-    end
-  end
-  vim.g.minimal_mc_active = false
-  vim.opt.selection = "exclusive"
-  set_autopairs_enabled(true)
+  clear_multicursor_state()
   local m = vim.fn.mode()
   if m:match("[vVsS\x16\x13]") then
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>", true, false, true), "nx", false)

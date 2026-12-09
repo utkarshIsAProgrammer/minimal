@@ -890,18 +890,19 @@ local function ensure_completion_and_snippets()
         enable_autosnippets = true,
       })
     end)
-    -- friendly-snippets registers its catalog through luasnip's vscode loader.
-    -- Without this, the luasnip completion source yields zero items.
-    pcall(function()
-      local opt_fs = vim.fn.stdpath("data") .. "/site/pack/plugins/opt/friendly-snippets"
-      local start_fs = vim.fn.stdpath("data") .. "/site/pack/plugins/start/friendly-snippets"
-      local fs_path = (vim.fn.isdirectory(opt_fs) == 1) and opt_fs or start_fs
-      if vim.fn.isdirectory(fs_path) == 1 then
-        require("luasnip.loaders.from_vscode").lazy_load({ paths = { fs_path } })
-      else
-        pcall(function() require("luasnip.loaders.from_vscode").lazy_load() end)
-      end
-    end)
+    -- Defer friendly-snippets catalog indexing slightly so first InsertEnter never stalls.
+    vim.defer_fn(function()
+      pcall(function()
+        local opt_fs = vim.fn.stdpath("data") .. "/site/pack/plugins/opt/friendly-snippets"
+        local start_fs = vim.fn.stdpath("data") .. "/site/pack/plugins/start/friendly-snippets"
+        local fs_path = (vim.fn.isdirectory(opt_fs) == 1) and opt_fs or start_fs
+        if vim.fn.isdirectory(fs_path) == 1 then
+          require("luasnip.loaders.from_vscode").lazy_load({ paths = { fs_path } })
+        else
+          pcall(function() require("luasnip.loaders.from_vscode").lazy_load() end)
+        end
+      end)
+    end, 60)
     pcall(function()
       local s = luasnip.snippet
       local t = luasnip.text_node
@@ -998,17 +999,20 @@ local function ensure_completion_and_snippets()
       toml = { "taplo" },
     }
     local active_by_ft = {}
-    for ft, cands in pairs(candidate_linters) do
-      for _, lname in ipairs(cands) do
-        local def = lint.linters[lname]
-        local cmd = type(def) == "table" and (type(def.cmd) == "function" and def.cmd() or def.cmd) or lname
-        if type(cmd) == "string" and is_lsp_available(cmd, true) then
-          active_by_ft[ft] = { lname }
-          break
+    -- Defer scanning 25 linter binaries off initial InsertEnter / startup burst.
+    vim.defer_fn(function()
+      for ft, cands in pairs(candidate_linters) do
+        for _, lname in ipairs(cands) do
+          local def = lint.linters[lname]
+          local cmd = type(def) == "table" and (type(def.cmd) == "function" and def.cmd() or def.cmd) or lname
+          if type(cmd) == "string" and is_lsp_available(cmd, true) then
+            active_by_ft[ft] = { lname }
+            break
+          end
         end
       end
-    end
-    lint.linters_by_ft = active_by_ft
+      lint.linters_by_ft = active_by_ft
+    end, 120)
 
     local lint_timer = nil
     vim.api.nvim_create_autocmd({ "BufWritePost", "BufReadPost", "InsertLeave" }, {
@@ -1082,6 +1086,11 @@ local function ensure_completion_and_snippets()
       }
 
       cmp.setup({
+        enabled = function()
+          if vim.g.minimal_mc_active then return false end
+          if _G.minimal_prefs and _G.minimal_prefs.autoComplete == false then return false end
+          return true
+        end,
         snippet = {
           expand = function(args)
             if ok_luasnip then luasnip.lsp_expand(args.body) end

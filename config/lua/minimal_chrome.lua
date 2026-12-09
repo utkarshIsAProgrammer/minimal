@@ -2346,6 +2346,7 @@ vim.api.nvim_create_autocmd("VimLeavePre", {
 local autosave_timer = nil
 vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
   callback = function()
+    if vim.g.minimal_mc_active then return end
     local p = _G.minimal_prefs or {}
     if _G.minimal_autosave_enabled == false or p.autoSave == "off" or p.autoSave == "onFocusChange" then
       return
