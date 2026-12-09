@@ -3,8 +3,6 @@
 -- Crafted by indiedev
 -- =============================================================================
 
-_G._minimal_start_hrtime = (vim.uv and vim.uv.hrtime) and vim.uv.hrtime() or nil
-
 if vim.loader then
   vim.loader.enable()
 end
@@ -178,7 +176,6 @@ end
 
 local has_minimal_plugins = vim.fn.isdirectory(minimal_site .. "/pack/plugins/opt/nvim-tree.lua") == 1
   or vim.fn.isdirectory(minimal_site .. "/pack/plugins/start/nvim-tree.lua") == 1
-_G._minimal_site_dir = minimal_site
 if vim.fn.isdirectory(minimal_site) == 1 then
   if not vim.tbl_contains(vim.opt.packpath:get(), minimal_site) then
     vim.opt.packpath:prepend(minimal_site)
