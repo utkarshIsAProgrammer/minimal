@@ -1641,6 +1641,99 @@ vim.lsp.handlers["workspace/executeCommand"] = function(err, result, ctx, config
   end
 end
 
+-- Cursor anchoring: when an LSP edit (import organize / code action /
+-- format) inserts or removes lines above the cursor, Neovim leaves the
+-- cursor at the same row/col, so the text visibly jumps. An extmark anchor
+-- tracks the cursor's actual text through the edit; we restore to it (and
+-- shift the viewport topline by the same delta) only if the user has not
+-- moved the cursor meanwhile.
+local _cursor_anchor_ns = vim.api.nvim_create_namespace("MinimalCursorAnchor")
+local function anchor_cursor(bufnr)
+  local win = nil
+  local cur_win = vim.api.nvim_get_current_win()
+  if vim.api.nvim_win_is_valid(cur_win) and vim.api.nvim_win_get_buf(cur_win) == bufnr then
+    win = cur_win
+  else
+    win = vim.fn.win_findbuf(bufnr)[1]
+  end
+  if not win or not vim.api.nvim_win_is_valid(win) then return nil end
+  local cur = vim.api.nvim_win_get_cursor(win)
+  local view = vim.api.nvim_win_call(win, function() return vim.fn.winsaveview() end)
+  local id = vim.api.nvim_buf_set_extmark(bufnr, _cursor_anchor_ns, cur[1] - 1, cur[2], { right_gravity = false })
+  return { buf = bufnr, win = win, id = id, row = cur[1], col = cur[2], topline = view and view.topline or cur[1] }
+end
+
+local function restore_cursor(anchor)
+  if not anchor then return end
+  local bufnr = anchor.buf
+  if not vim.api.nvim_buf_is_valid(bufnr) then return end
+  local pos = vim.api.nvim_buf_get_extmark_by_id(bufnr, _cursor_anchor_ns, anchor.id, {})
+  pcall(vim.api.nvim_buf_del_extmark, bufnr, _cursor_anchor_ns, anchor.id)
+  if not pos or #pos == 0 then return end
+  local win = anchor.win
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    win = vim.fn.win_findbuf(bufnr)[1]
+  end
+  if not win or not vim.api.nvim_win_is_valid(win) then return end
+  local cur = vim.api.nvim_win_get_cursor(win)
+  if cur[1] ~= anchor.row or cur[2] ~= anchor.col then return end
+  local line_count = vim.api.nvim_buf_line_count(bufnr)
+  local new_row = math.max(1, math.min(pos[1] + 1, line_count))
+  local new_line = vim.api.nvim_buf_get_lines(bufnr, new_row - 1, new_row, false)[1] or ""
+  local new_col = math.min(pos[2], #new_line)
+  vim.api.nvim_win_set_cursor(win, { new_row, new_col })
+  local delta = new_row - anchor.row
+  if delta ~= 0 and anchor.topline then
+    vim.api.nvim_win_call(win, function()
+      local v = vim.fn.winsaveview()
+      v.topline = math.max(1, math.min(anchor.topline + delta, line_count))
+      vim.fn.winrestview(v)
+    end)
+  end
+end
+
+-- Blank-line normalization applied after every format: collapse 2+ blank
+-- lines to one, drop blanks right after an opening-brace line or right
+-- before a closing-brace line, and trim leading/trailing blank lines.
+-- (Several formatters/LSP fallbacks preserve a single stray blank around
+-- blocks, which reads as extra space above/below the block.)
+local function normalize_blank_lines(bufnr)
+  if not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].buftype ~= "" then return end
+  local ft = vim.bo[bufnr].filetype
+  if ft == "markdown" or ft == "text" then return end
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local out = {}
+  local changed = false
+  local blank_run = 0
+  for i, line in ipairs(lines) do
+    if line:match("^%s*$") then
+      blank_run = blank_run + 1
+      local prev = out[#out]
+      local prev_brace = prev ~= nil and prev:match("%{%s*$") ~= nil
+      local next_nonblank = nil
+      for j = i + 1, #lines do
+        if not lines[j]:match("^%s*$") then next_nonblank = lines[j] break end
+      end
+      local next_closes = next_nonblank ~= nil and next_nonblank:match("^%s*}") ~= nil
+      if #out == 0 or blank_run > 1 or prev_brace or next_closes then
+        changed = true
+      else
+        table.insert(out, "")
+      end
+    else
+      blank_run = 0
+      table.insert(out, line)
+    end
+  end
+  while #out > 0 and out[#out] == "" do
+    out[#out] = nil
+    changed = true
+  end
+  if changed and #out > 0 then
+    vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, out)
+  end
+end
+
 _G.apply_lsp_code_action = function(client, action, bufnr)
   if not client or not action then return false end
   bufnr = (bufnr and bufnr ~= 0) and bufnr or vim.api.nvim_get_current_buf()
@@ -1652,6 +1745,7 @@ _G.apply_lsp_code_action = function(client, action, bufnr)
       action = res.result
     end
   end
+  local _ca_anchor = anchor_cursor(bufnr)
   if action.edit then
     pcall(vim.lsp.util.apply_workspace_edit, action.edit, client.offset_encoding or "utf-16")
   elseif action.command then
@@ -1667,6 +1761,7 @@ _G.apply_lsp_code_action = function(client, action, bufnr)
       end
     end
     if supported == false then
+      restore_cursor(_ca_anchor)
       return false
     end
     if client:supports_method("workspace/executeCommand") then
@@ -1675,6 +1770,7 @@ _G.apply_lsp_code_action = function(client, action, bufnr)
       end)
     end
   end
+  restore_cursor(_ca_anchor)
   return true
 end
 
@@ -1843,7 +1939,11 @@ end
 
 -- Async code-action application (non-blocking twin of apply_lsp_code_action).
 local function apply_code_action_async(client, action, bufnr, done, _retried)
-  local function finish(ok) if done then done(ok == true) end end
+  local _anchor = anchor_cursor(bufnr)
+  local function finish(ok)
+    restore_cursor(_anchor)
+    if done then done(ok == true) end
+  end
   if not action or type(action) ~= "table" then finish(false) return end
   if not action.edit and not action.command and not _retried and client:supports_method("codeAction/resolve") then
     client:request("codeAction/resolve", action, function(err, res)
@@ -2032,10 +2132,15 @@ _G.format_buffer = function(opts)
     end
   end
 
+  local _fmt_anchor = anchor_cursor(bufnr)
   local finished = false
   local function finish(formatted)
     if finished then return end
     finished = true
+    if formatted then
+      pcall(normalize_blank_lines, bufnr)
+    end
+    restore_cursor(_fmt_anchor)
     if _G.refresh_folds_preserving_closed then
       for w, closed in pairs(pre_folds) do
         _G.refresh_folds_preserving_closed(w, closed)

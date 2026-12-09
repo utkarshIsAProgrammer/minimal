@@ -43,6 +43,8 @@ do
         local font_str = family .. ":h" .. tostring(ed.size or "11.5")
         if ed.bold == true or ed.weight == "bold" then
           font_str = font_str .. ":b"
+        elseif type(ed.weight) == "string" and ed.weight ~= "" and ed.weight ~= "regular" then
+          font_str = font_str .. ":" .. ed.weight
         end
         vim.o.guifont = font_str
       end

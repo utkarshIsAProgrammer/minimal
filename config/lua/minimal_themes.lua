@@ -1018,7 +1018,11 @@ function FontEngine.apply_config(cfg, opts)
     elseif ed.weight and ed.weight ~= "regular" and ed.weight ~= "" then
       font_str = font_str .. ":" .. ed.weight
     end
-    if FontEngine._last_font_str ~= font_str then
+    if vim.o.guifont == font_str then
+      -- init.lua already applied this exact font pre-paint; re-setting it
+      -- would make Neovide re-shape every glyph (visible horizontal shift).
+      FontEngine._last_font_str = font_str
+    elseif FontEngine._last_font_str ~= font_str then
       FontEngine._last_font_str = font_str
       pcall(function()
         vim.o.guifont = font_str
@@ -1047,8 +1051,14 @@ function FontEngine.apply_config(cfg, opts)
       tostring(sb.git_badge or 1),
     }, "|")
     local tree_loaded = package.loaded["nvim-tree"]
-    if tree_loaded and FontEngine._last_sidebar_sig ~= sb_sig then
+    -- Record the signature even before nvim-tree loads: the tree is then
+    -- created with _G.sidebar_width directly, and a later identical
+    -- apply_config must not re-setup + resize + reload it (layout shift).
+    local _sb_sig_changed = FontEngine._last_sidebar_sig ~= sb_sig
+    if _sb_sig_changed then
       FontEngine._last_sidebar_sig = sb_sig
+    end
+    if tree_loaded and _sb_sig_changed then
       local ok_api, api = pcall(require, "nvim-tree.api")
       local was_visible = ok_api and api.tree and pcall(api.tree.is_visible) and api.tree.is_visible() or false
       local prev_win = vim.api.nvim_get_current_win()

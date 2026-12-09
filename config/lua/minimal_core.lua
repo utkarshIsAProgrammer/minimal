@@ -2531,9 +2531,23 @@ do
       active_id = vim.trim(raw)
     end
   end
-  local light_themes = { daylight = true, warm_latte = true, mint_breeze = true }
-  vim.o.background = light_themes[active_id] and "light" or "dark"
-  pcall(vim.cmd, "colorscheme " .. active_id)
+  -- Apply the FULL theme (+font/sidebar config) pre-paint so the first
+  -- frame is final. Previously only the .vim colorscheme loaded here and
+  -- the full ThemeEngine cascade ran again on VimEnter, visibly shifting
+  -- highlights/layout after paint. (Also fixes light-theme detection:
+  -- noctis_lux/hibernus/lilac were misclassified as dark here.)
+  local ok_themes_pre, themes_pre = pcall(require, "minimal_themes")
+  if ok_themes_pre and themes_pre.ThemeEngine then
+    pcall(themes_pre.ThemeEngine.apply_theme, active_id, { skip_redraw = true })
+    if themes_pre.FontEngine then
+      pcall(themes_pre.FontEngine.apply_config, themes_pre.FontEngine.get_config(), { skip_redraw = true })
+    end
+    _G._minimal_boot_theme_applied = true
+  else
+    local light_themes = { daylight = true, warm_latte = true, mint_breeze = true, noctis_lux = true, noctis_hibernus = true, noctis_lilac = true }
+    vim.o.background = light_themes[active_id] and "light" or "dark"
+    pcall(vim.cmd, "colorscheme " .. active_id)
+  end
 end
 
 -- 20. Sleek Modern Layout, Statusline & Window Highlights (fallback only when no colorscheme is active)
@@ -3511,6 +3525,10 @@ vim.api.nvim_create_autocmd("BufReadPost", {
 -- Lazy Proxies & Event-Driven Subsystem Triggers (Zero Startup Bloat)
 -- =============================================================================
 local function make_lazy_table(mod_name, global_name)
+  -- If the real module already loaded (e.g. themes applied pre-paint),
+  -- do not clobber the real global table with a proxy.
+  local existing = rawget(_G, global_name)
+  if type(existing) == "table" and not existing._is_lazy_proxy then return end
   local proxy
   proxy = setmetatable({}, {
     __index = function(_, k)
@@ -3529,6 +3547,7 @@ local function make_lazy_table(mod_name, global_name)
       end
     end,
   })
+  rawset(proxy, "_is_lazy_proxy", true)
   _G[global_name] = proxy
 end
 
@@ -3537,6 +3556,8 @@ make_lazy_table("minimal_themes", "FontEngine")
 make_lazy_table("minimal_homescreen", "Homescreen")
 
 local function lazy_global(mod_name, gname, mod_key)
+  -- Skip if the real function already exists (module loaded pre-paint).
+  if type(rawget(_G, gname)) == "function" then return end
   local wrapper
   wrapper = function(...)
     local mod = require(mod_name)

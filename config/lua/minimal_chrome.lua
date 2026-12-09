@@ -1414,7 +1414,7 @@ _G.ensure_ui_chrome = function()
       vim.schedule(function()
         local tree_win = api.tree.winid()
         if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-          pcall(vim.api.nvim_win_set_width, tree_win, _G.sidebar_width or 24)
+          if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tree_win, _G.sidebar_width or 24) end
         end
         local editor = find_editor_win()
         if editor and vim.api.nvim_win_is_valid(editor) then
@@ -1465,7 +1465,7 @@ _G.ensure_ui_chrome = function()
 
         local tree_win = api.tree.winid()
         if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-          pcall(vim.api.nvim_win_set_width, tree_win, _G.sidebar_width or 24)
+          if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tree_win, _G.sidebar_width or 24) end
         end
         local cur_ed = find_editor_win()
         if cur_ed and vim.api.nvim_win_is_valid(cur_ed) then
@@ -2165,7 +2165,7 @@ local function restore_session()
         vim.schedule(function()
           local tw = t_api.tree.winid()
           if tw and vim.api.nvim_win_is_valid(tw) then
-            pcall(vim.api.nvim_win_set_width, tw, _G.sidebar_width or 24)
+            if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, _G.sidebar_width or 24) end
           end
           local ed = find_editor_win()
           if ed and vim.api.nvim_win_is_valid(ed) then
@@ -2299,7 +2299,7 @@ local function restore_session()
     vim.schedule(function()
       local tw = t_api.tree.winid()
       if tw and vim.api.nvim_win_is_valid(tw) then
-        pcall(vim.api.nvim_win_set_width, tw, _G.sidebar_width or 24)
+        if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, _G.sidebar_width or 24) end
       end
     end)
   end

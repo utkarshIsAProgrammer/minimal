@@ -7,11 +7,14 @@ function M.boot_after_paint()
   if M._booted then return end
   M._booted = true
 
-  -- Ensure themes & fonts apply cleanly without redundant redraws on initial paint
-  local themes = require("minimal_themes")
-  local active_id = themes.ThemeEngine.get_active_theme()
-  themes.ThemeEngine.apply_theme(active_id, { skip_redraw = true })
-  pcall(themes.FontEngine.apply_config, themes.FontEngine.get_config(), { skip_redraw = true })
+  -- Themes/fonts are applied pre-paint in minimal_core (first frame is
+  -- final). Only fall back to applying here if that did not happen.
+  if not _G._minimal_boot_theme_applied then
+    local themes = require("minimal_themes")
+    local active_id = themes.ThemeEngine.get_active_theme()
+    themes.ThemeEngine.apply_theme(active_id, { skip_redraw = true })
+    pcall(themes.FontEngine.apply_config, themes.FontEngine.get_config(), { skip_redraw = true })
+  end
 
   -- Register keymaps before the heavy chrome (NvimTree/bufferline/session) so
   -- the editor accepts shortcuts immediately instead of after tree setup.

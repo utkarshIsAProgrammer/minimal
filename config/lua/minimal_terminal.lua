@@ -15,7 +15,7 @@ _G.get_term_win = function() return term_win end
 _G.set_term_height = function(h) term_height = tonumber(h) or 24; _G.term_height = term_height end
 local term_height = 24
 _G.term_height = 24
-_G.sidebar_width = 24
+_G.sidebar_width = _G.sidebar_width or 24
 
 local function is_valid_win(w) return w and vim.api.nvim_win_is_valid(w) end
 local function is_valid_buf(b) return b and vim.api.nvim_buf_is_valid(b) end
