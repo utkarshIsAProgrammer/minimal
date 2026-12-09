@@ -456,7 +456,7 @@ _G.open_theme_picker = function()
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[win].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local confirmed = false
 

@@ -103,7 +103,11 @@ function M.open_float(opts)
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[win].winblend = opts.winblend ~= nil and opts.winblend or 6 end)
+  if _G.style_minimal_float_win then
+    _G.style_minimal_float_win(win, { winblend = opts.winblend, animate = opts.animate })
+  else
+    pcall(function() vim.wo[win].winblend = opts.winblend ~= nil and opts.winblend or 6 end)
+  end
 
   local closed = false
   local function close_fn()
@@ -576,7 +580,11 @@ function M.notify(msg, level, _opts)
       if ok_w and w and vim.api.nvim_win_is_valid(w) then
         toast_win = w
         vim.wo[w].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-        pcall(function() vim.wo[w].winblend = 8 end)
+        if _G.style_minimal_float_win then
+          _G.style_minimal_float_win(w, { winblend = 8 })
+        else
+          pcall(function() vim.wo[w].winblend = 8 end)
+        end
       end
     end
 

@@ -1509,8 +1509,8 @@ local function build_schema()
       kind = "enum",
       options = {
         { value = "instant", label = "Instant", desc = "0 ms animation: cursor snaps immediately (fastest response)." },
-        { value = "subtle", label = "Subtle", desc = "0.06 s subtle cursor glide with minimal trail." },
-        { value = "flowing", label = "Flowing", desc = "0.12 s flowing cursor glide and smooth trail." },
+        { value = "subtle", label = "Subtle", desc = "0.028 s crisp cursor glide with subtle ribbon trail." },
+        { value = "flowing", label = "Flowing", desc = "0.048 s fluid, floating cursor glide with smooth ribbon trail." },
       },
       pref_key = "cursorSmoothness",
     }),
@@ -1724,7 +1724,7 @@ function M.open(initial_cat)
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[win].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local closed = false
   local function close_fn(opts)

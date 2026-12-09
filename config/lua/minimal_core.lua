@@ -2672,14 +2672,167 @@ apply_statusline_capsule_highlights()
 
 if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end
 
+-- Fast, fluid eased animation & Liquid Glass window blend helpers
+local _dim_anim_timers = {}
+
+_G.minimal_animations_enabled = function()
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  if p.reducedMotion == true or p.screenReaderMode == true or p.smoothMotion == false then
+    return false
+  end
+  if (p.smoothMotionStrength or "flowing") == "instant" then
+    return false
+  end
+  return #vim.api.nvim_list_uis() > 0
+end
+
+_G.get_minimal_winblend = function(custom_blend)
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  if p.liquidGlass == true then
+    if custom_blend ~= nil and custom_blend > 18 then return custom_blend end
+    return 18
+  end
+  return (custom_blend ~= nil) and custom_blend or 6
+end
+
+_G.refresh_open_float_blends = function()
+  local target_blend = _G.get_minimal_winblend()
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(w) then
+      local cfg = vim.api.nvim_win_get_config(w)
+      if cfg and cfg.relative and cfg.relative ~= "" then
+        local b = vim.api.nvim_win_get_buf(w)
+        local ft = vim.api.nvim_buf_is_valid(b) and vim.bo[b].filetype or ""
+        if not vim.b[b].is_spotlight_dimmer and ft ~= "color-picker" then
+          local wb = vim.b[b].is_toast and _G.get_minimal_winblend(8) or target_blend
+          pcall(function() vim.wo[w].winblend = wb end)
+        end
+      end
+    end
+  end
+end
+
+_G.minimal_animate_win_dim = function(win, axis, from_val, to_val)
+  if not win or not vim.api.nvim_win_is_valid(win) then return end
+  local key = tostring(win) .. ":" .. axis
+  if _dim_anim_timers[key] then
+    pcall(function() _dim_anim_timers[key]:stop(); _dim_anim_timers[key]:close() end)
+    _dim_anim_timers[key] = nil
+  end
+  local set_dim = (axis == "width") and vim.api.nvim_win_set_width or vim.api.nvim_win_set_height
+  if not _G.minimal_animations_enabled() or from_val == to_val then
+    pcall(set_dim, win, to_val)
+    return
+  end
+  pcall(set_dim, win, from_val)
+  local step = 0
+  local steps = 5
+  local timer = vim.uv.new_timer()
+  _dim_anim_timers[key] = timer
+  timer:start(11, 11, vim.schedule_wrap(function()
+    step = step + 1
+    if not vim.api.nvim_win_is_valid(win) then
+      pcall(function() timer:stop(); timer:close() end)
+      _dim_anim_timers[key] = nil
+      return
+    end
+    local t = math.min(1, step / steps)
+    local eased = 1 - ((1 - t) * (1 - t) * (1 - t))
+    local val = math.floor(from_val + (to_val - from_val) * eased + 0.5)
+    pcall(set_dim, win, val)
+    if step >= steps then
+      pcall(function() timer:stop(); timer:close() end)
+      _dim_anim_timers[key] = nil
+      pcall(set_dim, win, to_val)
+    end
+  end))
+end
+
+_G.style_minimal_float_win = function(win, opts)
+  if not win or not vim.api.nvim_win_is_valid(win) then return end
+  opts = opts or {}
+  local target_blend = _G.get_minimal_winblend(opts.winblend)
+  pcall(function() vim.wo[win].winblend = target_blend end)
+  if opts.animate == false or not _G.minimal_animations_enabled() then return end
+
+  local cfg = vim.api.nvim_win_get_config(win)
+  if not cfg or cfg.relative ~= "editor" then return end
+  local target_row = tonumber(cfg.row)
+  if not target_row or target_row < 1 then return end
+
+  local start_row = math.max(0, target_row - 2)
+  local start_blend = math.min(64, target_blend + 36)
+  pcall(vim.api.nvim_win_set_config, win, {
+    relative = "editor",
+    row = start_row,
+    col = cfg.col,
+  })
+  pcall(function() vim.wo[win].winblend = start_blend end)
+
+  local step = 0
+  local steps = 4
+  local timer = vim.uv.new_timer()
+  timer:start(11, 11, vim.schedule_wrap(function()
+    step = step + 1
+    if not vim.api.nvim_win_is_valid(win) then
+      pcall(function() timer:stop(); timer:close() end)
+      return
+    end
+    local t = math.min(1, step / steps)
+    local eased = 1 - ((1 - t) * (1 - t) * (1 - t))
+    local cur_row = start_row + (target_row - start_row) * eased
+    local cur_blend = math.floor(start_blend + (target_blend - start_blend) * eased + 0.5)
+    pcall(vim.api.nvim_win_set_config, win, {
+      relative = "editor",
+      row = cur_row,
+      col = cfg.col,
+    })
+    pcall(function() vim.wo[win].winblend = cur_blend end)
+    if step >= steps then
+      pcall(function() timer:stop(); timer:close() end)
+      pcall(vim.api.nvim_win_set_config, win, {
+        relative = "editor",
+        row = target_row,
+        col = cfg.col,
+      })
+      pcall(function() vim.wo[win].winblend = target_blend end)
+    end
+  end))
+end
+
 -- Neovide cursor & scroll motion. When Smooth Motion is on (default) the
--- cursor glides and the viewport eases between positions for that "flowing"
--- feel; when off everything is instant (zero animation).
+-- cursor glides smoothly and floats feel lightweight and fluid; when off everything is instant.
 _G.apply_neovide_instant_settings = function()
   if not vim.g.neovide then return end
   local p = _G.minimal_prefs or {}
   local strength = p.smoothMotionStrength or "flowing"
   local cursor_smooth = p.cursorSmoothness or strength
+  local is_glass = (p.liquidGlass == true)
+
+  if is_glass then
+    vim.g.neovide_window_blurred = true
+    vim.g.neovide_floating_blur_amount_x = 7.0
+    vim.g.neovide_floating_blur_amount_y = 7.0
+    vim.g.neovide_floating_shadow = true
+    vim.g.neovide_floating_z_height = 14
+    vim.g.neovide_light_angle_degrees = 45
+    vim.g.neovide_light_radius = 7
+    local op = math.max(0.3, math.min(0.80, tonumber(p.neovideOpacity) or 0.78))
+    vim.g.neovide_opacity = op
+  else
+    local op = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 1.0))
+    if not is_win or op < 0.999 then
+      vim.g.neovide_opacity = op
+    end
+    vim.g.neovide_window_blurred = (op < 0.999)
+    vim.g.neovide_floating_blur_amount_x = 2.5
+    vim.g.neovide_floating_blur_amount_y = 2.5
+    vim.g.neovide_floating_shadow = true
+    vim.g.neovide_floating_z_height = 10
+    vim.g.neovide_light_angle_degrees = 45
+    vim.g.neovide_light_radius = 5
+  end
+
   if p.reducedMotion == true or p.smoothMotion == false or (strength == "instant" and cursor_smooth == "instant") then
     vim.g.neovide_cursor_animation_length = 0
     vim.g.neovide_cursor_short_animation_length = 0
@@ -2727,12 +2880,6 @@ end
 
 if vim.g.neovide then
   _G.apply_neovide_instant_settings()
-
-  -- Window padding & Frosted glass opacity (frosted transparency showing blurred wallpaper)
-  local _op = (_G.minimal_prefs and tonumber(_G.minimal_prefs.neovideOpacity)) or 1.0
-  if not is_win or _op < 0.999 then
-    vim.g.neovide_opacity = _op
-  end
   vim.g.neovide_padding_top = 8
   vim.g.neovide_padding_bottom = 2
   vim.g.neovide_padding_left = 10

@@ -418,7 +418,7 @@ function M.open_git_panel()
   vim.wo[pwin].wrap = false
   vim.wo[pwin].cursorline = false
   vim.wo[pwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[pwin].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(pwin, { animate = false }) else pcall(function() vim.wo[pwin].winblend = 6 end) end
 
   local function close_all()
     if pwin and vim.api.nvim_win_is_valid(pwin) then
@@ -676,7 +676,7 @@ function M.open_project_search(initial_query)
   vim.wo[pwin].wrap = false
   vim.wo[pwin].cursorline = false
   vim.wo[pwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[pwin].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(pwin, { animate = false }) else pcall(function() vim.wo[pwin].winblend = 6 end) end
 
   local f = ui_mod.open_float({
     width = list_w,
@@ -1032,7 +1032,7 @@ function M.open_font_family_picker()
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[win].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local pad_side = 3
   local margin = string.rep(" ", pad_side)
@@ -1296,7 +1296,7 @@ _G.open_todo_panel = function()
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[win].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local closed = false
   local items = {}

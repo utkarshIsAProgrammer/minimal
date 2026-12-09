@@ -1974,7 +1974,7 @@ _G.rename_symbol = function()
     title_pos = "center",
     zindex = 55,
   })
-  pcall(function() vim.wo[win].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   vim.cmd("startinsert!")
 

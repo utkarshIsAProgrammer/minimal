@@ -2090,6 +2090,15 @@ _G.toggle_tree = function()
     end
   else
     t.tree.open({ focus = false })
+    if _G.minimal_animate_win_dim and _G.minimal_animations_enabled and _G.minimal_animations_enabled() then
+      local target_w = tonumber(_G.sidebar_width) or 24
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
+        if vim.api.nvim_win_is_valid(w) and vim.bo[vim.api.nvim_win_get_buf(w)].filetype == "NvimTree" then
+          _G.minimal_animate_win_dim(w, "width", math.min(8, target_w), target_w)
+          break
+        end
+      end
+    end
   end
   vim.g.minimal_ignore_tree_stopinsert = false
   if vim.bo.buftype == "" and vim.bo.filetype ~= "NvimTree" then
@@ -2863,7 +2872,7 @@ _G.open_keybindings_editor = function()
   vim.wo[win].wrap = false
   vim.wo[win].sidescrolloff = 0
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[win].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
   local sel_bg = (vim.o.background == "light") and "#7aaee8" or "#3e4451"
   pcall(vim.api.nvim_set_hl, 0, "KeybindRowSel", { bg = sel_bg })
 

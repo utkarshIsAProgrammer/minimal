@@ -889,7 +889,7 @@ _G.open_keybindings_panel = function()
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[win].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_panel()
     pcall(vim.api.nvim_win_close, win, true)
@@ -1160,7 +1160,7 @@ _G.open_folder_picker = function()
   vim.wo[win].scrolloff = 0
   vim.wo[win].sidescrolloff = 0
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[win].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_picker()
     pcall(vim.api.nvim_win_close, win, true)

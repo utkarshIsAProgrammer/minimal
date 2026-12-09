@@ -345,7 +345,7 @@ function M.show_location_picker(title, items)
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[win].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_fn()
     _G.clear_active_menu(close_fn)
@@ -726,7 +726,7 @@ function M.open_find_replace(show_replace)
   vim.wo[fwin].cursorline = false
   vim.wo[fwin].wrap = false
   vim.wo[fwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[fwin].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(fwin, { animate = false }) else pcall(function() vim.wo[fwin].winblend = 6 end) end
 
   local sb_find, sb_repl
 
@@ -1292,7 +1292,7 @@ function M.open_palette(initial_text, opts)
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  pcall(function() vim.wo[win].winblend = 6 end)
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_palette()
     _G.clear_active_menu(close_palette)
