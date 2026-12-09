@@ -593,7 +593,7 @@ _G.get_default_guicursor = function()
   elseif style == "underline" then
     shape = "hor25"
   end
-  local blink = (p.cursorBlinking == false) and "blinkoff0" or "blinkwait750-blinkon750-blinkoff650"
+  local blink = (p.cursorBlinking == false) and "blinkoff0" or "blinkwait450-blinkon600-blinkoff550"
   return string.format("n-v-c-sm:%s-%s,i-ci-ve:%s-%s,r-cr-o:hor20,t:%s-%s", shape, blink, shape, blink, shape, blink)
 end
 
