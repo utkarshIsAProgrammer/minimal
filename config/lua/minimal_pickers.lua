@@ -772,6 +772,7 @@ _G.open_keybindings_panel = function()
     { cat = "PALETTES", key = "Ctrl + = / - / 0", desc = "Zoom font size in / out / reset" },
     { cat = "PALETTES", key = "Ctrl + , / Alt + ,", desc = "Open Settings menu" },
     { cat = "PALETTES", key = "Ctrl + Shift + M", desc = "Problems panel" },
+    { cat = "PALETTES", key = ":CycleInlineDiagnosticStyle", desc = "Cycle inline diagnostic style" },
     { cat = "PALETTES", key = "Ctrl + Shift + G", desc = "Quick Git panel" },
     { cat = "PALETTES", key = "Ctrl + Shift + T", desc = "Todo comments panel" },
     { cat = "PALETTES", key = "Ctrl+Shift+B / C-K B", desc = "Toggle bookmark / Bookmarks" },
