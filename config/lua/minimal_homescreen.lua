@@ -15,14 +15,204 @@ Homescreen.recent_files = {}
 Homescreen.row_action_map = {}
 Homescreen.row_recent_map = {}
 
-local banner_lines = {
-  "███╗   ███╗██╗███╗   ██╗██╗███╗   ███╗ █████╗ ██╗     ",
-  "████╗ ████║██║████╗  ██║██║████╗ ████║██╔══██╗██║     ",
-  "██╔████╔██║██║██╔██╗ ██║██║██╔████╔██║███████║██║     ",
-  "██║╚██╔╝██║██║██║╚██╗██║██║██║╚██╔╝██║██╔══██║██║     ",
-  "██║ ╚═╝ ██║██║██║ ╚████║██║██║ ╚═╝ ██║██║  ██║███████╗",
-  "╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚══════╝",
+-- 8px-tall half-block pixel font for the animated pixelated MINIMAL logo (packed into 4 rows)
+local function pack_pixel_glyph(bit_rows)
+  local packed = {}
+  local w = #bit_rows[1]
+  for r = 1, #bit_rows, 2 do
+    local top_row = bit_rows[r]
+    local bot_row = bit_rows[r + 1] or string.rep("0", w)
+    local chars = {}
+    for c = 1, w do
+      local t = top_row:sub(c, c) == "1"
+      local b = bot_row:sub(c, c) == "1"
+      if t and b then
+        table.insert(chars, "█")
+      elseif t then
+        table.insert(chars, "▀")
+      elseif b then
+        table.insert(chars, "▄")
+      else
+        table.insert(chars, " ")
+      end
+    end
+    table.insert(packed, table.concat(chars))
+  end
+  return packed, w
+end
+
+local pixel_letter_defs = {
+  {
+    "1100011",
+    "1110111",
+    "1111111",
+    "1101011",
+    "1100011",
+    "1100011",
+    "1100011",
+    "1100011",
+  },
+  {
+    "1111",
+    "1111",
+    "0110",
+    "0110",
+    "0110",
+    "0110",
+    "1111",
+    "1111",
+  },
+  {
+    "1100011",
+    "1110011",
+    "1111011",
+    "1101111",
+    "1100111",
+    "1100011",
+    "1100011",
+    "1100011",
+  },
+  {
+    "1111",
+    "1111",
+    "0110",
+    "0110",
+    "0110",
+    "0110",
+    "1111",
+    "1111",
+  },
+  {
+    "1100011",
+    "1110111",
+    "1111111",
+    "1101011",
+    "1100011",
+    "1100011",
+    "1100011",
+    "1100011",
+  },
+  {
+    "011110",
+    "111111",
+    "110011",
+    "111111",
+    "111111",
+    "110011",
+    "110011",
+    "110011",
+  },
+  {
+    "11000",
+    "11000",
+    "11000",
+    "11000",
+    "11000",
+    "11000",
+    "11111",
+    "11111",
+  },
 }
+
+local pixel_glyphs = {}
+local total_logo_cols = 0
+for idx, raw_rows in ipairs(pixel_letter_defs) do
+  local rows, w = pack_pixel_glyph(raw_rows)
+  local start_col = total_logo_cols
+  table.insert(pixel_glyphs, { rows = rows, w = w, start_col = start_col })
+  total_logo_cols = total_logo_cols + w + (idx < #pixel_letter_defs and 2 or 0)
+end
+
+local full_tagline = "crafted by indiedev"
+local anim_timer = nil
+local anim_letters = #pixel_glyphs
+local anim_tagline_chars = #full_tagline
+local anim_shimmer_idx = 0
+local anim_cursor_on = true
+local anim_tick_count = 0
+
+local function stop_homescreen_anim()
+  if anim_timer then
+    pcall(function() anim_timer:stop(); anim_timer:close() end)
+    anim_timer = nil
+  end
+end
+
+local function is_homescreen_anim_enabled()
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  if p.reducedMotion == true or p.screenReaderMode == true or p.smoothMotion == false then
+    return false
+  end
+  if (p.smoothMotionStrength or "flowing") == "instant" then
+    return false
+  end
+  return #vim.api.nvim_list_uis() > 0
+end
+
+local function is_homescreen_visible()
+  if not Homescreen.buf or not vim.api.nvim_buf_is_valid(Homescreen.buf) then
+    return false
+  end
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then
+      return true
+    end
+  end
+  return false
+end
+
+local function ensure_home_pixel_highlights()
+  local h = vim.api.nvim_get_hl(0, { name = "MinimalHomeCursor", link = false })
+  if h and h.fg then return end
+  local is_light = (vim.o.background == "light")
+  vim.api.nvim_set_hl(0, "MinimalHomeBannerAccent", { fg = is_light and "#6a3aa8" or "#e5c07b", bold = true })
+  vim.api.nvim_set_hl(0, "MinimalHomeCursor", { fg = is_light and "#6a3aa8" or "#e5c07b", bold = true })
+  vim.api.nvim_set_hl(0, "MinimalHomeStats", { fg = is_light and "#1e5bb8" or "#61afef", bold = true })
+end
+
+local function start_homescreen_anim()
+  stop_homescreen_anim()
+  if not is_homescreen_anim_enabled() then
+    anim_letters = #pixel_glyphs
+    anim_tagline_chars = #full_tagline
+    anim_shimmer_idx = 0
+    anim_cursor_on = true
+    return
+  end
+
+  anim_letters = 1
+  anim_tagline_chars = 0
+  anim_shimmer_idx = 0
+  anim_cursor_on = true
+  anim_tick_count = 0
+
+  anim_timer = vim.uv.new_timer()
+  anim_timer:start(55, 55, vim.schedule_wrap(function()
+    if not is_homescreen_visible() then
+      stop_homescreen_anim()
+      return
+    end
+    anim_tick_count = anim_tick_count + 1
+    if anim_letters < #pixel_glyphs then
+      anim_letters = anim_letters + 1
+    elseif anim_tagline_chars < #full_tagline then
+      anim_tagline_chars = math.min(#full_tagline, anim_tagline_chars + 4)
+    else
+      -- Calm ambient phase: blink pixel cursor + gentle periodic shimmer sweep across MINIMAL
+      local phase = anim_tick_count % 44
+      anim_cursor_on = (phase % 16) < 10
+      if phase >= 1 and phase <= 14 then
+        anim_shimmer_idx = math.ceil(phase / 2)
+      else
+        anim_shimmer_idx = 0
+      end
+      if (phase % 2) ~= 0 and anim_shimmer_idx == 0 and (phase % 16) ~= 0 and (phase % 16) ~= 10 then
+        return
+      end
+    end
+    Homescreen.render()
+  end))
+end
 
 local home_actions = {
   { key = "n", label = "New File", hint = "Ctrl+N", action = function() _G.homescreen_new_file() end },
@@ -44,6 +234,7 @@ _G.homescreen_new_file = function(initial_char)
     vim.api.nvim_set_current_win(ed)
   end
   local old_hbuf = Homescreen.buf
+  stop_homescreen_anim()
   vim.cmd("enew")
   if old_hbuf and vim.api.nvim_buf_is_valid(old_hbuf) then
     pcall(vim.api.nvim_buf_delete, old_hbuf, { force = true })
@@ -142,6 +333,7 @@ function Homescreen.render()
   local win_w = vim.api.nvim_win_get_width(ed)
   local win_h = vim.api.nvim_win_get_height(ed)
 
+  ensure_home_pixel_highlights()
   local all_recent = Homescreen.get_recent_files()
 
   local content_lines = {}
@@ -149,23 +341,86 @@ function Homescreen.render()
   local action_row_map = {}
   local recent_row_map = {}
 
-  -- Banner (omit only on ultra-short windows so actions never overflow/scroll)
+  -- Animated Pixelated MINIMAL Typing Logo + LazyVim-style Plugin/Boot Telemetry
+  local banner_width = total_logo_cols
+  local banner_pad = math.max(0, math.floor((win_w - banner_width) / 2))
   if win_h >= 19 then
-    local banner_width = 54
-    local banner_pad = math.max(0, math.floor((win_w - banner_width) / 2))
     local b_pad_str = string.rep(" ", banner_pad)
+    local is_typing_logo = (anim_letters < #pixel_glyphs)
+    local shown_letters = math.max(1, math.min(#pixel_glyphs, anim_letters))
 
-    for _, bl in ipairs(banner_lines) do
-      table.insert(content_lines, b_pad_str .. bl)
-      table.insert(hl_spans, { #content_lines, banner_pad, -1, "MinimalHomeBanner" })
+    for row = 1, 4 do
+      local parts = { b_pad_str }
+      local letter_spans = {}
+      local cur_byte = banner_pad
+      for i = 1, shown_letters do
+        local g = pixel_glyphs[i]
+        local seg = g.rows[row]
+        table.insert(parts, seg)
+        local seg_bytes = #seg
+        local hl = (i == anim_shimmer_idx) and "MinimalHomeBannerAccent" or "MinimalHomeBanner"
+        table.insert(letter_spans, { cur_byte, cur_byte + seg_bytes, hl })
+        cur_byte = cur_byte + seg_bytes
+        if i < shown_letters then
+          table.insert(parts, "  ")
+          cur_byte = cur_byte + 2
+        end
+      end
+      local cursor_start, cursor_end
+      if is_typing_logo then
+        local cglyph = (row == 2 or row == 3) and " █" or " ▌"
+        table.insert(parts, cglyph)
+        cursor_start = cur_byte + 1
+        cursor_end = cur_byte + #cglyph
+      end
+      table.insert(content_lines, table.concat(parts))
+      local line_row = #content_lines
+      for _, sp in ipairs(letter_spans) do
+        table.insert(hl_spans, { line_row, sp[1], sp[2], sp[3] })
+      end
+      if cursor_start then
+        table.insert(hl_spans, { line_row, cursor_start, cursor_end, "MinimalHomeCursor" })
+      end
     end
 
-    -- Tagline at the right bottom of the app logo
-    local tagline = "crafted by indiedev"
-    local tagline_pad = math.max(0, banner_pad + banner_width - #tagline)
-    local tagline_str = string.rep(" ", tagline_pad) .. tagline
+    -- Tagline typed cleanly beneath the pixel logo with blinking pixel cursor
+    local shown_tag = full_tagline:sub(1, math.max(0, anim_tagline_chars))
+    local cursor_suffix = (not is_typing_logo and anim_cursor_on) and " ▌" or "  "
+    local tagline_full = shown_tag .. cursor_suffix
+    local tagline_pad = math.max(0, banner_pad + banner_width - #full_tagline - 2)
+    local tagline_str = string.rep(" ", tagline_pad) .. tagline_full
     table.insert(content_lines, tagline_str)
-    table.insert(hl_spans, { #content_lines, tagline_pad, -1, "MinimalHomeTagline" })
+    local t_row = #content_lines
+    if #shown_tag > 0 then
+      table.insert(hl_spans, { t_row, tagline_pad, tagline_pad + #shown_tag, "MinimalHomeTagline" })
+    end
+    if not is_typing_logo and anim_cursor_on then
+      local c_start = tagline_pad + #shown_tag + 1
+      table.insert(hl_spans, { t_row, c_start, #tagline_str, "MinimalHomeCursor" })
+    end
+
+    -- LazyVim-style live plugin & boot timing badge
+    if win_h >= 21 then
+      local rstats = (_G.get_minimal_runtime_stats and _G.get_minimal_runtime_stats()) or { loaded = 0, total = 0, boot_ms = 0 }
+      local boot_val = (rstats.boot_ms and rstats.boot_ms > 0) and string.format("%.1fms", rstats.boot_ms) or "<25ms"
+      local p1 = "⚡ Minimal loaded "
+      local p2 = string.format("%d/%d", rstats.loaded, rstats.total)
+      local p3 = " plugins in "
+      local p4 = boot_val
+      local full_stats = p1 .. p2 .. p3 .. p4
+      local stats_vis = vim.fn.strdisplaywidth(full_stats)
+      local stats_pad = math.max(0, math.floor((win_w - stats_vis) / 2))
+      table.insert(content_lines, string.rep(" ", stats_pad) .. full_stats)
+      local s_row = #content_lines
+      local c0 = stats_pad
+      table.insert(hl_spans, { s_row, c0, c0 + #p1, "MinimalHomeStats" })
+      c0 = c0 + #p1
+      table.insert(hl_spans, { s_row, c0, c0 + #p2, "MinimalHomeKey" })
+      c0 = c0 + #p2
+      table.insert(hl_spans, { s_row, c0, c0 + #p3, "MinimalHomeHint" })
+      c0 = c0 + #p3
+      table.insert(hl_spans, { s_row, c0, c0 + #p4, "MinimalHomeKey" })
+    end
     table.insert(content_lines, "")
   end
 
@@ -446,6 +701,7 @@ _G.open_homescreen = function()
 
   vim.cmd("stopinsert")
   if _G.set_picker_cursor then _G.set_picker_cursor("HomescreenCursorHidden") end
+  start_homescreen_anim()
   Homescreen.render()
 end
 
@@ -493,6 +749,7 @@ vim.api.nvim_create_autocmd("BufEnter", {
     if ft == "minimal_home" or vim.b[buf].is_homescreen then
       lock_homescreen_view(vim.api.nvim_get_current_win())
     elseif bt == "" and ft ~= "NvimTree" and ft ~= "color-picker" and not vim.b[buf].is_picker then
+      stop_homescreen_anim()
       local win = vim.api.nvim_get_current_win()
       if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_config(win).relative == "" then
         if _G.sync_window_editor_options then

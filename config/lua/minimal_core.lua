@@ -2016,6 +2016,62 @@ _G.safe_autocmd("VimLeavePre", {
     _G.restore_sidebar_cursor()
   end,
 })
+local _installed_plugins_cache = nil
+local function get_installed_plugin_names()
+  if _installed_plugins_cache then return _installed_plugins_cache end
+  local names, seen = {}, {}
+  local site_dir = _G._minimal_site_dir
+  if not site_dir or site_dir == "" then
+    local mr = vim.env.MINIMAL_ROOT
+    if mr and mr ~= "" and vim.fn.isdirectory(mr .. "/site") == 1 then
+      site_dir = mr .. "/site"
+    else
+      site_dir = is_win and (vim.fn.stdpath("data") .. "/site") or vim.fn.expand("~/.local/share/minimal/site")
+    end
+  end
+  for _, bucket in ipairs({ "start", "opt" }) do
+    local dir = site_dir .. "/pack/plugins/" .. bucket
+    local fd = vim.uv and vim.uv.fs_scandir and vim.uv.fs_scandir(dir) or nil
+    if fd then
+      while true do
+        local entry, etype = vim.uv.fs_scandir_next(fd)
+        if not entry then break end
+        if (etype == "directory" or etype == "link") and not seen[entry] then
+          seen[entry] = true
+          table.insert(names, entry)
+        end
+      end
+    end
+  end
+  _installed_plugins_cache = names
+  return names
+end
+
+_G.get_minimal_runtime_stats = function()
+  local installed = get_installed_plugin_names()
+  local total = #installed
+  local loaded = 0
+  local rtp_str = "\n" .. table.concat(vim.api.nvim_list_runtime_paths(), "\n") .. "\n"
+  for _, name in ipairs(installed) do
+    if loaded_opt_plugins[name] or rtp_str:find("/" .. name .. "\n", 1, true) or rtp_str:find("\\" .. name .. "\n", 1, true) then
+      loaded = loaded + 1
+    end
+  end
+  if total == 0 then
+    for _ in pairs(loaded_opt_plugins) do loaded = loaded + 1 end
+    total = loaded
+  end
+  local boot_ms = tonumber(_G._minimal_boot_ms)
+  if not boot_ms and _G._minimal_start_hrtime and vim.uv and vim.uv.hrtime then
+    boot_ms = (vim.uv.hrtime() - _G._minimal_start_hrtime) / 1e6
+  end
+  return {
+    loaded = loaded,
+    total = total,
+    boot_ms = boot_ms or 0,
+  }
+end
+
 _G.packadd_safe = packadd_safe
 _G._prose_spell_fts = prose_spell_fts
 _G.ensure_code_spell = ensure_code_spell
@@ -3373,6 +3429,9 @@ lazy_global("minimal_markdown", "open_markdown_outline")
 _G.safe_autocmd("VimEnter", {
   once = true,
   callback = function()
+    if _G._minimal_start_hrtime and not _G._minimal_boot_ms and vim.uv and vim.uv.hrtime then
+      _G._minimal_boot_ms = (vim.uv.hrtime() - _G._minimal_start_hrtime) / 1e6
+    end
     vim.schedule(function()
       require("minimal_runtime").boot_after_paint()
     end)
