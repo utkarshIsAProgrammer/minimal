@@ -208,33 +208,88 @@ end
 -- =============================================================================
 function M.goto_definition()
   local buf = vim.api.nvim_get_current_buf()
-  if vim.bo[buf].buftype ~= "" or vim.bo[buf].filetype == "NvimTree" then return end
-  local clients = vim.lsp.get_clients({ bufnr = buf })
-  local has_def = false
-  for _, c in ipairs(clients) do
-    if c.server_capabilities and c.server_capabilities.definitionProvider then
-      has_def = true
-      break
-    end
-  end
-  if not has_def then
-    vim.notify("No LSP Go-to-Definition available for this file", vim.log.levels.INFO)
+  local bname = vim.api.nvim_buf_get_name(buf)
+  if (vim.bo[buf].buftype ~= "" and not bname:match("^jdt://")) or vim.bo[buf].filetype == "NvimTree" then
     return
   end
-  vim.lsp.buf.definition({
-    on_list = function(opts)
-      local items = opts and opts.items or {}
-      if #items == 0 then
-        vim.notify("No definition found", vim.log.levels.INFO)
-        return
+  local clients = vim.lsp.get_clients({ bufnr = buf })
+  local has_def, has_type, has_decl = false, false, false
+  for _, c in ipairs(clients) do
+    local caps = c.server_capabilities or {}
+    if caps.definitionProvider then has_def = true end
+    if caps.typeDefinitionProvider then has_type = true end
+    if caps.declarationProvider then has_decl = true end
+  end
+  if not (has_def or has_type or has_decl) then
+    vim.notify("No LSP Go-to-Definition available yet for " .. (vim.bo[buf].filetype ~= "" and vim.bo[buf].filetype or "this file"), vim.log.levels.INFO)
+    return
+  end
+
+  local function handle_items(items)
+    if not items or #items == 0 then return false end
+    -- Deduplicate identical target locations
+    local unique = {}
+    local seen = {}
+    for _, it in ipairs(items) do
+      local key = string.format("%s:%s:%s", tostring(it.filename or ""), tostring(it.lnum or 1), tostring(it.col or 1))
+      if not seen[key] then
+        seen[key] = true
+        table.insert(unique, it)
       end
-      local first = items[1]
+    end
+    if #unique == 1 then
+      local first = unique[1]
       if first.filename then
         vim.cmd("normal! m'")
         open_file_in_editor(first.filename, first.lnum, (first.col or 1) - 1)
+        return true
       end
-    end,
-  })
+      return false
+    end
+    vim.cmd("normal! m'")
+    M.show_location_picker("Go to Definition", unique)
+    return true
+  end
+
+  local function try_fallback_decl()
+    if has_decl and vim.lsp.buf.declaration then
+      vim.lsp.buf.declaration({
+        on_list = function(opts)
+          if not handle_items(opts and opts.items) then
+            vim.notify("No definition found at cursor", vim.log.levels.INFO)
+          end
+        end,
+      })
+    else
+      vim.notify("No definition found at cursor", vim.log.levels.INFO)
+    end
+  end
+
+  local function try_fallback_type()
+    if has_type and vim.lsp.buf.type_definition then
+      vim.lsp.buf.type_definition({
+        on_list = function(opts)
+          if not handle_items(opts and opts.items) then
+            try_fallback_decl()
+          end
+        end,
+      })
+    else
+      try_fallback_decl()
+    end
+  end
+
+  if has_def then
+    vim.lsp.buf.definition({
+      on_list = function(opts)
+        if not handle_items(opts and opts.items) then
+          try_fallback_type()
+        end
+      end,
+    })
+  else
+    try_fallback_type()
+  end
 end
 
 function M.show_location_picker(title, items)

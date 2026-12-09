@@ -1243,6 +1243,34 @@ local function ensure_completion_and_snippets()
       end,
     })
 
+    -- Support Java jdt:// classfile URIs from jdtls Go-to-Definition
+    vim.api.nvim_create_autocmd("BufReadCmd", {
+      pattern = "jdt://*",
+      callback = function(ev)
+        local uri = vim.api.nvim_buf_get_name(ev.buf)
+        local client = nil
+        for _, c in ipairs(vim.lsp.get_clients({ name = "jdtls" })) do
+          client = c
+          break
+        end
+        if not client then return end
+        client:request("java/classFileContents", { uri = uri }, function(err, content)
+          vim.schedule(function()
+            if not vim.api.nvim_buf_is_valid(ev.buf) then return end
+            if err or type(content) ~= "string" then return end
+            local lines = vim.split(content, "\n", { plain = true })
+            vim.bo[ev.buf].modifiable = true
+            vim.api.nvim_buf_set_lines(ev.buf, 0, -1, false, lines)
+            vim.bo[ev.buf].filetype = "java"
+            vim.bo[ev.buf].buftype = "nofile"
+            vim.bo[ev.buf].bufhidden = "hide"
+            vim.bo[ev.buf].modifiable = false
+            vim.bo[ev.buf].readonly = true
+            pcall(vim.treesitter.start, ev.buf, "java")
+          end)
+        end, ev.buf)
+      end,
+    })
   end
 end
 

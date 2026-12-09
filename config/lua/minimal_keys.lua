@@ -2163,9 +2163,37 @@ _G.mc_mouse_add_cursor = function()
   end
 end
 
+local function ctrl_click_goto_definition()
+  local ok_m, mp = pcall(vim.fn.getmousepos)
+  if not ok_m or not mp or not mp.winid or mp.winid <= 0 or not vim.api.nvim_win_is_valid(mp.winid) then
+    return
+  end
+  local tbuf = vim.api.nvim_win_get_buf(mp.winid)
+  if not tbuf or not vim.api.nvim_buf_is_valid(tbuf) then return end
+  local bt = vim.bo[tbuf].buftype
+  local ft = vim.bo[tbuf].filetype
+  local bname = vim.api.nvim_buf_get_name(tbuf)
+  if (bt ~= "" and not bname:match("^jdt://")) or ft == "NvimTree" or ft == "minimal_home" or vim.b[tbuf].is_picker or vim.b[tbuf].is_homescreen then
+    return
+  end
+  local m = vim.fn.mode()
+  if m:match("[vVsS\22\19]") then
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>", true, false, true), "nx", false)
+  end
+  pcall(vim.api.nvim_set_current_win, mp.winid)
+  if mp.line and mp.line > 0 then
+    local col = math.max(0, (mp.column or 1) - 1)
+    pcall(vim.api.nvim_win_set_cursor, mp.winid, { mp.line, col })
+  end
+  local f = _G.fresh()
+  if f and f.goto_definition then
+    f.goto_definition()
+  end
+end
+
 map({ "n", "i", "s", "v" }, "<M-LeftMouse>", _G.mc_mouse_add_cursor, { desc = "Alt+Click: Add/Remove Cursor" })
 map({ "n", "i", "s", "v" }, "<A-LeftMouse>", _G.mc_mouse_add_cursor, { desc = "Alt+Click: Add/Remove Cursor" })
-map({ "n", "i", "s", "v" }, "<C-LeftMouse>", _G.mc_mouse_add_cursor, { desc = "Ctrl+Click: Add/Remove Cursor" })
+map({ "n", "i", "s", "v" }, "<C-LeftMouse>", ctrl_click_goto_definition, { desc = "Ctrl+Click: Go to Definition" })
 
 map({ "n", "v", "s", "x" }, "<M-S-i>", "<cmd>MultipleCursorsAddVisualArea<cr>", { desc = "Add Cursors to Ends of Selected Lines" })
 map({ "n", "v", "s", "x" }, "<M-S-I>", "<cmd>MultipleCursorsAddVisualArea<cr>", { desc = "Add Cursors to Ends of Selected Lines" })
