@@ -43,9 +43,19 @@ bind '"\ef": forward-word' 2>/dev/null || true
 bind '"\ed": kill-word' 2>/dev/null || true
 
 # Auto-sync editor buffers and sidebar tree whenever terminal command completes
+_minimal_nvim_bin() {
+  if [ -n "${MINIMAL_ROOT:-}" ] && [ -x "$MINIMAL_ROOT/bin/nvim" ]; then
+    printf '%s\n' "$MINIMAL_ROOT/bin/nvim"
+  elif command -v nvim >/dev/null 2>&1; then
+    command -v nvim
+  fi
+}
+
 _minimal_prompt_sync() {
   if [ -n "$NVIM" ]; then
-    nvim --server "$NVIM" --remote-send "<Cmd>lua _G.sync_buffers_with_disk()<CR>" 2>/dev/null || true
+    local nbin
+    nbin="$(_minimal_nvim_bin)"
+    [ -n "$nbin" ] && "$nbin" --server "$NVIM" --remote-send "<Cmd>lua _G.sync_buffers_with_disk()<CR>" 2>/dev/null || true
   fi
 }
 export PROMPT_COMMAND="_minimal_prompt_sync"
@@ -77,8 +87,14 @@ _minimal_forward_open() {
     command minimal "$@"
     return
   fi
+  local nbin
+  nbin="$(_minimal_nvim_bin)"
+  if [ -z "$nbin" ]; then
+    command minimal "$@"
+    return
+  fi
   if [ "$#" -eq 0 ]; then
-    nvim --server "$NVIM" --remote-send "<Cmd>lua _G.focus_editor_from_terminal()<CR>" 2>/dev/null || true
+    "$nbin" --server "$NVIM" --remote-send "<Cmd>lua _G.focus_editor_from_terminal()<CR>" 2>/dev/null || true
     return
   fi
   for target in "$@"; do
@@ -91,7 +107,7 @@ _minimal_forward_open() {
       fi
       local escaped="${abs_path//\\/\\\\}"
       escaped="${escaped//\'/\\\'}"
-      nvim --server "$NVIM" --remote-send "<Cmd>lua _G.open_file_from_terminal('$escaped')<CR>" 2>/dev/null || true
+      "$nbin" --server "$NVIM" --remote-send "<Cmd>lua _G.open_file_from_terminal('$escaped')<CR>" 2>/dev/null || true
     fi
   done
 }

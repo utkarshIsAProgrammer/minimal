@@ -194,24 +194,11 @@ local function apply_theme_picker_highlights()
     vim.api.nvim_set_hl(0, "NvimTreeGitIgnored", { fg = "#7a8696" })
     vim.api.nvim_set_hl(0, "NvimTreeFileName", { fg = norm_fg })
     vim.api.nvim_set_hl(0, "NvimTreeOpenedFile", { fg = norm_fg, bold = true })
-    -- Terminal (built-in)
-    vim.api.nvim_set_hl(0, "TermCursor", { fg = norm_bg, bg = norm_fg })
     -- Diagnostics virtual text (keep readable on light bg)
     vim.api.nvim_set_hl(0, "DiagnosticVirtualTextError", { fg = "#b42334", bg = "#fdebec" })
     vim.api.nvim_set_hl(0, "DiagnosticVirtualTextWarn", { fg = "#8a5a00", bg = "#fbf3d5" })
     vim.api.nvim_set_hl(0, "DiagnosticVirtualTextInfo", { fg = "#1e5bb8", bg = "#eaf1fb" })
     vim.api.nvim_set_hl(0, "DiagnosticVirtualTextHint", { fg = "#0f7b7a", bg = "#e8f6f5" })
-    -- Terminal (built-in) ANSI palette tuned for light backgrounds so git
-    -- diff / log output stays readable (no washed-out colors).
-    local tp = {
-      "#1e2430", "#b42334", "#1f6a45", "#8a5a00",
-      "#1e5bb8", "#6a3aa8", "#0f7b7a", "#4f5968",
-      "#5f6b7a", "#c93048", "#2d7d46", "#a06a1a",
-      "#2468c8", "#7c47c2", "#0f8b8d", "#1e2430",
-    }
-    for i, c in ipairs(tp) do
-      vim.g["terminal_color_" .. (i - 1)] = c
-    end
   end
   -- Statusline highlights (apply to both light and dark themes)
   local sl_norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
@@ -357,6 +344,11 @@ function ThemeEngine.apply_theme(theme_id)
   end
   if _G.apply_spell_highlights then
     _G.apply_spell_highlights()
+  end
+
+  -- Re-sync contrast-safe ANSI palette & cursor across light, dark & OLED themes.
+  if _G.apply_terminal_ansi_colors then
+    pcall(_G.apply_terminal_ansi_colors)
   end
 
   -- Zero-animation, instant cursor & window movement for Neovide GUI

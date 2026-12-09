@@ -658,9 +658,8 @@ _G.new_terminal = function()
     vim.api.nvim_win_set_buf(term_win, new_buf)
     sync_statusline_with_terminal()
 
-  local cmd
-  if vim.fn.has("win32") == 1 then
-    local shell_pref = "auto"
+  local function read_shell_pref()
+    local pref = "auto"
     local st_file = vim.fn.stdpath("state") .. "/font_config.json"
     if vim.fn.filereadable(st_file) == 1 then
       local ok_fc, fc_raw = pcall(vim.fn.readfile, st_file)
@@ -668,13 +667,20 @@ _G.new_terminal = function()
         local ok_jd, fc_data = pcall(vim.fn.json_decode, table.concat(fc_raw, "\n"))
         if ok_jd and type(fc_data) == "table" then
           if type(fc_data.terminal) == "table" and fc_data.terminal.shell then
-            shell_pref = fc_data.terminal.shell
+            pref = fc_data.terminal.shell
           elseif fc_data.terminal_shell then
-            shell_pref = fc_data.terminal_shell
+            pref = fc_data.terminal_shell
           end
         end
       end
     end
+    return pref
+  end
+
+  local shell_pref = read_shell_pref()
+  local cmd
+  local term_opts = {}
+  if vim.fn.has("win32") == 1 then
     if shell_pref == "bash" and vim.fn.executable("bash.exe") == 1 then
       cmd = { "bash.exe", "-l", "-i" }
     elseif shell_pref == "cmd" or (shell_pref == "auto" and vim.fn.executable("pwsh.exe") ~= 1 and vim.fn.executable("powershell.exe") ~= 1) then
@@ -686,62 +692,76 @@ _G.new_terminal = function()
     else
       cmd = { "cmd.exe" }
     end
+    term_opts.env = {
+      TERM = "xterm-256color",
+      COLORTERM = "truecolor",
+      GIT_CONFIG_COUNT = "1",
+      GIT_CONFIG_KEY_0 = "color.ui",
+      GIT_CONFIG_VALUE_0 = "always",
+    }
   else
-    local shell_pref = "auto"
-    local st_file = vim.fn.stdpath("state") .. "/font_config.json"
-    if vim.fn.filereadable(st_file) == 1 then
-      local ok_fc, fc_raw = pcall(vim.fn.readfile, st_file)
-      if ok_fc and fc_raw and #fc_raw > 0 then
-        local ok_jd, fc_data = pcall(vim.fn.json_decode, table.concat(fc_raw, "\n"))
-        if ok_jd and type(fc_data) == "table" then
-          if type(fc_data.terminal) == "table" and fc_data.terminal.shell then
-            shell_pref = fc_data.terminal.shell
-          elseif fc_data.terminal_shell then
-            shell_pref = fc_data.terminal_shell
-          end
-        end
-      end
+    local mr = vim.env.MINIMAL_ROOT
+    local rc_candidates = {}
+    if mr and mr ~= "" then
+      table.insert(rc_candidates, mr .. "/config/terminal_rc.sh")
     end
-    local rc_file = vim.fn.stdpath("config") .. "/terminal_rc.sh"
-    if vim.fn.filereadable(rc_file) == 0 then
-      local fallback_rc = vim.fn.expand("~/.config/nvim/terminal_rc.sh")
-      if vim.fn.filereadable(fallback_rc) == 1 then
-        rc_file = fallback_rc
+    table.insert(rc_candidates, vim.fn.stdpath("config") .. "/terminal_rc.sh")
+    table.insert(rc_candidates, vim.fn.expand("~/.local/share/minimal/repo/config/terminal_rc.sh"))
+    table.insert(rc_candidates, vim.fn.expand("~/.config/nvim/terminal_rc.sh"))
+    local rc_file = rc_candidates[1]
+    for _, cand in ipairs(rc_candidates) do
+      if vim.fn.filereadable(cand) == 1 then
+        rc_file = cand
+        break
       end
     end
     local bash_hist = vim.fn.expand("~/.bash_history")
     local shell_pref2 = shell_pref
     if shell_pref2 == "auto" then shell_pref2 = "bash" end
+    cmd = {
+      "/usr/bin/env",
+      "-u", "KITTY_PID",
+      "-u", "KITTY_WINDOW_ID",
+      "-u", "KITTY_PUBLIC_KEY",
+      "-u", "KITTY_INSTALLATION_DIR",
+      "-u", "TERMINFO",
+      "-u", "STARSHIP_SHELL",
+      "-u", "NO_COLOR",
+    }
+    if not (shell_pref2 == "zsh" and vim.fn.executable("/usr/bin/zsh") == 1)
+       and not (shell_pref2 == "sh" and vim.fn.executable("/bin/sh") == 1) then
+      vim.list_extend(cmd, { "-u", "ZDOTDIR", "-u", "ZSH_AUTOSUGGEST_STRATEGY" })
+    end
+    vim.list_extend(cmd, {
+      "TERM=xterm-256color",
+      "COLORTERM=truecolor",
+      "GIT_CONFIG_COUNT=1",
+      "GIT_CONFIG_KEY_0=color.ui",
+      "GIT_CONFIG_VALUE_0=always",
+      "GIT_PAGER=less -FRX",
+      "PAGER=less -FRX",
+      "HYDE_ACTIVATED=1",
+    })
     if shell_pref2 == "zsh" and vim.fn.executable("/usr/bin/zsh") == 1 then
-      cmd = { "/usr/bin/zsh", "-i" }
+      vim.list_extend(cmd, { "SHELL=/usr/bin/zsh", "/usr/bin/zsh", "-i" })
     elseif shell_pref2 == "sh" and vim.fn.executable("/bin/sh") == 1 then
-      cmd = { "/bin/sh", "-i" }
+      vim.list_extend(cmd, { "SHELL=/bin/sh", "/bin/sh", "-i" })
     else
-      cmd = {
-        "/usr/bin/env",
-        "-u", "KITTY_PID",
-        "-u", "KITTY_WINDOW_ID",
-        "-u", "KITTY_PUBLIC_KEY",
-        "-u", "KITTY_INSTALLATION_DIR",
-        "-u", "TERMINFO",
-        "-u", "STARSHIP_SHELL",
-        "-u", "ZDOTDIR",
-        "-u", "ZSH_AUTOSUGGEST_STRATEGY",
+      vim.list_extend(cmd, {
         "SHELL=/bin/bash",
         "HISTFILE=" .. bash_hist,
-        "TERM=xterm-256color",
-        "COLORTERM=truecolor",
-        "GIT_CONFIG_COUNT=1",
-        "GIT_CONFIG_KEY_0=color.ui",
-        "GIT_CONFIG_VALUE_0=always",
-        "GIT_PAGER=less -FRX",
-        "PAGER=less -FRX",
-        "HYDE_ACTIVATED=1",
         "/bin/bash", "--rcfile", rc_file, "-i",
-      }
+      })
     end
   end
-  vim.fn.termopen(cmd)
+  if _G.apply_terminal_ansi_colors then
+    pcall(_G.apply_terminal_ansi_colors)
+  end
+  if next(term_opts) ~= nil then
+    vim.fn.termopen(cmd, term_opts)
+  else
+    vim.fn.termopen(cmd)
+  end
   vim.b[new_buf].is_picker = nil
   vim.bo[new_buf].modified = false
   vim.cmd("startinsert")
@@ -935,6 +955,9 @@ end
 vim.api.nvim_create_autocmd({ "TermOpen", "TermEnter", "BufEnter" }, {
   callback = function(args)
     if args.buf and vim.api.nvim_buf_is_valid(args.buf) and vim.bo[args.buf].buftype == "terminal" then
+      if args.event == "TermOpen" and _G.apply_terminal_ansi_colors then
+        pcall(_G.apply_terminal_ansi_colors)
+      end
       if _G.restore_sidebar_cursor then _G.restore_sidebar_cursor() end
       pcall(function()
         vim.wo.spell = false

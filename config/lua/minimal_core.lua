@@ -258,31 +258,176 @@ vim.opt.lazyredraw = false               -- Always redraw (no visual artifacts)
 vim.opt.mousehide = false                -- Don't hide mouse while typing
 vim.opt.completeopt = { "menu", "menuone", "noselect" } -- Fluent modern completion popup
 
--- Readable terminal ANSI palette (used by :terminal / integrated terminal drawer).
+-- Readable, theme-aware terminal ANSI palette with contrast assurance across all themes.
+local function _term_hex_to_rgb(c)
+  if type(c) == "number" then
+    return math.floor(c / 65536) % 256, math.floor(c / 256) % 256, c % 256
+  elseif type(c) == "string" then
+    local h = c:match("^#?(%x%x%x%x%x%x)$")
+    if h then
+      return tonumber(h:sub(1, 2), 16), tonumber(h:sub(3, 4), 16), tonumber(h:sub(5, 6), 16)
+    end
+  end
+  return nil, nil, nil
+end
+
+local function _term_rgb_to_hex(r, g, b)
+  local clamp = function(v) return math.max(0, math.min(255, math.floor(v + 0.5))) end
+  return string.format("#%02x%02x%02x", clamp(r), clamp(g), clamp(b))
+end
+
+local function _term_rel_lum(hex)
+  local r, g, b = _term_hex_to_rgb(hex)
+  if not r then return 0 end
+  local function lin(v)
+    local s = v / 255
+    return (s <= 0.04045) and (s / 12.92) or (((s + 0.055) / 1.055) ^ 2.4)
+  end
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+end
+
+local function _term_contrast(hex_a, hex_b)
+  local la, lb = _term_rel_lum(hex_a), _term_rel_lum(hex_b)
+  if la < lb then la, lb = lb, la end
+  return (la + 0.05) / (lb + 0.05)
+end
+
+local function _term_mix_hex(hex_a, hex_b, t)
+  local r1, g1, b1 = _term_hex_to_rgb(hex_a)
+  local r2, g2, b2 = _term_hex_to_rgb(hex_b)
+  if not r1 or not r2 then return hex_a end
+  return _term_rgb_to_hex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t)
+end
+
+local function _term_ensure_contrast(hex, ref_bgs, min_ratio, target_hex)
+  local ok_min = function(candidate)
+    for _, bg in ipairs(ref_bgs) do
+      if _term_contrast(candidate, bg) < min_ratio then return false end
+    end
+    return true
+  end
+  if ok_min(hex) then return hex end
+  local lo, hi = 0.0, 1.0
+  local best = target_hex
+  for _ = 1, 10 do
+    local mid = (lo + hi) * 0.5
+    local cand = _term_mix_hex(hex, target_hex, mid)
+    if ok_min(cand) then
+      best = cand
+      hi = mid
+    else
+      lo = mid
+    end
+  end
+  return best
+end
+
 _G.apply_terminal_ansi_colors = function()
   local is_dark = (vim.o.background ~= "light")
-  local colors
+  local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
+  local prefs = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local is_oled = (is_dark and prefs.oledBlack == true)
+
+  local norm_bg_hex = (normal.bg and not is_oled) and _term_rgb_to_hex(_term_hex_to_rgb(normal.bg)) or nil
+  local norm_fg_hex = normal.fg and _term_rgb_to_hex(_term_hex_to_rgb(normal.fg)) or nil
+
+  local ref_bgs
   if is_dark then
-    colors = {
-      "#1f2335", "#ff757f", "#c3e88d", "#ffc777", "#82aaff", "#c099ff", "#86e1fc", "#d0d6f9",
-      "#585f7a", "#ff757f", "#c3e88d", "#ffc777", "#9ab8ff", "#c9a8ff", "#b4f0ff", "#ffffff",
+    if is_oled then
+      ref_bgs = { "#000000" }
+    elseif norm_bg_hex then
+      ref_bgs = { norm_bg_hex, "#000000" }
+    else
+      -- Transparent dark themes (cyberaurora, nocturne, bordo, uva, material_ocean)
+      ref_bgs = { "#141822", "#272022", "#000000" }
+    end
+  else
+    ref_bgs = norm_bg_hex and { norm_bg_hex } or { "#fafbfd", "#e9e7f3" }
+  end
+
+  local fg_target = is_dark and "#ffffff" or "#000000"
+  local fallback_fg = is_dark and "#e6edf3" or "#1a202c"
+  local fg = (norm_fg_hex and _term_ensure_contrast(norm_fg_hex, ref_bgs, 7.0, fg_target)) or fallback_fg
+
+  local anchors
+  if is_dark then
+    anchors = {
+      is_oled and "#0d1017" or "#181c28", -- 0: Black
+      "#ff6b7a", -- 1: Red (git deleted / dirty / errors)
+      "#3fe08c", -- 2: Green (git added / clean branch / prompt $)
+      "#ffd166", -- 3: Yellow (commit hash / branch parens / warn)
+      "#6cb6ff", -- 4: Blue (dirs / refs)
+      "#d291ff", -- 5: Magenta (tags / HEAD)
+      "#4ce6e6", -- 6: Cyan (cwd / diff hunk headers)
+      "#d0d7de", -- 7: White
+      "#8b949e", -- 8: Bright Black (dimmed metadata / autosuggest)
+      "#ff8593", -- 9: Bright Red
+      "#5ef0a2", -- 10: Bright Green
+      "#ffe07d", -- 11: Bright Yellow
+      "#8ac7ff", -- 12: Bright Blue
+      "#e0aeff", -- 13: Bright Magenta
+      "#73f2f2", -- 14: Bright Cyan
+      "#ffffff", -- 15: Bright White
     }
   else
-    colors = {
-      "#3b3f52", "#d73a49", "#22863a", "#b08800", "#0366d6", "#6f42c1", "#1b7c83", "#586069",
-      "#6a737d", "#cb2431", "#28a745", "#dbab09", "#2188ff", "#8a63d2", "#3192aa", "#24292e",
+    anchors = {
+      "#141923", -- 0: Black
+      "#c41e3a", -- 1: Red (git deleted / dirty / errors)
+      "#0b7a42", -- 2: Green (git added / clean branch / prompt $)
+      "#854d00", -- 3: Yellow/Amber (commit hash / branch parens / warn)
+      "#0d56c8", -- 4: Blue (dirs / refs)
+      "#7a28c4", -- 5: Magenta (tags / HEAD)
+      "#076b7a", -- 6: Cyan (cwd / diff hunk headers)
+      "#4c5666", -- 7: White (readable slate on light bg, distinct from 0/15)
+      "#525c6d", -- 8: Bright Black (dimmed metadata / autosuggest)
+      "#cf223e", -- 9: Bright Red
+      "#0f874a", -- 10: Bright Green
+      "#915400", -- 11: Bright Yellow/Amber
+      "#1463db", -- 12: Bright Blue
+      "#8733d1", -- 13: Bright Magenta
+      "#097a8c", -- 14: Bright Cyan
+      "#222a38", -- 15: Bright White (crisp dark ink, distinct from 0/7)
     }
   end
+
+  local colors = {}
+  for idx = 1, 16 do
+    local col = anchors[idx]
+    if is_dark then
+      if idx == 1 then
+        colors[idx] = col
+      elseif idx == 9 then
+        colors[idx] = _term_ensure_contrast(col, ref_bgs, 4.2, fg_target)
+      else
+        colors[idx] = _term_ensure_contrast(col, ref_bgs, 4.8, fg_target)
+      end
+    else
+      if idx == 8 or idx == 9 then
+        colors[idx] = _term_ensure_contrast(col, ref_bgs, 4.5, fg_target)
+      else
+        colors[idx] = _term_ensure_contrast(col, ref_bgs, 4.8, fg_target)
+      end
+    end
+  end
+
   for i = 0, 15 do
     vim.g["terminal_color_" .. i] = colors[i + 1]
   end
-  -- Make default terminal text clearly readable regardless of theme quirks.
-  local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
-  local fg = is_dark and "#e6edf3" or "#1f2328"
-  local bg = normal.bg
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "terminal" then
+      for i = 0, 15 do
+        pcall(vim.api.nvim_buf_set_var, b, "terminal_color_" .. i, colors[i + 1])
+      end
+    end
+  end
+
+  -- Keep default terminal text & cursor legible across transparent, light, dark & OLED themes.
+  local bg = is_oled and "#000000" or normal.bg
+  local cursor_fg = norm_bg_hex or (is_dark and "#0d1117" or "#ffffff")
+  local dim_bg = is_dark and "#8b949e" or "#57606a"
   pcall(vim.api.nvim_set_hl, 0, "Terminal", { fg = fg, bg = bg })
-  pcall(vim.api.nvim_set_hl, 0, "TermCursor", { fg = bg or (is_dark and "#1f2335" or "#ffffff"), bg = fg })
-  pcall(vim.api.nvim_set_hl, 0, "TermCursorNC", { fg = bg or (is_dark and "#1f2335" or "#ffffff"), bg = is_dark and "#8b949e" or "#57606a" })
+  pcall(vim.api.nvim_set_hl, 0, "TermCursor", { fg = cursor_fg, bg = fg })
+  pcall(vim.api.nvim_set_hl, 0, "TermCursorNC", { fg = cursor_fg, bg = dim_bg })
 end
 pcall(_G.apply_terminal_ansi_colors)
 local function apply_fold_highlights()
