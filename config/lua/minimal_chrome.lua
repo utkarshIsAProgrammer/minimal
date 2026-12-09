@@ -1139,7 +1139,13 @@ _G.ensure_ui_chrome = function()
       open_file = {
         quit_on_open = false,
         resize_window = false,     -- Keep window size stable
-        window_picker = { enable = false },
+        window_picker = {
+          enable = false,
+          exclude = {
+            filetype = { "terminal", "NvimTree", "minimal_home" },
+            buftype = { "terminal", "nofile" },
+          },
+        },
       },
     },
   })

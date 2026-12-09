@@ -20,6 +20,55 @@ _G.sidebar_width = _G.sidebar_width or 24
 local function is_valid_win(w) return w and vim.api.nvim_win_is_valid(w) end
 local function is_valid_buf(b) return b and vim.api.nvim_buf_is_valid(b) end
 
+-- Tag the drawer window so find_editor_win() never mistakes it for an
+-- editor split (find_editor_win excludes vim.w.minimal_terminal_drawer).
+local function tag_term_win()
+  if is_valid_win(term_win) then vim.w[term_win].minimal_terminal_drawer = true end
+end
+
+-- Safety net: a non-terminal buffer must never be displayed in the drawer
+-- window. Paths like :edit / bufferline goto / tree open while the drawer
+-- had focus would otherwise leave the opened file living in the terminal
+-- split ("editor split instead of a terminal"). Move the buffer back to
+-- the editor window and restore the terminal buffer in the drawer.
+local drawer_redirecting = false
+_G.safe_autocmd("BufEnter", {
+  callback = function(args)
+    if drawer_redirecting then return end
+    if not is_valid_win(term_win) then return end
+    local buf = args.buf
+    if not buf or not is_valid_buf(buf) then return end
+    if vim.api.nvim_win_get_buf(term_win) ~= buf then return end
+    -- Only real file buffers belong in the editor. Scratch/nofile buffers
+    -- (e.g. the not-yet-started terminal buffer during drawer creation)
+    -- must not be redirected.
+    if vim.bo[buf].buftype ~= "" then return end
+    if vim.api.nvim_win_get_config(term_win).relative ~= "" then return end
+    drawer_redirecting = true
+    local term_buf = nil
+    local inst = _G.term_instances[_G.active_term_idx] or _G.term_instances[1]
+    if inst and is_valid_buf(inst.buf) and vim.bo[inst.buf].buftype == "terminal" then
+      term_buf = inst.buf
+    end
+    if not term_buf then
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if is_valid_buf(b) and vim.bo[b].buftype == "terminal" then term_buf = b; break end
+      end
+    end
+    if term_buf then pcall(vim.api.nvim_win_set_buf, term_win, term_buf) end
+    local ed = find_editor_win()
+    if ed and is_valid_win(ed) and ed ~= term_win then
+      pcall(vim.api.nvim_win_set_buf, ed, buf)
+    elseif term_buf then
+      pcall(vim.api.nvim_set_current_win, term_win)
+      vim.cmd("aboveleft split")
+      local nw = vim.api.nvim_get_current_win()
+      pcall(vim.api.nvim_win_set_buf, nw, buf)
+    end
+    drawer_redirecting = false
+  end,
+})
+
 local function sync_statusline_with_terminal()
   local p = _G.minimal_prefs or {}
   local base = (p.showStatusBar == false) and 0 or 2
@@ -681,6 +730,7 @@ _G.new_terminal = function()
     if ed then vim.api.nvim_set_current_win(ed) end
     vim.cmd("botright " .. term_height .. "split")
     term_win = vim.api.nvim_get_current_win()
+    tag_term_win()
   else
     vim.api.nvim_set_current_win(term_win)
   end
@@ -1130,6 +1180,7 @@ _G.toggle_terminal = function()
 
     vim.cmd("botright " .. term_height .. "split")
     term_win = vim.api.nvim_get_current_win()
+    tag_term_win()
     vim.api.nvim_win_set_buf(term_win, inst.buf)
     sync_statusline_with_terminal()
     vim.wo[term_win].number = false

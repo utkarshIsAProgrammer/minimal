@@ -919,3 +919,14 @@ end
 vim.api.nvim_create_user_command("AltShortcuts", function() _G.list_alt_shortcuts() end, {})
 vim.api.nvim_create_user_command("OpenSettingsJson", function() if _G.open_settings_json then _G.open_settings_json() end end, {})
 
+-- Enforce workbench.disableAltShortcuts: drop any remaining global Alt maps
+-- registered outside the map() helper (direct vim.keymap.set calls).
+if _G.minimal_prefs and _G.minimal_prefs.disableAltShortcuts then
+  for _, mode in ipairs({ "n", "i", "v", "s", "x", "o", "t", "c" }) do
+    for _, m in ipairs(vim.api.nvim_get_keymap(mode)) do
+      if m.lhs:lower():find("<[ma]-") then
+        pcall(vim.keymap.del, mode, m.lhs)
+      end
+    end
+  end
+end

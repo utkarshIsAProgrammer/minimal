@@ -844,7 +844,7 @@ _G.open_keybindings_panel = function()
     { cat = "PALETTES", key = ":CycleInlineDiagnosticStyle", desc = "Cycle inline diagnostic style" },
     { cat = "PALETTES", key = "Ctrl + Shift + G", desc = "Quick Git panel" },
     { cat = "PALETTES", key = "Ctrl + Shift + T", desc = "Todo comments panel" },
-    { cat = "PALETTES", key = "Ctrl+Shift+B / C-K B", desc = "Toggle bookmark / Bookmarks" },
+    { cat = "PALETTES", key = "Ctrl+K Ctrl+B / C-K B", desc = "Toggle bookmark / Bookmarks" },
     { cat = "PALETTES", key = "F11 / Ctrl+K Ctrl+Z", desc = "Toggle Zen / Focus mode" },
   }
 

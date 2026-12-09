@@ -1383,7 +1383,14 @@ local function ensure_completion_and_snippets()
       elseif try_emmet_expand() then
         return
       else
-        vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Tab>", true, false, true), "n", false)
+        local line = vim.api.nvim_get_current_line()
+        local col = vim.api.nvim_win_get_cursor(0)[2]
+        local nxt = line:sub(col + 1, col + 1)
+        if nxt == ")" or nxt == "]" or nxt == "}" or nxt == "\"" or nxt == "'" then
+          vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Right>", true, false, true), "n", false)
+        else
+          vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Tab>", true, false, true), "n", false)
+        end
       end
     end, { desc = "Accept completion, jump snippet, or insert Tab" })
     vim.keymap.set("i", "<C-Space>", function()

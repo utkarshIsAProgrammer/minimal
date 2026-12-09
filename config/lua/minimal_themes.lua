@@ -1197,7 +1197,6 @@ end
 vim.keymap.set({ "n", "i", "v", "s" }, "<C-=>", function() FontEngine.adjust_size(1) end, { desc = "Zoom In Font Size" })
 vim.keymap.set({ "n", "i", "v", "s" }, "<C-+>", function() FontEngine.adjust_size(1) end, { desc = "Zoom In Font Size" })
 vim.keymap.set({ "n", "i", "v", "s" }, "<C-->", function() FontEngine.adjust_size(-1) end, { desc = "Zoom Out Font Size" })
-vim.keymap.set({ "n", "i", "v", "s" }, "<C-_>", function() FontEngine.adjust_size(-1) end, { desc = "Zoom Out Font Size" })
 vim.keymap.set({ "n", "i", "v", "s" }, "<C-0>", function() FontEngine.adjust_size(0) end, { desc = "Reset Font Size" })
 
 vim.api.nvim_create_user_command("FontSize", function(opts)

@@ -386,19 +386,25 @@ function Homescreen.setup_keymaps(buf)
     Homescreen.activate_selection()
   end, { buffer = buf, nowait = true })
 
-  vim.keymap.set({ "n", "i", "s", "v" }, "<LeftMouse>", function()
-    if Homescreen.on_click() == false then
-      return "<LeftMouse>"
+  -- NOTE: plain (non-expr) mappings -- on_click switches buffers/windows,
+  -- which Neovim forbids during <expr> mapping evaluation
+  -- ("not allowed to change text or change window").
+  local function homescreen_mouse_fallback()
+    local mouse = vim.fn.getmousepos()
+    if mouse and mouse.winid and mouse.winid > 0 and vim.api.nvim_win_is_valid(mouse.winid) then
+      vim.api.nvim_set_current_win(mouse.winid)
+      if mouse.line and mouse.line >= 1 then
+        pcall(vim.api.nvim_win_set_cursor, mouse.winid, { mouse.line, math.max(0, (mouse.column or 1) - 1) })
+      end
     end
-    return ""
-  end, { buffer = buf, expr = true, nowait = true })
+  end
+  vim.keymap.set({ "n", "i", "s", "v" }, "<LeftMouse>", function()
+    if Homescreen.on_click() == false then homescreen_mouse_fallback() end
+  end, { buffer = buf, nowait = true })
 
   vim.keymap.set({ "n", "i", "s", "v" }, "<2-LeftMouse>", function()
-    if Homescreen.on_click() == false then
-      return "<2-LeftMouse>"
-    end
-    return ""
-  end, { buffer = buf, expr = true, nowait = true })
+    if Homescreen.on_click() == false then homescreen_mouse_fallback() end
+  end, { buffer = buf, nowait = true })
 
   -- Action hotkeys
   vim.keymap.set({ "n", "i", "s", "v" }, "n", function() _G.homescreen_new_file() end, { buffer = buf, nowait = true })
@@ -489,13 +495,14 @@ _G.open_homescreen = function()
     end
   end
 
-  -- Reserve the exact editor gutter (numberwidth 3 + signcolumn 1) so
+  -- Invisible gutter exactly matching the editor width (see
+  -- minimal_homescreen_statuscolumn): no digits on the dashboard, and
   -- switching homescreen <-> file never shifts content horizontally.
-  vim.wo[ed].number = true
-  vim.wo[ed].numberwidth = 3
+  vim.wo[ed].number = false
   vim.wo[ed].relativenumber = false
   vim.wo[ed].cursorline = false
-  vim.wo[ed].signcolumn = "yes:1" -- reserve gutter so editor transition does not shift horizontally
+  vim.wo[ed].signcolumn = "no"
+  vim.wo[ed].statuscolumn = "%!v:lua._G.minimal_homescreen_statuscolumn()"
   vim.wo[ed].wrap = false
   vim.wo[ed].spell = false
   vim.wo[ed].list = false

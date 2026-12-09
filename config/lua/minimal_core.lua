@@ -823,9 +823,29 @@ _G.minimal_statuscolumn = function()
   local left_pad = wide and " " or ""
   local between_gap = wide and "  " or " "
   if has_num then
-    return left_pad .. fold_cell .. between_gap .. "%s%=%l "
+    -- %l padded to numberwidth: constant gutter width at any file size
+    -- (and matches the homescreen's invisible reserved gutter exactly).
+    local numw = tonumber(wopts.numberwidth) or 3
+    return left_pad .. fold_cell .. between_gap .. "%s%=%" .. numw .. "l "
   end
   return left_pad .. fold_cell .. " %s"
+end
+
+-- Homescreen gutter: invisible, but exactly as wide as the editor gutter
+-- (statuscolumn mode or classic number mode, per current prefs) so that
+-- switching homescreen <-> file never shifts content horizontally.
+_G.minimal_homescreen_statuscolumn = function()
+  local p = _G.minimal_prefs or _G.minimal_default_prefs
+  local numw = tonumber(vim.o.numberwidth) or 3
+  local sc_pref = p.signColumn or "yes:1"
+  local signw = (sc_pref == "yes" or sc_pref == "yes:1") and 1 or (sc_pref == "yes:2") and 2 or 0
+  if p.foldEnabled == true and tostring(p.foldColumn or "0") ~= "0" then
+    local wide = (tostring(p.foldColumn or "0") == "2")
+    local left = wide and 1 or 0
+    local gap = wide and 2 or 1
+    return string.rep(" ", left + 1 + gap + signw + numw + 1)
+  end
+  return string.rep(" ", signw + numw + 1)
 end
 
 _G.sync_window_editor_options = function(w, opts)
@@ -2318,7 +2338,7 @@ local function find_editor_win()
         local ft = vim.bo[b].filetype
         local bt = vim.bo[b].buftype
         local name = vim.api.nvim_buf_get_name(b)
-        if ft ~= "NvimTree" and bt ~= "terminal" and not name:match("NvimTree") then
+        if ft ~= "NvimTree" and bt ~= "terminal" and not vim.w[w].minimal_terminal_drawer and not name:match("NvimTree") then
           return w
         end
       end
