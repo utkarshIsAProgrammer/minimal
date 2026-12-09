@@ -776,15 +776,23 @@ _G.minimal_statuscolumn = function()
   local wide = (tostring(p.foldColumn or "0") == "2")
   local lnum = vim.v.lnum
   local virt = vim.v.virtnum
-  local has_num = vim.wo.number or vim.wo.relativenumber
+  -- statuscolumn evaluates with the CURRENT window current, which is a
+  -- float panel while this (editor) window is being drawn. All window-local
+  -- state must come from statusline_winid, otherwise number/fold options
+  -- read the float's and editor gutter numbers vanish while a panel is open.
+  local win = vim.g.statusline_winid
+  if not win or win == 0 or not vim.api.nvim_win_is_valid(win) then
+    win = vim.api.nvim_get_current_win()
+  end
+  local wopts = vim.wo[win]
+  local has_num = wopts.number or wopts.relativenumber
 
   local fold_cell = " "
-  if virt == 0 and vim.wo.foldenable then
+  if virt == 0 and wopts.foldenable then
     local lvl, prev
     local cache_entry
-    if vim.wo.foldmethod == "expr" and vim.wo.foldexpr == "v:lua._G.minimal_indent_foldexpr(v:lnum)" then
-      local win = vim.g.statusline_winid
-      local buf = (win and win ~= 0 and vim.api.nvim_win_is_valid(win)) and vim.api.nvim_win_get_buf(win) or vim.api.nvim_get_current_buf()
+    if wopts.foldmethod == "expr" and wopts.foldexpr == "v:lua._G.minimal_indent_foldexpr(v:lnum)" then
+      local buf = vim.api.nvim_win_get_buf(win)
       local tick = vim.api.nvim_buf_get_changedtick(buf)
       cache_entry = _fold_expr_cache[buf]
       if cache_entry and cache_entry.tick == tick then
@@ -794,15 +802,19 @@ _G.minimal_statuscolumn = function()
       end
     end
     if lvl == nil then
-      lvl = vim.fn.foldlevel(lnum)
-      if lvl > 0 then
-        prev = (lnum > 1) and vim.fn.foldlevel(lnum - 1) or 0
-      end
+      vim.api.nvim_win_call(win, function()
+        lvl = vim.fn.foldlevel(lnum)
+        if lvl and lvl > 0 then
+          prev = (lnum > 1) and vim.fn.foldlevel(lnum - 1) or 0
+        end
+      end)
     end
-    if lvl > 0 then
-      if vim.fn.foldclosed(lnum) == lnum then
+    if lvl and lvl > 0 then
+      local closed = false
+      vim.api.nvim_win_call(win, function() closed = vim.fn.foldclosed(lnum) == lnum end)
+      if closed then
         fold_cell = string.format("%%%d@v:lua._G.minimal_fold_click@%%#FoldColumn#▶%%*%%T", lnum)
-      elseif lvl > prev then
+      elseif prev and lvl > prev then
         fold_cell = string.format("%%%d@v:lua._G.minimal_fold_click@%%#FoldColumn#▼%%*%%T", lnum)
       end
     end

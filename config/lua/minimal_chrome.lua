@@ -1809,14 +1809,14 @@ if ok_bufferline then
       if _G._minimal_theme_applying and _started and ((vim.uv or vim.loop).now() - _started) < 2000 then
         return
       end
-      vim.schedule(function()
-        if _G.apply_bufferline_theme_highlights then
-          _G.apply_bufferline_theme_highlights()
-        end
-        if _G.reapply_all_icon_colors then
-          _G.reapply_all_icon_colors()
-        end
-      end)
+      -- Synchronous: deferring made bufferline/icon colors pop in one
+      -- tick after the colorscheme text itself repainted.
+      if _G.apply_bufferline_theme_highlights then
+        _G.apply_bufferline_theme_highlights()
+      end
+      if _G.reapply_all_icon_colors then
+        _G.reapply_all_icon_colors()
+      end
     end,
   })
   end

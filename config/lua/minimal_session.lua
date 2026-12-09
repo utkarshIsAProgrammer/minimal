@@ -266,36 +266,36 @@ local function restore_session()
     if data.sidebar_open ~= false then
       pcall(t_api.tree.open, { focus = false })
       if type(data.expanded_dirs) == "table" and #data.expanded_dirs > 0 then
-        vim.schedule(function()
-          local ok_core, nt_core = pcall(require, "nvim-tree.core")
-          if ok_core and nt_core.get_explorer then
-            local exp = nt_core.get_explorer()
-            if exp and exp.nodes then
-              local open_set = {}
-              local count = 0
-              for _, p in ipairs(data.expanded_dirs) do
-                if count < 10 and not p:match("/%.git") and not p:match("/%.venv") and not p:match("/node_modules") and not p:match("/__pycache__") then
-                  open_set[p] = true
-                  count = count + 1
-                end
+        -- Synchronous: explorer nodes are populated by tree.open, and
+        -- deferring the reveal made folders pop open after first paint.
+        local ok_core, nt_core = pcall(require, "nvim-tree.core")
+        if ok_core and nt_core.get_explorer then
+          local exp = nt_core.get_explorer()
+          if exp and exp.nodes then
+            local open_set = {}
+            local count = 0
+            for _, p in ipairs(data.expanded_dirs) do
+              if count < 10 and not p:match("/%.git") and not p:match("/%.venv") and not p:match("/node_modules") and not p:match("/__pycache__") then
+                open_set[p] = true
+                count = count + 1
               end
-              local expand_count = 0
-              local function expand_matching(nodes)
-                for _, n in ipairs(nodes) do
-                  if expand_count >= 10 then return end
-                  if n.nodes and n.absolute_path and open_set[n.absolute_path] then
-                    if not n.open then
-                      pcall(t_api.node.expand, n)
-                      expand_count = expand_count + 1
-                    end
-                    expand_matching(n.nodes)
-                  end
-                end
-              end
-              expand_matching(exp.nodes)
             end
+            local expand_count = 0
+            local function expand_matching(nodes)
+              for _, n in ipairs(nodes) do
+                if expand_count >= 10 then return end
+                if n.nodes and n.absolute_path and open_set[n.absolute_path] then
+                  if not n.open then
+                    pcall(t_api.node.expand, n)
+                    expand_count = expand_count + 1
+                  end
+                  expand_matching(n.nodes)
+                end
+              end
+            end
+            expand_matching(exp.nodes)
           end
-        end)
+        end
       end
     end
     local tw = t_api.tree.winid()
@@ -313,7 +313,7 @@ local function restore_session()
       pcall(vim.cmd, "startinsert")
     end
     if _G.reapply_all_icon_colors then
-      vim.schedule(_G.reapply_all_icon_colors)
+      pcall(_G.reapply_all_icon_colors)
     end
   else
     -- Workspace folder opened with no open files -> show Homescreen!
