@@ -655,12 +655,8 @@ _G.new_terminal = function()
   vim.b[new_buf].is_picker = true
   if not is_valid_win(term_win) then
     if ed then vim.api.nvim_set_current_win(ed) end
-    local start_h = (_G.minimal_animations_enabled and _G.minimal_animations_enabled()) and math.min(3, term_height) or term_height
-    vim.cmd("botright " .. start_h .. "split")
+    vim.cmd("botright " .. term_height .. "split")
     term_win = vim.api.nvim_get_current_win()
-    if start_h ~= term_height and _G.minimal_animate_win_dim then
-      _G.minimal_animate_win_dim(term_win, "height", start_h, term_height)
-    end
   else
     vim.api.nvim_set_current_win(term_win)
   end
@@ -1114,8 +1110,7 @@ _G.toggle_terminal = function()
     local ed = find_editor_win()
     if ed then vim.api.nvim_set_current_win(ed) end
 
-    local start_h = (_G.minimal_animations_enabled and _G.minimal_animations_enabled()) and math.min(3, term_height) or term_height
-    vim.cmd("botright " .. start_h .. "split")
+    vim.cmd("botright " .. term_height .. "split")
     term_win = vim.api.nvim_get_current_win()
     vim.api.nvim_win_set_buf(term_win, inst.buf)
     sync_statusline_with_terminal()
@@ -1126,9 +1121,6 @@ _G.toggle_terminal = function()
     update_terminal_title()
     sync_statusline_with_terminal()
     vim.cmd("startinsert")
-    if start_h ~= term_height and _G.minimal_animate_win_dim then
-      _G.minimal_animate_win_dim(term_win, "height", start_h, term_height)
-    end
   end
 end
 

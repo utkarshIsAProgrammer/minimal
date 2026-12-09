@@ -450,9 +450,10 @@ local function mc_set_fast_ui(active, buf)
       pcall(vim.lsp.inlay_hint.enable, false)
     end
     if vim.g.neovide then
-      vim.g.neovide_cursor_trail_size = 0
-      vim.g.neovide_cursor_animation_length = 0.015
-      vim.g.neovide_cursor_short_animation_length = 0
+      -- Keep cursor smooth & flowing even during multi-cursor arrows while avoiding excessive smear
+      vim.g.neovide_cursor_trail_size = 0.25
+      vim.g.neovide_cursor_animation_length = 0.065
+      vim.g.neovide_cursor_short_animation_length = 0.03
     end
   else
     if _G.apply_minimal_diagnostic_config then
@@ -2090,15 +2091,6 @@ _G.toggle_tree = function()
     end
   else
     t.tree.open({ focus = false })
-    if _G.minimal_animate_win_dim and _G.minimal_animations_enabled and _G.minimal_animations_enabled() then
-      local target_w = tonumber(_G.sidebar_width) or 24
-      for _, w in ipairs(vim.api.nvim_list_wins()) do
-        if vim.api.nvim_win_is_valid(w) and vim.bo[vim.api.nvim_win_get_buf(w)].filetype == "NvimTree" then
-          _G.minimal_animate_win_dim(w, "width", math.min(8, target_w), target_w)
-          break
-        end
-      end
-    end
   end
   vim.g.minimal_ignore_tree_stopinsert = false
   if vim.bo.buftype == "" and vim.bo.filetype ~= "NvimTree" then

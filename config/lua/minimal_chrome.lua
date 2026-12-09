@@ -1554,11 +1554,9 @@ if ok_bufferline then
 
     -- Sidebar header text color (theme-aware)
     local sidebar_header_fg = is_light and "#2c313c" or "#ffffff"
-    local is_glass = (_G.minimal_prefs and _G.minimal_prefs.liquidGlass == true)
-    local eff_bar_bg = is_glass and "NONE" or bar_bg
 
     return {
-      fill = { bg = eff_bar_bg },
+      fill = { bg = bar_bg },
       background = { fg = muted_fg, bg = "NONE" },
       buffer_visible = { fg = muted_fg, bg = "NONE" },
       buffer_selected = { fg = is_light and norm_fg or "#ffffff", bg = "NONE", bold = true, italic = false, underline = false },
@@ -1569,9 +1567,9 @@ if ok_bufferline then
       modified_visible = { fg = mod_fg, bg = "NONE" },
       modified_selected = { fg = mod_fg, bg = "NONE" },
       tab_selected = { fg = norm_fg, bg = "NONE", bold = true },
-      separator = { fg = eff_bar_bg, bg = "NONE" },
-      separator_selected = { fg = eff_bar_bg, bg = "NONE" },
-      offset_separator = { fg = sep_fg, bg = eff_bar_bg },
+      separator = { fg = bar_bg, bg = "NONE" },
+      separator_selected = { fg = bar_bg, bg = "NONE" },
+      offset_separator = { fg = sep_fg, bg = bar_bg },
       indicator_selected = { fg = accent_fg, bg = "NONE" },
     }
   end
