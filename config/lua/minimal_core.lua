@@ -516,6 +516,7 @@ _G.minimal_default_prefs = {
   showFileIcons = true,
   showFolderIcons = true,
   gitBlameInline = false,
+  homeStreakBar = true,
   githubUsername = "",
   closeEmptyTabs = true,
   reuseWindow = true,
@@ -1443,6 +1444,9 @@ _G.apply_minimal_prefs = function(opts)
     if _G.sync_window_editor_options then
       _G.sync_window_editor_options(w, opts)
     end
+  end
+  if _G.Homescreen and _G.Homescreen.buf and vim.api.nvim_buf_is_valid(_G.Homescreen.buf) and _G.Homescreen.render then
+    pcall(_G.Homescreen.render)
   end
 
   if _G.apply_rainbow_hls then pcall(_G.apply_rainbow_hls) end

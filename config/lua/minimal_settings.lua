@@ -1558,6 +1558,16 @@ local function build_schema()
       },
       pref_key = "statusBarItems",
     }),
+    pref_item({
+      id = "appearance.homeStreakBar",
+      category = "Appearance",
+      label = "Homescreen Activity Graph",
+      desc = "Show the compact green contribution streak graph on the Homescreen (uses local git/saves by default, or your GitHub calendar via :GitHubStreakUser).",
+      kind = "bool",
+      pref_key = "homeStreakBar",
+      on_desc = "Displays the compact contribution streak bar on the Homescreen.",
+      off_desc = "Hides the contribution streak graph on the Homescreen.",
+    }),
   }
 end
 

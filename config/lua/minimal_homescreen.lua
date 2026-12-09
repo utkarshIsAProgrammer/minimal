@@ -36,7 +36,7 @@ local function ensure_streak_highlights()
     vim.api.nvim_set_hl(0, "MinimalHomeStreak3", { fg = "#30a14e" })
     vim.api.nvim_set_hl(0, "MinimalHomeStreak4", { fg = "#216e39" })
   else
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak0", { fg = "#2a303c" })
+    vim.api.nvim_set_hl(0, "MinimalHomeStreak0", { fg = "#1e2430" })
     vim.api.nvim_set_hl(0, "MinimalHomeStreak1", { fg = "#0e4429" })
     vim.api.nvim_set_hl(0, "MinimalHomeStreak2", { fg = "#006d32" })
     vim.api.nvim_set_hl(0, "MinimalHomeStreak3", { fg = "#26a641" })
@@ -187,32 +187,12 @@ local function resolve_github_username_async(cb)
   end
   if vim.fn.executable("git") ~= 1 then cb("") return end
 
-  -- 1) Check global git github.user, then 2) inspect GitHub origin remotes
+  -- Only auto-detect from explicit user config (`githubUsername` pref or `git config --global github.user`)
+  -- so cloning someone else's GitHub repo never shows their streak to another user.
   vim.system({ "git", "config", "--global", "--get", "github.user" }, { text = true }, vim.schedule_wrap(function(gres)
     local gu = (gres and gres.code == 0 and gres.stdout) and vim.trim(gres.stdout) or ""
-    if gu ~= "" then
-      cached_gh_user = gu
-      cb(gu)
-      return
-    end
-    local repos = collect_candidate_repos()
-    local function try_repo(idx)
-      if idx > #repos then
-        cb("")
-        return
-      end
-      vim.system({ "git", "-C", repos[idx], "remote", "get-url", "origin" }, { text = true }, vim.schedule_wrap(function(rres)
-        local url = (rres and rres.code == 0 and rres.stdout) and vim.trim(rres.stdout) or ""
-        local owner = url:match("github%.com[:/]([%w%-_%.]+)/")
-        if owner and owner ~= "" then
-          cached_gh_user = owner
-          cb(owner)
-        else
-          try_repo(idx + 1)
-        end
-      end))
-    end
-    try_repo(1)
+    cached_gh_user = gu
+    cb(gu)
   end))
 end
 
@@ -331,10 +311,12 @@ end
 
 local function build_streak_stats_and_grid(win_w)
   local data = load_streak_data()
-  local has_gh = (next(data.gh_levels or {}) ~= nil)
-  local show_day_labels = (win_w >= 64)
-  local label_w = show_day_labels and 4 or 0
-  local visible_weeks = math.min(53, math.max(24, math.floor((win_w - label_w - 4) / 2)))
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local want_gh = (type(p.githubUsername) == "string" and vim.trim(p.githubUsername) ~= "")
+    or (cached_gh_user and cached_gh_user ~= "")
+    or (data.gh_user and data.gh_user ~= "")
+  local has_gh = want_gh and (next(data.gh_levels or {}) ~= nil)
+  local visible_weeks = math.min(53, math.max(26, win_w - 6))
 
   local today_epoch = os.time()
   local today_tbl = os.date("*t", today_epoch)
@@ -421,7 +403,6 @@ local function build_streak_stats_and_grid(win_w)
     total = has_gh and (data.gh_total or 0) or local_total,
     today = get_day_count(today_str),
     weeks = visible_weeks,
-    show_day_labels = show_day_labels,
     week_months = week_months,
     grid = grid,
     recent_bar = recent_bar,
@@ -598,35 +579,36 @@ function Homescreen.render()
     table.insert(content_lines, "")
   end
 
-  -- Real-time GitHub Contribution Streak Bar
-  local streak_info = build_streak_stats_and_grid(win_w)
-  local show_full_grid = (win_h >= 34 and win_w >= 54)
-  local show_compact_bar = (not show_full_grid and win_h >= 24 and win_w >= 54)
+  -- Compact GitHub Contribution Streak Graph (tight boxes, aligned with 54-col MINIMAL banner)
+  local home_prefs = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local streak_info = (home_prefs.homeStreakBar ~= false) and build_streak_stats_and_grid(win_w) or nil
+  local show_full_grid = (streak_info ~= nil and win_h >= 34 and win_w >= 54)
+  local show_compact_bar = (streak_info ~= nil and not show_full_grid and win_h >= 24 and win_w >= 54)
   if show_full_grid or show_compact_bar then
-    local cell = "■ "
-    local label_w = (show_full_grid and streak_info.show_day_labels) and 4 or 0
-    local graph_cols = streak_info.weeks * 2 - 1
-    local block_w = label_w + graph_cols
+    local cell = "■"
+    local block_w = streak_info.weeks
     local graph_pad = math.max(1, math.floor((win_w - block_w) / 2))
     local g_pad_str = string.rep(" ", graph_pad)
-    local cells_pad_str = string.rep(" ", graph_pad + label_w)
 
-    local source_tag = streak_info.has_gh and (" · @" .. streak_info.gh_user) or " · local"
+    local source_tag = streak_info.has_gh and (" · @" .. streak_info.gh_user) or ""
     local left_meta = string.format(
-      "%dd streak · Best %dd · %d contributions%s",
-      streak_info.streak, streak_info.best, streak_info.total,
-      (block_w >= 76) and source_tag or ""
+      "%dd streak · %d active%s",
+      streak_info.streak, streak_info.total, source_tag
     )
     local legend_prefix = "Less "
-    local legend_cells = "■ ■ ■ ■ ■ "
-    local legend_suffix = "More"
-    local legend_vis = #legend_prefix + 10 + #legend_suffix
+    local legend_cells = "■■■■■"
+    local legend_suffix = " More"
+    local legend_vis = #legend_prefix + 5 + #legend_suffix
     local left_vis = vim.fn.strdisplaywidth(left_meta)
-    if left_vis + legend_vis + 2 > block_w then
-      left_meta = string.format("%dd streak · %d contribs%s", streak_info.streak, streak_info.total, (block_w >= 62 and streak_info.has_gh) and (" · @" .. streak_info.gh_user) or "")
+    if left_vis + legend_vis + 2 > block_w and streak_info.has_gh then
+      left_meta = string.format("%dd · %d · @%s", streak_info.streak, streak_info.total, streak_info.gh_user)
       left_vis = vim.fn.strdisplaywidth(left_meta)
     end
-    local gap_w = math.max(2, block_w - left_vis - legend_vis)
+    if left_vis + legend_vis + 2 > block_w then
+      left_meta = string.format("%dd streak · %d%s", streak_info.streak, streak_info.total, streak_info.has_gh and " (GitHub)" or "")
+      left_vis = vim.fn.strdisplaywidth(left_meta)
+    end
+    local gap_w = math.max(1, block_w - left_vis - legend_vis)
     local head_line = g_pad_str .. left_meta .. string.rep(" ", gap_w) .. legend_prefix .. legend_cells .. legend_suffix
     table.insert(content_lines, head_line)
     local hl_row = #content_lines
@@ -636,69 +618,63 @@ function Homescreen.render()
     local cell_byte = lx + #legend_prefix
     for lv = 0, 4 do
       table.insert(hl_spans, { hl_row, cell_byte, cell_byte + 3, "MinimalHomeStreak" .. lv })
-      cell_byte = cell_byte + 4
+      cell_byte = cell_byte + 3
     end
     table.insert(hl_spans, { hl_row, cell_byte, #head_line, "MinimalHomeHint" })
 
     if show_full_grid then
-      -- Month header row aligned over week columns
+      -- Month header row aligned directly over the 53-col compact grid
       local mchars = {}
-      for c = 1, graph_cols do mchars[c] = " " end
+      for c = 1, block_w do mchars[c] = " " end
       local prev_m = nil
-      local last_placed = -4
+      local last_placed = -5
       for w = 1, streak_info.weeks do
         local m = streak_info.week_months[w]
         if m ~= prev_m then
           prev_m = m
-          local col_pos = (w - 1) * 2 + 1
-          if (w - last_placed) >= 3 and (col_pos + 2) <= graph_cols then
-            mchars[col_pos] = m:sub(1, 1)
-            mchars[col_pos + 1] = m:sub(2, 2)
-            mchars[col_pos + 2] = m:sub(3, 3)
+          if (w - last_placed) >= 4 and (w + 2) <= block_w then
+            mchars[w] = m:sub(1, 1)
+            mchars[w + 1] = m:sub(2, 2)
+            mchars[w + 2] = m:sub(3, 3)
             last_placed = w
           end
         end
       end
-      table.insert(content_lines, cells_pad_str .. table.concat(mchars))
-      table.insert(hl_spans, { #content_lines, graph_pad + label_w, -1, "MinimalHomeHint" })
+      table.insert(content_lines, g_pad_str .. table.concat(mchars))
+      table.insert(hl_spans, { #content_lines, graph_pad, -1, "MinimalHomeHint" })
 
-      local day_labels = { [2] = "Mon ", [4] = "Wed ", [6] = "Fri " }
       for r = 1, 7 do
-        local dlab = streak_info.show_day_labels and (day_labels[r] or "    ") or ""
-        local parts = { g_pad_str .. dlab }
+        local parts = { g_pad_str }
         local row_levels = streak_info.grid[r]
         for w = 1, streak_info.weeks do
           local lv = row_levels[w]
-          table.insert(parts, (lv >= 0) and cell or "  ")
+          table.insert(parts, (lv >= 0) and cell or " ")
         end
         local line_str = table.concat(parts)
         table.insert(content_lines, line_str)
         local row_idx = #content_lines
-        if dlab ~= "" and dlab ~= "    " then
-          table.insert(hl_spans, { row_idx, graph_pad, graph_pad + label_w, "MinimalHomeHint" })
-        end
-        local bpos = graph_pad + label_w
+        local bpos = graph_pad
         for w = 1, streak_info.weeks do
           local lv = row_levels[w]
           if lv >= 0 then
             table.insert(hl_spans, { row_idx, bpos, bpos + 3, "MinimalHomeStreak" .. lv })
-            bpos = bpos + 4
+            bpos = bpos + 3
           else
-            bpos = bpos + 2
+            bpos = bpos + 1
           end
         end
       end
     else
-      local parts = { cells_pad_str }
+      local parts = { g_pad_str }
       for _, lv in ipairs(streak_info.recent_bar) do
         table.insert(parts, cell)
       end
       table.insert(content_lines, table.concat(parts))
       local row_idx = #content_lines
-      local bpos = graph_pad + label_w
+      local bpos = graph_pad
       for _, lv in ipairs(streak_info.recent_bar) do
         table.insert(hl_spans, { row_idx, bpos, bpos + 3, "MinimalHomeStreak" .. lv })
-        bpos = bpos + 4
+        bpos = bpos + 3
       end
     end
     table.insert(content_lines, "")

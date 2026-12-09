@@ -317,7 +317,7 @@ function ThemeEngine.apply_theme(theme_id)
     vim.api.nvim_set_hl(0, "MinimalHomeStreak3", { fg = "#30a14e" })
     vim.api.nvim_set_hl(0, "MinimalHomeStreak4", { fg = "#216e39" })
   else
-    vim.api.nvim_set_hl(0, "MinimalHomeStreak0", { fg = "#2a303c" })
+    vim.api.nvim_set_hl(0, "MinimalHomeStreak0", { fg = "#1e2430" })
     vim.api.nvim_set_hl(0, "MinimalHomeStreak1", { fg = "#0e4429" })
     vim.api.nvim_set_hl(0, "MinimalHomeStreak2", { fg = "#006d32" })
     vim.api.nvim_set_hl(0, "MinimalHomeStreak3", { fg = "#26a641" })
