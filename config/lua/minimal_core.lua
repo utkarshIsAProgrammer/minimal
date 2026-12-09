@@ -886,7 +886,8 @@ _G.safe_autocmd("BufReadPost", {
       for _, w in ipairs(vim.fn.win_findbuf(bufnr)) do
         if vim.api.nvim_win_is_valid(w) then
           _G.sync_window_editor_options(w)
-          if vim.wo[w].foldenable and vim.wo[w].foldmethod == "expr" then
+          local mode = vim.api.nvim_get_mode().mode
+          if (mode == "n" or mode == "i") and vim.fn.pumvisible() == 0 and vim.wo[w].foldenable and vim.wo[w].foldmethod == "expr" then
             pcall(vim.api.nvim_win_call, w, function()
               vim.cmd("silent! normal! zx")
             end)
@@ -949,11 +950,21 @@ _G.capture_closed_folds = function(win)
   return closed
 end
 
+local _fold_pending_after_select = {}
+
 local function refresh_folds_preserving_closed(win, explicit_closed)
   if not win or not vim.api.nvim_win_is_valid(win) then return end
   if not vim.wo[win].foldenable or vim.wo[win].foldmethod ~= "expr" then return end
   local buf = vim.api.nvim_win_get_buf(win)
   if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
+  -- Never run `normal! zx` while selecting text (Select/Visual mode) or while a completion menu is open:
+  -- in Select mode (`s`/`S`/`\19`), `normal! zx` deletes the selection and types "zx" into the buffer.
+  local mode = vim.api.nvim_get_mode().mode
+  if (mode ~= "n" and mode ~= "i") or vim.fn.pumvisible() == 1 then
+    _fold_pending_after_select[win] = true
+    return
+  end
+  _fold_pending_after_select[win] = nil
   local closed = explicit_closed or _G.capture_closed_folds(win)
   vim.api.nvim_win_call(win, function()
     local view = vim.fn.winsaveview()
@@ -970,6 +981,22 @@ local function refresh_folds_preserving_closed(win, explicit_closed)
   end)
 end
 _G.refresh_folds_preserving_closed = refresh_folds_preserving_closed
+
+_G.safe_autocmd("ModeChanged", {
+  pattern = "*:[ni]*",
+  callback = function()
+    if next(_fold_pending_after_select) == nil then return end
+    local m = vim.api.nvim_get_mode().mode
+    if (m ~= "n" and m ~= "i") or vim.fn.pumvisible() == 1 then return end
+    local pending = _fold_pending_after_select
+    _fold_pending_after_select = {}
+    for w, _ in pairs(pending) do
+      if vim.api.nvim_win_is_valid(w) then
+        refresh_folds_preserving_closed(w)
+      end
+    end
+  end,
+})
 
 local _fold_refresh_timers = {}
 _G.safe_autocmd({ "TextChanged", "TextChangedI", "InsertLeave", "BufWritePost" }, {

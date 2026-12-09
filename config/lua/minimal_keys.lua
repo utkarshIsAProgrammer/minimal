@@ -2459,29 +2459,31 @@ end
 
 map({ "i", "s", "x", "n" }, "<Esc>", _G.smart_escape, { desc = "Smart Escape (Dismiss Popups / Enter Normal Mode)" })
 
--- Single LeftMouse click in Normal mode enters Insert mode immediately (keep native drag/select in terminals)
+-- Single LeftMouse click in Normal mode enters Insert mode immediately (keep native drag/select intact)
 map("n", "<LeftMouse>", function()
   local cur_bt = vim.bo.buftype
   local mp = vim.fn.getmousepos()
-  local target_buf = (mp and mp.winid and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid))
-    and vim.api.nvim_win_get_buf(mp.winid)
-    or nil
+  local target_win = (mp and mp.winid and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid)) and mp.winid or nil
+  local target_buf = target_win and vim.api.nvim_win_get_buf(target_win) or nil
   if cur_bt == "terminal" or (target_buf and vim.bo[target_buf].buftype == "terminal") then
     return "<LeftMouse>"
   end
-  if mp and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid) then
-    pcall(vim.api.nvim_set_current_win, mp.winid)
-    local tbuf = vim.api.nvim_win_get_buf(mp.winid)
-    local target_ft = vim.bo[tbuf].filetype
-    if mp.line > 0 then
-      local col = math.max(0, (mp.column or 1) - 1)
-      pcall(vim.api.nvim_win_set_cursor, mp.winid, { mp.line, col })
-    end
-    if vim.bo[tbuf].buftype == "" and target_ft ~= "NvimTree" and target_ft ~= "minimal_home" and not vim.b[tbuf].is_homescreen then
-      pcall(vim.cmd, "startinsert")
+  if target_buf and not _G.vim_mode_active then
+    local target_ft = vim.bo[target_buf].filetype
+    if vim.bo[target_buf].buftype == "" and target_ft ~= "NvimTree" and target_ft ~= "minimal_home" and not vim.b[target_buf].is_homescreen then
+      vim.schedule(function()
+        if _G.vim_mode_active then return end
+        local m = vim.fn.mode()
+        if m:match("[vVsS\22\19]") then return end
+        local cb = vim.api.nvim_get_current_buf()
+        local cft = vim.api.nvim_buf_is_valid(cb) and vim.bo[cb].filetype or ""
+        if vim.bo[cb].buftype == "" and vim.bo[cb].modifiable and not vim.bo[cb].readonly and cft ~= "NvimTree" and cft ~= "minimal_home" and not vim.b[cb].is_homescreen then
+          pcall(vim.cmd, "startinsert")
+        end
+      end)
     end
   end
-  return ""
+  return "<LeftMouse>"
 end, { expr = true, replace_keycodes = true, desc = "Click and Start Typing" })
 
 -- Live Font Size Scaler Keymaps (registered before block_if_unmapped so lazy FontEngine works)

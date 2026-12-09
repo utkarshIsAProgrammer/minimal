@@ -1216,19 +1216,33 @@ local function ensure_completion_and_snippets()
     -- Install Minimal's handler after startup so it can route snippets, Emmet,
     -- and completion in the intended order.
     vim.keymap.set({ "i", "s" }, "<Tab>", function()
-      if ok_luasnip and luasnip.expand_or_jumpable() then
+      local mode = ((_G.minimal_prefs or {}).completionAcceptKey) or "tab"
+      if cmp.visible() and (mode == "tab" or mode == "both") then
+        cmp.confirm({ select = true })
+      elseif cmp.visible() then
+        cmp.select_next_item()
+      elseif ok_luasnip and luasnip.expand_or_jumpable() then
         luasnip.expand_or_jump()
       elseif try_emmet_expand() then
         return
-      elseif cmp.visible() then
-        cmp.select_next_item()
       else
         vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Tab>", true, false, true), "n", false)
       end
-    end, { desc = "Snippet, Emmet, or completion" })
+    end, { desc = "Accept completion, jump snippet, or insert Tab" })
     vim.keymap.set("i", "<C-Space>", function()
       cmp.complete()
     end, { desc = "Trigger completion" })
+
+    -- Abort active completion menu when entering Visual/Select mode (e.g. mouse drag selection)
+    vim.api.nvim_create_autocmd("ModeChanged", {
+      pattern = "*:[vVsS\19\22]*",
+      callback = function()
+        if cmp.visible() then
+          pcall(cmp.abort)
+        end
+      end,
+    })
+
   end
 end
 
