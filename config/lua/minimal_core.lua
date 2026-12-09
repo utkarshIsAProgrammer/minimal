@@ -516,6 +516,7 @@ _G.minimal_default_prefs = {
   showFileIcons = true,
   showFolderIcons = true,
   gitBlameInline = false,
+  githubUsername = "",
   closeEmptyTabs = true,
   reuseWindow = true,
   -- Terminal

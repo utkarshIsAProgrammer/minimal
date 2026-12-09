@@ -16,11 +16,13 @@ Homescreen.row_action_map = {}
 Homescreen.row_recent_map = {}
 
 -- =============================================================================
--- GITHUB-STYLE GREEN STREAK BAR (Local Git Commits + Daily Coding Saves)
+-- REAL-TIME GITHUB GREEN STREAK GRAPH (+ Local Git/Save Fallback)
 -- =============================================================================
 local streak_state_file = vim.fn.stdpath("state") .. "/activity_streak.json"
 local streak_data = nil
 local streak_scanning = false
+local gh_fetching = false
+local cached_gh_user = nil
 
 local function ensure_streak_highlights()
   local check_hl = vim.api.nvim_get_hl(0, { name = "MinimalHomeStreak4", link = false })
@@ -44,7 +46,16 @@ end
 
 local function load_streak_data()
   if streak_data then return streak_data end
-  streak_data = { saves = {}, git = {}, last_git_scan = 0 }
+  streak_data = {
+    saves = {},
+    git = {},
+    last_git_scan = 0,
+    gh_user = "",
+    gh_total = 0,
+    gh_levels = {},
+    gh_counts = {},
+    last_gh_fetch = 0,
+  }
   if vim.fn.filereadable(streak_state_file) == 1 then
     local ok_r, raw = pcall(vim.fn.readfile, streak_state_file)
     if ok_r and raw and #raw > 0 then
@@ -53,6 +64,11 @@ local function load_streak_data()
         streak_data.saves = type(decoded.saves) == "table" and decoded.saves or {}
         streak_data.git = type(decoded.git) == "table" and decoded.git or {}
         streak_data.last_git_scan = tonumber(decoded.last_git_scan) or 0
+        streak_data.gh_user = type(decoded.gh_user) == "string" and decoded.gh_user or ""
+        streak_data.gh_total = tonumber(decoded.gh_total) or 0
+        streak_data.gh_levels = type(decoded.gh_levels) == "table" and decoded.gh_levels or {}
+        streak_data.gh_counts = type(decoded.gh_counts) == "table" and decoded.gh_counts or {}
+        streak_data.last_gh_fetch = tonumber(decoded.last_gh_fetch) or 0
       end
     end
   end
@@ -108,6 +124,142 @@ local function collect_candidate_repos()
   return repos
 end
 
+local function rerender_if_homescreen_open()
+  if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) then
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then
+        Homescreen.render()
+        break
+      end
+    end
+  end
+end
+
+local function parse_github_contributions_html(html)
+  if type(html) ~= "string" or html == "" then return nil end
+  local tot_raw = html:match("([%d,]+)%s+contributions?%s+in%s+the%s+last%s+year")
+  local total = tot_raw and tonumber((tot_raw:gsub(",", ""))) or 0
+  local levels, counts, id_to_date = {}, {}, {}
+  local parsed_days = 0
+  for tag in html:gmatch("<td[^>]+ContributionCalendar%-day[^>]*>") do
+    local date = tag:match('data%-date="(%d%d%d%d%-%d%d%-%d%d)"')
+    local lvl = tag:match('data%-level="(%d)"')
+    local cid = tag:match('id="([^"]+)"')
+    if date and lvl then
+      levels[date] = tonumber(lvl) or 0
+      parsed_days = parsed_days + 1
+      if cid then id_to_date[cid] = date end
+    end
+  end
+  if parsed_days == 0 then return nil end
+  for cid, tip in html:gmatch('<tool%-tip[^>]+for="([^"]+)"[^>]*>([^<]+)</tool%-tip>') do
+    local d = id_to_date[cid]
+    if d then
+      local c = tip:match("^(%d+)%s+contribution")
+      counts[d] = tonumber(c) or 0
+    end
+  end
+  return {
+    total = total,
+    levels = levels,
+    counts = counts,
+    parsed_days = parsed_days,
+  }
+end
+
+local function resolve_github_username_async(cb)
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local pref_user = type(p.githubUsername) == "string" and vim.trim(p.githubUsername) or ""
+  if pref_user ~= "" then
+    cached_gh_user = pref_user
+    cb(pref_user)
+    return
+  end
+  if cached_gh_user and cached_gh_user ~= "" then
+    cb(cached_gh_user)
+    return
+  end
+  local data = load_streak_data()
+  if data.gh_user and data.gh_user ~= "" then
+    cached_gh_user = data.gh_user
+    cb(data.gh_user)
+    return
+  end
+  if vim.fn.executable("git") ~= 1 then cb("") return end
+
+  -- 1) Check global git github.user, then 2) inspect GitHub origin remotes
+  vim.system({ "git", "config", "--global", "--get", "github.user" }, { text = true }, vim.schedule_wrap(function(gres)
+    local gu = (gres and gres.code == 0 and gres.stdout) and vim.trim(gres.stdout) or ""
+    if gu ~= "" then
+      cached_gh_user = gu
+      cb(gu)
+      return
+    end
+    local repos = collect_candidate_repos()
+    local function try_repo(idx)
+      if idx > #repos then
+        cb("")
+        return
+      end
+      vim.system({ "git", "-C", repos[idx], "remote", "get-url", "origin" }, { text = true }, vim.schedule_wrap(function(rres)
+        local url = (rres and rres.code == 0 and rres.stdout) and vim.trim(rres.stdout) or ""
+        local owner = url:match("github%.com[:/]([%w%-_%.]+)/")
+        if owner and owner ~= "" then
+          cached_gh_user = owner
+          cb(owner)
+        else
+          try_repo(idx + 1)
+        end
+      end))
+    end
+    try_repo(1)
+  end))
+end
+
+local function refresh_github_streak_async(force)
+  if gh_fetching then return end
+  local data = load_streak_data()
+  local now = os.time()
+  if not force and (now - (data.last_gh_fetch or 0)) < 45 and next(data.gh_levels or {}) ~= nil then
+    return
+  end
+  gh_fetching = true
+  resolve_github_username_async(function(username)
+    if not username or username == "" then
+      gh_fetching = false
+      return
+    end
+    local url = "https://github.com/users/" .. username .. "/contributions"
+    local cmd
+    if vim.fn.executable("curl") == 1 then
+      cmd = { "curl", "-fsSL", "--max-time", "6", "-A", "MinimalEditor/1.0", url }
+    elseif vim.fn.has("win32") == 1 then
+      cmd = { "powershell", "-NoProfile", "-Command", "(Invoke-WebRequest -UseBasicParsing -TimeoutSec 6 '" .. url .. "').Content" }
+    else
+      gh_fetching = false
+      return
+    end
+    vim.system(cmd, { text = true }, function(res)
+      vim.schedule(function()
+        gh_fetching = false
+        if res and res.code == 0 and res.stdout then
+          local parsed = parse_github_contributions_html(res.stdout)
+          if parsed then
+            local d = load_streak_data()
+            d.gh_user = username
+            d.gh_total = parsed.total
+            d.gh_levels = parsed.levels
+            d.gh_counts = parsed.counts
+            d.last_gh_fetch = os.time()
+            save_streak_data()
+            rerender_if_homescreen_open()
+          end
+        end
+      end)
+    end)
+  end)
+end
+
 local function refresh_git_streak_async(force)
   if streak_scanning or vim.fn.executable("git") ~= 1 then return end
   local data = load_streak_data()
@@ -124,7 +276,7 @@ local function refresh_git_streak_async(force)
     local seen_hashes = {}
     local pending = #repos
     for _, repo_dir in ipairs(repos) do
-      local cmd = { "git", "-C", repo_dir, "log", "--since=185 days ago", "--format=%cs:%h" }
+      local cmd = { "git", "-C", repo_dir, "log", "--since=370 days ago", "--format=%cs:%h" }
       if author_email and author_email ~= "" then
         table.insert(cmd, "--author=" .. author_email)
       end
@@ -146,14 +298,7 @@ local function refresh_git_streak_async(force)
             d.git = git_counts
             d.last_git_scan = os.time()
             save_streak_data()
-            if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) then
-              for _, w in ipairs(vim.api.nvim_list_wins()) do
-                if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then
-                  Homescreen.render()
-                  break
-                end
-              end
-            end
+            rerender_if_homescreen_open()
           end)
         end
       end)
@@ -166,7 +311,7 @@ local function refresh_git_streak_async(force)
   end)
 end
 
-local function streak_day_count(date_str)
+local function local_day_count(date_str)
   local data = load_streak_data()
   local g = tonumber((data.git or {})[date_str]) or 0
   local s = tonumber((data.saves or {})[date_str]) or 0
@@ -176,7 +321,7 @@ local function streak_day_count(date_str)
   return s > 0 and 1 or 0
 end
 
-local function streak_level(cnt)
+local function local_level(cnt)
   if cnt <= 0 then return 0 end
   if cnt <= 2 then return 1 end
   if cnt <= 6 then return 2 end
@@ -184,56 +329,100 @@ local function streak_level(cnt)
   return 4
 end
 
-local function build_streak_stats_and_grid()
+local function build_streak_stats_and_grid(win_w)
+  local data = load_streak_data()
+  local has_gh = (next(data.gh_levels or {}) ~= nil)
+  local show_day_labels = (win_w >= 64)
+  local label_w = show_day_labels and 4 or 0
+  local visible_weeks = math.min(53, math.max(24, math.floor((win_w - label_w - 4) / 2)))
+
   local today_epoch = os.time()
   local today_tbl = os.date("*t", today_epoch)
   local today_wday = today_tbl.wday - 1 -- 0 = Sunday .. 6 = Saturday
-  local weeks = 26
-  local days_span = (weeks - 1) * 7 + today_wday + 1
-  local total_contribs = 0
-
-  -- Compute active daily streak up to today (or yesterday if no commits/saves yet today)
-  local cur_streak = 0
   local today_str = os.date("%Y-%m-%d", today_epoch)
-  local start_offset = (streak_day_count(today_str) > 0) and 0 or 1
-  for d = start_offset, 365 do
+
+  local function get_day_level(ds)
+    if has_gh then
+      return tonumber(data.gh_levels[ds]) or 0
+    end
+    return local_level(local_day_count(ds))
+  end
+
+  local function get_day_count(ds)
+    if has_gh then
+      local c = tonumber((data.gh_counts or {})[ds])
+      if c ~= nil then return c end
+      local lv = get_day_level(ds)
+      return lv > 0 and lv or 0
+    end
+    return local_day_count(ds)
+  end
+
+  -- Active current streak & longest streak across last 366 days
+  local cur_streak = 0
+  local start_offset = (get_day_level(today_str) > 0) and 0 or 1
+  for d = start_offset, 366 do
     local ds = os.date("%Y-%m-%d", today_epoch - d * 86400)
-    if streak_day_count(ds) > 0 then
+    if get_day_level(ds) > 0 then
       cur_streak = cur_streak + 1
     else
       break
     end
   end
 
+  local best_streak = cur_streak
+  local run = 0
+  for d = 365, 0, -1 do
+    local ds = os.date("%Y-%m-%d", today_epoch - d * 86400)
+    if get_day_level(ds) > 0 then
+      run = run + 1
+      if run > best_streak then best_streak = run end
+    else
+      run = 0
+    end
+  end
+
+  local days_span = (visible_weeks - 1) * 7 + today_wday + 1
+  local first_sunday_epoch = today_epoch - (days_span - 1) * 86400
+
   local grid = {}
   for r = 1, 7 do grid[r] = {} end
-  local first_sunday_epoch = today_epoch - (days_span - 1) * 86400
-  local recent_bar = {}
+  local week_months = {}
+  local local_total = 0
 
-  for w = 0, weeks - 1 do
+  for w = 0, visible_weeks - 1 do
+    local ws_epoch = first_sunday_epoch + w * 7 * 86400
+    week_months[w + 1] = os.date("%b", ws_epoch)
     for d = 0, 6 do
       local offset = w * 7 + d
       if offset < days_span then
         local ds = os.date("%Y-%m-%d", first_sunday_epoch + offset * 86400)
-        local cnt = streak_day_count(ds)
-        total_contribs = total_contribs + cnt
-        grid[d + 1][w + 1] = streak_level(cnt)
+        grid[d + 1][w + 1] = get_day_level(ds)
+        if not has_gh then
+          local_total = local_total + get_day_count(ds)
+        end
       else
-        grid[d + 1][w + 1] = -1 -- Future day in current week
+        grid[d + 1][w + 1] = -1
       end
     end
   end
 
-  for i = 25, 0, -1 do
+  local recent_bar = {}
+  for i = visible_weeks - 1, 0, -1 do
     local ds = os.date("%Y-%m-%d", today_epoch - i * 86400)
-    table.insert(recent_bar, streak_level(streak_day_count(ds)))
+    table.insert(recent_bar, get_day_level(ds))
   end
 
   return {
+    has_gh = has_gh,
+    gh_user = data.gh_user or "",
     streak = cur_streak,
-    total = total_contribs,
-    today = streak_day_count(today_str),
-    weeks = weeks,
+    best = best_streak,
+    total = has_gh and (data.gh_total or 0) or local_total,
+    today = get_day_count(today_str),
+    weeks = visible_weeks,
+    show_day_labels = show_day_labels,
+    week_months = week_months,
     grid = grid,
     recent_bar = recent_bar,
   }
@@ -409,20 +598,35 @@ function Homescreen.render()
     table.insert(content_lines, "")
   end
 
-  -- GitHub-style Green Contribution Streak Bar
-  local streak_info = build_streak_stats_and_grid()
+  -- Real-time GitHub Contribution Streak Bar
+  local streak_info = build_streak_stats_and_grid(win_w)
   local show_full_grid = (win_h >= 34 and win_w >= 54)
   local show_compact_bar = (not show_full_grid and win_h >= 24 and win_w >= 54)
   if show_full_grid or show_compact_bar then
     local cell = "■ "
-    local graph_pad = banner_pad + 1
+    local label_w = (show_full_grid and streak_info.show_day_labels) and 4 or 0
+    local graph_cols = streak_info.weeks * 2 - 1
+    local block_w = label_w + graph_cols
+    local graph_pad = math.max(1, math.floor((win_w - block_w) / 2))
     local g_pad_str = string.rep(" ", graph_pad)
-    local left_meta = string.format("%dd streak · %d active (%dw)", streak_info.streak, streak_info.total, streak_info.weeks)
+    local cells_pad_str = string.rep(" ", graph_pad + label_w)
+
+    local source_tag = streak_info.has_gh and (" · @" .. streak_info.gh_user) or " · local"
+    local left_meta = string.format(
+      "%dd streak · Best %dd · %d contributions%s",
+      streak_info.streak, streak_info.best, streak_info.total,
+      (block_w >= 76) and source_tag or ""
+    )
     local legend_prefix = "Less "
     local legend_cells = "■ ■ ■ ■ ■ "
     local legend_suffix = "More"
     local legend_vis = #legend_prefix + 10 + #legend_suffix
-    local gap_w = math.max(2, 51 - vim.fn.strdisplaywidth(left_meta) - legend_vis)
+    local left_vis = vim.fn.strdisplaywidth(left_meta)
+    if left_vis + legend_vis + 2 > block_w then
+      left_meta = string.format("%dd streak · %d contribs%s", streak_info.streak, streak_info.total, (block_w >= 62 and streak_info.has_gh) and (" · @" .. streak_info.gh_user) or "")
+      left_vis = vim.fn.strdisplaywidth(left_meta)
+    end
+    local gap_w = math.max(2, block_w - left_vis - legend_vis)
     local head_line = g_pad_str .. left_meta .. string.rep(" ", gap_w) .. legend_prefix .. legend_cells .. legend_suffix
     table.insert(content_lines, head_line)
     local hl_row = #content_lines
@@ -437,8 +641,31 @@ function Homescreen.render()
     table.insert(hl_spans, { hl_row, cell_byte, #head_line, "MinimalHomeHint" })
 
     if show_full_grid then
+      -- Month header row aligned over week columns
+      local mchars = {}
+      for c = 1, graph_cols do mchars[c] = " " end
+      local prev_m = nil
+      local last_placed = -4
+      for w = 1, streak_info.weeks do
+        local m = streak_info.week_months[w]
+        if m ~= prev_m then
+          prev_m = m
+          local col_pos = (w - 1) * 2 + 1
+          if (w - last_placed) >= 3 and (col_pos + 2) <= graph_cols then
+            mchars[col_pos] = m:sub(1, 1)
+            mchars[col_pos + 1] = m:sub(2, 2)
+            mchars[col_pos + 2] = m:sub(3, 3)
+            last_placed = w
+          end
+        end
+      end
+      table.insert(content_lines, cells_pad_str .. table.concat(mchars))
+      table.insert(hl_spans, { #content_lines, graph_pad + label_w, -1, "MinimalHomeHint" })
+
+      local day_labels = { [2] = "Mon ", [4] = "Wed ", [6] = "Fri " }
       for r = 1, 7 do
-        local parts = { g_pad_str }
+        local dlab = streak_info.show_day_labels and (day_labels[r] or "    ") or ""
+        local parts = { g_pad_str .. dlab }
         local row_levels = streak_info.grid[r]
         for w = 1, streak_info.weeks do
           local lv = row_levels[w]
@@ -447,7 +674,10 @@ function Homescreen.render()
         local line_str = table.concat(parts)
         table.insert(content_lines, line_str)
         local row_idx = #content_lines
-        local bpos = graph_pad
+        if dlab ~= "" and dlab ~= "    " then
+          table.insert(hl_spans, { row_idx, graph_pad, graph_pad + label_w, "MinimalHomeHint" })
+        end
+        local bpos = graph_pad + label_w
         for w = 1, streak_info.weeks do
           local lv = row_levels[w]
           if lv >= 0 then
@@ -459,13 +689,13 @@ function Homescreen.render()
         end
       end
     else
-      local parts = { g_pad_str }
+      local parts = { cells_pad_str }
       for _, lv in ipairs(streak_info.recent_bar) do
         table.insert(parts, cell)
       end
       table.insert(content_lines, table.concat(parts))
       local row_idx = #content_lines
-      local bpos = graph_pad
+      local bpos = graph_pad + label_w
       for _, lv in ipairs(streak_info.recent_bar) do
         table.insert(hl_spans, { row_idx, bpos, bpos + 3, "MinimalHomeStreak" .. lv })
         bpos = bpos + 4
@@ -659,6 +889,11 @@ function Homescreen.setup_keymaps(buf)
   vim.keymap.set({ "n", "i", "s", "v" }, "k", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "j", function() _G.toggle_terminal() end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, ",", function() _G.open_settings_menu() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "r", function()
+    refresh_github_streak_async(true)
+    refresh_git_streak_async(true)
+    vim.notify("Refreshing GitHub streak...", vim.log.levels.INFO)
+  end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "q", function() _G.quit_minimal() end, { buffer = buf, nowait = true })
 
   for i = 1, 5 do
@@ -679,7 +914,7 @@ function Homescreen.setup_keymaps(buf)
   -- Fallback: any other printable key starts editing in a new file
   for c = 32, 126 do
     local ch = string.char(c)
-    if not ch:match("[nopstfkjq12345,]") then
+    if not ch:match("[nopstfkjqr12345,]") then
       vim.keymap.set({ "n", "i", "s", "v" }, ch, function()
         _G.homescreen_new_file(ch)
       end, { buffer = buf, nowait = true })
@@ -752,8 +987,31 @@ _G.open_homescreen = function()
   vim.cmd("stopinsert")
   if _G.set_picker_cursor then _G.set_picker_cursor("HomescreenCursorHidden") end
   Homescreen.render()
+  refresh_github_streak_async(false)
   refresh_git_streak_async(false)
 end
+
+vim.api.nvim_create_user_command("GitHubStreakRefresh", function()
+  refresh_github_streak_async(true)
+  refresh_git_streak_async(true)
+end, { desc = "Refresh live GitHub contribution streak" })
+
+vim.api.nvim_create_user_command("GitHubStreakUser", function(opts)
+  local u = vim.trim((opts and opts.args) or "")
+  if u == "" then
+    vim.notify("GitHub Streak User: @" .. tostring(cached_gh_user or load_streak_data().gh_user or "(auto)"), vim.log.levels.INFO)
+    return
+  end
+  cached_gh_user = u
+  _G.minimal_prefs = _G.minimal_prefs or {}
+  _G.minimal_prefs.githubUsername = u
+  if _G.save_minimal_prefs then _G.save_minimal_prefs() end
+  local d = load_streak_data()
+  d.gh_user = u
+  d.last_gh_fetch = 0
+  save_streak_data()
+  refresh_github_streak_async(true)
+end, { nargs = "?", desc = "Set or view GitHub username for Homescreen streak graph" })
 
 vim.api.nvim_create_user_command("Minimal", function() _G.open_homescreen() end, {})
 vim.api.nvim_create_user_command("Home", function() _G.open_homescreen() end, {})
