@@ -1393,36 +1393,9 @@ _G.apply_minimal_prefs = function(opts)
     end
   end
 
-  local sev = vim.diagnostic.severity.WARN
-  if p.diagnosticLevel == "error" then
-    sev = vim.diagnostic.severity.ERROR
-  elseif p.diagnosticLevel == "all" then
-    sev = vim.diagnostic.severity.HINT
+  if _G.apply_minimal_diagnostic_config then
+    _G.apply_minimal_diagnostic_config()
   end
-  pcall(vim.diagnostic.config, {
-    virtual_text = (p.inline_diagnostics ~= false) and {
-      prefix = " · ",
-      spacing = 3,
-      severity = { min = sev },
-      format = function(diag)
-        local msg = (diag.message or ""):gsub("%s+", " ")
-        if #msg > 56 then msg = msg:sub(1, 53) .. "..." end
-        return msg
-      end,
-    } or false,
-    signs = {
-      severity = { min = sev },
-      text = {
-        [vim.diagnostic.severity.ERROR] = "●",
-        [vim.diagnostic.severity.WARN] = "●",
-        [vim.diagnostic.severity.INFO] = "·",
-        [vim.diagnostic.severity.HINT] = "·",
-      },
-    },
-    underline = { severity = { min = sev } },
-    update_in_insert = (p.diagnosticsInInsert == true),
-    severity_sort = true,
-  })
 
   if _G.set_autopairs_enabled then
     pcall(_G.set_autopairs_enabled, p.autoClosingBrackets ~= false)
@@ -1783,6 +1756,28 @@ vim.g.startup_done = false
 -- 3. PERMANENT INSERT MODE ENFORCEMENT
 -- Automatically enter and stay locked in Insert Mode in text buffers and Terminal mode in terminal,
 -- but Normal Mode in the sidebar and floating pickers/dialogs.
+local function is_typeahead_or_snippet_busy()
+  if vim.g.minimal_mc_active then return true end
+  local ok_gc, ch = pcall(vim.fn.getchar, 1)
+  if ok_gc and ch ~= 0 and ch ~= "" then return true end
+  if package.loaded["cmp"] then
+    local ok_fk, fk = pcall(require, "cmp.utils.feedkeys")
+    if ok_fk and fk and fk.call and type(fk.call.callbacks) == "table" and next(fk.call.callbacks) ~= nil then
+      return true
+    end
+  end
+  if package.loaded["luasnip"] then
+    local ok_ls, ls_fk = pcall(require, "luasnip.util.feedkeys")
+    if ok_ls and ls_fk and ls_fk.last_state then
+      local ok_st, st = pcall(ls_fk.last_state)
+      if ok_st and type(st) == "table" and st.mode and st.mode ~= "n" then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 local function enforce_buffer_mode()
   if _G.vim_mode_active then return end
   if vim.g.minimal_is_quitting or _G.active_menu_close_fn ~= nil then return end
@@ -1848,6 +1843,9 @@ local function enforce_buffer_mode()
     if vim.g.minimal_mc_active and vim.fn.mode():match("^[vVxXn\22]") then
       return
     end
+    if is_typeahead_or_snippet_busy() then
+      return
+    end
     if vim.fn.mode() ~= "i" and vim.fn.mode() ~= "s" then
       pcall(vim.cmd, "startinsert")
     end
@@ -1881,17 +1879,39 @@ _G.safe_autocmd("DiffUpdated", {
   callback = function() vim.schedule(apply_diff_window_polish) end,
 })
 
+local _mode_snap_timer = nil
+local function schedule_normal_mode_snap(retries)
+  if _mode_snap_timer then
+    pcall(function() _mode_snap_timer:stop(); _mode_snap_timer:close() end)
+    _mode_snap_timer = nil
+  end
+  _mode_snap_timer = vim.defer_fn(function()
+    _mode_snap_timer = nil
+    if vim.g.minimal_is_quitting or _G.active_menu_close_fn ~= nil or _G.vim_mode_active then return end
+    if vim.fn.mode() ~= "n" then return end
+    local cur_buf = vim.api.nvim_get_current_buf()
+    if vim.api.nvim_buf_is_valid(cur_buf) and vim.bo[cur_buf].buftype == "terminal" then return end
+    if is_typeahead_or_snippet_busy() then
+      if (retries or 0) < 8 then
+        schedule_normal_mode_snap((retries or 0) + 1)
+      end
+      return
+    end
+    enforce_buffer_mode()
+  end, 35)
+end
+
 _G.safe_autocmd("ModeChanged", {
   pattern = "*:n",
   callback = function()
-    if vim.g.minimal_is_quitting or _G.active_menu_close_fn ~= nil then return end
+    if vim.g.minimal_is_quitting or _G.active_menu_close_fn ~= nil or _G.vim_mode_active then return end
     local cur_buf = vim.api.nvim_get_current_buf()
     -- Do not snap terminal buffers back into terminal-insert on ModeChanged:
     -- preserves mouse drag selection, scrollback browsing, and Ctrl+\ Ctrl+N.
     if vim.api.nvim_buf_is_valid(cur_buf) and vim.bo[cur_buf].buftype == "terminal" then
       return
     end
-    vim.schedule(enforce_buffer_mode)
+    schedule_normal_mode_snap(0)
   end,
 })
 

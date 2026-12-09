@@ -2558,6 +2558,10 @@ vim.defer_fn(function()
   for _, k in ipairs(unassigned_ctrl) do
     block_if_unmapped(all_edit_modes, k)
   end
+  -- Always block register/null-byte Insert/Select prompts so stray Ctrl+R/Ctrl+@ never swallow <Cmd> feedkeys callbacks
+  for _, k in ipairs({ "<C-r>", "<C-^>", "<C-@>" }) do
+    block_if_unmapped({ "i", "s" }, k)
+  end
   block_if_unmapped({ "s", "n", "v" }, "<C-Space>")
   map("i", "<S-Space>", " ", { desc = "Shift+Space Inserts Space", silent = true })
   map("s", "<S-Space>", "<nop>", { desc = "Blocked Shift+Space in Select", silent = true })

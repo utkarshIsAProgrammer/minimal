@@ -886,7 +886,7 @@ local function ensure_completion_and_snippets()
     pcall(function()
       luasnip.config.set_config({
         history = true,
-        updateevents = "TextChanged,TextChangedI",
+        update_events = "InsertLeave",
         enable_autosnippets = true,
       })
     end)
