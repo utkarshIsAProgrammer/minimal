@@ -1224,6 +1224,16 @@ local function build_schema()
       end,
     }),
     pref_item({
+      id = "appearance.liquidGlass",
+      category = "Appearance",
+      label = "Liquid Glass",
+      desc = "Transform the entire app into frosted translucent glass with luminous borders and theme-tinted pills while keeping all builtin themes.",
+      kind = "bool",
+      pref_key = "liquidGlass",
+      on_desc = "Enables frosted glass transparency, luminous float borders, and theme-tinted glass surfaces across all panes and builtin themes.",
+      off_desc = "Uses standard solid or opacity-configured theme surfaces.",
+    }),
+    pref_item({
       id = "workbench.smoothMotion",
       category = "Appearance",
       label = "Smooth Motion",

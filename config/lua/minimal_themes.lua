@@ -246,6 +246,110 @@ local function apply_theme_picker_highlights()
   vim.api.nvim_set_hl(0, "ThemeItemSel", { bg = sel_bg })
 end
 
+local function blend_hex(hex_a, hex_b, ratio)
+  local function parse(h, fb)
+    if type(h) ~= "string" then h = fb end
+    local r, g, b = h:match("^#?(%x%x)(%x%x)(%x%x)$")
+    if not r then r, g, b = fb:match("^#?(%x%x)(%x%x)(%x%x)$") end
+    return tonumber(r, 16) or 30, tonumber(g, 16) or 34, tonumber(b, 16) or 42
+  end
+  local r1, g1, b1 = parse(hex_a, "#1e222a")
+  local r2, g2, b2 = parse(hex_b, "#61afef")
+  local t = math.max(0, math.min(1, ratio or 0.5))
+  local r = math.floor(r1 + (r2 - r1) * t + 0.5)
+  local g = math.floor(g1 + (g2 - g1) * t + 0.5)
+  local b = math.floor(b1 + (b2 - b1) * t + 0.5)
+  return string.format("#%02x%02x%02x", r, g, b)
+end
+
+_G.apply_liquid_glass_theme = function()
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  if p.liquidGlass ~= true then return end
+
+  local is_light = (vim.o.background == "light")
+  local function hl_hex(group, key, fallback)
+    local h = vim.api.nvim_get_hl(0, { name = group, link = false })
+    return (h and h[key]) and string.format("#%06x", h[key]) or fallback
+  end
+
+  local norm_fg = hl_hex("Normal", "fg", is_light and "#1e2430" or "#d8dee9")
+  local norm_bg = hl_hex("Normal", "bg", is_light and "#eef2f8" or "#161a24")
+  local float_bg = hl_hex("NormalFloat", "bg", is_light and "#f4f7fc" or "#1b202c")
+  local fn_fg = hl_hex("Function", "fg", is_light and "#1e5bb8" or "#7dcfff")
+  local kw_fg = hl_hex("Keyword", "fg", is_light and "#7c3aed" or "#bb9af7")
+  local comm_fg = hl_hex("Comment", "fg", is_light and "#5a6577" or "#7982a9")
+
+  local glass_float_bg = blend_hex(float_bg, is_light and "#ffffff" or blend_hex("#12192b", fn_fg, 0.14), is_light and 0.45 or 0.35)
+  local glass_border_fg = blend_hex(fn_fg, is_light and "#7b93b8" or "#e6f0ff", is_light and 0.35 or 0.42)
+  local glass_sep_fg = blend_hex(glass_border_fg, norm_bg, 0.45)
+  local glass_sel_bg = blend_hex(norm_bg, fn_fg, is_light and 0.22 or 0.30)
+  local glass_curline_bg = blend_hex(norm_bg, fn_fg, is_light and 0.08 or 0.11)
+  local glass_pill_bg = blend_hex(norm_bg, fn_fg, is_light and 0.55 or 0.48)
+
+  -- Translucent base panes so blurred backdrop flows seamlessly across code, sidebar & bars
+  for _, grp in ipairs({
+    "Normal", "NormalNC", "SignColumn", "FoldColumn", "EndOfBuffer", "MsgArea",
+    "NvimTreeNormal", "NvimTreeNormalNC", "NvimTreeEndOfBuffer", "TerminalNormal",
+    "TabLineFill", "StatusLine", "StatusLineNC", "WinBar", "WinBarNC",
+    "BufferLineFill", "BufferLineOffsetSeparator",
+  }) do
+    local cur = vim.api.nvim_get_hl(0, { name = grp, link = false })
+    if cur and cur.fg then
+      vim.api.nvim_set_hl(0, grp, { fg = string.format("#%06x", cur.fg), bg = "NONE" })
+    else
+      vim.api.nvim_set_hl(0, grp, { fg = norm_fg, bg = "NONE" })
+    end
+  end
+
+  -- Frosted glass surfaces & crystal borders
+  vim.api.nvim_set_hl(0, "NormalFloat", { fg = norm_fg, bg = glass_float_bg })
+  vim.api.nvim_set_hl(0, "FloatBorder", { fg = glass_border_fg, bg = glass_float_bg })
+  vim.api.nvim_set_hl(0, "FloatTitle", { fg = fn_fg, bg = glass_float_bg, bold = true })
+  vim.api.nvim_set_hl(0, "Pmenu", { fg = norm_fg, bg = glass_float_bg })
+  vim.api.nvim_set_hl(0, "PmenuBorder", { fg = glass_border_fg, bg = glass_float_bg })
+  vim.api.nvim_set_hl(0, "TabLine", { fg = comm_fg, bg = "NONE" })
+  vim.api.nvim_set_hl(0, "TabLineSel", { fg = is_light and norm_fg or "#ffffff", bg = glass_sel_bg, bold = true })
+  vim.api.nvim_set_hl(0, "BufferLineBackground", { fg = comm_fg, bg = "NONE" })
+  vim.api.nvim_set_hl(0, "BufferLineBufferVisible", { fg = comm_fg, bg = "NONE" })
+  vim.api.nvim_set_hl(0, "BufferLineBufferSelected", { fg = is_light and norm_fg or "#ffffff", bg = glass_sel_bg, bold = true })
+  vim.api.nvim_set_hl(0, "BufferLineSeparator", { fg = glass_sep_fg, bg = "NONE" })
+  vim.api.nvim_set_hl(0, "BufferLineSeparatorSelected", { fg = glass_border_fg, bg = glass_sel_bg })
+  vim.api.nvim_set_hl(0, "BufferLineIndicatorSelected", { fg = fn_fg, bg = glass_sel_bg })
+  vim.api.nvim_set_hl(0, "Folded", { fg = comm_fg, bg = glass_curline_bg, italic = true })
+
+  vim.api.nvim_set_hl(0, "WinSeparator", { fg = glass_sep_fg, bg = "NONE" })
+  vim.api.nvim_set_hl(0, "VertSplit", { fg = glass_sep_fg, bg = "NONE" })
+  vim.api.nvim_set_hl(0, "NvimTreeWinSeparator", { fg = glass_sep_fg, bg = "NONE" })
+
+  vim.api.nvim_set_hl(0, "CursorLine", { bg = glass_curline_bg })
+  vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = glass_curline_bg })
+  vim.api.nvim_set_hl(0, "Visual", { bg = glass_sel_bg })
+  vim.api.nvim_set_hl(0, "MultipleCursorsVisual", { bg = glass_sel_bg })
+  vim.api.nvim_set_hl(0, "PmenuSel", { fg = is_light and norm_fg or "#ffffff", bg = glass_sel_bg, bold = true })
+  vim.api.nvim_set_hl(0, "PmenuKindSel", { fg = fn_fg, bg = glass_sel_bg, bold = true })
+  vim.api.nvim_set_hl(0, "PmenuExtraSel", { fg = norm_fg, bg = glass_sel_bg })
+  vim.api.nvim_set_hl(0, "ThemeItemSel", { bg = glass_sel_bg })
+  vim.api.nvim_set_hl(0, "FolderPickerSelected", { fg = is_light and norm_fg or "#ffffff", bg = glass_sel_bg, bold = true })
+  vim.api.nvim_set_hl(0, "FontTargetActive", { fg = "#ffffff", bg = glass_pill_bg, bold = true })
+  vim.api.nvim_set_hl(0, "FontTargetInactive", { fg = comm_fg, bg = glass_float_bg })
+  vim.api.nvim_set_hl(0, "MenuCursorHidden", { blend = 100, fg = glass_float_bg, bg = glass_float_bg })
+  vim.api.nvim_set_hl(0, "FolderCursorHidden", { blend = 100, fg = glass_sel_bg, bg = glass_sel_bg })
+
+  -- Transparent statusline groups so bottom status bar becomes frosted glass too
+  vim.api.nvim_set_hl(0, "StatusLineSep", { fg = glass_border_fg, bg = "NONE" })
+  vim.api.nvim_set_hl(0, "StatusLineAccent", { fg = fn_fg, bg = "NONE", bold = true })
+  vim.api.nvim_set_hl(0, "StatusLineMuted", { fg = comm_fg, bg = "NONE" })
+  vim.api.nvim_set_hl(0, "StatusLineGit", { fg = kw_fg, bg = "NONE", bold = true })
+  local mod_hl = vim.api.nvim_get_hl(0, { name = "StatusLineModified", link = false })
+  local mod_fg = (mod_hl and mod_hl.fg) and string.format("#%06x", mod_hl.fg) or "#fab387"
+  vim.api.nvim_set_hl(0, "StatusLineModified", { fg = mod_fg, bg = "NONE", bold = true })
+
+  vim.o.pumblend = 18
+  if _G.refresh_open_float_blends then
+    pcall(_G.refresh_open_float_blends)
+  end
+end
+
 function ThemeEngine.apply_theme(theme_id)
   local want_bg = ThemeEngine.is_light_theme(theme_id) and "light" or "dark"
   if vim.o.background ~= want_bg then
@@ -355,7 +459,14 @@ function ThemeEngine.apply_theme(theme_id)
     pcall(_G.apply_terminal_ansi_colors)
   end
 
-  -- Zero-animation, instant cursor & window movement for Neovide GUI
+  -- Re-apply Liquid Glass frosting on top of the active builtin theme when enabled
+  if _G.minimal_prefs and _G.minimal_prefs.liquidGlass == true and _G.apply_liquid_glass_theme then
+    pcall(_G.apply_liquid_glass_theme)
+  else
+    vim.o.pumblend = 0
+  end
+
+  -- Apply cursor & window animation/blur/opacity settings for Neovide GUI
   if _G.apply_neovide_instant_settings then
     _G.apply_neovide_instant_settings()
   end

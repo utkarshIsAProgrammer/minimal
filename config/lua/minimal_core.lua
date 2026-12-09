@@ -522,6 +522,7 @@ _G.minimal_default_prefs = {
   showTerminalBar = true,
   -- Appearance
   dimMenuBackdrop = false,
+  liquidGlass = false,
   neovideOpacity = 0.78,
   smoothMotion = true,
   smoothMotionStrength = "flowing", -- "subtle" | "flowing" | "instant"
@@ -1338,21 +1339,30 @@ _G.apply_minimal_prefs = function(opts)
   end
   _G.minimal_autosave_enabled = (p.autoSave ~= "off")
   _G.spotlight_dimmer_enabled = (p.dimMenuBackdrop == true)
-  -- Reset theme-derived highlights when OLED toggle changes
-  if _G.minimal_last_oled ~= nil then
-    if (_G.minimal_last_oled ~= (p.oledBlack == true)) then
-      if _G.ThemeEngine and _G.ThemeEngine.apply_theme then
-        local t = (p.colorTheme) or "onedark"
-        pcall(_G.ThemeEngine.apply_theme, t)
-      end
-    end
+  -- Reset theme-derived highlights when OLED or Liquid Glass toggle changes
+  local want_glass = (p.liquidGlass == true)
+  local theme_reapply = (
+    (_G.minimal_last_oled ~= nil and _G.minimal_last_oled ~= (p.oledBlack == true))
+    or (_G.minimal_last_liquid_glass ~= nil and _G.minimal_last_liquid_glass ~= want_glass)
+  )
+  if theme_reapply and _G.ThemeEngine and _G.ThemeEngine.apply_theme then
+    local t = p.colorTheme or (_G.ThemeEngine.get_active_theme and _G.ThemeEngine.get_active_theme()) or "cyberaurora"
+    pcall(_G.ThemeEngine.apply_theme, t)
   end
   _G.minimal_last_oled = (p.oledBlack == true)
-  if p.oledBlack == true then
+  _G.minimal_last_liquid_glass = want_glass
+  if p.oledBlack == true and not want_glass then
     pcall(vim.api.nvim_set_hl, 0, "Normal", { bg = "#000000" })
     pcall(vim.api.nvim_set_hl, 0, "NormalNC", { bg = "#000000" })
     pcall(vim.api.nvim_set_hl, 0, "SignColumn", { bg = "#000000" })
     pcall(vim.api.nvim_set_hl, 0, "EndOfBuffer", { bg = "#000000" })
+  end
+  vim.o.pumblend = want_glass and 18 or 0
+  if want_glass and _G.apply_liquid_glass_theme then
+    pcall(_G.apply_liquid_glass_theme)
+  end
+  if _G.refresh_open_float_blends then
+    pcall(_G.refresh_open_float_blends)
   end
 
   -- Keep global defaults fold/whitespace-free so floating menus, panels, pickers,
@@ -1426,13 +1436,6 @@ _G.apply_minimal_prefs = function(opts)
   end
   if vim.g.neovide then
     pcall(function()
-      local op = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 1.0))
-      -- On Windows, enabling the transparency pipeline (even at 1.0) makes
-      -- Neovide composite through a layered surface, which is markedly slower.
-      -- Only switch it on when the user actually asked for translucency.
-      if not is_win or op < 0.999 then
-        vim.g.neovide_opacity = op
-      end
       if p.fontLigatures == false then
         vim.g.neovide_font_features = {}
       else
@@ -2845,7 +2848,7 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_position_animation_length = 0
     vim.g.neovide_hide_mouse_when_typing = false
   else
-    -- Keep trail size in Neovide's [0.0, 1.0] range and animation times crisp so arrow holds never lag.
+    -- Fast, fluid, floating cursor & viewport timings (trail in [0.0, 1.0]).
     if cursor_smooth == "instant" then
       vim.g.neovide_cursor_animation_length = 0
       vim.g.neovide_cursor_short_animation_length = 0
@@ -2854,9 +2857,9 @@ _G.apply_neovide_instant_settings = function()
       vim.g.neovide_cursor_animate_command_line = false
     else
       local c_subtle = (cursor_smooth == "subtle")
-      vim.g.neovide_cursor_animation_length = c_subtle and 0.035 or 0.065
-      vim.g.neovide_cursor_short_animation_length = c_subtle and 0.018 or 0.03
-      vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.14 or 0.28)
+      vim.g.neovide_cursor_animation_length = c_subtle and 0.028 or 0.048
+      vim.g.neovide_cursor_short_animation_length = c_subtle and 0.012 or 0.022
+      vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.16 or 0.36)
       vim.g.neovide_cursor_animate_in_insert_mode = true
       vim.g.neovide_cursor_animate_command_line = true
     end
@@ -2870,9 +2873,9 @@ _G.apply_neovide_instant_settings = function()
       vim.g.neovide_position_animation_length = 0
     else
       local s_subtle = (strength == "subtle")
-      vim.g.neovide_scroll_animation_length = s_subtle and 0.06 or 0.11
+      vim.g.neovide_scroll_animation_length = s_subtle and 0.045 or 0.085
       vim.g.neovide_scroll_animation_far_lines = s_subtle and 24 or (is_win and 30 or 9999)
-      vim.g.neovide_position_animation_length = is_win and 0 or (s_subtle and 0.04 or 0.08)
+      vim.g.neovide_position_animation_length = is_win and 0 or (s_subtle and 0.035 or 0.065)
     end
     vim.g.neovide_hide_mouse_when_typing = false
   end
