@@ -1800,6 +1800,10 @@ vim.api.nvim_create_user_command("ToggleInlineDiagnostics", function()
   local f = _G.fresh()
   if f and f.toggle_inline_diagnostics then f.toggle_inline_diagnostics() end
 end, {})
+vim.api.nvim_create_user_command("CycleInlineDiagnosticStyle", function()
+  local f = _G.fresh()
+  if f and f.cycle_inline_diagnostic_style then f.cycle_inline_diagnostic_style() end
+end, {})
 vim.api.nvim_create_user_command("ToggleWordWrap", function()
   local f = _G.fresh()
   if f and f.toggle_word_wrap then f.toggle_word_wrap() end

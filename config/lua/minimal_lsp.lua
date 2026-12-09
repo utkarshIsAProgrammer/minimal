@@ -277,48 +277,13 @@ vim.defer_fn(function()
 end, 25)
 
 
--- 6. Diagnostics, Clean Gutter & Subtle Inline Hints
-do
-  local sev = vim.diagnostic.severity.WARN
-  if _G.minimal_prefs.diagnosticLevel == "error" then
-    sev = vim.diagnostic.severity.ERROR
-  elseif _G.minimal_prefs.diagnosticLevel == "all" then
-    sev = vim.diagnostic.severity.HINT
-  end
-  vim.diagnostic.config({
-    virtual_text = (_G.minimal_prefs.inline_diagnostics ~= false) and {
-      prefix = " · ",
-      spacing = 3,
-      severity = { min = sev },
-      format = function(diag)
-        local msg = (diag.message or ""):gsub("%s+", " ")
-        if #msg > 56 then msg = msg:sub(1, 53) .. "..." end
-        return msg
-      end,
-    } or false,
-    signs = {
-      severity = { min = sev },
-      text = {
-        [vim.diagnostic.severity.ERROR] = "●",
-        [vim.diagnostic.severity.WARN] = "●",
-        [vim.diagnostic.severity.INFO] = "·",
-        [vim.diagnostic.severity.HINT] = "·",
-      },
-    },
-    underline = { severity = { min = sev } },
-    update_in_insert = (_G.minimal_prefs.diagnosticsInInsert == true),
-    severity_sort = true,
-    float = {
-      border = "rounded",
-      source = "always",
-      header = "",
-      prefix = "",
-    },
-  })
+-- 6. Diagnostics, Clean Gutter & Inline / Multiline Hints
+if _G.apply_minimal_diagnostic_config then
+  _G.apply_minimal_diagnostic_config()
 end
 
 -- Guard diagnostic handlers against out-of-bounds line numbers (e.g. stale diagnostics on buffer switch)
-for _, handler_name in ipairs({ "underline", "virtual_text", "signs" }) do
+for _, handler_name in ipairs({ "underline", "virtual_text", "virtual_lines", "signs" }) do
   local handler = vim.diagnostic.handlers[handler_name]
   if handler and handler.show then
     local orig_show = handler.show
@@ -351,21 +316,33 @@ for _, handler_name in ipairs({ "underline", "virtual_text", "signs" }) do
   end
 end
 
--- Subtle fg-only diagnostic virtual text (no loud background boxes)
-vim.api.nvim_set_hl(0, "DiagnosticVirtualTextError", { fg = "#e06c75", bg = "NONE" })
-vim.api.nvim_set_hl(0, "DiagnosticVirtualTextWarn", { fg = "#e5c07b", bg = "NONE" })
-vim.api.nvim_set_hl(0, "DiagnosticVirtualTextInfo", { fg = "#61afef", bg = "NONE" })
-vim.api.nvim_set_hl(0, "DiagnosticVirtualTextHint", { fg = "#5c6370", bg = "NONE" })
+-- Subtle fg-only diagnostic virtual text & virtual lines (respecting light/dark themes)
+if vim.o.background ~= "light" then
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualTextError", { fg = "#e06c75", bg = "NONE" })
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualTextWarn", { fg = "#e5c07b", bg = "NONE" })
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualTextInfo", { fg = "#61afef", bg = "NONE" })
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualTextHint", { fg = "#5c6370", bg = "NONE" })
 
-vim.api.nvim_set_hl(0, "DiagnosticSignError", { fg = "#f38ba8", bold = true })
-vim.api.nvim_set_hl(0, "DiagnosticSignWarn", { fg = "#fab387", bold = true })
-vim.api.nvim_set_hl(0, "DiagnosticSignInfo", { fg = "#89dceb" })
-vim.api.nvim_set_hl(0, "DiagnosticSignHint", { fg = "#a6e3a1" })
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesError", { link = "DiagnosticError" })
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesWarn", { link = "DiagnosticWarn" })
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesInfo", { link = "DiagnosticInfo" })
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesHint", { link = "DiagnosticHint" })
 
-vim.api.nvim_set_hl(0, "DiagnosticUnderlineError", { undercurl = true, sp = "#f38ba8" })
-vim.api.nvim_set_hl(0, "DiagnosticUnderlineWarn", { undercurl = true, sp = "#fab387" })
-vim.api.nvim_set_hl(0, "DiagnosticUnderlineInfo", { undercurl = true, sp = "#89dceb" })
-vim.api.nvim_set_hl(0, "DiagnosticUnderlineHint", { undercurl = true, sp = "#a6e3a1" })
+  vim.api.nvim_set_hl(0, "DiagnosticSignError", { fg = "#f38ba8", bold = true })
+  vim.api.nvim_set_hl(0, "DiagnosticSignWarn", { fg = "#fab387", bold = true })
+  vim.api.nvim_set_hl(0, "DiagnosticSignInfo", { fg = "#89dceb" })
+  vim.api.nvim_set_hl(0, "DiagnosticSignHint", { fg = "#a6e3a1" })
+
+  vim.api.nvim_set_hl(0, "DiagnosticUnderlineError", { undercurl = true, sp = "#f38ba8" })
+  vim.api.nvim_set_hl(0, "DiagnosticUnderlineWarn", { undercurl = true, sp = "#fab387" })
+  vim.api.nvim_set_hl(0, "DiagnosticUnderlineInfo", { undercurl = true, sp = "#89dceb" })
+  vim.api.nvim_set_hl(0, "DiagnosticUnderlineHint", { undercurl = true, sp = "#a6e3a1" })
+else
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesError", { fg = "#b42334", bg = "NONE" })
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesWarn", { fg = "#8a5a00", bg = "NONE" })
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesInfo", { fg = "#1e5bb8", bg = "NONE" })
+  vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesHint", { fg = "#0f7b7a", bg = "NONE" })
+end
 
 -- 7 & 8. Deferred Setup for Auto-Pairs, Snippets & Completions (after first paint)
 local ok_autopairs, autopairs = false, nil

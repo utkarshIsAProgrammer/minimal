@@ -157,40 +157,37 @@ function M.toggle_indent_guides()
 end
 
 function M.toggle_inline_diagnostics()
-  M.toggle_pref("inline_diagnostics", "Inline Diagnostics", function(val)
-    local level = vim.diagnostic.severity.WARN
-    local prefs = _G.minimal_prefs or {}
-    if prefs.diagnosticLevel == "error" then
-      level = vim.diagnostic.severity.ERROR
-    elseif prefs.diagnosticLevel == "all" then
-      level = vim.diagnostic.severity.HINT
+  M.toggle_pref("inline_diagnostics", "Inline Diagnostics", function()
+    if _G.apply_minimal_diagnostic_config then
+      _G.apply_minimal_diagnostic_config()
     end
-    local display = {
-      virtual_text = val and {
-        prefix = " · ",
-        spacing = 3,
-        severity = { min = level },
-        format = function(diag)
-          local msg = (diag.message or ""):gsub("%s+", " ")
-          if #msg > 56 then msg = msg:sub(1, 53) .. "..." end
-          return msg
-        end,
-      } or false,
-      signs = {
-        severity = { min = level },
-        text = {
-          [vim.diagnostic.severity.ERROR] = "●",
-          [vim.diagnostic.severity.WARN] = "●",
-          [vim.diagnostic.severity.INFO] = "·",
-          [vim.diagnostic.severity.HINT] = "·",
-        },
-      },
-      underline = { severity = { min = level } },
-      update_in_insert = (prefs.diagnosticsInInsert == true),
-      severity_sort = true,
-    }
-    vim.diagnostic.config(display)
   end)
+end
+
+function M.cycle_inline_diagnostic_style()
+  local order = {
+    { value = "virtual_lines", label = "Arrows & Multiline" },
+    { value = "current_line", label = "Arrows (Current Line)" },
+    { value = "inline", label = "Inline (End of Line)" },
+    { value = "inline_current", label = "Inline (Current Line)" },
+  }
+  _G.minimal_prefs = _G.minimal_prefs or {}
+  local cur = _G.minimal_prefs.inlineDiagnosticStyle or "virtual_lines"
+  local next_idx = 1
+  for i, item in ipairs(order) do
+    if item.value == cur then
+      next_idx = (i % #order) + 1
+      break
+    end
+  end
+  local chosen = order[next_idx]
+  _G.minimal_prefs.inlineDiagnosticStyle = chosen.value
+  _G.minimal_prefs.inline_diagnostics = true
+  if _G.save_minimal_prefs then _G.save_minimal_prefs() end
+  if _G.apply_minimal_diagnostic_config then
+    _G.apply_minimal_diagnostic_config()
+  end
+  vim.notify("Inline Diagnostic Style: " .. chosen.label, vim.log.levels.INFO)
 end
 
 function M.toggle_word_wrap()
@@ -1081,6 +1078,12 @@ local function build_command_list()
     { name = "Settings: Toggle Sticky Scope Header " .. flag(p.stickyScope), hint = "", run = function() M.toggle_pref("stickyScope", "Sticky Scope Header") end },
     { name = "Settings: Toggle Indent Guides " .. flag(p.indent_guides ~= false), hint = "", run = function() M.toggle_indent_guides() end },
     { name = "Settings: Toggle Inline Diagnostics " .. flag(p.inline_diagnostics ~= false), hint = "", run = function() M.toggle_inline_diagnostics() end },
+    { name = "Settings: Cycle Inline Diagnostic Style (" .. (({
+      virtual_lines = "Arrows & Multiline",
+      current_line = "Arrows (Current Line)",
+      inline = "Inline (End of Line)",
+      inline_current = "Inline (Current Line)",
+    })[p.inlineDiagnosticStyle or "virtual_lines"] or "Arrows & Multiline") .. ")", hint = "", run = function() M.cycle_inline_diagnostic_style() end },
     { name = "Settings: Toggle Word Wrap " .. flag(p.wrap ~= false), hint = "", run = function() M.toggle_word_wrap() end },
     { name = "Settings: Toggle Auto-Save " .. flag(_G.minimal_autosave_enabled ~= false), hint = "", run = function() pcall(vim.cmd, "AutoSaveToggle") end },
     { name = "App: Minimal Homescreen", hint = "Ctrl+Alt+H", run = function() if _G.open_homescreen then _G.open_homescreen() end end },

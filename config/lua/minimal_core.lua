@@ -492,6 +492,7 @@ _G.minimal_default_prefs = {
   -- Intelligence
   autoComplete = true,
   inline_diagnostics = true,
+  inlineDiagnosticStyle = "virtual_lines", -- "virtual_lines" | "current_line" | "inline" | "inline_current"
   diagnosticLevel = "warn", -- "all" | "warn" | "error"
   diagnosticsInInsert = true,
   signColumn = "yes:2", -- "yes:1" | "yes:2" | "auto" | "no"
@@ -1010,6 +1011,150 @@ _G.safe_autocmd("OptionSet", {
     end
   end,
 })
+
+local function wrap_diagnostic_lines(diag)
+  local raw = tostring((diag and diag.message) or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
+  local msg = vim.trim(raw)
+  if msg == "" then
+    return diag and diag.code and tostring(diag.code) or ""
+  end
+
+  local max_w = 78
+  pcall(function()
+    local bufnr = diag and diag.bufnr
+    local win = vim.api.nvim_get_current_win()
+    if not (win and vim.api.nvim_win_is_valid(win) and (not bufnr or vim.api.nvim_win_get_buf(win) == bufnr)) then
+      local wins = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and vim.fn.win_findbuf(bufnr) or {}
+      win = (wins and wins[1] and vim.api.nvim_win_is_valid(wins[1])) and wins[1] or nil
+    end
+    if win and vim.api.nvim_win_is_valid(win) then
+      local wb = vim.api.nvim_win_get_buf(win)
+      local wcfg = vim.api.nvim_win_get_config(win)
+      if wcfg.relative ~= "" or vim.bo[wb].filetype == "NvimTree" then
+        win = nil
+      end
+    end
+    if win then
+      local win_w = vim.api.nvim_win_get_width(win)
+      local info = vim.fn.getwininfo(win)[1]
+      local textoff = (info and info.textoff) or 4
+      local col_indent = 0
+      if bufnr and vim.api.nvim_buf_is_valid(bufnr) and type(diag.lnum) == "number" and diag.lnum >= 0 then
+        local line = vim.api.nvim_buf_get_lines(bufnr, diag.lnum, diag.lnum + 1, false)[1] or ""
+        local col = math.max(0, tonumber(diag.col) or 0)
+        col_indent = vim.fn.strdisplaywidth(line:sub(1, col))
+      end
+      -- "└──── " uses 6 cells; keep 2 cells of right margin
+      local avail = win_w - textoff - col_indent - 8
+      max_w = math.max(40, math.min(92, avail))
+    end
+  end)
+
+  local out = {}
+  for line in (msg .. "\n"):gmatch("([^\n]*)\n") do
+    local clean = line:gsub("%s+$", "")
+    if clean ~= "" then
+      if vim.fn.strdisplaywidth(clean) <= max_w then
+        table.insert(out, clean)
+      else
+        local indent = clean:match("^(%s*)") or ""
+        local body = clean:sub(#indent + 1)
+        if vim.fn.strdisplaywidth(indent) >= max_w - 8 then
+          indent = ""
+        end
+        local cur = indent
+        for word in body:gmatch("%S+") do
+          local sep = (cur == indent) and "" or " "
+          local candidate = cur .. sep .. word
+          if vim.fn.strdisplaywidth(candidate) <= max_w then
+            cur = candidate
+          else
+            if cur ~= indent then
+              table.insert(out, cur)
+            end
+            cur = indent .. word
+            while vim.fn.strdisplaywidth(cur) > max_w do
+              local chunk = vim.fn.strcharpart(cur, 0, max_w)
+              if chunk == "" then break end
+              table.insert(out, chunk)
+              cur = indent .. cur:sub(#chunk + 1)
+            end
+          end
+        end
+        if cur ~= indent and cur ~= "" then
+          table.insert(out, cur)
+        end
+      end
+    end
+  end
+  if #out == 0 then return msg end
+  return table.concat(out, "\n")
+end
+
+local function format_inline_diagnostic(diag)
+  local raw = tostring((diag and diag.message) or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
+  local msg = vim.trim(raw)
+  if msg == "" then
+    return diag and diag.code and tostring(diag.code) or ""
+  end
+  return (msg:gsub("%s*\n%s*", " · "):gsub("[ \t]+", " "))
+end
+
+_G.apply_minimal_diagnostic_config = function()
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local sev = vim.diagnostic.severity.WARN
+  if p.diagnosticLevel == "error" then
+    sev = vim.diagnostic.severity.ERROR
+  elseif p.diagnosticLevel == "all" then
+    sev = vim.diagnostic.severity.HINT
+  end
+
+  local enabled = (p.inline_diagnostics ~= false)
+  local style = p.inlineDiagnosticStyle or "virtual_lines"
+  local virt_lines = false
+  local virt_text = false
+
+  if enabled then
+    if style == "inline" or style == "inline_current" then
+      virt_text = {
+        prefix = " · ",
+        spacing = 3,
+        severity = { min = sev },
+        current_line = (style == "inline_current") and true or nil,
+        format = format_inline_diagnostic,
+      }
+    else
+      virt_lines = {
+        severity = { min = sev },
+        current_line = (style == "current_line") and true or nil,
+        format = wrap_diagnostic_lines,
+      }
+    end
+  end
+
+  pcall(vim.diagnostic.config, {
+    virtual_lines = virt_lines,
+    virtual_text = virt_text,
+    signs = {
+      severity = { min = sev },
+      text = {
+        [vim.diagnostic.severity.ERROR] = "●",
+        [vim.diagnostic.severity.WARN] = "●",
+        [vim.diagnostic.severity.INFO] = "·",
+        [vim.diagnostic.severity.HINT] = "·",
+      },
+    },
+    underline = { severity = { min = sev } },
+    update_in_insert = (p.diagnosticsInInsert == true),
+    severity_sort = true,
+    float = {
+      border = "rounded",
+      source = "always",
+      header = "",
+      prefix = "",
+    },
+  })
+end
 
 _G.apply_minimal_prefs = function(opts)
   opts = opts or {}

@@ -205,27 +205,83 @@ function M.open_problems(opts)
       table.insert(lines, msg)
       table.insert(spans, { #lines, 0, #msg, "DiagnosticOk" })
     else
-      local last_i = math.min(#filtered, scroll_top + list_slots - 1)
-      for i = scroll_top, last_i do
+      local max_w = math.max(24, f.width - 2)
+      local function wrap_problem(head, body)
+        local full = head .. body
+        if vim.fn.strdisplaywidth(full) <= max_w then
+          return { full }
+        end
+        local cont_pad = string.rep(" ", math.min(10, vim.fn.strdisplaywidth(head)))
+        local res = {}
+        local cur = head
+        for word in tostring(body or ""):gmatch("%S+") do
+          local sep = (cur == head or cur == cont_pad) and "" or " "
+          local cand = cur .. sep .. word
+          if vim.fn.strdisplaywidth(cand) <= max_w then
+            cur = cand
+          else
+            if cur ~= head and cur ~= cont_pad then
+              table.insert(res, cur)
+              cur = cont_pad .. word
+            else
+              cur = cur .. sep .. word
+            end
+            while vim.fn.strdisplaywidth(cur) > max_w do
+              local chunk = vim.fn.strcharpart(cur, 0, max_w)
+              if chunk == "" then break end
+              table.insert(res, chunk)
+              cur = cont_pad .. cur:sub(#chunk + 1)
+            end
+          end
+        end
+        if cur ~= cont_pad and cur ~= "" then
+          table.insert(res, cur)
+        end
+        return #res > 0 and res or { full }
+      end
+
+      -- Build wrapped line blocks starting from scroll_top, ensuring selected is visible
+      local function render_item(i)
         local it = filtered[i]
         local is_sel = (i == selected)
         local sm = sev_labels[it.sev] or sev_labels[vim.diagnostic.severity.INFO]
         local pfx = is_sel and " ▎ " or "   "
         local loc = string.format("%s:%d", it.rel, it.lnum)
         local head = string.format("%s%s %s  ", pfx, sm.tag, loc)
-        local body = it.msg
-        local line = head .. body
-        if vim.fn.strdisplaywidth(line) > f.width - 2 then
-          line = vim.fn.strcharpart(line, 0, f.width - 5) .. "..."
+        local wrapped = wrap_problem(head, it.msg)
+        return wrapped, is_sel, pfx, sm, loc
+      end
+
+      while selected > scroll_top do
+        local rows_needed = 0
+        for j = scroll_top, selected do
+          rows_needed = rows_needed + #render_item(j)
+          if rows_needed > list_slots then break end
         end
-        table.insert(lines, line)
-        row_map[#lines] = i
-        if is_sel then
-          table.insert(spans, { #lines, 1, #line, "FolderPickerSelected" })
-        else
-          table.insert(spans, { #lines, #pfx, #pfx + #sm.tag, sm.hl })
-          table.insert(spans, { #lines, #pfx + #sm.tag + 1, #pfx + #sm.tag + 1 + #loc, "Comment" })
+        if rows_needed <= list_slots then break end
+        scroll_top = scroll_top + 1
+      end
+
+      local used_rows = 0
+      local last_i = math.min(#filtered, scroll_top + list_slots - 1)
+      for i = scroll_top, last_i do
+        local wrapped, is_sel, pfx, sm, loc = render_item(i)
+        if used_rows > 0 and used_rows + #wrapped > list_slots then
+          break
         end
+        for wi, wline in ipairs(wrapped) do
+          table.insert(lines, wline)
+          row_map[#lines] = i
+          used_rows = used_rows + 1
+          if is_sel then
+            table.insert(spans, { #lines, 1, #wline, "FolderPickerSelected" })
+          elseif wi == 1 then
+            table.insert(spans, { #lines, #pfx, #pfx + #sm.tag, sm.hl })
+            table.insert(spans, { #lines, #pfx + #sm.tag + 1, #pfx + #sm.tag + 1 + #loc, "Comment" })
+          end
+          if used_rows >= list_slots then break end
+        end
+        if used_rows >= list_slots then break end
       end
     end
 
