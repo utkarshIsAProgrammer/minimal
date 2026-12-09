@@ -189,7 +189,7 @@ local function maybe_install_treesitter_parser(ft)
   end
 end
 
-vim.api.nvim_create_autocmd("FileType", {
+_G.safe_autocmd("FileType", {
   pattern = "*",
   callback = function(args)
     if vim.v.vim_did_enter == 0 then return end
@@ -892,7 +892,7 @@ end
 
 -- Lazy LSP discovery: probe/enable servers only once a real file is open,
 -- instead of on every startup.
-vim.api.nvim_create_autocmd({ "FileType", "BufEnter" }, {
+_G.safe_autocmd({ "FileType", "BufEnter" }, {
   callback = function(ev)
     if lsp_setup_done then return end
     local b = ev.buf
@@ -1073,7 +1073,7 @@ local function ensure_completion_and_snippets()
     end, 120)
 
     local lint_timer = nil
-    vim.api.nvim_create_autocmd({ "BufWritePost", "BufReadPost", "InsertLeave" }, {
+    _G.safe_autocmd({ "BufWritePost", "BufReadPost", "InsertLeave" }, {
       callback = function(ev)
         if not ev.buf or not vim.api.nvim_buf_is_valid(ev.buf) then return end
         if vim.bo[ev.buf].buftype ~= "" or vim.b[ev.buf].minimal_large_file then return end
@@ -1154,7 +1154,7 @@ local function ensure_completion_and_snippets()
 
     -- Cache project root per buffer for cmp-buffer so completion never re-stats 11 markers on every keystroke.
     local cmp_root_gen = 1
-    vim.api.nvim_create_autocmd({ "DirChanged", "BufFilePost" }, {
+    _G.safe_autocmd({ "DirChanged", "BufFilePost" }, {
       group = vim.api.nvim_create_augroup("MinimalCmpRootCache", { clear = true }),
       callback = function(ev)
         if ev.event == "DirChanged" then
@@ -1391,7 +1391,7 @@ local function ensure_completion_and_snippets()
     end, { desc = "Trigger completion" })
 
     -- Abort active completion menu when entering Visual/Select mode (e.g. mouse drag selection)
-    vim.api.nvim_create_autocmd("ModeChanged", {
+    _G.safe_autocmd("ModeChanged", {
       pattern = "*:[vVsS\19\22]*",
       callback = function()
         if cmp.visible() then
@@ -1401,7 +1401,7 @@ local function ensure_completion_and_snippets()
     })
 
     -- Support Java jdt:// classfile URIs from jdtls Go-to-Definition
-    vim.api.nvim_create_autocmd("BufReadCmd", {
+    _G.safe_autocmd("BufReadCmd", {
       pattern = "jdt://*",
       callback = function(ev)
         local uri = vim.api.nvim_buf_get_name(ev.buf)
@@ -1431,20 +1431,20 @@ local function ensure_completion_and_snippets()
   end
 end
 
-vim.api.nvim_create_autocmd("InsertEnter", {
+_G.safe_autocmd("InsertEnter", {
   once = true,
   callback = function(ev)
     vim.schedule(ensure_completion_and_snippets)
   end,
 })
-vim.api.nvim_create_autocmd({ "BufEnter", "LspAttach" }, {
+_G.safe_autocmd({ "BufEnter", "LspAttach" }, {
   callback = function(ev)
     if completion_ready then return end
     if ev.event == "BufEnter" and vim.v.vim_did_enter == 0 then return end
     vim.schedule(ensure_completion_and_snippets)
   end,
 })
-vim.api.nvim_create_autocmd("LspAttach", {
+_G.safe_autocmd("LspAttach", {
   callback = function(args)
     if args.buf and vim.api.nvim_buf_is_valid(args.buf) and vim.b[args.buf].minimal_large_file then
       if args.data and args.data.client_id then
@@ -1460,7 +1460,7 @@ vim.api.nvim_create_autocmd("LspAttach", {
   end,
 })
 -- On-type formatting (LSP) when Format On Type is enabled.
-vim.api.nvim_create_autocmd("LspAttach", {
+_G.safe_autocmd("LspAttach", {
   callback = function(args)
     local client = args.data and args.data.client_id and vim.lsp.get_client_by_id(args.data.client_id)
     local bufnr = args.buf
@@ -1478,7 +1478,7 @@ vim.api.nvim_create_autocmd("LspAttach", {
       else
         pcall(vim.lsp.codelens.refresh, { bufnr = bufnr })
         local group = vim.api.nvim_create_augroup("minimal_codelens_" .. bufnr, { clear = true })
-        vim.api.nvim_create_autocmd({ "BufEnter", "InsertLeave", "BufWritePost" }, {
+        _G.safe_autocmd({ "BufEnter", "InsertLeave", "BufWritePost" }, {
           group = group,
           buffer = bufnr,
           callback = function()
@@ -1495,7 +1495,7 @@ vim.api.nvim_create_autocmd("LspAttach", {
   end,
 })
 vim.schedule(ensure_completion_and_snippets)
-vim.api.nvim_create_autocmd("VimEnter", {
+_G.safe_autocmd("VimEnter", {
   once = true,
   callback = function()
     vim.schedule(ensure_completion_and_snippets)
@@ -1734,6 +1734,52 @@ local function normalize_blank_lines(bufnr)
   end
 end
 
+-- Anchor all visible buffers touched by a workspace edit (multi-file
+-- edits/renames), so no visible view jumps when lines are inserted above
+-- the cursor in any of them.
+local function anchor_edit_buffers(edit)
+  local anchors = {}
+  if type(edit) ~= "table" then return anchors end
+  local function buf_for_uri(uri)
+    local fname = vim.uri_to_fname(uri)
+    if fname and fname ~= "" then
+      local b = vim.fn.bufnr(fname)
+      if b ~= -1 then return b end
+    end
+    return nil
+  end
+  local function collect(changes_by_uri)
+    if type(changes_by_uri) ~= "table" then return end
+    for uri in pairs(changes_by_uri) do
+      local b = buf_for_uri(uri)
+      if b and #vim.fn.win_findbuf(b) > 0 then
+        local a = anchor_cursor(b)
+        if a then table.insert(anchors, a) end
+      end
+    end
+  end
+  collect(edit.changes)
+  if type(edit.documentChanges) == "table" then
+    for _, dc in ipairs(edit.documentChanges) do
+      local uri = dc.textDocument and dc.textDocument.uri
+      if uri then
+        local b = buf_for_uri(uri)
+        if b and #vim.fn.win_findbuf(b) > 0 then
+          local a = anchor_cursor(b)
+          if a then table.insert(anchors, a) end
+        end
+      end
+    end
+  end
+  return anchors
+end
+
+local function restore_edit_anchors(anchors)
+  for _, a in ipairs(anchors or {}) do
+    restore_cursor(a)
+  end
+end
+
 _G.apply_lsp_code_action = function(client, action, bufnr)
   if not client or not action then return false end
   bufnr = (bufnr and bufnr ~= 0) and bufnr or vim.api.nvim_get_current_buf()
@@ -1746,6 +1792,7 @@ _G.apply_lsp_code_action = function(client, action, bufnr)
     end
   end
   local _ca_anchor = anchor_cursor(bufnr)
+  local _ca_multi = action.edit and anchor_edit_buffers(action.edit) or {}
   if action.edit then
     pcall(vim.lsp.util.apply_workspace_edit, action.edit, client.offset_encoding or "utf-16")
   elseif action.command then
@@ -1762,6 +1809,7 @@ _G.apply_lsp_code_action = function(client, action, bufnr)
     end
     if supported == false then
       restore_cursor(_ca_anchor)
+      restore_edit_anchors(_ca_multi)
       return false
     end
     if client:supports_method("workspace/executeCommand") then
@@ -1771,6 +1819,7 @@ _G.apply_lsp_code_action = function(client, action, bufnr)
     end
   end
   restore_cursor(_ca_anchor)
+  restore_edit_anchors(_ca_multi)
   return true
 end
 
@@ -1940,8 +1989,10 @@ end
 -- Async code-action application (non-blocking twin of apply_lsp_code_action).
 local function apply_code_action_async(client, action, bufnr, done, _retried)
   local _anchor = anchor_cursor(bufnr)
+  local _multi = (action and action.edit) and anchor_edit_buffers(action.edit) or {}
   local function finish(ok)
     restore_cursor(_anchor)
+    restore_edit_anchors(_multi)
     if done then done(ok == true) end
   end
   if not action or type(action) ~= "table" then finish(false) return end
@@ -2291,7 +2342,7 @@ _G.detect_and_apply_indent = function(bufnr)
   end
 end
 
-vim.api.nvim_create_autocmd("BufReadPost", {
+_G.safe_autocmd("BufReadPost", {
   pattern = "*",
   callback = function(args)
     if _G.minimal_prefs and _G.minimal_prefs.detectIndentation == false then
@@ -2380,7 +2431,7 @@ _G.show_hover_doc = function()
   })
 
   local aug = vim.api.nvim_create_augroup("HoverDocClose_" .. win, { clear = true })
-  vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "BufLeave", "InsertEnter" }, {
+  _G.safe_autocmd({ "CursorMoved", "CursorMovedI", "BufLeave", "InsertEnter" }, {
     group = aug,
     once = true,
     callback = function()

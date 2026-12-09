@@ -9,6 +9,51 @@ local find_editor_win = _G.find_editor_win
 
 _G.Homescreen = {}
 local Homescreen = _G.Homescreen
+-- Incremental buffer-line patching: renders only rewrite the changed slice
+-- instead of the whole buffer (44 full rewrites across pickers/panels).
+local _sld_cache = {}
+local function set_buf_lines_diff(buf, new_lines)
+  if not vim.api.nvim_buf_is_valid(buf) then return end
+  local ent = _sld_cache[buf]
+  local old = ent and ent.lines or nil
+  if old then
+    local tick_ok = ent.tick ~= nil and ent.tick == vim.api.nvim_buf_get_changedtick(buf)
+    local count_ok = ent.count == vim.api.nvim_buf_line_count(buf)
+    local head_ok, tail_ok = true, true
+    if tick_ok and count_ok and #old > 0 then
+      local cur = vim.api.nvim_buf_get_lines(buf, 0, 1, false)
+      head_ok = cur[1] == old[1]
+      local tail = vim.api.nvim_buf_get_lines(buf, -2, -1, false)
+      tail_ok = tail[1] == old[#old]
+    end
+    if not (tick_ok and count_ok and head_ok and tail_ok) then old = nil end
+  end
+  if old then
+    local first = 1
+    while first <= #new_lines and first <= #old and old[first] == new_lines[first] do
+      first = first + 1
+    end
+    if first > #new_lines and #new_lines == #old then
+      return
+    end
+    local last_old, last_new = #old, #new_lines
+    while last_old >= first and last_new >= first and old[last_old] == new_lines[last_new] do
+      last_old = last_old - 1
+      last_new = last_new - 1
+    end
+    local slice = {}
+    for i = first, last_new do slice[#slice + 1] = new_lines[i] end
+    vim.api.nvim_buf_set_lines(buf, first - 1, last_old, false, slice)
+  else
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, new_lines)
+  end
+  _sld_cache[buf] = {
+    lines = new_lines,
+    tick = vim.api.nvim_buf_get_changedtick(buf),
+    count = vim.api.nvim_buf_line_count(buf),
+  }
+end
+
 Homescreen.buf = nil
 Homescreen.active_idx = 1
 Homescreen.recent_files = {}
@@ -58,7 +103,7 @@ end
 
 local _recent_cache = nil
 local _recent_cache_at = 0
-vim.api.nvim_create_autocmd({ "BufWritePost", "BufReadPost" }, {
+_G.safe_autocmd({ "BufWritePost", "BufReadPost" }, {
   callback = function() _recent_cache = nil end,
 })
 
@@ -287,7 +332,7 @@ function Homescreen.render()
   end
 
   vim.bo[Homescreen.buf].modifiable = true
-  vim.api.nvim_buf_set_lines(Homescreen.buf, 0, -1, false, final_lines)
+  set_buf_lines_diff(Homescreen.buf, final_lines)
   vim.bo[Homescreen.buf].modifiable = false
 
   local ns_id = vim.api.nvim_create_namespace("minimal_homescreen_hl")
@@ -444,10 +489,13 @@ _G.open_homescreen = function()
     end
   end
 
-  vim.wo[ed].number = false
+  -- Reserve the exact editor gutter (numberwidth 3 + signcolumn 1) so
+  -- switching homescreen <-> file never shifts content horizontally.
+  vim.wo[ed].number = true
+  vim.wo[ed].numberwidth = 3
   vim.wo[ed].relativenumber = false
   vim.wo[ed].cursorline = false
-  vim.wo[ed].signcolumn = "no"
+  vim.wo[ed].signcolumn = "yes:1" -- reserve gutter so editor transition does not shift horizontally
   vim.wo[ed].wrap = false
   vim.wo[ed].spell = false
   vim.wo[ed].list = false
@@ -467,7 +515,7 @@ vim.api.nvim_create_user_command("Home", function() _G.open_homescreen() end, {}
 vim.keymap.set({ "n", "i", "v", "s" }, "<C-M-h>", function() _G.open_homescreen() end, { desc = "Go to Minimal Homescreen" })
 
 local last_home_w, last_home_h = 0, 0
-vim.api.nvim_create_autocmd({ "VimResized", "WinResized" }, {
+_G.safe_autocmd({ "VimResized", "WinResized" }, {
   callback = function()
     if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) then
       for _, w in ipairs(vim.api.nvim_list_wins()) do
@@ -485,7 +533,7 @@ vim.api.nvim_create_autocmd({ "VimResized", "WinResized" }, {
   end,
 })
 
-vim.api.nvim_create_autocmd("WinScrolled", {
+_G.safe_autocmd("WinScrolled", {
   callback = function()
     if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) then
       local w = vim.api.nvim_get_current_win()
@@ -496,7 +544,7 @@ vim.api.nvim_create_autocmd("WinScrolled", {
   end,
 })
 
-vim.api.nvim_create_autocmd("BufEnter", {
+_G.safe_autocmd("BufEnter", {
   callback = function(args)
     local buf = args.buf
     if not buf or not vim.api.nvim_buf_is_valid(buf) then return end

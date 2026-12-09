@@ -5,6 +5,51 @@
 -- 3. Upgraded Project Search + Live Preview & Modal Replace (Ctrl+Shift+F)
 -- =============================================================================
 local M = {}
+-- Incremental buffer-line patching: renders only rewrite the changed slice
+-- instead of the whole buffer (44 full rewrites across pickers/panels).
+local _sld_cache = {}
+local function set_buf_lines_diff(buf, new_lines)
+  if not vim.api.nvim_buf_is_valid(buf) then return end
+  local ent = _sld_cache[buf]
+  local old = ent and ent.lines or nil
+  if old then
+    local tick_ok = ent.tick ~= nil and ent.tick == vim.api.nvim_buf_get_changedtick(buf)
+    local count_ok = ent.count == vim.api.nvim_buf_line_count(buf)
+    local head_ok, tail_ok = true, true
+    if tick_ok and count_ok and #old > 0 then
+      local cur = vim.api.nvim_buf_get_lines(buf, 0, 1, false)
+      head_ok = cur[1] == old[1]
+      local tail = vim.api.nvim_buf_get_lines(buf, -2, -1, false)
+      tail_ok = tail[1] == old[#old]
+    end
+    if not (tick_ok and count_ok and head_ok and tail_ok) then old = nil end
+  end
+  if old then
+    local first = 1
+    while first <= #new_lines and first <= #old and old[first] == new_lines[first] do
+      first = first + 1
+    end
+    if first > #new_lines and #new_lines == #old then
+      return
+    end
+    local last_old, last_new = #old, #new_lines
+    while last_old >= first and last_new >= first and old[last_old] == new_lines[last_new] do
+      last_old = last_old - 1
+      last_new = last_new - 1
+    end
+    local slice = {}
+    for i = first, last_new do slice[#slice + 1] = new_lines[i] end
+    vim.api.nvim_buf_set_lines(buf, first - 1, last_old, false, slice)
+  else
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, new_lines)
+  end
+  _sld_cache[buf] = {
+    lines = new_lines,
+    tick = vim.api.nvim_buf_get_changedtick(buf),
+    count = vim.api.nvim_buf_line_count(buf),
+  }
+end
+
 
 -- Module-level TODO patterns used by both the todo panel and editor highlights
 -- Only CAPITALIZED terms are highlighted (e.g., TODO, FIXME, HACK — not "todo" or "fixme")
@@ -294,7 +339,7 @@ function M.open_problems(opts)
     end
 
     vim.bo[f.buf].modifiable = true
-    vim.api.nvim_buf_set_lines(f.buf, 0, -1, false, lines)
+    set_buf_lines_diff(f.buf, lines)
     vim.bo[f.buf].modifiable = false
 
     local ns = vim.api.nvim_create_namespace("MinimalProblemsPanel")
@@ -478,7 +523,7 @@ function M.open_git_panel()
       plines = { "", "  Working tree is clean." }
       vim.bo[pbuf].filetype = ""
       vim.bo[pbuf].modifiable = true
-      vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, plines)
+      set_buf_lines_diff(pbuf, plines)
       vim.bo[pbuf].modifiable = false
       return
     elseif it.untracked then
@@ -487,7 +532,7 @@ function M.open_git_panel()
       local ft = vim.filetype.match({ filename = it.path, buf = pbuf }) or ""
       vim.bo[pbuf].filetype = ft
       vim.bo[pbuf].modifiable = true
-      vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, plines)
+      set_buf_lines_diff(pbuf, plines)
       vim.bo[pbuf].modifiable = false
       return
     end
@@ -497,7 +542,7 @@ function M.open_git_panel()
       if items[selected] ~= it then return end
       vim.bo[pbuf].filetype = "diff"
       vim.bo[pbuf].modifiable = true
-      vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, lines)
+      set_buf_lines_diff(pbuf, lines)
       vim.bo[pbuf].modifiable = false
     end
     if cached and ((vim.uv or vim.loop).now() - cached.at) < 3000 then
@@ -507,7 +552,7 @@ function M.open_git_panel()
     _git_diff_seq = _git_diff_seq + 1
     local my_seq = _git_diff_seq
     vim.bo[pbuf].modifiable = true
-    vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, { "", "  Loading diff..." })
+    set_buf_lines_diff(pbuf, { "", "  Loading diff..." })
     vim.bo[pbuf].modifiable = false
     local function on_done(out)
       vim.schedule(function()
@@ -576,7 +621,7 @@ function M.open_git_panel()
     end
 
     vim.bo[f.buf].modifiable = true
-    vim.api.nvim_buf_set_lines(f.buf, 0, -1, false, lines)
+    set_buf_lines_diff(f.buf, lines)
     vim.bo[f.buf].modifiable = false
 
     local ns = vim.api.nvim_create_namespace("MinimalGitPanel")
@@ -768,7 +813,7 @@ function M.open_project_search(initial_query)
     if not it or not (vim.uv or vim.loop).fs_stat(it.path) then
       vim.bo[pbuf].filetype = ""
       vim.bo[pbuf].modifiable = true
-      vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, { "", "  Select a match to preview." })
+      set_buf_lines_diff(pbuf, { "", "  Select a match to preview." })
       vim.bo[pbuf].modifiable = false
       vim.api.nvim_buf_clear_namespace(pbuf, ns, 0, -1)
       return
@@ -793,7 +838,7 @@ function M.open_project_search(initial_query)
     local ft = vim.filetype.match({ filename = it.path, buf = pbuf }) or ""
     vim.bo[pbuf].filetype = ft
     vim.bo[pbuf].modifiable = true
-    vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, slice)
+    set_buf_lines_diff(pbuf, slice)
     vim.bo[pbuf].modifiable = false
     vim.api.nvim_buf_clear_namespace(pbuf, ns, 0, -1)
     local hl_row = it.lnum - start_l
@@ -854,7 +899,7 @@ function M.open_project_search(initial_query)
     end
 
     vim.bo[f.buf].modifiable = true
-    vim.api.nvim_buf_set_lines(f.buf, 0, -1, false, lines)
+    set_buf_lines_diff(f.buf, lines)
     vim.bo[f.buf].modifiable = false
 
     local ns = vim.api.nvim_create_namespace("MinimalProjectSearch")
@@ -1131,7 +1176,7 @@ function M.open_font_family_picker()
 
   if _G.register_active_menu then _G.register_active_menu(close_fn, win) end
   if _G.set_picker_cursor then pcall(_G.set_picker_cursor, "MenuCursorHidden") end
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 
   local function refilter()
     local q = (sb and sb.text:lower() or "")
@@ -1207,7 +1252,7 @@ function M.open_font_family_picker()
     table.insert(spans, { #lines, pad_side, pad_side + #hint, "Comment" })
 
     vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    set_buf_lines_diff(buf, lines)
     vim.bo[buf].modifiable = false
 
     local ns = vim.api.nvim_create_namespace("MinimalFontPicker")
@@ -1388,7 +1433,7 @@ _G.open_todo_panel = function()
 
   if _G.register_active_menu then _G.register_active_menu(close_fn, win) end
   if _G.set_picker_cursor then pcall(_G.set_picker_cursor, "MenuCursorHidden") end
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 
   local TODO_PATTERNS = M.TODO_PATTERNS
 
@@ -1483,7 +1528,7 @@ _G.open_todo_panel = function()
     table.insert(spans, { #lines, 0, #hint, "Comment" })
 
     vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    set_buf_lines_diff(buf, lines)
     vim.bo[buf].modifiable = false
 
     local ns = vim.api.nvim_create_namespace("MinimalTodoPanel")

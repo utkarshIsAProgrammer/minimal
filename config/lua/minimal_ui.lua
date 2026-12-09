@@ -128,7 +128,7 @@ function M.open_float(opts)
   if not opts.show_cursor and _G.set_picker_cursor then
     pcall(_G.set_picker_cursor, "MenuCursorHidden")
   end
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 
   return {
     buf = buf,

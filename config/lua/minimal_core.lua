@@ -32,10 +32,18 @@ vim.opt.laststatus = 2
 _G.safe_autocmd = function(events, opts)
   local cb = opts.callback
   opts.callback = function(...)
-    local ok, err = pcall(cb, ...)
-    if not ok then
-      -- swallow silently
-    end
+    pcall(cb, ...)
+  end
+  -- Dedupe by callsite: re-sourcing/re-registering from the same line
+  -- replaces the previous autocmd instead of stacking duplicates.
+  -- NOTE: must use currentline (the call line), not linedefined (the line
+  -- where the caller function was defined -- constant for chunk-level
+  -- calls, which collapsed every registration into one cleared group).
+  if not opts.group and not opts.buffer then
+    local info = debug.getinfo(2, "Sl")
+    local src = (info and info.source or "?"):gsub("[^%w]", "_")
+    local grp_name = "MinimalAuto_" .. src .. "_" .. (info and info.currentline or 0)
+    opts.group = vim.api.nvim_create_augroup(grp_name, { clear = true })
   end
   vim.api.nvim_create_autocmd(events, opts)
 end
@@ -435,7 +443,7 @@ local function apply_fold_highlights()
   pcall(vim.api.nvim_set_hl, 0, "FoldColumn", { link = "Function" })
 end
 apply_fold_highlights()
-vim.api.nvim_create_autocmd("ColorScheme", {
+_G.safe_autocmd("ColorScheme", {
   callback = function()
     -- ThemeEngine.apply_theme() already applies these when it drives the
     -- colorscheme change; skip the duplicate pass inside the same switch.
@@ -493,7 +501,7 @@ _G.minimal_default_prefs = {
   autoImportsOnSave = true,
   trimTrailingWhitespaceOnSave = false,
   insertFinalNewline = true,
-  formatUseEditorIndent = false,
+  formatUseEditorIndent = true, -- align formatter indent with detected/editor indent (no whole-file re-indent on save)
   autoClosingBrackets = true,
   surroundSelection = true,
   -- Intelligence
@@ -965,7 +973,7 @@ local function save_fold_view(bufnr, sync)
 end
 _G._minimal_save_fold_view = save_fold_view
 
-vim.api.nvim_create_autocmd("VimLeavePre", {
+_G.safe_autocmd("VimLeavePre", {
   callback = function()
     flush_saved_folds(true)
   end,
@@ -3502,7 +3510,7 @@ vim.paste = function(...)
 end
 
 -- Restore last cursor position on file reopen (gated by preference).
-vim.api.nvim_create_autocmd("BufReadPost", {
+_G.safe_autocmd("BufReadPost", {
   pattern = "*",
   callback = function(args)
     local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
@@ -3653,9 +3661,9 @@ lazy_global("minimal_markdown", "open_markdown_outline")
 _G.safe_autocmd("VimEnter", {
   once = true,
   callback = function()
-    vim.schedule(function()
-      require("minimal_runtime").boot_after_paint()
-    end)
+    -- Synchronous: chrome/session layout must settle before first paint,
+    -- otherwise the sidebar appearing shifts the editor horizontally.
+    require("minimal_runtime").boot_after_paint()
     -- Immediately color TODO/FIXME/HACK etc. in editor (capitalized only, no menu needed)
     vim.schedule(function()
       local todo_pats = {
@@ -3788,14 +3796,14 @@ _G.safe_autocmd("FileType", {
 -- On Windows, checktime on CursorHold/CursorHoldI is very expensive inside
 -- OneDrive/Dropbox folders (each pause re-stats cloud placeholders and can
 -- stall for seconds), so Windows only checks on focus/buffer switches.
-vim.api.nvim_create_autocmd(is_win and { "FocusGained", "BufEnter" } or { "FocusGained", "BufEnter", "CursorHold" }, {
+_G.safe_autocmd(is_win and { "FocusGained", "BufEnter" } or { "FocusGained", "BufEnter", "CursorHold" }, {
   callback = function()
     if vim.fn.getcmdwintype() == "" then
       vim.cmd("checktime")
     end
   end,
 })
-vim.api.nvim_create_autocmd("FileChangedShell", {
+_G.safe_autocmd("FileChangedShell", {
   callback = function(args)
     if _G.minimal_prefs and _G.minimal_prefs.fileWatcher == false then return end
     local buf = args.buf
@@ -3809,7 +3817,7 @@ vim.api.nvim_create_autocmd("FileChangedShell", {
 
 -- Clear stale fold state from windows that showed a closed buffer. Without
 -- this, Neovim can keep a previous folded view around in the reused window.
-vim.api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
+_G.safe_autocmd({ "BufDelete", "BufWipeout" }, {
   callback = function(args)
     local wins = vim.fn.win_findbuf(args.buf)
     if #wins == 0 then return end
@@ -3824,7 +3832,7 @@ vim.api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
 })
 
 -- closeEmptyTabs: close windows left showing an empty unnamed buffer after a delete.
-vim.api.nvim_create_autocmd("BufDelete", {
+_G.safe_autocmd("BufDelete", {
   callback = function(ev)
     local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
     if p.closeEmptyTabs == false then return end

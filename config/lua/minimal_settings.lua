@@ -1730,7 +1730,7 @@ function M.open(initial_cat)
       if not (opts and opts._rearmed) then
         vim.schedule(function()
           if closed or not win or not vim.api.nvim_win_is_valid(win) then return end
-          pcall(vim.api.nvim_create_autocmd, "WinLeave", {
+          pcall(_G.safe_autocmd, "WinLeave", {
             buffer = buf,
             once = true,
             callback = function() close_fn({ _rearmed = true }) end,
@@ -2181,7 +2181,7 @@ function M.open(initial_cat)
   vim.keymap.set(modes, "<C-c>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<C-,>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<M-,>", close_fn, { buffer = buf, nowait = true })
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 
   refilter()
   render()

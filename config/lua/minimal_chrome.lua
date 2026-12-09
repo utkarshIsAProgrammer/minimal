@@ -197,7 +197,7 @@ _G.ensure_gitsigns = function()
     pcall(gs.refresh)
   end
 end
-vim.api.nvim_create_autocmd({"BufReadPost", "BufNewFile"}, {
+_G.safe_autocmd({"BufReadPost", "BufNewFile"}, {
   group = vim.api.nvim_create_augroup('MinimalLazyGitsigns', { clear = true }),
   callback = function(args)
     if _G._gitsigns_loaded then return end
@@ -276,7 +276,7 @@ _G.ensure_dap = function()
   dap.configurations.php = { { type = "php", request = "launch", name = "Listen for Xdebug", port = 9003 } }
 
   -- Java (jdtls-dap setup on attach)
-  vim.api.nvim_create_autocmd("FileType", {
+  _G.safe_autocmd("FileType", {
     pattern = "java",
     callback = function()
       packadd_safe("nvim-jdtls")
@@ -459,7 +459,7 @@ _G.inline_rename = function()
   end, { buffer = buf, nowait = true })
 
   -- Close on window/buffer leave
-  vim.api.nvim_create_autocmd({ "BufLeave", "WinLeave" }, {
+  _G.safe_autocmd({ "BufLeave", "WinLeave" }, {
     buffer = buf,
     once = true,
     callback = function()
@@ -1404,6 +1404,7 @@ _G.ensure_ui_chrome = function()
 
       if entry then
         vim.cmd("silent! edit " .. vim.fn.fnameescape(entry))
+        if vim.bo.filetype == "" then pcall(vim.cmd, "filetype detect") end
         pcall(vim.cmd, "startinsert")
       else
         if _G.open_homescreen then
@@ -1411,17 +1412,17 @@ _G.ensure_ui_chrome = function()
         end
       end
 
-      vim.schedule(function()
-        local tree_win = api.tree.winid()
-        if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-          if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tree_win, _G.sidebar_width or 24) end
-        end
-        local editor = find_editor_win()
-        if editor and vim.api.nvim_win_is_valid(editor) then
-          vim.api.nvim_set_current_win(editor)
-          if entry then pcall(vim.cmd, "startinsert") end
-        end
-      end)
+      -- Synchronous: deferring this past first paint makes the sidebar
+      -- pop in and shift the editor (visible startup blink).
+      local tree_win = api.tree.winid()
+      if tree_win and vim.api.nvim_win_is_valid(tree_win) then
+        if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tree_win, _G.sidebar_width or 24) end
+      end
+      local editor = find_editor_win()
+      if editor and vim.api.nvim_win_is_valid(editor) then
+        vim.api.nvim_set_current_win(editor)
+        if entry then pcall(vim.cmd, "startinsert") end
+      end
       return
     elseif vim.fn.argc() > 0 then
       vim.g.explicit_workspace_opened = true
@@ -1448,11 +1449,13 @@ _G.ensure_ui_chrome = function()
             pcall(vim.api.nvim_buf_delete, ed_buf, { force = true })
           end
         end
+        if vim.bo.filetype == "" then pcall(vim.cmd, "filetype detect") end
       end
       pcall(vim.cmd, "startinsert")
 
-      -- Defer NvimTree directory scan + focus reveal slightly so the file paints without lag
-      vim.defer_fn(function()
+      -- Synchronous: deferring the tree open past first paint makes the
+      -- sidebar pop in and shift the editor (visible startup blink).
+      do
         vim.g.minimal_ignore_tree_stopinsert = true
         if target_root ~= "" and vim.fn.isdirectory(target_root) == 1 then
           pcall(api.tree.change_root, target_root)
@@ -1477,7 +1480,7 @@ _G.ensure_ui_chrome = function()
             pcall(vim.cmd, "startinsert")
           end
         end
-      end, 10)
+      end
       return
     else
       -- Deferred to restore_session() so restored workspace root is loaded first
@@ -1485,7 +1488,7 @@ _G.ensure_ui_chrome = function()
     end
   end
 
-  vim.api.nvim_create_autocmd({ "VimEnter" }, { callback = open_sidebar_on_startup })
+  _G.safe_autocmd({ "VimEnter" }, { callback = open_sidebar_on_startup })
   if vim.v.vim_did_enter == 1 then
     open_sidebar_on_startup({ file = vim.fn.argv(0) or "" })
   end
@@ -1503,7 +1506,7 @@ _G.ensure_ui_chrome = function()
 
   -- Strictly lock compact sidebar width across all window and display resize events
   local locking_sidebar_width = false
-  vim.api.nvim_create_autocmd({ "VimResized", "WinResized" }, {
+  _G.safe_autocmd({ "VimResized", "WinResized" }, {
     callback = function()
       if locking_sidebar_width then return end
       if api.tree.is_visible() then
@@ -1519,7 +1522,7 @@ _G.ensure_ui_chrome = function()
   })
 
   -- Close editor cleanly when only the sidebar remains
-  vim.api.nvim_create_autocmd("QuitPre", {
+  _G.safe_autocmd("QuitPre", {
     callback = function()
       local tree_wins = {}
       local floating_wins = {}
@@ -1654,20 +1657,17 @@ if ok_bufferline then
       end
       return hit or { is_git = false, branch = "", t = 0 }
     end
-    local info = { is_git = false, branch = "", t = now }
-    local ok_b, br = pcall(vim.fn.systemlist, { "git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD" })
-    if ok_b and vim.v.shell_error == 0 and br and br[1] then
-      info.is_git = true
-      info.branch = vim.trim(br[1])
-    end
-    git_header_cache[cwd] = info
-    return info
+    -- No synchronous spawn fallback: serve stale cache (or empty) and let
+    -- the async probe populate; refresh_sidebar_header re-renders on ready.
+    return hit or { is_git = false, branch = "", t = 0 }
   end
   _G.invalidate_git_header_cache = function() git_header_cache = {} end
 
   _G.sidebar_header_text = function()
     local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
-    return format_sidebar_header(cwd, git_header_info(cwd))
+    return format_sidebar_header(cwd, git_header_info(cwd, function()
+      if _G.refresh_sidebar_header then pcall(_G.refresh_sidebar_header) end
+    end))
   end
 
   _G.setup_bufferline_with_header = function(header_text)
@@ -1767,7 +1767,7 @@ if ok_bufferline then
   -- Refresh sidebar header (cwd basename + git branch) on directory/focus changes
   local header_refresh_timer = (vim.uv or vim.loop).new_timer()
   local header_refresh_cb = vim.schedule_wrap(function() _G.refresh_sidebar_header() end)
-  vim.api.nvim_create_autocmd({ "DirChanged", "VimEnter", "BufEnter", "FocusGained" }, {
+  _G.safe_autocmd({ "DirChanged", "VimEnter", "BufEnter", "FocusGained" }, {
     callback = function(args)
       if args and args.event == "DirChanged" and _G.invalidate_git_header_cache then
         _G.invalidate_git_header_cache()
@@ -1803,7 +1803,7 @@ if ok_bufferline then
     vim.api.nvim_set_hl(0, "sidebar_header", { fg = is_light and "#2c313c" or "#ffffff", bold = true })
   end
 
-  vim.api.nvim_create_autocmd({ "ColorScheme", "VimEnter" }, {
+  _G.safe_autocmd({ "ColorScheme", "VimEnter" }, {
     callback = function()
       local _started = _G._minimal_theme_apply_started_at
       if _G._minimal_theme_applying and _started and ((vim.uv or vim.loop).now() - _started) < 2000 then
@@ -1822,10 +1822,12 @@ if ok_bufferline then
   end
 end -- end _G.ensure_ui_chrome
 
-vim.schedule(_G.ensure_ui_chrome)
+-- ensure_ui_chrome is invoked synchronously at the end of this module
+-- (see bottom): chrome must exist before first paint or the sidebar
+-- opening shifts the editor horizontally after the first frame.
 
 -- Track file disk presence on read & write
-vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, {
+_G.safe_autocmd({ "BufReadPost", "BufWritePost" }, {
   callback = function(args)
     if args.buf and vim.api.nvim_buf_is_valid(args.buf) then
       local n = vim.api.nvim_buf_get_name(args.buf)
@@ -1842,7 +1844,7 @@ vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, {
 
 -- Auto-sync open buffers when returning to editor or switching buffers
 -- Schedule on BufEnter so wiping deleted buffers never invalidates event.buf for downstream BufEnter hooks (e.g. nvim-tree)
-vim.api.nvim_create_autocmd({ "FocusGained", "TermLeave", "TermClose" }, {
+_G.safe_autocmd({ "FocusGained", "TermLeave", "TermClose" }, {
   callback = function()
     if not vim.g.minimal_is_quitting and _G.sync_buffers_with_disk then
       _G.sync_buffers_with_disk()
@@ -2141,6 +2143,7 @@ _G.sync_tree_hidden_filter = function()
 end
 
 local function restore_session()
+  if session_restored then return end
   if vim.fn.argc() > 0 then
     session_restored = true
     return
@@ -2162,16 +2165,14 @@ local function restore_session()
       local ok_t, t_api = pcall(require, "nvim-tree.api")
       if ok_t then
         pcall(t_api.tree.open, { focus = false })
-        vim.schedule(function()
-          local tw = t_api.tree.winid()
-          if tw and vim.api.nvim_win_is_valid(tw) then
-            if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, _G.sidebar_width or 24) end
-          end
-          local ed = find_editor_win()
-          if ed and vim.api.nvim_win_is_valid(ed) then
-            vim.api.nvim_set_current_win(ed)
-          end
-        end)
+        local tw = t_api.tree.winid()
+        if tw and vim.api.nvim_win_is_valid(tw) then
+          if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, _G.sidebar_width or 24) end
+        end
+        local ed = find_editor_win()
+        if ed and vim.api.nvim_win_is_valid(ed) then
+          vim.api.nvim_set_current_win(ed)
+        end
       end
     end
   end
@@ -2245,6 +2246,12 @@ local function restore_session()
     last_active_file = valid_files[1]
   end
 
+  -- :edit issued from inside VimEnter skips filetype detection in Neovim;
+  -- run it explicitly so restored buffers get ft/syntax/LSP correctly.
+  if opened_any and vim.bo.filetype == "" and vim.api.nvim_buf_get_name(0) ~= "" then
+    pcall(vim.cmd, "filetype detect")
+  end
+
   -- Remove initial unnamed scratch buffer if files were restored
   if opened_any and vim.api.nvim_buf_is_valid(initial_empty_buf) then
     local init_name = vim.api.nvim_buf_get_name(initial_empty_buf)
@@ -2296,12 +2303,10 @@ local function restore_session()
         end)
       end
     end
-    vim.schedule(function()
-      local tw = t_api.tree.winid()
-      if tw and vim.api.nvim_win_is_valid(tw) then
-        if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, _G.sidebar_width or 24) end
-      end
-    end)
+    local tw = t_api.tree.winid()
+    if tw and vim.api.nvim_win_is_valid(tw) then
+      if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, _G.sidebar_width or 24) end
+    end
   end
 
   session_restored = true
@@ -2337,7 +2342,7 @@ local function schedule_save_session()
   end
 end
 
-vim.api.nvim_create_autocmd({ "BufEnter", "BufWritePost", "FocusLost" }, {
+_G.safe_autocmd({ "BufEnter", "BufWritePost", "FocusLost" }, {
   callback = function()
     if is_quitting or not session_restored then return end
     local cb = vim.api.nvim_get_current_buf()
@@ -2351,14 +2356,14 @@ vim.api.nvim_create_autocmd({ "BufEnter", "BufWritePost", "FocusLost" }, {
   end,
 })
 
-vim.api.nvim_create_autocmd({ "BufDelete", "DirChanged" }, {
+_G.safe_autocmd({ "BufDelete", "DirChanged" }, {
   callback = function()
     if is_quitting or not session_restored then return end
     schedule_save_session()
   end,
 })
 
-vim.api.nvim_create_autocmd("QuitPre", {
+_G.safe_autocmd("QuitPre", {
   callback = function()
     if not is_quitting then
       autosave_all_modified()
@@ -2367,7 +2372,7 @@ vim.api.nvim_create_autocmd("QuitPre", {
   end,
 })
 
-vim.api.nvim_create_autocmd("VimLeavePre", {
+_G.safe_autocmd("VimLeavePre", {
   callback = function()
     if not is_quitting then
       autosave_all_modified()
@@ -2385,7 +2390,7 @@ local autosave_cb = vim.schedule_wrap(function()
     autosave_all_modified()
   end
 end)
-vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+_G.safe_autocmd({ "TextChanged", "TextChangedI" }, {
   callback = function()
     if vim.g.minimal_mc_active or not autosave_timer then return end
     local p = _G.minimal_prefs or {}
@@ -2398,13 +2403,13 @@ vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
   end,
 })
 
-vim.api.nvim_create_autocmd("VimEnter", {
+_G.safe_autocmd("VimEnter", {
   nested = true,
   callback = function()
     vim.g.startup_done = true
     set_crash_flag()
     if vim.fn.argc() == 0 then
-      vim.schedule(restore_session)
+      restore_session()
       -- First-run onboarding: show tooling detection if no prior session
       vim.schedule(function()
         local session_file = vim.fn.stdpath("state") .. "/last_session.json"
@@ -2426,7 +2431,7 @@ _G.transparent_auto_save = function()
 end
 
 local as_augroup = vim.api.nvim_create_augroup("MinimalTransparentAutoSave", { clear = true })
-vim.api.nvim_create_autocmd({ "FocusLost", "BufLeave" }, {
+_G.safe_autocmd({ "FocusLost", "BufLeave" }, {
   group = as_augroup,
   callback = function()
     _G.transparent_auto_save()
@@ -2463,7 +2468,7 @@ local function record_recent_file(bufnr)
   end
 end
 
-vim.api.nvim_create_autocmd({ "BufEnter" }, {
+_G.safe_autocmd({ "BufEnter" }, {
   callback = function(args)
     record_recent_file(args.buf)
   end,
@@ -2622,12 +2627,17 @@ function M.init()
   if not session_restored and vim.v.vim_did_enter == 1 then
     vim.g.startup_done = true
     if vim.fn.argc() == 0 then
-      vim.schedule(restore_session)
+      restore_session()
     else
       session_restored = true
     end
   end
   if _G.apply_rainbow_hls then pcall(_G.apply_rainbow_hls) end
 end
+
+-- Synchronous pre-paint chrome bring-up (all module locals now defined).
+-- Previously vim.schedule'd here, so the sidebar/session appeared after
+-- the first frame and visibly shifted the editor layout.
+pcall(_G.ensure_ui_chrome)
 
 return M

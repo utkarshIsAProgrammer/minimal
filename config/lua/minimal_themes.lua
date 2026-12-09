@@ -656,7 +656,7 @@ _G.open_theme_picker = function()
     render(true)
   end
 
-  vim.api.nvim_create_autocmd("WinLeave", {
+  _G.safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = cancel_selection,

@@ -1,4 +1,49 @@
 -- =============================================================================
+-- Incremental buffer-line patching: renders only rewrite the changed slice
+-- instead of the whole buffer (44 full rewrites across pickers/panels).
+local _sld_cache = {}
+local function set_buf_lines_diff(buf, new_lines)
+  if not vim.api.nvim_buf_is_valid(buf) then return end
+  local ent = _sld_cache[buf]
+  local old = ent and ent.lines or nil
+  if old then
+    local tick_ok = ent.tick ~= nil and ent.tick == vim.api.nvim_buf_get_changedtick(buf)
+    local count_ok = ent.count == vim.api.nvim_buf_line_count(buf)
+    local head_ok, tail_ok = true, true
+    if tick_ok and count_ok and #old > 0 then
+      local cur = vim.api.nvim_buf_get_lines(buf, 0, 1, false)
+      head_ok = cur[1] == old[1]
+      local tail = vim.api.nvim_buf_get_lines(buf, -2, -1, false)
+      tail_ok = tail[1] == old[#old]
+    end
+    if not (tick_ok and count_ok and head_ok and tail_ok) then old = nil end
+  end
+  if old then
+    local first = 1
+    while first <= #new_lines and first <= #old and old[first] == new_lines[first] do
+      first = first + 1
+    end
+    if first > #new_lines and #new_lines == #old then
+      return
+    end
+    local last_old, last_new = #old, #new_lines
+    while last_old >= first and last_new >= first and old[last_old] == new_lines[last_new] do
+      last_old = last_old - 1
+      last_new = last_new - 1
+    end
+    local slice = {}
+    for i = first, last_new do slice[#slice + 1] = new_lines[i] end
+    vim.api.nvim_buf_set_lines(buf, first - 1, last_old, false, slice)
+  else
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, new_lines)
+  end
+  _sld_cache[buf] = {
+    lines = new_lines,
+    tick = vim.api.nvim_buf_get_changedtick(buf),
+    count = vim.api.nvim_buf_line_count(buf),
+  }
+end
+
 -- MINIMAL CODE EDITOR - SEARCHBAR, NAVIGATION, COLOR, FOLDER & KEYBIND PICKERS
 -- =============================================================================
 local M = {}
@@ -266,7 +311,7 @@ _G.relative_jump = function(direction)
   local function render()
     local display = sb and sb.get_display_line("  Lines: ", "(enter count...)") or "  Lines: ▏ (enter count...)"
     vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { display })
+    set_buf_lines_diff(buf, { display })
     vim.bo[buf].modifiable = false
   end
 
@@ -311,7 +356,7 @@ _G.relative_jump = function(direction)
     sb.set_text(tostring(math.max(1, n - 1)))
   end, { buffer = buf, nowait = true })
 
-  vim.api.nvim_create_autocmd("WinLeave", {
+  _G.safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_popup,
@@ -366,7 +411,7 @@ _G.goto_line = function()
   local function render()
     local display = sb and sb.get_display_line("  Target: ", "(e.g. 50 or -5 or +10)") or "  Target: ▏ (e.g. 50 or -5 or +10)"
     vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { display })
+    set_buf_lines_diff(buf, { display })
     vim.bo[buf].modifiable = false
   end
 
@@ -412,7 +457,7 @@ _G.goto_line = function()
 
   bind_searchbar_keys(buf, sb)
 
-  vim.api.nvim_create_autocmd("WinLeave", {
+  _G.safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_popup,
@@ -557,7 +602,7 @@ local function render()
     table.insert(lines, prefix .. a.label)
   end
   vim.bo[buf].modifiable = true
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  set_buf_lines_diff(buf, lines)
   vim.bo[buf].modifiable = false
 
   local ns_id = vim.api.nvim_create_namespace("quick_fix_hl")
@@ -690,7 +735,7 @@ for _, wk in ipairs({ "<C-w>w", "<C-w>h", "<C-w>j", "<C-w>k", "<C-w>l", "<C-w><U
   vim.keymap.set({ "n", "i", "s", "v" }, wk, "<nop>", { buffer = buf, nowait = true })
 end
 
-vim.api.nvim_create_autocmd("WinLeave", {
+_G.safe_autocmd("WinLeave", {
   buffer = buf,
   once = true,
   callback = close_popup,
@@ -975,7 +1020,7 @@ _G.open_keybindings_panel = function()
     end
 
     vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    set_buf_lines_diff(buf, lines)
     vim.bo[buf].modifiable = false
 
     local ns_id = vim.api.nvim_create_namespace("keybinds_panel_hl")
@@ -1008,7 +1053,7 @@ _G.open_keybindings_panel = function()
     vim.api.nvim_win_set_cursor(win, { target, 1 })
   end
 
-  vim.api.nvim_create_autocmd("WinLeave", {
+  _G.safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_panel,
@@ -1421,7 +1466,7 @@ _G.open_folder_picker = function()
     end
 
     vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    set_buf_lines_diff(buf, lines)
     vim.bo[buf].modifiable = false
 
     vim.api.nvim_buf_clear_namespace(buf, ns_id, 0, -1)
@@ -1866,7 +1911,7 @@ _G.open_folder_picker = function()
     on_confirm()
   end, { buffer = buf, nowait = true })
 
-  vim.api.nvim_create_autocmd("WinLeave", {
+  _G.safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_picker,

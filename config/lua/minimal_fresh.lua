@@ -403,7 +403,7 @@ function M.show_location_picker(title, items)
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", accept, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "q", close_fn, { buffer = buf, nowait = true })
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 end
 
 function M.find_references()
@@ -495,23 +495,6 @@ local function collect_symbols_fallback(buf)
   return results
 end
 
-local function collect_document_symbols(buf)
-  local results = {}
-  local clients = vim.lsp.get_clients({ bufnr = buf })
-  for _, c in ipairs(clients) do
-    if c:supports_method("textDocument/documentSymbol") then
-      local params = { textDocument = vim.lsp.util.make_text_document_params(buf) }
-      local ok, res = pcall(function()
-        return c:request_sync("textDocument/documentSymbol", params, 900, buf)
-      end)
-      if ok and res and type(res.result) == "table" and #res.result > 0 then
-        flatten_document_symbols(res.result, "", results)
-        return results
-      end
-    end
-  end
-  return collect_symbols_fallback(buf)
-end
 
 -- Non-blocking variant: falls back to regex symbols immediately via cb when
 -- no LSP client answers (or answers empty).
@@ -1023,7 +1006,7 @@ function M.open_find_replace(show_replace)
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-M-CR>", replace_all, { buffer = fbuf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_find, { buffer = fbuf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_find, { buffer = fbuf, nowait = true })
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = fbuf, once = true, callback = close_find })
+  _G.safe_autocmd("WinLeave", { buffer = fbuf, once = true, callback = close_find })
 
   compute_matches(true)
   render()
@@ -1611,7 +1594,7 @@ function M.open_palette(initial_text, opts)
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", accept, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_palette, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_palette, { buffer = buf, nowait = true })
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_palette })
+  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_palette })
 end
 
 -- =============================================================================
@@ -1696,7 +1679,7 @@ function M.prompt_save_as(bufnr)
   end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_fn, { buffer = buf, nowait = true })
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 end
 
 return M

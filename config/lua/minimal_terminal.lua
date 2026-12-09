@@ -608,7 +608,7 @@ _G.rename_terminal_tab = function()
     vim.cmd("startinsert!")
   end, { buffer = buf, nowait = true })
 
-  vim.api.nvim_create_autocmd({ "BufLeave", "WinLeave" }, {
+  _G.safe_autocmd({ "BufLeave", "WinLeave" }, {
     buffer = buf,
     once = true,
     callback = function()
@@ -642,7 +642,7 @@ _G.autosave_all_modified = function(force)
   end
 end
 
-vim.api.nvim_create_autocmd({ "TermOpen", "BufWinEnter", "WinEnter" }, {
+_G.safe_autocmd({ "TermOpen", "BufWinEnter", "WinEnter" }, {
   callback = function(args)
     if not is_valid_win(term_win) then return end
     if args.event ~= "TermOpen" then
@@ -936,7 +936,7 @@ _G.new_terminal = function()
   table.insert(_G.term_instances, { buf = new_buf, name = term_name })
   _G.active_term_idx = inst_idx
 
-  vim.api.nvim_create_autocmd("TermClose", {
+  _G.safe_autocmd("TermClose", {
     buffer = new_buf,
     callback = function()
       vim.schedule(function()
@@ -973,7 +973,7 @@ _G.new_terminal = function()
 end
 
 -- Strictly disable spell checking in all terminal windows and instances, and ensure terminal mode
-vim.api.nvim_create_autocmd({ "TermOpen", "TermEnter", "BufEnter" }, {
+_G.safe_autocmd({ "TermOpen", "TermEnter", "BufEnter" }, {
   callback = function(args)
     if args.buf and vim.api.nvim_buf_is_valid(args.buf) and vim.bo[args.buf].buftype == "terminal" then
       if args.event == "TermOpen" and _G.apply_terminal_ansi_colors then
@@ -1038,7 +1038,7 @@ local _term_resize_cb = vim.schedule_wrap(function()
     end
   end
 end)
-vim.api.nvim_create_autocmd("WinResized", {
+_G.safe_autocmd("WinResized", {
   callback = function()
     if is_valid_win(term_win) and _term_resize_timer then
       pcall(_term_resize_timer.stop, _term_resize_timer)
@@ -1047,7 +1047,7 @@ vim.api.nvim_create_autocmd("WinResized", {
   end,
 })
 
-vim.api.nvim_create_autocmd("WinClosed", {
+_G.safe_autocmd("WinClosed", {
   callback = function()
     vim.schedule(sync_statusline_with_terminal)
   end,

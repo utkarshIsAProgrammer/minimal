@@ -584,7 +584,7 @@ local function clear_multicursor_state(target_buf)
   end
 end
 
-vim.api.nvim_create_autocmd("BufLeave", {
+_G.safe_autocmd("BufLeave", {
   callback = function(args)
     if vim.g.minimal_mc_active then
       clear_multicursor_state(args.buf)
@@ -1040,7 +1040,7 @@ _G.save_file = function(opts)
 end
 
 -- Automatically create parent directories on save if they don't exist, and auto-format
-vim.api.nvim_create_autocmd("BufWritePre", {
+_G.safe_autocmd("BufWritePre", {
   callback = function(args)
     if args.file and args.file ~= "" and not args.file:match("^%a+://") then
       local dir = vim.fn.fnamemodify(args.file, ":p:h")
@@ -3073,7 +3073,7 @@ _G.open_keybindings_editor = function()
     end, { buffer = buf, nowait = true })
 
     -- Close on window/buffer leave (like sidebar rename)
-    vim.api.nvim_create_autocmd({ "BufLeave", "WinLeave" }, {
+    _G.safe_autocmd({ "BufLeave", "WinLeave" }, {
       buffer = buf,
       once = true,
       callback = function()

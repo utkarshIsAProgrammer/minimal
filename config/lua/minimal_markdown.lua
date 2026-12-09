@@ -313,7 +313,7 @@ local function md_debounce_render(b)
   end
 end
 
-vim.api.nvim_create_autocmd({ "BufWipeout", "BufDelete" }, {
+_G.safe_autocmd({ "BufWipeout", "BufDelete" }, {
   callback = function(ev)
     md_cache[ev.buf] = nil
     local t = _md_debounce_timers[ev.buf]
@@ -884,7 +884,7 @@ _G.open_markdown_outline = function()
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", jump_selected, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_outline, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_outline, { buffer = buf, nowait = true })
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close_outline })
+  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_outline })
 
   render()
 end
@@ -1088,7 +1088,7 @@ _G.setup_markdown_buffer = function(b)
   _G.render_markdown_visuals(b)
 end
 
-vim.api.nvim_create_autocmd("FileType", {
+_G.safe_autocmd("FileType", {
   pattern = "markdown",
   callback = function(args)
     _G.setup_markdown_buffer(args.buf)
@@ -1101,7 +1101,7 @@ for _, existing_buf in ipairs(vim.api.nvim_list_bufs()) do
   end
 end
 
-vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextChangedI", "CursorMoved", "CursorMovedI", "WinScrolled" }, {
+_G.safe_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextChangedI", "CursorMoved", "CursorMovedI", "WinScrolled" }, {
   pattern = { "*.md", "*.markdown" },
   callback = function(args)
     local b = args.buf
@@ -1126,7 +1126,7 @@ vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextCha
   end,
 })
 
-vim.api.nvim_create_autocmd("ColorScheme", {
+_G.safe_autocmd("ColorScheme", {
   callback = function()
     _G.apply_markdown_highlights()
     for _, win in ipairs(vim.api.nvim_list_wins()) do
@@ -1222,7 +1222,7 @@ _G.toggle_markdown_preview = function()
       render_preview_content(cur_buf, _G.markdown_preview_buf)
     end
   end)
-  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "BufWritePost" }, {
+  _G.safe_autocmd({ "TextChanged", "TextChangedI", "BufWritePost" }, {
     group = group,
     buffer = cur_buf,
     callback = function()
@@ -1233,7 +1233,7 @@ _G.toggle_markdown_preview = function()
     end,
   })
 
-  vim.api.nvim_create_autocmd({ "BufWipeout", "BufDelete" }, {
+  _G.safe_autocmd({ "BufWipeout", "BufDelete" }, {
     group = group,
     buffer = cur_buf,
     callback = function()
