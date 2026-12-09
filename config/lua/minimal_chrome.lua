@@ -617,12 +617,116 @@ _G.wipe_buffer_for_path = function(path, is_dir)
   pcall(vim.cmd, "redrawtabline")
 end
 
+-- Recover gracefully if the opened workspace directory is deleted from terminal or externally
+_G.recover_from_deleted_workspace = function(deleted_dir)
+  if vim.g.minimal_is_quitting then return false end
+  local target = (type(deleted_dir) == "string" and deleted_dir ~= "")
+    and deleted_dir
+    or (_G.minimal_last_valid_cwd or "")
+  if target == "" or vim.fn.isdirectory(target) == 1 then
+    return false
+  end
+  if _G._handled_deleted_workspace == target then
+    if _G.ensure_valid_cwd then _G.ensure_valid_cwd() end
+    return true
+  end
+  _G._handled_deleted_workspace = target
+
+  local fallback = (_G.find_nearest_existing_dir and _G.find_nearest_existing_dir(target)) or vim.fn.expand("~")
+  pcall(vim.cmd.cd, fallback)
+  _G.minimal_last_valid_cwd = fallback
+  if fallback == (_G.normalize_dir_path and _G.normalize_dir_path(vim.fn.expand("~")) or vim.fn.expand("~")) then
+    vim.g.explicit_workspace_opened = false
+  end
+
+  pcall(_G.wipe_buffer_for_path, target, true)
+  if _G.notify_lsp_file_deleted then
+    pcall(_G.notify_lsp_file_deleted, target)
+  end
+
+  if package.loaded["nvim-tree"] then
+    local ok_t, t_api = pcall(require, "nvim-tree.api")
+    if ok_t and t_api.tree then
+      pcall(t_api.tree.change_root, fallback)
+      if pcall(t_api.tree.is_visible) and t_api.tree.is_visible() then
+        pcall(t_api.tree.reload)
+      end
+    end
+  end
+
+  if _G.invalidate_git_header_cache then pcall(_G.invalidate_git_header_cache) end
+  if _G.refresh_sidebar_header then pcall(_G.refresh_sidebar_header) end
+  pcall(vim.cmd, "redrawtabline")
+  pcall(vim.cmd, "redrawstatus!")
+
+  local folder_name = vim.fn.fnamemodify(target, ":t")
+  if folder_name == "" then folder_name = target end
+  local short_fallback = vim.fn.fnamemodify(fallback, ":~")
+  if short_fallback == "" then short_fallback = fallback end
+
+  local uis = vim.api.nvim_list_uis()
+  if not uis or #uis == 0 then
+    return true
+  end
+
+  local mode = vim.fn.mode()
+  if mode == "t" or _G.active_menu_close_fn ~= nil or not _G.minimal_confirm then
+    vim.notify(
+      string.format("Folder '%s' removed — workspace moved to %s (Ctrl+K Ctrl+O to open folder)", folder_name, short_fallback),
+      vim.log.levels.INFO,
+      { timeout = 4500 }
+    )
+    return true
+  end
+
+  vim.schedule(function()
+    if vim.g.minimal_is_quitting or _G.active_menu_close_fn ~= nil then return end
+    _G.minimal_confirm({
+      title = "Workspace Folder Removed",
+      message = string.format(
+        "'%s' was deleted from the terminal or outside Minimal.\nWorking directory moved to '%s' so you can keep working.",
+        folder_name,
+        short_fallback
+      ),
+      choices = {
+        { label = "Open Folder...", key = "o", hl = "Function" },
+        { label = "Recreate Folder", key = "r", hl = "DiagnosticOk" },
+        { label = "Homescreen", key = "h", hl = "Title" },
+        { label = "Keep Working", key = "k", hl = "Comment" },
+      },
+      default_idx = 1,
+    }, function(idx)
+      if idx == 1 and _G.open_folder_picker then
+        _G.open_folder_picker()
+      elseif idx == 2 then
+        local ok_mk = pcall(vim.fn.mkdir, target, "p")
+        if ok_mk and vim.fn.isdirectory(target) == 1 then
+          _G._handled_deleted_workspace = nil
+          if _G.open_workspace_folder then
+            _G.open_workspace_folder(target)
+          end
+        else
+          vim.notify("Could not recreate folder: " .. target, vim.log.levels.WARN)
+        end
+      elseif idx == 3 and _G.open_homescreen then
+        _G.open_homescreen()
+      end
+    end)
+  end)
+  return true
+end
+
 -- Automatically sync open buffers with disk when files or folders are deleted outside
 local is_syncing_buffers_with_disk = false
 _G.sync_buffers_with_disk = function()
   if vim.g.minimal_is_quitting or is_syncing_buffers_with_disk then return end
   is_syncing_buffers_with_disk = true
   local ok_sync, err_sync = pcall(function()
+    if _G.get_valid_cwd and not _G.get_valid_cwd() then
+      _G.recover_from_deleted_workspace(_G.minimal_last_valid_cwd)
+    elseif _G.minimal_last_valid_cwd and _G.minimal_last_valid_cwd ~= "" and vim.fn.isdirectory(_G.minimal_last_valid_cwd) ~= 1 then
+      _G.recover_from_deleted_workspace(_G.minimal_last_valid_cwd)
+    end
     local uv = vim.uv or vim.loop
     local bufs = vim.api.nvim_list_bufs()
     local any_wiped = false
@@ -1476,6 +1580,9 @@ if ok_bufferline then
   local git_header_cache = {}
   local git_cache_ttl = (vim.fn.has("win32") == 1) and 10 or 0
   local function git_header_info(cwd)
+    if not cwd or cwd == "" or vim.fn.isdirectory(cwd) ~= 1 then
+      return { is_git = false, branch = "", t = os.time() }
+    end
     local hit = git_header_cache[cwd]
     if hit and git_cache_ttl > 0 and (os.time() - (hit.t or 0)) < git_cache_ttl then return hit end
     local info = { is_git = false, branch = "", t = os.time() }
@@ -1493,7 +1600,7 @@ if ok_bufferline then
   _G.invalidate_git_header_cache = function() git_header_cache = {} end
 
   _G.sidebar_header_text = function()
-    local cwd = vim.fn.getcwd()
+    local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
     local name = vim.fn.fnamemodify(cwd, ":t")
     if name == "" or name == "/" then name = cwd end
 
@@ -1605,7 +1712,7 @@ if ok_bufferline then
   _G.refresh_sidebar_header = function()
     _G.setup_bufferline_with_header(_G.sidebar_header_text())
     -- Git-colored header when inside a repo (cached, shell-free)
-    local cwd = vim.fn.getcwd()
+    local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
     local is_git = git_header_info(cwd).is_git
     local fg = is_git and ((vim.o.background == "light") and "#2f7d4f" or "#7ee787") or ((vim.o.background == "light") and "#2c313c" or "#ffffff")
     pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = fg, bold = true })
@@ -1688,11 +1795,21 @@ vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, {
 })
 
 -- Auto-sync open buffers when returning to editor or switching buffers
-vim.api.nvim_create_autocmd({ "FocusGained", "TermLeave", "TermClose", "BufEnter" }, {
+-- Schedule on BufEnter so wiping deleted buffers never invalidates event.buf for downstream BufEnter hooks (e.g. nvim-tree)
+vim.api.nvim_create_autocmd({ "FocusGained", "TermLeave", "TermClose" }, {
   callback = function()
     if not vim.g.minimal_is_quitting and _G.sync_buffers_with_disk then
       _G.sync_buffers_with_disk()
     end
+  end,
+})
+vim.api.nvim_create_autocmd("BufEnter", {
+  callback = function()
+    vim.schedule(function()
+      if not vim.g.minimal_is_quitting and _G.sync_buffers_with_disk then
+        _G.sync_buffers_with_disk()
+      end
+    end)
   end,
 })
 
@@ -1951,7 +2068,7 @@ local function save_session()
   local has_workspace = (#file_paths > 0) or (vim.g.explicit_workspace_opened == true)
 
   local session_data = {
-    cwd = vim.fn.getcwd(),
+    cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd(),
     files = file_paths,
     active_file = active_path,
     cursor = active_cursor,
@@ -1991,8 +2108,9 @@ local function restore_session()
   end
   if _G.ensure_ui_chrome then _G.ensure_ui_chrome() end
 
+  if _G.ensure_valid_cwd then _G.ensure_valid_cwd() end
   local home_dir = vim.fn.expand("~")
-  local current_cwd = vim.fn.getcwd()
+  local current_cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local want_explorer = not (_G.minimal_prefs and _G.minimal_prefs.explorerShowOnStartup == false)
 
   local function open_fallback_home()
@@ -2321,7 +2439,7 @@ vim.api.nvim_create_autocmd({ "BufEnter" }, {
 })
 
 _G.open_recent_files_picker = function()
-  local cwd = vim.fn.getcwd()
+  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local items = {}
   local seen = {}
   for _, b in ipairs(get_listed_editor_bufs()) do

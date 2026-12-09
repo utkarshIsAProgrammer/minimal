@@ -1118,10 +1118,8 @@ _G.open_workspace_folder = function(target_dir)
 end
 
 _G.open_folder_picker = function()
-  local current_dir = vim.fn.getcwd()
-  if vim.fn.isdirectory(current_dir) ~= 1 then
-    current_dir = vim.fn.expand("~")
-  end
+  if _G.ensure_valid_cwd then _G.ensure_valid_cwd() end
+  local current_dir = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local show_hidden = false
   local search_active = true
   local selected_idx = 1
@@ -1855,7 +1853,7 @@ _G.create_new_folder = function()
       local trimmed = vim.trim(input)
       local full_path = trimmed
       if not full_path:match("^/") and not full_path:match("^~") and not full_path:match("^[A-Za-z]:[/\\]") and not full_path:match("^[/\\][/\\]") then
-        full_path = vim.fn.getcwd() .. "/" .. full_path
+        full_path = ((_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()) .. "/" .. full_path
       end
       local expanded = vim.fn.expand(full_path)
       local ok, err = pcall(vim.fn.mkdir, expanded, "p")

@@ -2389,7 +2389,7 @@ _G.get_minimal_breadcrumbs = function()
 
   if name == "" then return "" end
 
-  local cwd = vim.fn.getcwd()
+  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local pc = breadcrumb_path_cache[buf]
   local prefix_str
   if pc and pc.path == name and pc.cwd == cwd then
@@ -2638,6 +2638,75 @@ _G.normalize_dir_path = function(dir)
   end
   return (full:gsub("/+$", ""))
 end
+
+_G.get_valid_cwd = function()
+  local uv = vim.uv or vim.loop
+  local ok_uv, uv_cwd = pcall(uv.cwd)
+  if ok_uv and type(uv_cwd) == "string" and uv_cwd ~= "" and vim.fn.isdirectory(uv_cwd) == 1 then
+    return _G.normalize_dir_path(uv_cwd)
+  end
+  local cwd = vim.fn.getcwd()
+  if type(cwd) == "string" and cwd ~= "" and vim.fn.isdirectory(cwd) == 1 then
+    return _G.normalize_dir_path(cwd)
+  end
+  return nil
+end
+
+_G.find_nearest_existing_dir = function(path)
+  local home = vim.fn.expand("~")
+  local cur = (type(path) == "string" and path ~= "") and _G.normalize_dir_path(path) or ""
+  local guard = 0
+  while cur ~= "" and guard < 64 do
+    guard = guard + 1
+    if vim.fn.isdirectory(cur) == 1 then
+      return cur
+    end
+    local parent = _G.normalize_dir_path(vim.fn.fnamemodify(cur, ":h"))
+    if parent == "" or parent == cur then break end
+    cur = parent
+  end
+  if vim.fn.isdirectory(home) == 1 then return _G.normalize_dir_path(home) end
+  return "/"
+end
+
+_G.minimal_last_valid_cwd = _G.get_valid_cwd() or _G.find_nearest_existing_dir(vim.fn.expand("~"))
+if not _G.get_valid_cwd() and _G.minimal_last_valid_cwd then
+  pcall(vim.cmd.cd, _G.minimal_last_valid_cwd)
+end
+
+_G.safe_getcwd = function()
+  local cur = _G.get_valid_cwd()
+  if cur then
+    _G.minimal_last_valid_cwd = cur
+    return cur
+  end
+  return _G.find_nearest_existing_dir(_G.minimal_last_valid_cwd)
+end
+
+_G.ensure_valid_cwd = function()
+  local cur = _G.get_valid_cwd()
+  if cur then
+    _G.minimal_last_valid_cwd = cur
+    return true, cur, cur
+  end
+  local missing = _G.minimal_last_valid_cwd or ""
+  local fallback = _G.find_nearest_existing_dir(missing)
+  pcall(vim.cmd.cd, fallback)
+  _G.minimal_last_valid_cwd = fallback
+  return false, missing, fallback
+end
+
+_G.safe_autocmd("DirChanged", {
+  callback = function()
+    local cur = _G.get_valid_cwd()
+    if cur then
+      _G.minimal_last_valid_cwd = cur
+      if _G._handled_deleted_workspace and _G._handled_deleted_workspace ~= cur then
+        _G._handled_deleted_workspace = nil
+      end
+    end
+  end,
+})
 
 -- Normalize any user/external path (quotes, file:// URIs, ~, relative, C:\, UNC)
 _G.resolve_input_path = function(raw)

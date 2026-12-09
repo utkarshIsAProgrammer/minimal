@@ -91,7 +91,7 @@ function M.open_problems(opts)
   local ui_mod = require("minimal_ui")
   local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
   local cur_buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed) or vim.api.nvim_get_current_buf()
-  local cwd = vim.fn.getcwd()
+  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
   local f = ui_mod.open_float({
@@ -370,7 +370,7 @@ end
 -- =============================================================================
 function M.open_git_panel()
   local ui_mod = require("minimal_ui")
-  local cwd = vim.fn.getcwd()
+  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local root_res = vim.fn.systemlist({ "git", "-C", cwd, "rev-parse", "--show-toplevel" })
   if vim.v.shell_error ~= 0 or not root_res or not root_res[1] or root_res[1] == "" then
     vim.notify("Not inside a Git repository", vim.log.levels.INFO)
@@ -640,7 +640,7 @@ end
 -- =============================================================================
 function M.open_project_search(initial_query)
   local ui_mod = require("minimal_ui")
-  local cwd = vim.fn.getcwd()
+  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
   local total_w = math.min(94, math.max(60, math.floor(ui.width * 0.74)))
   local total_h = math.min(18, math.max(10, math.floor(ui.height * 0.56)))

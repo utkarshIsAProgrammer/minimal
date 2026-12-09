@@ -243,7 +243,7 @@ function M.show_location_picker(title, items)
     return
   end
 
-  local cwd = vim.fn.getcwd()
+  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local entries = {}
   for _, it in ipairs(items) do
     local path = it.filename or (it.bufnr and vim.api.nvim_buf_get_name(it.bufnr)) or ""
@@ -1202,7 +1202,7 @@ end
 function M.open_palette(initial_text, opts)
   local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
   local ed_buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed) or vim.api.nvim_get_current_buf()
-  local cwd = vim.fn.getcwd()
+  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local prefix = initial_text or ""
   local custom_title = opts and opts.title or nil
 
@@ -1434,7 +1434,7 @@ function M.prompt_save_as(bufnr)
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
   local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
   local cur_name = vim.api.nvim_buf_get_name(bufnr)
-  local default_path = (cur_name ~= "" and cur_name) or (vim.fn.getcwd() .. "/")
+  local default_path = (cur_name ~= "" and cur_name) or (((_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()) .. "/")
 
   local buf = vim.api.nvim_create_buf(false, true)
   vim.b[buf].is_picker = true

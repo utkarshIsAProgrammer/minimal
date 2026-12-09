@@ -638,6 +638,12 @@ _G.new_terminal = function()
     vim.notify("Terminal drawer is disabled (Settings → Show Terminal Bar)", vim.log.levels.WARN)
     return
   end
+  if _G.ensure_valid_cwd then
+    local ok_cwd, missing_dir, fallback_dir = _G.ensure_valid_cwd()
+    if not ok_cwd and missing_dir and missing_dir ~= "" then
+      vim.notify("Workspace folder removed — opening terminal in " .. vim.fn.fnamemodify(fallback_dir, ":~"), vim.log.levels.INFO)
+    end
+  end
   if vim.g.minimal_mc_active and _G.handle_escape then
     pcall(_G.handle_escape)
   end
@@ -756,6 +762,10 @@ _G.new_terminal = function()
   end
   if _G.apply_terminal_ansi_colors then
     pcall(_G.apply_terminal_ansi_colors)
+  end
+  local term_cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
+  if term_cwd and term_cwd ~= "" and vim.fn.isdirectory(term_cwd) == 1 then
+    term_opts.cwd = term_cwd
   end
   if next(term_opts) ~= nil then
     vim.fn.termopen(cmd, term_opts)
@@ -1049,6 +1059,12 @@ _G.toggle_terminal = function()
   if _prefs.showTerminalBar == false then
     vim.notify("Terminal drawer is disabled (Settings → Show Terminal Bar)", vim.log.levels.WARN)
     return
+  end
+  if _G.ensure_valid_cwd then
+    local ok_cwd, missing_dir, fallback_dir = _G.ensure_valid_cwd()
+    if not ok_cwd and missing_dir and missing_dir ~= "" then
+      vim.notify("Workspace folder removed — opening terminal in " .. vim.fn.fnamemodify(fallback_dir, ":~"), vim.log.levels.INFO)
+    end
   end
   if vim.g.minimal_mc_active and _G.handle_escape then
     pcall(_G.handle_escape)

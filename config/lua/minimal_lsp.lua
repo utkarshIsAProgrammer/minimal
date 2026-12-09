@@ -416,7 +416,7 @@ local function is_lsp_available(bin, allow_local_node)
     return true
   end
   if allow_local_node then
-    local search_paths = { vim.fn.getcwd() }
+    local search_paths = { (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd() }
     local first_arg = vim.fn.argv(0)
     if type(first_arg) == "string" and first_arg ~= "" then
       table.insert(search_paths, vim.fn.fnamemodify(first_arg, ":p"))
