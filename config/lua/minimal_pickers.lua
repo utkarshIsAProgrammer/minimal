@@ -1359,6 +1359,7 @@ _G.open_folder_picker = function()
 
   local sb = nil
 
+  local _draw_view_cfg_sig = nil
   local function draw_view()
     if not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_win_is_valid(win) then return end
 
@@ -1406,8 +1407,8 @@ _G.open_folder_picker = function()
     local title_str = string.format(" %s%s ", truncate_left(display_cwd, max_title_cwd), hidden_tag)
 
     local cfg_sig = row .. "," .. col .. "," .. width .. "," .. cur_height .. "," .. title_str
-    if draw_view._cfg_sig ~= cfg_sig then
-      draw_view._cfg_sig = cfg_sig
+    if _draw_view_cfg_sig ~= cfg_sig then
+      _draw_view_cfg_sig = cfg_sig
       pcall(vim.api.nvim_win_set_config, win, {
         relative = "editor",
         row = row,

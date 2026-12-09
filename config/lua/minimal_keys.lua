@@ -460,9 +460,9 @@ local function mc_set_fast_ui(active, buf)
     end
     if vim.g.neovide then
       -- Keep cursor smooth & flowing even during multi-cursor arrows while avoiding excessive smear
-      vim.g.neovide_cursor_trail_size = 0.25
-      vim.g.neovide_cursor_animation_length = 0.065
-      vim.g.neovide_cursor_short_animation_length = 0.03
+      vim.g.neovide_cursor_trail_size = 0.85
+      vim.g.neovide_cursor_animation_length = 0.13
+      vim.g.neovide_cursor_short_animation_length = 0.04
     end
   else
     if _G.apply_minimal_diagnostic_config then

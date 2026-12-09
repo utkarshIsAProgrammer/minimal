@@ -2954,9 +2954,12 @@ _G.apply_neovide_instant_settings = function()
       vim.g.neovide_cursor_animate_command_line = false
     else
       local c_subtle = (cursor_smooth == "subtle")
-      vim.g.neovide_cursor_animation_length = c_subtle and 0.04 or 0.065
-      vim.g.neovide_cursor_short_animation_length = c_subtle and 0.012 or 0.02
-      vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.14 or 0.25)
+      vim.g.neovide_cursor_animation_length = c_subtle and 0.075 or 0.13
+      vim.g.neovide_cursor_short_animation_length = c_subtle and 0.02 or 0.04
+      -- Trail size stretches the cursor into a flowing tail on fast moves
+      -- (longer/faster move = longer tail). GPU-composited by Neovide;
+      -- no measurable CPU/input cost at these values.
+      vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.35 or 0.85)
       vim.g.neovide_cursor_animate_in_insert_mode = true
       vim.g.neovide_cursor_animate_command_line = true
     end
