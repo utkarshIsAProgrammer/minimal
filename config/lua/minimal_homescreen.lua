@@ -56,18 +56,31 @@ _G.homescreen_new_file = function(initial_char)
   vim.cmd("startinsert")
 end
 
+local _recent_cache = nil
+local _recent_cache_at = 0
+vim.api.nvim_create_autocmd({ "BufWritePost", "BufReadPost" }, {
+  callback = function() _recent_cache = nil end,
+})
+
 function Homescreen.get_recent_files()
+  local now = vim.uv.now()
+  if _recent_cache and (now - _recent_cache_at) < 2000 then
+    return _recent_cache
+  end
+  local uv_h = vim.uv or vim.loop
   local recent = {}
   local seen = {}
   for _, f in ipairs(vim.v.oldfiles or {}) do
     if #recent >= 5 then break end
-    if f and f ~= "" and vim.fn.filereadable(f) == 1 and not seen[f] then
+    if f and f ~= "" and uv_h.fs_stat(f) and not seen[f] then
       if not f:match("COMMIT_EDITMSG") and not f:match("^/tmp") and not f:match("%.git/") then
         seen[f] = true
         table.insert(recent, f)
       end
     end
   end
+  _recent_cache = recent
+  _recent_cache_at = now
   return recent
 end
 
@@ -475,10 +488,9 @@ vim.api.nvim_create_autocmd({ "VimResized", "WinResized" }, {
 vim.api.nvim_create_autocmd("WinScrolled", {
   callback = function()
     if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) then
-      for _, w in ipairs(vim.api.nvim_list_wins()) do
-        if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then
-          lock_homescreen_view(w)
-        end
+      local w = vim.api.nvim_get_current_win()
+      if w and vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then
+        lock_homescreen_view(w)
       end
     end
   end,

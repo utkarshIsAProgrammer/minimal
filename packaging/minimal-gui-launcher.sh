@@ -34,7 +34,10 @@ done
 
 # If GUI requested (default) and neovide present, use it
 if [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -n "$NEOVIDE" ]; then
-  if ldconfig -p 2>/dev/null | grep -qiE 'libGL|libEGL|libvulkan' || compgen -G '/usr/lib/libGL.so*' >/dev/null || compgen -G '/usr/lib/*/libGL.so*' >/dev/null; then
+  if [ -e /usr/lib/libGL.so.1 ] || [ -e /usr/lib64/libGL.so.1 ] || [ -e /usr/lib/x86_64-linux-gnu/libGL.so.1 ] || \
+     [ -e /usr/lib/aarch64-linux-gnu/libGL.so.1 ] || [ -e /usr/lib/libvulkan.so.1 ] || \
+     compgen -G '/usr/lib/libGL.so*' >/dev/null || compgen -G '/usr/lib/*/libGL.so*' >/dev/null || \
+     ldconfig -p 2>/dev/null | grep -qiE 'libGL|libEGL|libvulkan'; then
     export NVIM_APPNAME=minimal
     export MINIMAL_ROOT="$ROOT_DIR"
     exec "$NEOVIDE" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "$@"

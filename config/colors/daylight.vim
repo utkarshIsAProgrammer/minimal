@@ -1,7 +1,9 @@
 " Daylight - crisp high-clarity light theme
-hi clear
-if exists("syntax_on")
-  syntax reset
+if !exists("g:minimal_colors_pre_cleared")
+  hi clear
+  if exists("syntax_on")
+    syntax reset
+  endif
 endif
 set background=light
 let g:colors_name = "daylight"

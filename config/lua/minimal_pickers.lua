@@ -12,6 +12,9 @@ local get_listed_editor_bufs = _G.get_listed_editor_bufs
 -- =============================================================================
 -- INTERACTIVE SEARCHBAR ENGINE & CURSOR NAVIGATION
 -- =============================================================================
+-- on_change(text, cursor_only): cursor-only moves (Left/Right/Home/End/word
+-- jumps) pass cursor_only=true so heavy callers can skip re-filtering and
+-- only re-render the search line.
 local function make_searchbar(initial_text, on_change)
   local sb = {
     text = initial_text or "",
@@ -65,14 +68,14 @@ local function make_searchbar(initial_text, on_change)
   function sb.move_left()
     if sb.pos > 1 then
       sb.pos = sb.pos - 1
-      if on_change then on_change(sb.text) end
+      if on_change then on_change(sb.text, true) end
     end
   end
 
   function sb.move_right()
     if sb.pos <= #sb.text then
       sb.pos = sb.pos + 1
-      if on_change then on_change(sb.text) end
+      if on_change then on_change(sb.text, true) end
     end
   end
 
@@ -82,7 +85,7 @@ local function make_searchbar(initial_text, on_change)
     while p > 1 and sb.text:sub(p, p):match("%s") do p = p - 1 end
     while p > 1 and not sb.text:sub(p - 1, p - 1):match("%s") do p = p - 1 end
     sb.pos = p
-    if on_change then on_change(sb.text) end
+    if on_change then on_change(sb.text, true) end
   end
 
   function sb.move_word_right()
@@ -92,7 +95,7 @@ local function make_searchbar(initial_text, on_change)
     while p <= len and not sb.text:sub(p, p):match("%s") do p = p + 1 end
     while p <= len and sb.text:sub(p, p):match("%s") do p = p + 1 end
     sb.pos = p
-    if on_change then on_change(sb.text) end
+    if on_change then on_change(sb.text, true) end
   end
 
   function sb.delete_word_backward()
@@ -118,7 +121,7 @@ local function make_searchbar(initial_text, on_change)
   function sb.home()
     if sb.pos ~= 1 then
       sb.pos = 1
-      if on_change then on_change(sb.text) end
+      if on_change then on_change(sb.text, true) end
     end
   end
 
@@ -126,7 +129,7 @@ local function make_searchbar(initial_text, on_change)
     local target = #sb.text + 1
     if sb.pos ~= target then
       sb.pos = target
-      if on_change then on_change(sb.text) end
+      if on_change then on_change(sb.text, true) end
     end
   end
 
@@ -445,22 +448,295 @@ _G.open_quick_fix_spell = function()
 
   local lsp_actions = {}
   local line_diags = vim.diagnostic.get(ed_buf, { lnum = row - 1 })
+
+  local function present()
+if cword == "" and #lsp_actions == 0 then
+  vim.notify("No word under cursor for spell check", vim.log.levels.INFO)
+  return
+end
+
+local is_bad = (cword ~= "") and (vim.fn.spellbadword(cword)[1] ~= "") or false
+local suggestions = (cword ~= "") and vim.fn.spellsuggest(cword, 6) or {}
+
+local actions = {}
+for _, la in ipairs(lsp_actions) do
+  table.insert(actions, {
+    kind = "lsp_code_action",
+    label = string.format("%d. %s", #actions + 1, la.lsp_action.title),
+    client = la.client,
+    lsp_action = la.lsp_action,
+  })
+end
+-- Optional: Go to Definition (internal implementation) entry
+local has_def = false
+if fresh and cword ~= "" then
+  for _, c in ipairs(vim.lsp.get_clients({ bufnr = ed_buf })) do
+    if c.server_capabilities and c.server_capabilities.definitionProvider then
+      has_def = true
+      break
+    end
+  end
+end
+if has_def then
+  table.insert(actions, {
+    kind = "goto_definition",
+    label = string.format("%d. Go to Definition", #actions + 1),
+  })
+end
+
+for _, s in ipairs(suggestions) do
+  table.insert(actions, {
+    kind = "replace",
+    label = string.format("%d. %s", #actions + 1, s),
+    word = s,
+  })
+end
+
+local top_count = #actions
+
+if cword ~= "" then
+  table.insert(actions, {
+    kind = "dict_add",
+    label = '+ Add "' .. cword .. '" to User Dictionary',
+    word = cword,
+  })
+  table.insert(actions, {
+    kind = "dict_ignore",
+    label = '- Ignore "' .. cword .. '" for this session',
+    word = cword,
+  })
+end
+
+local buf = vim.api.nvim_create_buf(false, true)
+vim.b[buf].is_picker = true
+vim.bo[buf].buftype = "nofile"
+vim.bo[buf].bufhidden = "wipe"
+vim.bo[buf].undolevels = -1
+
+local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
+local max_label = #cword + 28
+for _, a in ipairs(actions) do
+  if #a.label > max_label then max_label = #a.label end
+end
+local width = math.min(math.min(82, ui.width - 6), math.max(46, max_label + 6))
+local has_sep = (top_count > 0 and cword ~= "")
+local height = #actions + (has_sep and 1 or 0)
+local win_row = math.max(1, math.min(row + 1, ui.height - height - 2))
+local win_col = math.max(1, math.min(col + 2, ui.width - width - 2))
+
+local title_prefix = (#lsp_actions > 0) and " [Quick Fix] " or (is_bad and " [Misspelled] " or " [Spell / Quick Fix] ")
+local win = vim.api.nvim_open_win(buf, true, {
+  relative = "editor",
+  row = win_row,
+  col = win_col,
+  width = width,
+  height = height,
+  style = "minimal",
+  border = "rounded",
+  title = title_prefix .. (cword ~= "" and (cword .. " ") or ""),
+  title_pos = "center",
+})
+
+vim.cmd("stopinsert")
+vim.wo[win].cursorline = false
+vim.wo[win].wrap = false
+vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+
+local active_idx = 1
+if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end
+
+local function render()
+  local lines = {}
+  local sep_row = nil
+  for i, a in ipairs(actions) do
+    if a.kind == "dict_add" and top_count > 0 then
+      table.insert(lines, string.rep("─", width))
+      sep_row = #lines
+    end
+    local prefix = (i == active_idx) and " > " or "   "
+    table.insert(lines, prefix .. a.label)
+  end
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+
+  local ns_id = vim.api.nvim_create_namespace("quick_fix_hl")
+  vim.api.nvim_buf_clear_namespace(buf, ns_id, 0, -1)
+  if sep_row then
+    pcall(vim.api.nvim_buf_add_highlight, buf, ns_id, "QuickFixSep", sep_row - 1, 0, -1)
+  end
+
+  local cursor_row = active_idx
+  if has_sep and active_idx > top_count then
+    cursor_row = cursor_row + 1
+  end
+  pcall(vim.api.nvim_win_set_cursor, win, { cursor_row, 1 })
+end
+
+local function close_popup()
+  pcall(vim.api.nvim_win_close, win, true)
+  if vim.api.nvim_win_is_valid(ed) then
+    vim.api.nvim_set_current_win(ed)
+  end
+  vim.cmd("startinsert")
+  _G.clear_active_menu(close_popup)
+end
+
+_G.register_active_menu(close_popup, win)
+
+render()
+
+local function apply_action(action)
+  close_popup()
+  if not action then return end
+
+  if action.kind == "lsp_code_action" then
+    if _G.apply_lsp_code_action then
+      _G.apply_lsp_code_action(action.client, action.lsp_action, ed_buf)
+    end
+  elseif action.kind == "replace" then
+    local cur_pos = vim.api.nvim_win_get_cursor(ed)
+    local r, c = cur_pos[1], cur_pos[2]
+    local cur_line = vim.api.nvim_get_current_line()
+
+    local idx = c + 1
+    local start_idx = idx
+    while start_idx > 1 and cur_line:sub(start_idx - 1, start_idx - 1):match("[%w_]") do
+      start_idx = start_idx - 1
+    end
+    local end_idx = idx
+    while end_idx <= #cur_line and cur_line:sub(end_idx, end_idx):match("[%w_]") do
+      end_idx = end_idx + 1
+    end
+
+    if start_idx < end_idx then
+      local before = cur_line:sub(1, start_idx - 1)
+      local after = cur_line:sub(end_idx)
+      local new_line = before .. action.word .. after
+      vim.api.nvim_set_current_line(new_line)
+      local new_col = #(before .. action.word)
+      vim.api.nvim_win_set_cursor(ed, { r, new_col })
+    end
+  elseif action.kind == "goto_definition" then
+    if fresh and fresh.goto_definition then fresh.goto_definition() end
+  elseif action.kind == "dict_add" then
+    local sfile = vim.fn.stdpath("config") .. "/spell/en.utf-8.add"
+    pcall(vim.fn.mkdir, vim.fn.fnamemodify(sfile, ":h"), "p")
+    local already_added = false
+    local f = io.open(sfile, "r")
+    if f then
+      for line_word in f:lines() do
+        if line_word == action.word then
+          already_added = true
+          break
+        end
+      end
+      f:close()
+    end
+    if not already_added then
+      vim.cmd("silent! spellgood " .. vim.fn.fnameescape(action.word))
+    else
+      vim.cmd("silent! mkspell! " .. vim.fn.fnameescape(sfile))
+    end
+    vim.cmd("redraw!")
+    vim.notify('Added "' .. action.word .. '" to user dictionary', vim.log.levels.INFO)
+  elseif action.kind == "dict_ignore" then
+    vim.cmd("silent! spellrare " .. vim.fn.fnameescape(action.word))
+    vim.cmd("redraw!")
+  end
+end
+
+local function confirm_selected()
+  apply_action(actions[active_idx])
+end
+
+local function move_up()
+  active_idx = active_idx - 1
+  if active_idx < 1 then active_idx = #actions end
+  render()
+end
+
+local function move_down()
+  active_idx = active_idx + 1
+  if active_idx > #actions then active_idx = 1 end
+  render()
+end
+
+for i = 1, math.min(9, top_count) do
+  vim.keymap.set({ "n", "i", "s", "v" }, tostring(i), function()
+    apply_action(actions[i])
+  end, { buffer = buf, nowait = true })
+end
+
+vim.keymap.set({ "n", "i", "s", "v" }, "<Up>", move_up, { buffer = buf, nowait = true })
+vim.keymap.set({ "n", "i", "s", "v" }, "<C-p>", move_up, { buffer = buf, nowait = true })
+
+vim.keymap.set({ "n", "i", "s", "v" }, "<Down>", move_down, { buffer = buf, nowait = true })
+vim.keymap.set({ "n", "i", "s", "v" }, "<C-n>", move_down, { buffer = buf, nowait = true })
+vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelUp>", move_up, { buffer = buf, nowait = true })
+vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelDown>", move_down, { buffer = buf, nowait = true })
+
+vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", confirm_selected, { buffer = buf, nowait = true })
+vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_popup, { buffer = buf, nowait = true })
+vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_popup, { buffer = buf, nowait = true })
+vim.keymap.set({ "n", "i", "s", "v" }, "q", close_popup, { buffer = buf, nowait = true })
+
+local block_keys = { "<C-z>", "<C-y>", "<C-r>", "<C-d>", "<C-x>", "<C-s>", "<S-Del>", "<S-Delete>", "<Insert>" }
+for _, bk in ipairs(block_keys) do
+  vim.keymap.set({ "n", "i", "s", "v" }, bk, "<nop>", { buffer = buf, nowait = true })
+end
+
+for _, wk in ipairs({ "<C-w>w", "<C-w>h", "<C-w>j", "<C-w>k", "<C-w>l", "<C-w><Up>", "<C-w><Down>", "<C-w><Left>", "<C-w><Right>" }) do
+  vim.keymap.set({ "n", "i", "s", "v" }, wk, "<nop>", { buffer = buf, nowait = true })
+end
+
+vim.api.nvim_create_autocmd("WinLeave", {
+  buffer = buf,
+  once = true,
+  callback = close_popup,
+})
+end
+
+
   if #line_diags > 0 then
     local lsp_diags = (vim.lsp.diagnostic and vim.lsp.diagnostic.from)
       and vim.lsp.diagnostic.from(line_diags)
       or {}
+    local ca_clients = {}
     for _, client in ipairs(vim.lsp.get_clients({ bufnr = ed_buf })) do
       if client:supports_method("textDocument/codeAction") then
-        local ca_params = vim.lsp.util.make_range_params(ed, client.offset_encoding or "utf-16")
-        ca_params.context = {
-          diagnostics = lsp_diags,
-          only = { "quickfix", "source.addMissingImports.ts", "source.addMissingImports" },
-        }
-        local ok_ca, ca_res = pcall(function()
-          return client:request_sync("textDocument/codeAction", ca_params, 700, ed_buf)
-        end)
-        if ok_ca and ca_res and type(ca_res.result) == "table" then
-          for _, ca in ipairs(ca_res.result) do
+        table.insert(ca_clients, client)
+      end
+    end
+
+
+    if #ca_clients == 0 then
+      present()
+      return
+    end
+
+    -- Async code-action fetch (was blocking request_sync per client).
+    local pending = #ca_clients
+    local presented = false
+    local function finish_fetch()
+      if presented then return end
+      presented = true
+      table.sort(lsp_actions, function(a, b)
+        if a.is_import ~= b.is_import then return a.is_import end
+        return (a.lsp_action.isPreferred == true) and (b.lsp_action.isPreferred ~= true)
+      end)
+      present()
+    end
+    vim.defer_fn(finish_fetch, 800)
+    for _, client in ipairs(ca_clients) do
+      local ca_params = vim.lsp.util.make_range_params(ed, client.offset_encoding or "utf-16")
+      ca_params.context = {
+        diagnostics = lsp_diags,
+        only = { "quickfix", "source.addMissingImports.ts", "source.addMissingImports" },
+      }
+      client:request("textDocument/codeAction", ca_params, function(err, res)
+        if not err and res and type(res.result) == "table" then
+          for _, ca in ipairs(res.result) do
             if type(ca) == "table" and not ca.disabled and ca.title and ca.title ~= "" then
               table.insert(lsp_actions, {
                 client = client,
@@ -470,267 +746,15 @@ _G.open_quick_fix_spell = function()
             end
           end
         end
-      end
+        pending = pending - 1
+        if pending <= 0 then finish_fetch() end
+      end, ed_buf)
     end
-    table.sort(lsp_actions, function(a, b)
-      if a.is_import ~= b.is_import then return a.is_import end
-      return (a.lsp_action.isPreferred == true) and (b.lsp_action.isPreferred ~= true)
-    end)
-  end
-
-  if cword == "" and #lsp_actions == 0 then
-    vim.notify("No word under cursor for spell check", vim.log.levels.INFO)
     return
   end
-
-  local is_bad = (cword ~= "") and (vim.fn.spellbadword(cword)[1] ~= "") or false
-  local suggestions = (cword ~= "") and vim.fn.spellsuggest(cword, 6) or {}
-
-  local actions = {}
-  for _, la in ipairs(lsp_actions) do
-    table.insert(actions, {
-      kind = "lsp_code_action",
-      label = string.format("%d. %s", #actions + 1, la.lsp_action.title),
-      client = la.client,
-      lsp_action = la.lsp_action,
-    })
-  end
-  -- Optional: Go to Definition (internal implementation) entry
-  local has_def = false
-  if fresh and cword ~= "" then
-    for _, c in ipairs(vim.lsp.get_clients({ bufnr = ed_buf })) do
-      if c.server_capabilities and c.server_capabilities.definitionProvider then
-        has_def = true
-        break
-      end
-    end
-  end
-  if has_def then
-    table.insert(actions, {
-      kind = "goto_definition",
-      label = string.format("%d. Go to Definition", #actions + 1),
-    })
-  end
-
-  for _, s in ipairs(suggestions) do
-    table.insert(actions, {
-      kind = "replace",
-      label = string.format("%d. %s", #actions + 1, s),
-      word = s,
-    })
-  end
-
-  local top_count = #actions
-
-  if cword ~= "" then
-    table.insert(actions, {
-      kind = "dict_add",
-      label = '+ Add "' .. cword .. '" to User Dictionary',
-      word = cword,
-    })
-    table.insert(actions, {
-      kind = "dict_ignore",
-      label = '- Ignore "' .. cword .. '" for this session',
-      word = cword,
-    })
-  end
-
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.b[buf].is_picker = true
-  vim.bo[buf].buftype = "nofile"
-  vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].undolevels = -1
-
-  local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
-  local max_label = #cword + 28
-  for _, a in ipairs(actions) do
-    if #a.label > max_label then max_label = #a.label end
-  end
-  local width = math.min(math.min(82, ui.width - 6), math.max(46, max_label + 6))
-  local has_sep = (top_count > 0 and cword ~= "")
-  local height = #actions + (has_sep and 1 or 0)
-  local win_row = math.max(1, math.min(row + 1, ui.height - height - 2))
-  local win_col = math.max(1, math.min(col + 2, ui.width - width - 2))
-
-  local title_prefix = (#lsp_actions > 0) and " [Quick Fix] " or (is_bad and " [Misspelled] " or " [Spell / Quick Fix] ")
-  local win = vim.api.nvim_open_win(buf, true, {
-    relative = "editor",
-    row = win_row,
-    col = win_col,
-    width = width,
-    height = height,
-    style = "minimal",
-    border = "rounded",
-    title = title_prefix .. (cword ~= "" and (cword .. " ") or ""),
-    title_pos = "center",
-  })
-
-  vim.cmd("stopinsert")
-  vim.wo[win].cursorline = false
-  vim.wo[win].wrap = false
-  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-
-  local active_idx = 1
-  if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end
-
-  local function render()
-    local lines = {}
-    local sep_row = nil
-    for i, a in ipairs(actions) do
-      if a.kind == "dict_add" and top_count > 0 then
-        table.insert(lines, string.rep("─", width))
-        sep_row = #lines
-      end
-      local prefix = (i == active_idx) and " > " or "   "
-      table.insert(lines, prefix .. a.label)
-    end
-    vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-    vim.bo[buf].modifiable = false
-
-    local ns_id = vim.api.nvim_create_namespace("quick_fix_hl")
-    vim.api.nvim_buf_clear_namespace(buf, ns_id, 0, -1)
-    if sep_row then
-      pcall(vim.api.nvim_buf_add_highlight, buf, ns_id, "QuickFixSep", sep_row - 1, 0, -1)
-    end
-
-    local cursor_row = active_idx
-    if has_sep and active_idx > top_count then
-      cursor_row = cursor_row + 1
-    end
-    pcall(vim.api.nvim_win_set_cursor, win, { cursor_row, 1 })
-  end
-
-  local function close_popup()
-    pcall(vim.api.nvim_win_close, win, true)
-    if vim.api.nvim_win_is_valid(ed) then
-      vim.api.nvim_set_current_win(ed)
-    end
-    vim.cmd("startinsert")
-    _G.clear_active_menu(close_popup)
-  end
-
-  _G.register_active_menu(close_popup, win)
-
-  render()
-
-  local function apply_action(action)
-    close_popup()
-    if not action then return end
-
-    if action.kind == "lsp_code_action" then
-      if _G.apply_lsp_code_action then
-        _G.apply_lsp_code_action(action.client, action.lsp_action, ed_buf)
-      end
-    elseif action.kind == "replace" then
-      local cur_pos = vim.api.nvim_win_get_cursor(ed)
-      local r, c = cur_pos[1], cur_pos[2]
-      local cur_line = vim.api.nvim_get_current_line()
-
-      local idx = c + 1
-      local start_idx = idx
-      while start_idx > 1 and cur_line:sub(start_idx - 1, start_idx - 1):match("[%w_]") do
-        start_idx = start_idx - 1
-      end
-      local end_idx = idx
-      while end_idx <= #cur_line and cur_line:sub(end_idx, end_idx):match("[%w_]") do
-        end_idx = end_idx + 1
-      end
-
-      if start_idx < end_idx then
-        local before = cur_line:sub(1, start_idx - 1)
-        local after = cur_line:sub(end_idx)
-        local new_line = before .. action.word .. after
-        vim.api.nvim_set_current_line(new_line)
-        local new_col = #(before .. action.word)
-        vim.api.nvim_win_set_cursor(ed, { r, new_col })
-      end
-    elseif action.kind == "goto_definition" then
-      if fresh and fresh.goto_definition then fresh.goto_definition() end
-    elseif action.kind == "dict_add" then
-      local sfile = vim.fn.stdpath("config") .. "/spell/en.utf-8.add"
-      pcall(vim.fn.mkdir, vim.fn.fnamemodify(sfile, ":h"), "p")
-      local already_added = false
-      local f = io.open(sfile, "r")
-      if f then
-        for line_word in f:lines() do
-          if line_word == action.word then
-            already_added = true
-            break
-          end
-        end
-        f:close()
-      end
-      if not already_added then
-        vim.cmd("silent! spellgood " .. vim.fn.fnameescape(action.word))
-      else
-        vim.cmd("silent! mkspell! " .. vim.fn.fnameescape(sfile))
-      end
-      vim.cmd("redraw!")
-      vim.notify('Added "' .. action.word .. '" to user dictionary', vim.log.levels.INFO)
-    elseif action.kind == "dict_ignore" then
-      vim.cmd("silent! spellrare " .. vim.fn.fnameescape(action.word))
-      vim.cmd("redraw!")
-    end
-  end
-
-  local function confirm_selected()
-    apply_action(actions[active_idx])
-  end
-
-  local function move_up()
-    active_idx = active_idx - 1
-    if active_idx < 1 then active_idx = #actions end
-    render()
-  end
-
-  local function move_down()
-    active_idx = active_idx + 1
-    if active_idx > #actions then active_idx = 1 end
-    render()
-  end
-
-  for i = 1, math.min(9, top_count) do
-    vim.keymap.set({ "n", "i", "s", "v" }, tostring(i), function()
-      apply_action(actions[i])
-    end, { buffer = buf, nowait = true })
-  end
-
-  vim.keymap.set({ "n", "i", "s", "v" }, "<Up>", move_up, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<C-p>", move_up, { buffer = buf, nowait = true })
-
-  vim.keymap.set({ "n", "i", "s", "v" }, "<Down>", move_down, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<C-n>", move_down, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelUp>", move_up, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelDown>", move_down, { buffer = buf, nowait = true })
-
-  vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", confirm_selected, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_popup, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_popup, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "q", close_popup, { buffer = buf, nowait = true })
-
-  local block_keys = { "<C-z>", "<C-y>", "<C-r>", "<C-d>", "<C-x>", "<C-s>", "<S-Del>", "<S-Delete>", "<Insert>" }
-  for _, bk in ipairs(block_keys) do
-    vim.keymap.set({ "n", "i", "s", "v" }, bk, "<nop>", { buffer = buf, nowait = true })
-  end
-
-  for _, wk in ipairs({ "<C-w>w", "<C-w>h", "<C-w>j", "<C-w>k", "<C-w>l", "<C-w><Up>", "<C-w><Down>", "<C-w><Left>", "<C-w><Right>" }) do
-    vim.keymap.set({ "n", "i", "s", "v" }, wk, "<nop>", { buffer = buf, nowait = true })
-  end
-
-  vim.api.nvim_create_autocmd("WinLeave", {
-    buffer = buf,
-    once = true,
-    callback = close_popup,
-  })
+  present()
 end
 
-
--- Visual Interactive Color Picker (disabled - removed per user request)
-local cp_configured = false
-local function ensure_color_picker()
-  -- disabled
-end
 
 _G.open_color_picker = function()
   -- disabled
@@ -1253,8 +1277,11 @@ _G.open_folder_picker = function()
     return base .. "/" .. name
   end
 
+  local imm_cache = {}
   local function scan_immediate()
     if current_dir == DRIVES_VIEW then return {} end
+    local imm_key = current_dir .. "|" .. tostring(show_hidden)
+    if imm_cache[imm_key] then return imm_cache[imm_key] end
     local dirs = {}
     local ok_scan, handle = pcall(vim.uv.fs_scandir, current_dir)
     if ok_scan and handle then
@@ -1274,6 +1301,8 @@ _G.open_folder_picker = function()
       end
     end
     table.sort(dirs, _G.minimal_natural_name_less)
+    if #imm_cache > 64 then imm_cache = {} end
+    imm_cache[imm_key] = dirs
     return dirs
   end
 
@@ -1376,15 +1405,19 @@ _G.open_folder_picker = function()
     local max_title_cwd = math.max(12, width - 12 - #hidden_tag)
     local title_str = string.format(" %s%s ", truncate_left(display_cwd, max_title_cwd), hidden_tag)
 
-    pcall(vim.api.nvim_win_set_config, win, {
-      relative = "editor",
-      row = row,
-      col = col,
-      width = width,
-      height = cur_height,
-      title = title_str,
-      title_pos = "center",
-    })
+    local cfg_sig = row .. "," .. col .. "," .. width .. "," .. cur_height .. "," .. title_str
+    if draw_view._cfg_sig ~= cfg_sig then
+      draw_view._cfg_sig = cfg_sig
+      pcall(vim.api.nvim_win_set_config, win, {
+        relative = "editor",
+        row = row,
+        col = col,
+        width = width,
+        height = cur_height,
+        title = title_str,
+        title_pos = "center",
+      })
+    end
 
     vim.bo[buf].modifiable = true
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)

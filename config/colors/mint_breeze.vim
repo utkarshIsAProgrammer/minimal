@@ -3,7 +3,9 @@ hi clear
 if exists("syntax_on")
   syntax reset
 endif
+let g:minimal_colors_pre_cleared = 1
 runtime colors/daylight.vim
+unlet g:minimal_colors_pre_cleared
 let g:colors_name = "mint_breeze"
 
 let s:bg = "#f3faf7"

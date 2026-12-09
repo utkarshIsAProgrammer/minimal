@@ -812,22 +812,43 @@ function M.set_theme(name)
     _variant_module = mod
   end
   M.theme_name = name
+  _icon_file_cache = {}
+  _icon_folder_cache = {}
   M.palette = active_theme_module().palette or _sig_palette
   local t = active_theme_module()
   if t.apply_highlights then pcall(t.apply_highlights) end
 end
 
--- Public API: dispatch to active theme (signature = M itself)
+-- Public API: dispatch to active theme (signature = M itself).
+-- Results are cached: bufferline/nvim-tree call these on every redraw, and
+-- the uncached path re-requires devicons + runs linear regex scans each time.
+local _icon_file_cache = {}
+local _icon_folder_cache = {}
+local _icon_cache_n = 0
 function M.resolve_file_icon(fname, ext, filetype)
+  local key = (fname or "") .. "\0" .. (ext or "") .. "\0" .. (filetype or "")
+  local hit = _icon_file_cache[key]
+  if hit then return hit[1], hit[2] end
   local t = active_theme_module()
-  if t ~= M then return t.resolve_file_icon(fname, ext, filetype) end
-  return _sig_resolve_file_icon(fname, ext, filetype)
+  local icon, hl
+  if t ~= M then icon, hl = t.resolve_file_icon(fname, ext, filetype)
+  else icon, hl = _sig_resolve_file_icon(fname, ext, filetype) end
+  _icon_cache_n = _icon_cache_n + 1
+  if _icon_cache_n > 1024 then _icon_file_cache = {}; _icon_cache_n = 0 end
+  _icon_file_cache[key] = { icon, hl }
+  return icon, hl
 end
 
 function M.resolve_folder_icon(folder_name, is_open, is_empty)
+  local key = (folder_name or "") .. "\0" .. (is_open and "1" or "0") .. (is_empty and "1" or "0")
+  local hit = _icon_folder_cache[key]
+  if hit then return hit[1], hit[2] end
   local t = active_theme_module()
-  if t ~= M then return t.resolve_folder_icon(folder_name, is_open, is_empty) end
-  return _sig_resolve_folder_icon(folder_name, is_open, is_empty)
+  local icon, hl
+  if t ~= M then icon, hl = t.resolve_folder_icon(folder_name, is_open, is_empty)
+  else icon, hl = _sig_resolve_folder_icon(folder_name, is_open, is_empty) end
+  _icon_folder_cache[key] = { icon, hl }
+  return icon, hl
 end
 
 function M.apply_highlights()

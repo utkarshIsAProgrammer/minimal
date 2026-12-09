@@ -298,10 +298,30 @@ local function render_md_line(buf, i, line, next_line, cur_row, fence_state)
 end
 
 local md_cache = {}
+local _md_debounce_timers = {}
+local function md_debounce_render(b)
+  local t = _md_debounce_timers[b]
+  if not t then
+    t = (vim.uv or vim.loop).new_timer()
+    _md_debounce_timers[b] = t
+  end
+  if t then
+    pcall(t.stop, t)
+    pcall(t.start, t, 80, 0, vim.schedule_wrap(function()
+      if vim.api.nvim_buf_is_valid(b) then _G.render_markdown_visuals(b) end
+    end))
+  end
+end
 
 vim.api.nvim_create_autocmd({ "BufWipeout", "BufDelete" }, {
   callback = function(ev)
     md_cache[ev.buf] = nil
+    local t = _md_debounce_timers[ev.buf]
+    if t then
+      pcall(t.stop, t)
+      pcall(t.close, t)
+      _md_debounce_timers[ev.buf] = nil
+    end
   end,
 })
 
@@ -327,8 +347,13 @@ _G.render_markdown_visuals = function(buf, force_full)
   local prev_row = cache and cache.last_row
   local fence_map = cache and cache.fence_map
 
+  local _in_view = true
+  if cache and cache.view_top and prev_tick == tick then
+    _in_view = cur_row >= cache.view_top and cur_row <= cache.view_bot
+  end
+
   -- Fast O(1) path on pure cursor movement without buffer edits
-  if not force_full and prev_tick == tick and type(fence_map) == "table" then
+  if not force_full and _in_view and prev_tick == tick and type(fence_map) == "table" then
     if prev_row == cur_row then return end
     for _, row_idx in ipairs({ prev_row, cur_row }) do
       if row_idx and row_idx >= 1 and row_idx <= line_count then
@@ -343,7 +368,23 @@ _G.render_markdown_visuals = function(buf, force_full)
     return
   end
 
-  vim.api.nvim_buf_clear_namespace(buf, md_ns, 0, -1)
+  -- Viewport culling: fence state is computed for all lines (cheap prefix
+  -- matches), but extmarks are only created for the visible range + margin.
+  local view_top, view_bot = 1, line_count
+  local _wins = vim.fn.win_findbuf(buf)
+  local _win = _wins[1]
+  if _win and vim.api.nvim_win_is_valid(_win) then
+    local _v = vim.api.nvim_win_call(_win, function()
+      return { vim.fn.line("w0"), vim.fn.line("w$") }
+    end)
+    if _v and _v[1] and _v[2] then
+      view_top = math.max(1, _v[1] - 30)
+      view_bot = math.min(line_count, _v[2] + 30)
+    end
+  end
+  local _old_top = (cache and cache.view_top) or 1
+  local _old_bot = (cache and cache.view_bot) or 0
+  vim.api.nvim_buf_clear_namespace(buf, md_ns, math.min(view_top, _old_top) - 1, math.max(view_bot, _old_bot))
 
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local in_fence = false
@@ -374,13 +415,17 @@ _G.render_markdown_visuals = function(buf, force_full)
       end
     end
     fence_map[i] = fstate
-    render_md_line(buf, i, line, lines[i + 1] or "", cur_row, fstate)
+    if i >= view_top and i <= view_bot then
+      render_md_line(buf, i, line, lines[i + 1] or "", cur_row, fstate)
+    end
   end
 
   md_cache[buf] = {
     last_tick = tick,
     last_row = cur_row,
     fence_map = fence_map,
+    view_top = view_top,
+    view_bot = view_bot,
   }
   vim.b[buf]._md_fence_map = nil
   vim.b[buf]._md_last_tick = nil
@@ -1056,7 +1101,8 @@ for _, existing_buf in ipairs(vim.api.nvim_list_bufs()) do
   end
 end
 
-vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextChangedI", "CursorMoved", "CursorMovedI" }, {
+vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextChangedI", "CursorMoved", "CursorMovedI", "WinScrolled" }, {
+  pattern = { "*.md", "*.markdown" },
   callback = function(args)
     local b = args.buf
     if vim.api.nvim_buf_is_valid(b) and vim.bo[b].filetype == "markdown" then
@@ -1065,10 +1111,16 @@ vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextCha
       else
         local win = vim.api.nvim_get_current_win()
         if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == b then
-          vim.wo[win].conceallevel = 2
-          vim.wo[win].concealcursor = ""
+          if vim.wo[win].conceallevel ~= 2 then vim.wo[win].conceallevel = 2 end
+          if vim.wo[win].concealcursor ~= "" then vim.wo[win].concealcursor = "" end
         end
-        _G.render_markdown_visuals(b)
+        if args.event == "WinScrolled" then
+          _G.render_markdown_visuals(b, true)
+        elseif args.event == "TextChanged" or args.event == "TextChangedI" then
+          md_debounce_render(b)
+        else
+          _G.render_markdown_visuals(b)
+        end
       end
     end
   end,
@@ -1164,12 +1216,19 @@ _G.toggle_markdown_preview = function()
   render_preview_content(cur_buf, pbuf)
 
   local group = vim.api.nvim_create_augroup("MdLivePreview_" .. cur_buf, { clear = true })
+  local _prev_timer = (vim.uv or vim.loop).new_timer()
+  local _prev_cb = vim.schedule_wrap(function()
+    if _G.markdown_preview_buf and vim.api.nvim_buf_is_valid(_G.markdown_preview_buf) then
+      render_preview_content(cur_buf, _G.markdown_preview_buf)
+    end
+  end)
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "BufWritePost" }, {
     group = group,
     buffer = cur_buf,
     callback = function()
-      if _G.markdown_preview_buf and vim.api.nvim_buf_is_valid(_G.markdown_preview_buf) then
-        render_preview_content(cur_buf, _G.markdown_preview_buf)
+      if _prev_timer then
+        pcall(_prev_timer.stop, _prev_timer)
+        pcall(_prev_timer.start, _prev_timer, 150, 0, _prev_cb)
       end
     end,
   })

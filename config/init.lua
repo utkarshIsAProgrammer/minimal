@@ -12,30 +12,26 @@ end
 -- it, and then re-shapes the whole grid when the config applies the font later
 -- — that shows up as distorted text and a slow, redraw-heavy startup.
 do
-  -- Applied unconditionally: Neovide's `g:neovide` flag is only set once the UI
-  -- attaches, which is later than this file, so a `vim.g.neovide` guard here
-  -- never fires and the GUI keeps rendering with its own default font.
   pcall(function()
     local cfg_file = vim.fn.stdpath("state") .. "/font_config.json"
-    if vim.fn.filereadable(cfg_file) == 1 then
-      local ok, data = pcall(function()
-        return vim.json.decode(table.concat(vim.fn.readfile(cfg_file), "\n"))
-      end)
+    local f = io.open(cfg_file, "r")
+    if f then
+      local raw = f:read("*a")
+      f:close()
+      local ok, data = pcall(vim.json.decode, raw)
       local ed = ok and type(data) == "table" and data.editor or nil
       if ed and type(ed.family) == "string" and ed.family ~= "" then
         local family = ed.family
         if vim.fn.has("win32") == 1 then
-          -- Drop stale/uninstalled families (e.g. CaskaydiaCove on a machine
-          -- that only has JetBrainsMono) so the GUI never falls back mid-grid.
           family = vim.trim((family:match("^%s*([^,]*)") or family))
           local installed = {}
-          local cache = vim.fn.stdpath("state") .. "/font_cache.json"
-          if vim.fn.filereadable(cache) == 1 then
-            local ok_c, list = pcall(function()
-              return vim.json.decode(table.concat(vim.fn.readfile(cache), "\n"))
-            end)
+          local cf = io.open(vim.fn.stdpath("state") .. "/font_cache.json", "r")
+          if cf then
+            local craw = cf:read("*a")
+            cf:close()
+            local ok_c, list = pcall(vim.json.decode, craw)
             if ok_c and type(list) == "table" then
-              for _, f in ipairs(list) do installed[f:lower()] = f end
+              for _, fam_name in ipairs(list) do installed[fam_name:lower()] = fam_name end
             end
           end
           if next(installed) and not installed[family:lower()] then
@@ -52,6 +48,18 @@ do
       end
     end
   end)
+end
+
+local uv_init = vim.uv or vim.loop
+local function is_dir_fast(path)
+  local st = path and path ~= "" and uv_init.fs_stat(path)
+  return st ~= nil and st.type == "directory"
+end
+local function opt_has_path(opt_str, path)
+  return opt_str == path
+    or opt_str:find("," .. path .. ",", 1, true) ~= nil
+    or opt_str:sub(1, #path + 1) == (path .. ",")
+    or opt_str:sub(-(#path + 1)) == ("," .. path)
 end
 
 -- Ensure standard local bin directories are in PATH for LSPs and formatters
@@ -87,11 +95,12 @@ do
   local cur_path = vim.env.PATH or ""
   for i = #extra_bins, 1, -1 do
     local bin_dir = extra_bins[i]
-    if not cur_path:find(bin_dir, 1, true) and vim.fn.isdirectory(bin_dir) == 1 then
+    if not cur_path:find(bin_dir, 1, true) and is_dir_fast(bin_dir) then
       cur_path = bin_dir .. path_sep .. cur_path
     end
   end
   vim.env.PATH = cur_path
+  vim.g._minimal_paths_added = true
 end
 
 -- Disable unused legacy remote plugin providers
@@ -118,7 +127,7 @@ local is_win_boot = (vim.fn.has("win32") == 1)
 local minimal_site
 do
   local mr = vim.env.MINIMAL_ROOT
-  if mr and mr ~= "" and vim.fn.isdirectory(mr .. "/site") == 1 then
+  if mr and mr ~= "" and is_dir_fast(mr .. "/site") then
     minimal_site = mr .. "/site"
   else
     minimal_site = is_win_boot and (vim.fn.stdpath("data") .. "/site") or vim.fn.expand("~/.local/share/minimal/site")
@@ -129,15 +138,15 @@ local fallback_cfg = is_win_boot and ((vim.env.LOCALAPPDATA or vim.fn.expand("~"
 -- Bundle mode: config lives next to the launcher (MINIMAL_ROOT/config)
 local bundle_cfg = nil
 local mr = vim.env.MINIMAL_ROOT
-if mr and mr ~= "" and vim.fn.isdirectory(mr .. "/config/lua") == 1 then
+if mr and mr ~= "" and is_dir_fast(mr .. "/config/lua") then
   bundle_cfg = mr .. "/config"
 end
 if bundle_cfg then
   minimal_cfg = bundle_cfg
-elseif vim.fn.isdirectory(minimal_cfg .. "/lua") == 0 and vim.fn.isdirectory(fallback_cfg .. "/lua") == 1 then
+elseif not is_dir_fast(minimal_cfg .. "/lua") and is_dir_fast(fallback_cfg .. "/lua") then
   minimal_cfg = fallback_cfg
 end
-if not vim.tbl_contains(vim.opt.runtimepath:get(), minimal_cfg) then
+if not opt_has_path(vim.o.runtimepath, minimal_cfg) then
   vim.opt.runtimepath:prepend(minimal_cfg)
 end
 
@@ -147,7 +156,7 @@ do
   local vr = vim.env.VIMRUNTIME
   if vr and vr ~= "" then
     local rt_lib = vim.fn.fnamemodify(vr, ":h:h:h") .. "/lib/nvim"
-    if vim.fn.isdirectory(rt_lib .. "/parser") == 1 and not vim.tbl_contains(vim.opt.runtimepath:get(), rt_lib) then
+    if is_dir_fast(rt_lib .. "/parser") and not opt_has_path(vim.o.runtimepath, rt_lib) then
       vim.opt.runtimepath:append(rt_lib)
     end
   end
@@ -156,7 +165,7 @@ end
 -- Migrate deferred plugins out of start/ into opt/ once so startup stays fast (~20-25ms)
 local lazy_start_dir = minimal_site .. "/pack/plugins/start"
 local lazy_opt_dir = minimal_site .. "/pack/plugins/opt"
-if vim.fn.isdirectory(lazy_start_dir .. "/LuaSnip") == 1 or vim.fn.isdirectory(lazy_start_dir .. "/nvim-tree.lua") == 1 then
+if is_dir_fast(lazy_start_dir .. "/LuaSnip") or is_dir_fast(lazy_start_dir .. "/nvim-tree.lua") then
   vim.fn.mkdir(lazy_opt_dir, "p")
   for _, plugin_name in ipairs({
     "LuaSnip", "friendly-snippets", "nvim-cmp", "cmp-buffer",
@@ -168,29 +177,29 @@ if vim.fn.isdirectory(lazy_start_dir .. "/LuaSnip") == 1 or vim.fn.isdirectory(l
   }) do
     local src = lazy_start_dir .. "/" .. plugin_name
     local dst = lazy_opt_dir .. "/" .. plugin_name
-    if vim.fn.isdirectory(src) == 1 and vim.fn.isdirectory(dst) == 0 then
+    if is_dir_fast(src) and not is_dir_fast(dst) then
       vim.uv.fs_rename(src, dst)
     end
   end
 end
 
-local has_minimal_plugins = vim.fn.isdirectory(minimal_site .. "/pack/plugins/opt/nvim-tree.lua") == 1
-  or vim.fn.isdirectory(minimal_site .. "/pack/plugins/start/nvim-tree.lua") == 1
-if vim.fn.isdirectory(minimal_site) == 1 then
-  if not vim.tbl_contains(vim.opt.packpath:get(), minimal_site) then
+local has_minimal_plugins = is_dir_fast(minimal_site .. "/pack/plugins/opt/nvim-tree.lua")
+  or is_dir_fast(minimal_site .. "/pack/plugins/start/nvim-tree.lua")
+if is_dir_fast(minimal_site) then
+  if not opt_has_path(vim.o.packpath, minimal_site) then
     vim.opt.packpath:prepend(minimal_site)
   end
-  if not vim.tbl_contains(vim.opt.runtimepath:get(), minimal_site) then
+  if not opt_has_path(vim.o.runtimepath, minimal_site) then
     vim.opt.runtimepath:prepend(minimal_site)
   end
 end
 if not has_minimal_plugins then
   local nvim_site = is_win_boot and ((vim.env.LOCALAPPDATA or vim.fn.expand("~")) .. "\\nvim-data\\site") or vim.fn.expand("~/.local/share/nvim/site")
-  if vim.fn.isdirectory(nvim_site) == 1 then
-    if not vim.tbl_contains(vim.opt.packpath:get(), nvim_site) then
+  if is_dir_fast(nvim_site) then
+    if not opt_has_path(vim.o.packpath, nvim_site) then
       vim.opt.packpath:append(nvim_site)
     end
-    if not vim.tbl_contains(vim.opt.runtimepath:get(), nvim_site) then
+    if not opt_has_path(vim.o.runtimepath, nvim_site) then
       vim.opt.runtimepath:append(nvim_site)
     end
   end
@@ -205,7 +214,7 @@ end
 
 -- Ensure Treesitter queries runtime is always available in runtimepath
 local ts_queries_dir = minimal_site .. "/pack/plugins/opt/nvim-treesitter/runtime"
-if vim.fn.isdirectory(ts_queries_dir) == 1 and not vim.tbl_contains(vim.opt.runtimepath:get(), ts_queries_dir) then
+if is_dir_fast(ts_queries_dir) and not opt_has_path(vim.o.runtimepath, ts_queries_dir) then
   vim.opt.runtimepath:append(ts_queries_dir)
 end
 

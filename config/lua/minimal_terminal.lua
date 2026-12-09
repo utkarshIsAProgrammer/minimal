@@ -29,7 +29,9 @@ local function sync_statusline_with_terminal()
     vim.o.laststatus = 0
     for _, w in ipairs(vim.api.nvim_list_wins()) do
       if vim.api.nvim_win_is_valid(w) and w ~= term_win and vim.api.nvim_win_get_config(w).relative == "" then
-        pcall(function() vim.wo[w].statusline = "%!v:lua._G.get_minimal_statusline()" end)
+        if vim.wo[w].statusline ~= "%!v:lua._G.get_minimal_statusline()" then
+          pcall(function() vim.wo[w].statusline = "%!v:lua._G.get_minimal_statusline()" end)
+        end
       end
     end
     pcall(function() vim.wo[term_win].winhighlight = "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal,WinBar:Normal,WinBarNC:Normal" end)
@@ -389,9 +391,21 @@ _G.click_select_terminal = function(minwid, clicks, button, mods)
   end)
 end
 
+local _term_winbar_cache_key = nil
+local _term_winbar_cache_str = ""
 _G.terminal_winbar = function()
+  local sig_parts = { tostring(_G.active_term_idx) }
+  for _, inst in ipairs(_G.term_instances) do
+    sig_parts[#sig_parts + 1] = tostring(inst.buf) .. ":" .. (inst.name or "")
+  end
+  local sig = table.concat(sig_parts, "|")
+  if sig == _term_winbar_cache_key then return _term_winbar_cache_str end
   clean_terminal_instances()
-  if #_G.term_instances == 0 then return "" end
+  if #_G.term_instances == 0 then
+    _term_winbar_cache_key = sig
+    _term_winbar_cache_str = ""
+    return ""
+  end
 
   local parts = {}
 
@@ -410,7 +424,14 @@ _G.terminal_winbar = function()
 
   table.insert(parts, "%#WinBar#%=")
 
-  return table.concat(parts, "")
+  local out = table.concat(parts, "")
+  local sig2_parts = { tostring(_G.active_term_idx) }
+  for _, inst in ipairs(_G.term_instances) do
+    sig2_parts[#sig2_parts + 1] = tostring(inst.buf) .. ":" .. (inst.name or "")
+  end
+  _term_winbar_cache_key = table.concat(sig2_parts, "|")
+  _term_winbar_cache_str = out
+  return out
 end
 
 local function update_terminal_title()
@@ -622,12 +643,15 @@ _G.autosave_all_modified = function(force)
 end
 
 vim.api.nvim_create_autocmd({ "TermOpen", "BufWinEnter", "WinEnter" }, {
-  callback = function()
-    if is_valid_win(term_win) then
-      update_terminal_title()
-      if vim.api.nvim_get_current_win() == term_win then
-        sync_statusline_with_terminal()
-      end
+  callback = function(args)
+    if not is_valid_win(term_win) then return end
+    if args.event ~= "TermOpen" then
+      local buf_is_term = args.buf and vim.api.nvim_buf_is_valid(args.buf) and vim.bo[args.buf].buftype == "terminal"
+      if vim.api.nvim_get_current_win() ~= term_win and not buf_is_term then return end
+    end
+    update_terminal_title()
+    if vim.api.nvim_get_current_win() == term_win then
+      sync_statusline_with_terminal()
     end
   end,
 })
@@ -891,28 +915,15 @@ _G.new_terminal = function()
   local inst_idx = #_G.term_instances + 1
   local term_name = "Terminal"
   do
-    local shell_pref = "auto"
-    local st_file = vim.fn.stdpath("state") .. "/font_config.json"
-    if vim.fn.filereadable(st_file) == 1 then
-      local ok_fc, fc_raw = pcall(vim.fn.readfile, st_file)
-      if ok_fc and fc_raw and #fc_raw > 0 then
-        local ok_jd, fc_data = pcall(vim.fn.json_decode, table.concat(fc_raw, "\n"))
-        if ok_jd and type(fc_data) == "table" then
-          if type(fc_data.terminal) == "table" and fc_data.terminal.shell then
-            shell_pref = tostring(fc_data.terminal.shell)
-          elseif fc_data.terminal_shell then
-            shell_pref = tostring(fc_data.terminal_shell)
-          end
-        end
-      end
-    end
-    if shell_pref == "auto" then
+    -- Reuse shell_pref already read from font_config.json above (was a 2nd read+decode).
+    local pref = shell_pref or "auto"
+    if pref == "auto" then
       if vim.fn.has("win32") == 1 then
-        if vim.fn.executable("pwsh.exe") == 1 then shell_pref = "pwsh"
-        elseif vim.fn.executable("powershell.exe") == 1 then shell_pref = "powershell"
-        else shell_pref = "cmd" end
+        if vim.fn.executable("pwsh.exe") == 1 then pref = "pwsh"
+        elseif vim.fn.executable("powershell.exe") == 1 then pref = "powershell"
+        else pref = "cmd" end
       else
-        shell_pref = "bash"
+        pref = "bash"
       end
     end
     local name_map = {
@@ -920,7 +931,7 @@ _G.new_terminal = function()
       pwsh = "PowerShell", powershell = "PowerShell", cmd = "Command Prompt",
       auto = "Terminal",
     }
-    term_name = name_map[shell_pref] or shell_pref
+    term_name = name_map[pref] or pref
   end
   table.insert(_G.term_instances, { buf = new_buf, name = term_name })
   _G.active_term_idx = inst_idx
@@ -1018,13 +1029,20 @@ _G.term_prev = function()
   end
 end
 
+local _term_resize_timer = (vim.uv or vim.loop).new_timer()
+local _term_resize_cb = vim.schedule_wrap(function()
+  if is_valid_win(term_win) then
+    local h = vim.api.nvim_win_get_height(term_win)
+    if h and h > 2 and h ~= term_height then
+      persist_terminal_height(h)
+    end
+  end
+end)
 vim.api.nvim_create_autocmd("WinResized", {
   callback = function()
-    if is_valid_win(term_win) then
-      local h = vim.api.nvim_win_get_height(term_win)
-      if h and h > 2 and h ~= term_height then
-        persist_terminal_height(h)
-      end
+    if is_valid_win(term_win) and _term_resize_timer then
+      pcall(_term_resize_timer.stop, _term_resize_timer)
+      pcall(_term_resize_timer.start, _term_resize_timer, 400, 0, _term_resize_cb)
     end
   end,
 })

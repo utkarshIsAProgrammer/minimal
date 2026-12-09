@@ -40,16 +40,18 @@ _G.safe_autocmd = function(events, opts)
   vim.api.nvim_create_autocmd(events, opts)
 end
 
--- Ensure local user paths are available for LSPs and tools
-local is_win_core = (vim.fn.has("win32") == 1)
-local path_sep_core = is_win_core and ";" or ":"
-local home_dir = vim.fn.expand("~")
-local extra_paths = is_win_core
-  and { (vim.env.LOCALAPPDATA or home_dir) .. "\\minimal-bin", (vim.env.APPDATA or home_dir) .. "\\npm", home_dir .. "\\go\\bin" }
-  or { home_dir .. "/.local/bin", home_dir .. "/go/bin" }
-for _, p in ipairs(extra_paths) do
-  if vim.fn.isdirectory(p) == 1 and not (vim.env.PATH or ""):find(p, 1, true) then
-    vim.env.PATH = p .. path_sep_core .. (vim.env.PATH or "")
+if not vim.g._minimal_paths_added then
+  local is_win_core = (vim.fn.has("win32") == 1)
+  local path_sep_core = is_win_core and ";" or ":"
+  local home_dir = vim.fn.expand("~")
+  local extra_paths = is_win_core
+    and { (vim.env.LOCALAPPDATA or home_dir) .. "\\minimal-bin", (vim.env.APPDATA or home_dir) .. "\\npm", home_dir .. "\\go\\bin" }
+    or { home_dir .. "/.local/bin", home_dir .. "/go/bin" }
+  for _, p in ipairs(extra_paths) do
+    local st = (vim.uv or vim.loop).fs_stat(p)
+    if st and st.type == "directory" and not (vim.env.PATH or ""):find(p, 1, true) then
+      vim.env.PATH = p .. path_sep_core .. (vim.env.PATH or "")
+    end
   end
 end
 
@@ -429,13 +431,18 @@ _G.apply_terminal_ansi_colors = function()
   pcall(vim.api.nvim_set_hl, 0, "TermCursor", { fg = cursor_fg, bg = fg })
   pcall(vim.api.nvim_set_hl, 0, "TermCursorNC", { fg = cursor_fg, bg = dim_bg })
 end
-pcall(_G.apply_terminal_ansi_colors)
 local function apply_fold_highlights()
   pcall(vim.api.nvim_set_hl, 0, "FoldColumn", { link = "Function" })
 end
 apply_fold_highlights()
 vim.api.nvim_create_autocmd("ColorScheme", {
   callback = function()
+    -- ThemeEngine.apply_theme() already applies these when it drives the
+    -- colorscheme change; skip the duplicate pass inside the same switch.
+    local started = _G._minimal_theme_apply_started_at
+    if _G._minimal_theme_applying and started and ((vim.uv or vim.loop).now() - started) < 2000 then
+      return
+    end
     pcall(_G.apply_terminal_ansi_colors)
     pcall(apply_fold_highlights)
   end,
@@ -616,37 +623,110 @@ _G.reset_minimal_prefs = function(key)
   end
 end
 
-local function raw_indent_fold_level(lnum, sw, max_nest)
-  local line = vim.fn.getline(lnum)
-  if not line or line:match("^%s*$") then return nil end
-  return math.min(max_nest, math.floor(vim.fn.indent(lnum) / sw))
+-- Per-(buf, changedtick) O(N) Lua fold-level table so Neovim's per-line foldexpr evaluation is O(1).
+local _fold_expr_cache = {}
+local _fold_edit_state = {}
+
+local function compute_line_indent_cols(line, ts)
+  local col = 0
+  local n = #line
+  for j = 1, n do
+    local b = string.byte(line, j)
+    if b == 32 then
+      col = col + 1
+    elseif b == 9 then
+      col = col + (ts - (col % ts))
+    else
+      return col
+    end
+  end
+  return nil
 end
 
-local function eff_nonblank_fold_level(lnum, sw, max_nest)
-  local raw = raw_indent_fold_level(lnum, sw, max_nest)
-  if not raw or raw == 0 then return 0 end
-  local prev_nb = vim.fn.prevnonblank(lnum - 1)
-  local next_nb = vim.fn.nextnonblank(lnum + 1)
-  local prev_raw = (prev_nb > 0) and (raw_indent_fold_level(prev_nb, sw, max_nest) or 0) or 0
-  local next_raw = (next_nb > 0) and (raw_indent_fold_level(next_nb, sw, max_nest) or 0) or 0
-  -- Require at least 2 consecutive non-blank lines at a given indent depth
-  -- so single-line blocks (e.g. one-liner functions/ifs) never show a fold arrow.
-  return math.min(raw, math.max(prev_raw, next_raw))
+local function get_buf_fold_levels(buf, tick)
+  local sw = vim.bo[buf].shiftwidth
+  if sw <= 0 then sw = vim.bo[buf].tabstop end
+  if sw <= 0 then sw = 2 end
+  local ts = vim.bo[buf].tabstop
+  if ts <= 0 then ts = 2 end
+  local max_nest = vim.wo.foldnestmax or 20
+  local entry = _fold_expr_cache[buf]
+  if entry and entry.tick == tick and entry.sw == sw and entry.ts == ts and entry.max_nest == max_nest then
+    return entry.eff
+  end
+
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local n = #lines
+  local raw = {}
+  local prev_nb = {}
+  local last_nb = 0
+  for i = 1, n do
+    prev_nb[i] = last_nb
+    local col = compute_line_indent_cols(lines[i], ts)
+    if col ~= nil then
+      raw[i] = math.min(max_nest, math.floor(col / sw))
+      last_nb = i
+    else
+      raw[i] = false
+    end
+  end
+
+  local next_nb = {}
+  local nxt = 0
+  for i = n, 1, -1 do
+    next_nb[i] = nxt
+    if raw[i] ~= false then
+      nxt = i
+    end
+  end
+
+  local eff = {}
+  -- First pass: effective level for non-blank lines (requires >= 2 consecutive lines at depth)
+  for i = 1, n do
+    local r = raw[i]
+    if r == false or r == 0 then
+      eff[i] = 0
+    else
+      local pnb = prev_nb[i]
+      local nnb = next_nb[i]
+      local pr = (pnb > 0 and raw[pnb]) or 0
+      local nr = (nnb > 0 and raw[nnb]) or 0
+      eff[i] = math.min(r, math.max(pr, nr))
+    end
+  end
+  -- Second pass: blank lines inherit min of surrounding non-blank effective levels
+  for i = 1, n do
+    if raw[i] == false then
+      local pnb = prev_nb[i]
+      local nnb = next_nb[i]
+      if pnb > 0 and nnb > 0 then
+        eff[i] = math.min(eff[pnb], eff[nnb])
+      else
+        eff[i] = 0
+      end
+    end
+  end
+
+  _fold_expr_cache[buf] = {
+    tick = tick,
+    sw = sw,
+    ts = ts,
+    max_nest = max_nest,
+    eff = eff,
+  }
+  return eff
 end
 
 ---Indent-based foldexpr that ignores 1-line blocks (requires >= 2 lines per fold).
 _G.minimal_indent_foldexpr = function(lnum)
-  local sw = vim.fn.shiftwidth()
-  if sw <= 0 then sw = 2 end
-  local max_nest = vim.wo.foldnestmax or 20
-  local raw = raw_indent_fold_level(lnum, sw, max_nest)
-  if raw ~= nil then
-    return eff_nonblank_fold_level(lnum, sw, max_nest)
+  local buf = vim.api.nvim_get_current_buf()
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  local entry = _fold_expr_cache[buf]
+  if entry and entry.tick == tick then
+    return entry.eff[lnum] or 0
   end
-  local prev_nb = vim.fn.prevnonblank(lnum - 1)
-  local next_nb = vim.fn.nextnonblank(lnum + 1)
-  if prev_nb <= 0 or next_nb <= 0 then return 0 end
-  return math.min(eff_nonblank_fold_level(prev_nb, sw, max_nest), eff_nonblank_fold_level(next_nb, sw, max_nest))
+  local eff = get_buf_fold_levels(buf, tick)
+  return eff[lnum] or 0
 end
 
 ---Return true only when running `normal! z*` cannot corrupt an active selection or completion menu.
@@ -692,16 +772,30 @@ _G.minimal_statuscolumn = function()
 
   local fold_cell = " "
   if virt == 0 and vim.wo.foldenable then
-    -- Check foldlevel first so non-folded lines (lvl == 0) skip foldclosed() and prev-line FFI lookups.
-    local lvl = vim.fn.foldlevel(lnum)
+    local lvl, prev
+    local cache_entry
+    if vim.wo.foldmethod == "expr" and vim.wo.foldexpr == "v:lua._G.minimal_indent_foldexpr(v:lnum)" then
+      local win = vim.g.statusline_winid
+      local buf = (win and win ~= 0 and vim.api.nvim_win_is_valid(win)) and vim.api.nvim_win_get_buf(win) or vim.api.nvim_get_current_buf()
+      local tick = vim.api.nvim_buf_get_changedtick(buf)
+      cache_entry = _fold_expr_cache[buf]
+      if cache_entry and cache_entry.tick == tick then
+        local eff = cache_entry.eff
+        lvl = eff[lnum] or 0
+        prev = (lnum > 1) and (eff[lnum - 1] or 0) or 0
+      end
+    end
+    if lvl == nil then
+      lvl = vim.fn.foldlevel(lnum)
+      if lvl > 0 then
+        prev = (lnum > 1) and vim.fn.foldlevel(lnum - 1) or 0
+      end
+    end
     if lvl > 0 then
       if vim.fn.foldclosed(lnum) == lnum then
         fold_cell = string.format("%%%d@v:lua._G.minimal_fold_click@%%#FoldColumn#▶%%*%%T", lnum)
-      else
-        local prev = (lnum > 1) and vim.fn.foldlevel(lnum - 1) or 0
-        if lvl > prev then
-          fold_cell = string.format("%%%d@v:lua._G.minimal_fold_click@%%#FoldColumn#▼%%*%%T", lnum)
-        end
+      elseif lvl > prev then
+        fold_cell = string.format("%%%d@v:lua._G.minimal_fold_click@%%#FoldColumn#▼%%*%%T", lnum)
       end
     end
   end
@@ -816,7 +910,18 @@ do
   end
 end
 
-local function flush_saved_folds()
+local folds_dirty = false
+local folds_flush_timer = (vim.uv or vim.loop).new_timer()
+local function flush_saved_folds(sync)
+  if not folds_dirty then return end
+  if not sync and folds_flush_timer then
+    pcall(folds_flush_timer.stop, folds_flush_timer)
+    pcall(folds_flush_timer.start, folds_flush_timer, 300, 0, vim.schedule_wrap(function()
+      flush_saved_folds(true)
+    end))
+    return
+  end
+  folds_dirty = false
   local ok_e, enc = pcall(vim.fn.json_encode, saved_folds_map)
   if not ok_e then return end
   pcall(vim.fn.mkdir, vim.fn.fnamemodify(folds_state_file, ":p:h"), "p")
@@ -824,7 +929,7 @@ local function flush_saved_folds()
   if ff then ff:write(enc); ff:close() end
 end
 
-local function save_fold_view(bufnr)
+local function save_fold_view(bufnr, sync)
   local p = _G.minimal_prefs or _G.minimal_default_prefs
   if p.foldEnabled ~= true then return end
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].buftype ~= "" then return end
@@ -848,13 +953,23 @@ local function save_fold_view(bufnr)
           end
         end
       end)
-      saved_folds_map[key] = (#closed > 0) and closed or nil
-      flush_saved_folds()
+      local next_val = (#closed > 0) and closed or nil
+      if not vim.deep_equal(saved_folds_map[key], next_val) then
+        saved_folds_map[key] = next_val
+        folds_dirty = true
+        flush_saved_folds(sync)
+      end
       break
     end
   end
 end
 _G._minimal_save_fold_view = save_fold_view
+
+vim.api.nvim_create_autocmd("VimLeavePre", {
+  callback = function()
+    flush_saved_folds(true)
+  end,
+})
 
 local function restore_fold_view(win, bufnr)
   local p = _G.minimal_prefs or _G.minimal_default_prefs
@@ -886,7 +1001,6 @@ _G.safe_autocmd({ "BufWinEnter", "BufEnter", "FileType" }, {
       _G.sync_window_editor_options(w)
       if args.event == "BufWinEnter" and vim.b[args.buf]._minimal_folds_loaded then
         restore_fold_view(w, args.buf)
-        _G.sync_window_editor_options(w)
       end
     end
   end,
@@ -897,7 +1011,7 @@ _G.safe_autocmd("BufReadPost", {
   callback = function(args)
     if not args.buf or not vim.api.nvim_buf_is_valid(args.buf) then return end
     local bufnr = args.buf
-    local function apply_reopen_folds()
+    vim.defer_fn(function()
       if not vim.api.nvim_buf_is_valid(bufnr) then return end
       for _, w in ipairs(vim.fn.win_findbuf(bufnr)) do
         if vim.api.nvim_win_is_valid(w) then
@@ -910,13 +1024,9 @@ _G.safe_autocmd("BufReadPost", {
             end)
           end
           restore_fold_view(w, bufnr)
-          _G.sync_window_editor_options(w)
         end
       end
-    end
-    vim.schedule(apply_reopen_folds)
-    -- Re-apply after ftplugin/indent detection & cursor restore settle so closed folds persist reliably
-    vim.defer_fn(apply_reopen_folds, 35)
+    end, 25)
   end,
 })
 
@@ -988,7 +1098,9 @@ local function refresh_folds_preserving_closed(win, explicit_closed)
       return
     end
     local view = vim.fn.winsaveview()
-    vim.wo[win].foldmethod = "expr"
+    if vim.wo[win].foldmethod ~= "expr" then
+      vim.wo[win].foldmethod = "expr"
+    end
     pcall(vim.cmd, "silent! normal! zx")
     for i = #closed, 1, -1 do
       local cl = closed[i]
@@ -1041,11 +1153,29 @@ _G.safe_autocmd({ "TextChanged", "TextChangedI", "InsertLeave", "BufWritePost" }
       _mc_fold_dirty[buf] = true
       return
     end
+    -- Skip expensive full-buffer `zx` fold recomputes while typing mid-line unless
+    -- line count or the current line's indentation actually changed.
+    if args.event == "TextChangedI" then
+      local lc = vim.api.nvim_buf_line_count(buf)
+      local pos = vim.api.nvim_win_get_cursor(0)
+      local row = pos[1]
+      local line = vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
+      local ts = vim.bo[buf].tabstop
+      if ts <= 0 then ts = 2 end
+      local ind = compute_line_indent_cols(line, ts) or -1
+      local prev = _fold_edit_state[buf]
+      if prev and prev.lc == lc and prev.row == row and prev.ind == ind then
+        return
+      end
+      _fold_edit_state[buf] = { lc = lc, row = row, ind = ind }
+    else
+      _fold_edit_state[buf] = nil
+    end
     if _fold_refresh_timers[buf] then
       pcall(function() _fold_refresh_timers[buf]:stop(); _fold_refresh_timers[buf]:close() end)
       _fold_refresh_timers[buf] = nil
     end
-    local delay = (args.event == "BufWritePost" or args.event == "InsertLeave") and 15 or 100
+    local delay = (args.event == "BufWritePost" or args.event == "InsertLeave") and 25 or 250
     _fold_refresh_timers[buf] = vim.defer_fn(function()
       _fold_refresh_timers[buf] = nil
       if not vim.api.nvim_buf_is_valid(buf) then return end
@@ -1065,11 +1195,15 @@ _G.safe_autocmd("WinNew", {
 })
 
 _G.safe_autocmd("OptionSet", {
-  pattern = { "shiftwidth", "tabstop" },
+  pattern = { "shiftwidth", "tabstop", "foldnestmax" },
   callback = function()
     local w = vim.api.nvim_get_current_win()
-    if w and vim.api.nvim_win_is_valid(w) and vim.wo[w].foldmethod == "expr" and vim.wo[w].foldexpr == "v:lua._G.minimal_indent_foldexpr(v:lnum)" then
-      refresh_folds_preserving_closed(w)
+    if w and vim.api.nvim_win_is_valid(w) then
+      local b = vim.api.nvim_win_get_buf(w)
+      if b then _fold_expr_cache[b] = nil end
+      if vim.wo[w].foldmethod == "expr" and vim.wo[w].foldexpr == "v:lua._G.minimal_indent_foldexpr(v:lnum)" then
+        refresh_folds_preserving_closed(w)
+      end
     end
   end,
 })
@@ -1139,9 +1273,23 @@ local function wrap_diagnostic_lines(diag)
 
   local max_w = 78
   local bufnr = diag and diag.bufnr
+  local m = nil
   pcall(function()
-    local m = get_diag_win_metrics(bufnr)
-    if m then
+    m = get_diag_win_metrics(bufnr)
+  end)
+
+  if bufnr then
+    local bcache = _diag_wrap_cache[bufnr]
+    if bcache then
+      local win_key = m and (m.win_w .. ":" .. m.textoff) or "78"
+      local ckey = string.format("%d:%d:%s:%s", tonumber(diag.lnum) or 0, tonumber(diag.col) or 0, win_key, tostring(raw_in))
+      local hit = bcache[ckey]
+      if hit ~= nil then return hit end
+    end
+  end
+
+  if m then
+    pcall(function()
       local col_indent = 0
       if bufnr and vim.api.nvim_buf_is_valid(bufnr) and type(diag.lnum) == "number" and diag.lnum >= 0 then
         local line = vim.api.nvim_buf_get_lines(bufnr, diag.lnum, diag.lnum + 1, false)[1] or ""
@@ -1153,16 +1301,7 @@ local function wrap_diagnostic_lines(diag)
       -- "└──── " uses 6 cells; keep 2 cells of right margin
       local avail = m.win_w - m.textoff - col_indent - 8
       max_w = math.max(40, math.min(92, avail))
-    end
-  end)
-
-  if bufnr then
-    local bcache = _diag_wrap_cache[bufnr]
-    if bcache then
-      local ckey = string.format("%d:%d:%d:%s", tonumber(diag.lnum) or 0, tonumber(diag.col) or 0, max_w, tostring(raw_in))
-      local hit = bcache[ckey]
-      if hit ~= nil then return hit end
-    end
+    end)
   end
 
   local raw = tostring(raw_in):gsub("\r\n", "\n"):gsub("\r", "\n")
@@ -1215,7 +1354,8 @@ local function wrap_diagnostic_lines(diag)
       _diag_wrap_count = 0
     end
     _diag_wrap_cache[bufnr] = _diag_wrap_cache[bufnr] or {}
-    local ckey = string.format("%d:%d:%d:%s", tonumber(diag.lnum) or 0, tonumber(diag.col) or 0, max_w, tostring(raw_in))
+    local win_key = m and (m.win_w .. ":" .. m.textoff) or "78"
+    local ckey = string.format("%d:%d:%s:%s", tonumber(diag.lnum) or 0, tonumber(diag.col) or 0, win_key, tostring(raw_in))
     _diag_wrap_cache[bufnr][ckey] = result
     _diag_wrap_count = _diag_wrap_count + 1
   end
@@ -1664,7 +1804,7 @@ vim.opt.fillchars = {
 }
 vim.opt.showmode = false                 -- Hide '-- INSERT --' (always typing)
 vim.opt.showcmd = false                  -- Hide command keystrokes
-vim.opt.updatetime = 150                 -- Fast diagnostics and git status updates
+vim.opt.updatetime = 350                 -- Responsive diagnostics/git updates without firing on brief typing pauses
 vim.opt.ttimeoutlen = 50                 -- Alt-key decoding (5ms was too tight for some terminals)
 vim.opt.timeoutlen = 1000                -- Comfortable chord timeout for Ctrl+K chords (VS Code style)
 vim.opt.redrawtime = 1500                -- Cap regex syntax redraw time on huge files
@@ -1707,6 +1847,25 @@ vim.opt.cmdheight = 0
 -- Enable experimental ui2 for smoother cmdheight=0 message/command-line handling
 pcall(function() require("vim._core.ui2").enable({}) end)
 
+local _sl_mode_map = { n = "NORMAL", i = "INSERT", v = "VISUAL", V = "V-LINE", ["\22"] = "V-BLOCK", c = "COMMAND", t = "TERMINAL", R = "REPLACE", s = "SELECT" }
+local _sl_diag_cache = {}
+local _sl_lsp_cache = {}
+_G.safe_autocmd("DiagnosticChanged", {
+  callback = function(ev)
+    if ev.buf then _sl_diag_cache[ev.buf] = nil end
+  end,
+})
+_G.safe_autocmd({ "LspAttach", "LspDetach", "BufDelete", "BufWipeout" }, {
+  callback = function(ev)
+    if ev.buf then
+      _sl_lsp_cache[ev.buf] = nil
+      if ev.event == "BufDelete" or ev.event == "BufWipeout" then
+        _sl_diag_cache[ev.buf] = nil
+      end
+    end
+  end,
+})
+
 _G.get_minimal_statusline = function()
   local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
   local minimal = (p.statusBarItems == "minimal")
@@ -1718,60 +1877,75 @@ _G.get_minimal_statusline = function()
   if vim.o.laststatus == 0 or (tw and vim.api.nvim_win_is_valid(tw)) then
     return "%#WinSeparator#%="
   end
-  local ft = vim.bo[buf].filetype
-  local bt = vim.bo[buf].buftype
+  local bo = vim.bo[buf]
+  local ft = bo.filetype
+  local bt = bo.buftype
   if ft == "NvimTree" or ft == "minimal_home" or bt == "nofile" or bt == "terminal" then
     return "%#StatusLine#  %="
   end
 
   local sep = " %#StatusLineSep#│%#StatusLine# "
   local mode = vim.api.nvim_get_mode().mode
-  local mode_map = { n = "NORMAL", i = "INSERT", v = "VISUAL", V = "V-LINE", ["\22"] = "V-BLOCK", c = "COMMAND", t = "TERMINAL", R = "REPLACE", s = "SELECT" }
-  local mode_str = mode_map[mode] or mode:upper()
+  local mode_str = _sl_mode_map[mode] or mode:upper()
 
   -- Git branch
   local branch = ""
-  pcall(function()
-    local sd = vim.b[buf].gitsigns_status_dict
-    if sd and sd.head then branch = sd.head end
-    if branch == "" and vim.g.gitsigns_head then branch = vim.g.gitsigns_head end
-  end)
+  local sd = vim.b[buf].gitsigns_status_dict
+  if sd and sd.head then
+    branch = sd.head
+  elseif vim.g.gitsigns_head then
+    branch = vim.g.gitsigns_head
+  end
   local git_part = (branch ~= "") and ("%#StatusLineAccent# " .. branch) or ""
 
-  -- Diagnostics
-  local diag_part = ""
-  pcall(function()
-    local e = #vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.ERROR })
-    local w = #vim.diagnostic.get(buf, { severity = vim.diagnostic.severity.WARN })
-    if e > 0 or w > 0 then
-      diag_part = "%#StatusLineModified# " .. (e > 0 and ("E:" .. e) or "") .. (e > 0 and w > 0 and " " or "") .. (w > 0 and ("W:" .. w) or "")
-    end
-  end)
-
-  -- LSP
-  local lsp_part = ""
-  if not minimal then
-    pcall(function()
-      local clients = vim.lsp.get_clients({ bufnr = buf })
-      if #clients > 0 then
-        local names = {}
-        for _, c in ipairs(clients) do table.insert(names, c.name) end
-        lsp_part = "%#StatusLineMuted# " .. table.concat(names, ",")
+  -- Diagnostics (cached per buffer until DiagnosticChanged)
+  local diag_part = _sl_diag_cache[buf]
+  if diag_part == nil then
+    diag_part = ""
+    local ok_d, diags = pcall(vim.diagnostic.get, buf)
+    if ok_d and diags and #diags > 0 then
+      local e, w = 0, 0
+      local err_sev = vim.diagnostic.severity.ERROR
+      local warn_sev = vim.diagnostic.severity.WARN
+      for i = 1, #diags do
+        local sev = diags[i].severity
+        if sev == err_sev then e = e + 1 elseif sev == warn_sev then w = w + 1 end
       end
-    end)
+      if e > 0 or w > 0 then
+        diag_part = "%#StatusLineModified# " .. (e > 0 and ("E:" .. e) or "") .. (e > 0 and w > 0 and " " or "") .. (w > 0 and ("W:" .. w) or "")
+      end
+    end
+    _sl_diag_cache[buf] = diag_part
   end
 
-  -- Line / Col / progress
-  local line = vim.fn.line(".")
-  local col = vim.fn.col(".")
-  local total_lines = vim.fn.line("$")
+  -- LSP (cached per buffer until LspAttach/LspDetach)
+  local lsp_part = ""
+  if not minimal then
+    lsp_part = _sl_lsp_cache[buf]
+    if lsp_part == nil then
+      lsp_part = ""
+      local ok_l, clients = pcall(vim.lsp.get_clients, { bufnr = buf })
+      if ok_l and clients and #clients > 0 then
+        local names = {}
+        for i = 1, #clients do names[i] = clients[i].name end
+        lsp_part = "%#StatusLineMuted# " .. table.concat(names, ",")
+      end
+      _sl_lsp_cache[buf] = lsp_part
+    end
+  end
+
+  -- Line / Col / progress via C API
+  local cur = vim.api.nvim_win_get_cursor(win)
+  local line = cur[1]
+  local col = cur[2] + 1
+  local total_lines = vim.api.nvim_buf_line_count(buf)
   local pct = total_lines > 0 and math.floor(line / total_lines * 100) or 100
   local pos_part = string.format("%#StatusLine# %d:%d  %d%%%%", line, col, pct)
 
   local ft_part = (not minimal and ft and ft ~= "") and ("%#StatusLineMuted#" .. ft) or ""
-  local enc = (vim.bo[buf].fileencoding ~= "" and vim.bo[buf].fileencoding) or vim.o.encoding
+  local enc = (bo.fileencoding ~= "" and bo.fileencoding) or vim.o.encoding
   local enc_part = (not minimal) and ("%#StatusLineMuted#" .. (enc or "")) or ""
-  local modified = vim.bo[buf].modified and "%#StatusLineModified# ●" or (vim.bo[buf].readonly and " " or "")
+  local modified = bo.modified and "%#StatusLineModified# ●" or (bo.readonly and " " or "")
 
   local left = "%#StatusLineAccent#" .. mode_str .. sep .. git_part .. (git_part ~= "" and sep or "") .. diag_part .. (diag_part ~= "" and sep or "") .. lsp_part .. (lsp_part ~= "" and sep or "") .. ft_part
   local mid = "%#StatusLine#%="
@@ -2380,9 +2554,6 @@ if not vim.g.colors_name or vim.g.colors_name == "" then
   vim.api.nvim_set_hl(0, "Search", { bg = "#473b22", fg = "NONE" })
   vim.api.nvim_set_hl(0, "IncSearch", { bg = "#61afef", fg = "#181a1f", bold = true })
 end
-if _G.apply_menu_theme_highlights then
-  _G.apply_menu_theme_highlights()
-end
 
 -- =============================================================================
 -- CODE BREADCRUMBS BAR (VS Code-style Path & Scope Hierarchy)
@@ -2414,15 +2585,18 @@ local function apply_breadcrumb_highlights()
   vim.api.nvim_set_hl(0, "WinBarNC", { fg = dir_fg, bg = "NONE" })
 end
 _G.apply_breadcrumb_highlights = apply_breadcrumb_highlights
-apply_breadcrumb_highlights()
 
 local breadcrumb_sym_cache = {}
 local breadcrumb_path_cache = {}
+local _sticky_scope_cache = {}
 
 _G.safe_autocmd({ "BufWipeout", "BufDelete" }, {
   callback = function(ev)
     breadcrumb_sym_cache[ev.buf] = nil
     breadcrumb_path_cache[ev.buf] = nil
+    _sticky_scope_cache[ev.buf] = nil
+    _fold_expr_cache[ev.buf] = nil
+    _fold_edit_state[ev.buf] = nil
   end,
 })
 
@@ -2557,20 +2731,32 @@ _G.get_minimal_breadcrumbs = function()
 end
 
 _G.get_sticky_scope_chain = function(buf, row, col)
-  local chain = {}
   local line_count = vim.api.nvim_buf_line_count(buf)
-  if line_count > 5000 then return chain end
+  if line_count > 5000 then return {} end
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  local sc = _sticky_scope_cache[buf]
+  if sc and sc.tick == tick and sc.row == row then
+    return sc.chain
+  end
+  local chain = {}
   local ok, parser = pcall(vim.treesitter.get_parser, buf)
-  if not ok or not parser then return chain end
+  if not ok or not parser then
+    _sticky_scope_cache[buf] = { tick = tick, row = row, chain = chain }
+    return chain
+  end
   local trees = parser:trees()
   local tree = trees and trees[1]
-  if not tree then
+  if not tree and line_count <= 1500 then
     local parsed = parser:parse()
     tree = parsed and parsed[1]
   end
-  if not tree then return chain end
+  if not tree then
+    _sticky_scope_cache[buf] = { tick = tick, row = row, chain = chain }
+    return chain
+  end
   local root = tree:root()
   local node = root:named_descendant_for_range(row, col, row, col)
+  local rev = {}
   while node do
     local t = node:type()
     if t:find("function") or t:find("method") or t:find("class") or t == "arrow_function" or t:find("module") then
@@ -2589,12 +2775,16 @@ _G.get_sticky_scope_chain = function(buf, row, col)
         if text and text ~= "" then
           local icon = (t:find("class") and "󰌗 " or "󰊕 ")
           local suffix = (t:find("class") and "" or "()")
-          table.insert(chain, 1, icon .. text .. suffix)
+          rev[#rev + 1] = icon .. text .. suffix
         end
       end
     end
     node = node:parent()
   end
+  for i = #rev, 1, -1 do
+    chain[#chain + 1] = rev[i]
+  end
+  _sticky_scope_cache[buf] = { tick = tick, row = row, chain = chain }
   return chain
 end
 
@@ -2609,12 +2799,30 @@ _G.get_sticky_scope_bar = function()
     return ""
   end
   local cur_pos = vim.api.nvim_win_get_cursor(win)
-  local chain = _G.get_sticky_scope_chain(buf, cur_pos[1] - 1, cur_pos[2])
-  if not chain or #chain == 0 then return "" end
-  return "  %#BreadcrumbSep#│ %#BreadcrumbSymbol#" .. table.concat(chain, " %#BreadcrumbSep#❯ %#BreadcrumbSymbol#")
+  local row = cur_pos[1] - 1
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  local sc = _sticky_scope_cache[buf]
+  if sc and sc.tick == tick and sc.row == row and sc.bar ~= nil then
+    return sc.bar
+  end
+  local chain = _G.get_sticky_scope_chain(buf, row, cur_pos[2])
+  local bar = (chain and #chain > 0)
+    and ("  %#BreadcrumbSep#│ %#BreadcrumbSymbol#" .. table.concat(chain, " %#BreadcrumbSep#❯ %#BreadcrumbSymbol#"))
+    or ""
+  if _sticky_scope_cache[buf] then
+    _sticky_scope_cache[buf].bar = bar
+  end
+  return bar
 end
 
 vim.o.winbar = ""
+
+local function set_winbar_if_changed(win, val)
+  local ok, cur = pcall(function() return vim.wo[win].winbar end)
+  if ok and cur ~= val then
+    pcall(function() vim.wo[win].winbar = val end)
+  end
+end
 
 local function update_window_winbar(win)
   if not win or not vim.api.nvim_win_is_valid(win) then return end
@@ -2631,17 +2839,17 @@ local function update_window_winbar(win)
   end
 
   if ft == "NvimTree" or name:match("NvimTree") or vim.wo[win].diff then
-    pcall(function() vim.wo[win].winbar = nil end)
+    set_winbar_if_changed(win, "")
   elseif bt == "" and ft ~= "minimal_home" and not vim.b[buf].is_homescreen and not vim.b[buf].is_picker then
     if not _G.is_zen_active and _G.minimal_prefs and _G.minimal_prefs.breadcrumbs then
-      pcall(function() vim.wo[win].winbar = "%!v:lua._G.get_minimal_breadcrumbs()" end)
+      set_winbar_if_changed(win, "%!v:lua._G.get_minimal_breadcrumbs()")
     elseif not _G.is_zen_active and _G.minimal_prefs and _G.minimal_prefs.stickyScope then
-      pcall(function() vim.wo[win].winbar = "%!v:lua._G.get_sticky_scope_bar()" end)
+      set_winbar_if_changed(win, "%!v:lua._G.get_sticky_scope_bar()")
     else
-      pcall(function() vim.wo[win].winbar = nil end)
+      set_winbar_if_changed(win, "")
     end
   else
-    pcall(function() vim.wo[win].winbar = nil end)
+    set_winbar_if_changed(win, "")
   end
 end
 
@@ -2704,9 +2912,9 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_opacity = op
   end
   vim.g.neovide_window_blurred = (op < 0.999)
-  vim.g.neovide_floating_blur_amount_x = 2.0
-  vim.g.neovide_floating_blur_amount_y = 2.0
-  vim.g.neovide_floating_shadow = true
+  vim.g.neovide_floating_blur_amount_x = 0.0
+  vim.g.neovide_floating_blur_amount_y = 0.0
+  vim.g.neovide_floating_shadow = false
   vim.g.neovide_floating_z_height = 10
   vim.g.neovide_light_angle_degrees = 45
   vim.g.neovide_light_radius = 5
@@ -2723,7 +2931,7 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_position_animation_length = 0
     vim.g.neovide_hide_mouse_when_typing = false
   else
-    -- Silky, clearly visible flowing cursor ribbon + smooth GPU viewport easing (trail in [0.0, 1.0]).
+    -- Snappy, low-latency GPU-interpolated cursor glide without rubber-band typing lag.
     if cursor_smooth == "instant" then
       vim.g.neovide_cursor_animation_length = 0
       vim.g.neovide_cursor_short_animation_length = 0
@@ -2732,9 +2940,9 @@ _G.apply_neovide_instant_settings = function()
       vim.g.neovide_cursor_animate_command_line = false
     else
       local c_subtle = (cursor_smooth == "subtle")
-      vim.g.neovide_cursor_animation_length = c_subtle and 0.075 or 0.13
-      vim.g.neovide_cursor_short_animation_length = c_subtle and 0.038 or 0.065
-      vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.22 or 0.45)
+      vim.g.neovide_cursor_animation_length = c_subtle and 0.04 or 0.065
+      vim.g.neovide_cursor_short_animation_length = c_subtle and 0.012 or 0.02
+      vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.14 or 0.25)
       vim.g.neovide_cursor_animate_in_insert_mode = true
       vim.g.neovide_cursor_animate_command_line = true
     end
@@ -2748,9 +2956,9 @@ _G.apply_neovide_instant_settings = function()
       vim.g.neovide_position_animation_length = 0
     else
       local s_subtle = (strength == "subtle")
-      vim.g.neovide_scroll_animation_length = s_subtle and 0.095 or 0.16
-      vim.g.neovide_scroll_animation_far_lines = s_subtle and 30 or (is_win and 30 or 9999)
-      vim.g.neovide_position_animation_length = is_win and 0 or (s_subtle and 0.075 or 0.14)
+      vim.g.neovide_scroll_animation_length = s_subtle and 0.055 or 0.085
+      vim.g.neovide_scroll_animation_far_lines = s_subtle and 30 or (is_win and 30 or 120)
+      vim.g.neovide_position_animation_length = is_win and 0 or (s_subtle and 0.04 or 0.06)
     end
     vim.g.neovide_hide_mouse_when_typing = false
   end
@@ -2776,27 +2984,56 @@ end
 
 pcall(_G.apply_minimal_prefs)
 
--- Normalize directory paths across POSIX and Windows while preserving root slashes (/ and C:\)
+local _norm_dir_cache = {}
 _G.normalize_dir_path = function(dir)
   if not dir or dir == "" then return "" end
+  local cached = _norm_dir_cache[dir]
+  if cached then return cached end
   local full = (not is_win and dir:match("^[A-Za-z]:[/\\]")) and dir or vim.fn.fnamemodify(dir, ":p")
   full = full:gsub("\\", "/")
-  if full == "/" then return "/" end
-  if full:match("^[A-Za-z]:/?$") then
-    return full:sub(1, 2):upper() .. "/"
+  if full == "/" then
+    _norm_dir_cache[dir] = "/"
+    return "/"
   end
-  return (full:gsub("/+$", ""))
+  if full:match("^[A-Za-z]:/?$") then
+    local out = full:sub(1, 2):upper() .. "/"
+    _norm_dir_cache[dir] = out
+    return out
+  end
+  local out = (full:gsub("/+$", ""))
+  if #_norm_dir_cache > 256 then _norm_dir_cache = {} end
+  _norm_dir_cache[dir] = out
+  return out
 end
 
 _G.get_valid_cwd = function()
   local uv = vim.uv or vim.loop
   local ok_uv, uv_cwd = pcall(uv.cwd)
-  if ok_uv and type(uv_cwd) == "string" and uv_cwd ~= "" and vim.fn.isdirectory(uv_cwd) == 1 then
-    return _G.normalize_dir_path(uv_cwd)
+  if ok_uv and type(uv_cwd) == "string" and uv_cwd ~= "" then
+    -- Fast path: cwd unchanged since last validation -> no fs_stat syscall.
+    -- (Safe_getcwd is called on every winbar/statusline redraw.)
+    if _G._minimal_cwd_raw == uv_cwd and _G._minimal_cwd_norm then
+      return _G._minimal_cwd_norm
+    end
+    local st = uv.fs_stat(uv_cwd)
+    if st and st.type == "directory" then
+      local norm = _G.normalize_dir_path(uv_cwd)
+      _G._minimal_cwd_raw = uv_cwd
+      _G._minimal_cwd_norm = norm
+      return norm
+    end
+    _G._minimal_cwd_raw = nil
+    _G._minimal_cwd_norm = nil
   end
   local cwd = vim.fn.getcwd()
-  if type(cwd) == "string" and cwd ~= "" and vim.fn.isdirectory(cwd) == 1 then
-    return _G.normalize_dir_path(cwd)
+  if type(cwd) == "string" and cwd ~= "" then
+    local st = uv.fs_stat(cwd)
+    if st and st.type == "directory" then
+      local norm = _G.normalize_dir_path(cwd)
+      _G._minimal_cwd_raw = cwd
+      _G._minimal_cwd_norm = norm
+      return norm
+    end
   end
   return nil
 end
@@ -3415,42 +3652,55 @@ _G.safe_autocmd("VimEnter", {
         pcall(vim.api.nvim_set_hl, 0, tp.hl, { fg = tp.fg, bg = tp.bg, bold = true })
       end
       local _todo_win_ids = {}
-      local function clear_todos()
-        for win, ids in pairs(_todo_win_ids) do
-          if vim.api.nvim_win_is_valid(win) then
-            vim.api.nvim_win_call(win, function()
-              for _, id in ipairs(ids) do pcall(vim.matchdelete, id) end
-            end)
-          end
+      local _todo_win_buf = {}
+      local function clear_todo_win(win)
+        local ids = _todo_win_ids[win]
+        if ids and vim.api.nvim_win_is_valid(win) then
+          vim.api.nvim_win_call(win, function()
+            for _, id in ipairs(ids) do pcall(vim.matchdelete, id) end
+          end)
         end
-        _todo_win_ids = {}
+        _todo_win_ids[win] = nil
+        _todo_win_buf[win] = nil
+      end
+      local function apply_todos_win(win, force)
+        if not win or not vim.api.nvim_win_is_valid(win) then return end
+        local buf = vim.api.nvim_win_get_buf(win)
+        if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then return end
+        if not force and _todo_win_ids[win] and _todo_win_buf[win] == buf then return end
+        clear_todo_win(win)
+        local ids = {}
+        vim.api.nvim_win_call(win, function()
+          for _, tp in ipairs(todo_pats) do
+            local mid = vim.fn.matchadd(tp.hl, tp.pat)
+            table.insert(ids, mid)
+          end
+        end)
+        _todo_win_ids[win] = ids
+        _todo_win_buf[win] = buf
       end
       local function apply_todos()
-        clear_todos()
         for _, win in ipairs(vim.api.nvim_list_wins()) do
-          if vim.api.nvim_win_is_valid(win) then
-            local buf = vim.api.nvim_win_get_buf(win)
-            if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == "" then
-              local ids = {}
-              vim.api.nvim_win_call(win, function()
-                for _, tp in ipairs(todo_pats) do
-                  local mid = vim.fn.matchadd(tp.hl, tp.pat)
-                  table.insert(ids, mid)
-                end
-              end)
-              _todo_win_ids[win] = ids
-            end
-          end
+          apply_todos_win(win, true)
         end
       end
       apply_todos()
-      -- Re-apply when windows/buffers change
+      -- Re-apply only for the affected window (was: clear+re-add 12 regexes
+      -- in every window on every BufEnter/WinEnter).
       _G.safe_autocmd({ "BufEnter", "WinEnter", "BufWinEnter", "WinClosed", "BufReadPost" }, {
-        callback = function()
-          vim.schedule(function()
-            clear_todos()
-            apply_todos()
-          end)
+        callback = function(ev)
+          if ev.event == "WinClosed" and ev.win then
+            _todo_win_ids[ev.win] = nil
+            _todo_win_buf[ev.win] = nil
+            return
+          end
+          if ev.win and vim.api.nvim_win_is_valid(ev.win) then
+            apply_todos_win(ev.win, false)
+          elseif ev.buf then
+            for _, w in ipairs(vim.fn.win_findbuf(ev.buf)) do
+              apply_todos_win(w, false)
+            end
+          end
         end,
       })
     end)
@@ -3514,7 +3764,7 @@ _G.safe_autocmd("FileType", {
 -- On Windows, checktime on CursorHold/CursorHoldI is very expensive inside
 -- OneDrive/Dropbox folders (each pause re-stats cloud placeholders and can
 -- stall for seconds), so Windows only checks on focus/buffer switches.
-vim.api.nvim_create_autocmd(is_win and { "FocusGained", "BufEnter" } or { "FocusGained", "BufEnter", "CursorHold", "CursorHoldI" }, {
+vim.api.nvim_create_autocmd(is_win and { "FocusGained", "BufEnter" } or { "FocusGained", "BufEnter", "CursorHold" }, {
   callback = function()
     if vim.fn.getcmdwintype() == "" then
       vim.cmd("checktime")
@@ -3538,13 +3788,13 @@ vim.api.nvim_create_autocmd("FileChangedShell", {
 vim.api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
   callback = function(args)
     local wins = vim.fn.win_findbuf(args.buf)
+    if #wins == 0 then return end
     vim.schedule(function()
       for _, win in ipairs(wins) do
         if vim.api.nvim_win_is_valid(win) then
           refresh_folds_preserving_closed(win)
         end
       end
-      pcall(vim.cmd, "redraw!")
     end)
   end,
 })

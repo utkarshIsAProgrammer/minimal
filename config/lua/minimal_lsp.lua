@@ -411,28 +411,40 @@ local function try_emmet_expand()
 end
 
 -- 10. Native LSP Setup (Auto-Imports & Diagnostics for all Languages - deferred for fast cold boot)
+local _lsp_avail_cache = {}
 local function is_lsp_available(bin, allow_local_node)
-  if vim.fn.executable(bin) == 1 then
-    return true
-  end
+  local cwd_key = ""
   if allow_local_node then
-    local search_paths = { (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd() }
+    cwd_key = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
+  end
+  local ck = (allow_local_node and "L" or "P") .. "|" .. cwd_key .. "|" .. bin
+  local hit = _lsp_avail_cache[ck]
+  if hit ~= nil then return hit end
+  local result = false
+  if vim.fn.executable(bin) == 1 then
+    result = true
+  elseif allow_local_node then
+    local uv = vim.uv or vim.loop
+    local search_paths = { cwd_key }
     local first_arg = vim.fn.argv(0)
     if type(first_arg) == "string" and first_arg ~= "" then
       table.insert(search_paths, vim.fn.fnamemodify(first_arg, ":p"))
     end
-    for _, p in ipairs(search_paths) do
+    for _, pth in ipairs(search_paths) do
       local bin_rel = (vim.fn.has("win32") == 1) and ("node_modules/.bin/" .. bin .. ".cmd") or ("node_modules/.bin/" .. bin)
-      local local_bin = vim.fs.find(bin_rel, { path = p, upward = true })[1]
+      local local_bin = vim.fs.find(bin_rel, { path = pth, upward = true })[1]
       if not local_bin and vim.fn.has("win32") == 1 then
-        local_bin = vim.fs.find("node_modules/.bin/" .. bin, { path = p, upward = true })[1]
+        local_bin = vim.fs.find("node_modules/.bin/" .. bin, { path = pth, upward = true })[1]
       end
-      if local_bin and vim.fn.executable(local_bin) == 1 then
-        return true
+      if local_bin and uv.fs_stat(local_bin) then
+        result = true
+        break
       end
     end
   end
-  return false
+  if #_lsp_avail_cache > 512 then _lsp_avail_cache = {} end
+  _lsp_avail_cache[ck] = result
+  return result
 end
 
 local lsp_setup_done = false
@@ -797,10 +809,32 @@ local function setup_lsp()
 
   local enabled_lsp_servers = {}
   local enabled_lookup = {}
-  for _, srv in ipairs(lsp_servers) do
-    if is_lsp_available(srv.bin, srv.local_bin) and not enabled_lookup[srv.name] then
-      enabled_lookup[srv.name] = true
-      table.insert(enabled_lsp_servers, srv.name)
+  -- Probe availability in ~8ms slices so opening the first file never stalls
+  -- on up to 38 synchronous upward node_modules/.bin walks.
+  local _probe_idx = 1
+  local function probe_step()
+    local deadline = vim.uv.now() + 8
+    while _probe_idx <= #lsp_servers do
+      local srv = lsp_servers[_probe_idx]
+      _probe_idx = _probe_idx + 1
+      if is_lsp_available(srv.bin, srv.local_bin) and not enabled_lookup[srv.name] then
+        enabled_lookup[srv.name] = true
+        table.insert(enabled_lsp_servers, srv.name)
+      end
+      if _probe_idx % 6 == 0 and vim.uv.now() >= deadline then
+        vim.schedule(probe_step)
+        return
+      end
+    end
+    if #enabled_lsp_servers > 0 then
+      pcall(vim.lsp.enable, enabled_lsp_servers)
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_valid(b) and vim.api.nvim_buf_is_loaded(b) and vim.bo[b].buftype == "" and vim.bo[b].filetype ~= "" then
+          vim.api.nvim_buf_call(b, function()
+            pcall(vim.cmd, "doautocmd <nomodeline> FileType")
+          end)
+        end
+      end
     end
   end
 
@@ -853,30 +887,34 @@ local function setup_lsp()
     vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO)
   end, { desc = "Check installed tools for Java, Go, JS/TS, Python, C++, Rust, K8s, and DBs" })
 
-  if #enabled_lsp_servers > 0 then
-    pcall(vim.lsp.enable, enabled_lsp_servers)
-    for _, b in ipairs(vim.api.nvim_list_bufs()) do
-      if vim.api.nvim_buf_is_valid(b) and vim.api.nvim_buf_is_loaded(b) and vim.bo[b].buftype == "" and vim.bo[b].filetype ~= "" then
-        vim.api.nvim_buf_call(b, function()
-          pcall(vim.cmd, "doautocmd <nomodeline> FileType")
-        end)
-      end
-    end
-  end
+  probe_step()
 end
 
-vim.schedule(setup_lsp)
+-- Lazy LSP discovery: probe/enable servers only once a real file is open,
+-- instead of on every startup.
+vim.api.nvim_create_autocmd({ "FileType", "BufEnter" }, {
+  callback = function(ev)
+    if lsp_setup_done then return end
+    local b = ev.buf
+    if not b or not vim.api.nvim_buf_is_valid(b) then return end
+    if vim.bo[b].buftype ~= "" or vim.bo[b].filetype == "" then return end
+    if vim.v.vim_did_enter == 0 then return end
+    vim.schedule(setup_lsp)
+  end,
+})
 
 -- 11. Auto-Completions, Snippets, Auto-Pairs & Cross-File Classes (lazy-loaded on InsertEnter or 25ms after paint)
 local completion_ready = false
 local emmet_cmp_source_registered = false
+local emmet_label_cache = {}
+local emmet_cache_n = 0
 local function ensure_completion_and_snippets()
   if completion_ready then return end
   completion_ready = true
   for _, p in ipairs({
     "nvim-autopairs", "LuaSnip", "friendly-snippets", "nvim-cmp",
     "cmp-nvim-lsp", "cmp-buffer", "cmp-path", "cmp_luasnip", "cmp-nvim-lua",
-    "emmet-vim", "nvim-ts-autotag", "ts-comments.nvim", "nvim-lint", "lazydev.nvim",
+    "emmet-vim",
   }) do
     packadd_safe(p)
   end
@@ -934,6 +972,13 @@ local function ensure_completion_and_snippets()
     end
   end
 
+  -- Optional extras (lint, lazydev, autotag, ts-comments) load + set up
+  -- shortly after completion is ready with the main engine, not on InsertEnter.
+  vim.defer_fn(function()
+  packadd_safe("nvim-lint")
+  packadd_safe("lazydev.nvim")
+  packadd_safe("nvim-ts-autotag")
+  packadd_safe("ts-comments.nvim")
   local ok_lazydev, lazydev = pcall(require, "lazydev")
   if ok_lazydev and lazydev.setup then
     pcall(lazydev.setup, {
@@ -1001,17 +1046,30 @@ local function ensure_completion_and_snippets()
     local active_by_ft = {}
     -- Defer scanning 25 linter binaries off initial InsertEnter / startup burst.
     vim.defer_fn(function()
-      for ft, cands in pairs(candidate_linters) do
-        for _, lname in ipairs(cands) do
-          local def = lint.linters[lname]
-          local cmd = type(def) == "table" and (type(def.cmd) == "function" and def.cmd() or def.cmd) or lname
-          if type(cmd) == "string" and is_lsp_available(cmd, true) then
-            active_by_ft[ft] = { lname }
-            break
+      local fts = {}
+      for ft in pairs(candidate_linters) do table.insert(fts, ft) end
+      local fi = 1
+      local function probe_ft_step()
+        local deadline = vim.uv.now() + 8
+        while fi <= #fts do
+          local ft = fts[fi]
+          fi = fi + 1
+          for _, lname in ipairs(candidate_linters[ft]) do
+            local def = lint.linters[lname]
+            local cmd = type(def) == "table" and (type(def.cmd) == "function" and def.cmd() or def.cmd) or lname
+            if type(cmd) == "string" and is_lsp_available(cmd, true) then
+              active_by_ft[ft] = { lname }
+              break
+            end
+          end
+          if fi % 6 == 0 and vim.uv.now() >= deadline then
+            vim.schedule(probe_ft_step)
+            return
           end
         end
+        lint.linters_by_ft = active_by_ft
       end
-      lint.linters_by_ft = active_by_ft
+      probe_ft_step()
     end, 120)
 
     local lint_timer = nil
@@ -1035,9 +1093,77 @@ local function ensure_completion_and_snippets()
       end,
     })
   end
+  end, 40)
 
   local ok_cmp, cmp = pcall(require, "cmp")
   if ok_cmp and cmp.setup then
+    -- Memoize cmp.utils.keymap.normalize & keymap.t: nvim-cmp scans all Insert-mode
+    -- keymaps on InsertEnter and commit-char updates, calling nvim_eval() per map.
+    pcall(function()
+      local cmp_km = require("cmp.utils.keymap")
+      if cmp_km and not cmp_km._minimal_memoized then
+        cmp_km._minimal_memoized = true
+        local norm_cache, norm_count = {}, 0
+        local orig_norm = cmp_km.normalize
+        cmp_km.normalize = function(keys)
+          local hit = norm_cache[keys]
+          if hit ~= nil then return hit end
+          local res = orig_norm(keys)
+          if norm_count >= 2048 then norm_cache = {}; norm_count = 0 end
+          norm_cache[keys] = res
+          norm_count = norm_count + 1
+          return res
+        end
+        local t_cache, t_count = {}, 0
+        local orig_t = cmp_km.t
+        cmp_km.t = function(keys)
+          local hit = t_cache[keys]
+          if hit ~= nil then return hit end
+          local res = orig_t(keys)
+          if t_count >= 2048 then t_cache = {}; t_count = 0 end
+          t_cache[keys] = res
+          t_count = t_count + 1
+          return res
+        end
+        local listened_global = {}
+        local orig_listen = cmp_km.listen
+        cmp_km.listen = function(mode, lhs, callback)
+          local norm = cmp_km.normalize(cmp_km.to_keymap(lhs))
+          local gkey = mode .. "\0" .. norm
+          if listened_global[gkey] then
+            local has_unwrapped_buf = false
+            for _, bm in ipairs(vim.api.nvim_buf_get_keymap(0, mode)) do
+              if cmp_km.normalize(bm.lhs) == norm and bm.desc ~= "cmp.utils.keymap.set_map" then
+                has_unwrapped_buf = true
+                break
+              end
+            end
+            if not has_unwrapped_buf then return end
+          end
+          orig_listen(mode, lhs, callback)
+          local is_buf = false
+          for _, bm in ipairs(vim.api.nvim_buf_get_keymap(0, mode)) do
+            if cmp_km.normalize(bm.lhs) == norm then is_buf = true; break end
+          end
+          if not is_buf then
+            listened_global[gkey] = true
+          end
+        end
+      end
+    end)
+
+    -- Cache project root per buffer for cmp-buffer so completion never re-stats 11 markers on every keystroke.
+    local cmp_root_gen = 1
+    vim.api.nvim_create_autocmd({ "DirChanged", "BufFilePost" }, {
+      group = vim.api.nvim_create_augroup("MinimalCmpRootCache", { clear = true }),
+      callback = function(ev)
+        if ev.event == "DirChanged" then
+          cmp_root_gen = cmp_root_gen + 1
+        elseif ev.buf and vim.api.nvim_buf_is_valid(ev.buf) then
+          vim.b[ev.buf]._minimal_cmp_root = nil
+        end
+      end,
+    })
     -- nvim-lsp / cmp-luasnip / cmp-buffer / cmp-path / cmp-nvim-lua register
     -- themselves from their after/plugin/ files. :packadd only sources plugin/
     -- at runtime, so those sources would stay unregistered and silently
@@ -1063,7 +1189,15 @@ local function ensure_completion_and_snippets()
         local ok_start, start = pcall(vim.fn["emmet#completeTag"], 1, "")
         if not ok_start or type(start) ~= "number" then callback({ items = {}, isIncomplete = false }); return end
         local base = line:sub(start + 1)
-        local ok_items, labels = pcall(vim.fn["emmet#completeTag"], 0, base)
+        local ok_items, labels = true, emmet_label_cache[base]
+        if labels == nil then
+          ok_items, labels = pcall(vim.fn["emmet#completeTag"], 0, base)
+          if ok_items and type(labels) == "table" then
+            emmet_cache_n = emmet_cache_n + 1
+            if emmet_cache_n > 256 then emmet_label_cache = {}; emmet_cache_n = 0 end
+            emmet_label_cache[base] = labels
+          end
+        end
         local items = {}
         if ok_items and type(labels) == "table" then
           for _, label in ipairs(labels) do
@@ -1086,6 +1220,14 @@ local function ensure_completion_and_snippets()
       }
 
       cmp.setup({
+        performance = {
+          debounce = 60,
+          throttle = 30,
+          fetching_timeout = 200,
+          confirm_resolve_timeout = 80,
+          async_budget = 1,
+          max_view_entries = 40,
+        },
         enabled = function()
           if vim.g.minimal_mc_active then return false end
           if _G.minimal_prefs and _G.minimal_prefs.autoComplete == false then return false end
@@ -1180,7 +1322,16 @@ local function ensure_completion_and_snippets()
                   "Cargo.toml", "pyproject.toml", "setup.py", "composer.json",
                   "pom.xml", "build.gradle", ".git",
                 }
-                local root = vim.fs.root(current, markers) or vim.fn.getcwd()
+                local function get_cached_root(buf)
+                  local c = vim.b[buf]._minimal_cmp_root
+                  if c and c.gen == cmp_root_gen then
+                    return c.root
+                  end
+                  local r = vim.fs.root(buf, markers) or vim.fn.getcwd()
+                  vim.b[buf]._minimal_cmp_root = { gen = cmp_root_gen, root = r }
+                  return r
+                end
+                local root = get_cached_root(current)
                 local result = {}
                 for _, buf in ipairs(vim.api.nvim_list_bufs()) do
                   if vim.api.nvim_buf_is_loaded(buf)
@@ -1189,11 +1340,8 @@ local function ensure_completion_and_snippets()
                     and vim.api.nvim_buf_line_count(buf) < 20000
                   then
                     local name = vim.api.nvim_buf_get_name(buf)
-                    if name ~= "" then
-                      local buf_root = vim.fs.root(buf, markers) or vim.fn.getcwd()
-                      if buf_root == root then
-                        table.insert(result, buf)
-                      end
+                    if name ~= "" and get_cached_root(buf) == root then
+                      table.insert(result, buf)
                     end
                   end
                 end
@@ -1291,6 +1439,7 @@ vim.api.nvim_create_autocmd("InsertEnter", {
 })
 vim.api.nvim_create_autocmd({ "BufEnter", "LspAttach" }, {
   callback = function(ev)
+    if completion_ready then return end
     if ev.event == "BufEnter" and vim.v.vim_did_enter == 0 then return end
     vim.schedule(ensure_completion_and_snippets)
   end,
@@ -1529,7 +1678,8 @@ _G.apply_lsp_code_action = function(client, action, bufnr)
   return true
 end
 
-local function organize_lsp_imports(bufnr)
+local function organize_lsp_imports_sync(bufnr)
+  local bufnr = bufnr
   bufnr = (bufnr and bufnr ~= 0) and bufnr or vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
   local bname = vim.api.nvim_buf_get_name(bufnr)
@@ -1573,7 +1723,19 @@ local function organize_lsp_imports(bufnr)
 
         -- Fallback: apply unambiguous per-diagnostic "Add import from ..." quickfixes if source.addMissingImports was absent
         if not added_missing then
-          for _, d in ipairs(vim.diagnostic.get(bufnr)) do
+          local _all_diags = vim.diagnostic.get(bufnr)
+          local _imp_diags = {}
+          for _, d in ipairs(_all_diags) do
+            local msg = tostring(d.message or ""):lower()
+            local code = tostring(d.code or ""):lower()
+            if msg:find("import", 1, true) or code:find("import", 1, true) then
+              table.insert(_imp_diags, d)
+            end
+          end
+          if #_imp_diags == 0 then
+            for i = 1, math.min(5, #_all_diags) do _imp_diags[i] = _all_diags[i] end
+          end
+          for _, d in ipairs(_imp_diags) do
             local qf_params = {
               textDocument = vim.lsp.util.make_text_document_params(bufnr),
               range = {
@@ -1670,6 +1832,186 @@ local function organize_lsp_imports(bufnr)
   end
 end
 
+local organize_lsp_imports_async
+local function organize_lsp_imports(bufnr, opts)
+  if opts and opts.async then
+    organize_lsp_imports_async(bufnr, opts.on_done)
+  else
+    organize_lsp_imports_sync(bufnr)
+  end
+end
+
+-- Async code-action application (non-blocking twin of apply_lsp_code_action).
+local function apply_code_action_async(client, action, bufnr, done, _retried)
+  local function finish(ok) if done then done(ok == true) end end
+  if not action or type(action) ~= "table" then finish(false) return end
+  if not action.edit and not action.command and not _retried and client:supports_method("codeAction/resolve") then
+    client:request("codeAction/resolve", action, function(err, res)
+      if err or not res then finish(false) return end
+      apply_code_action_async(client, res, bufnr, done, true)
+    end, bufnr)
+    return
+  end
+  if action.edit then
+    pcall(vim.lsp.util.apply_workspace_edit, action.edit, client.offset_encoding or "utf-16")
+    finish(true)
+  elseif action.command then
+    local cmd = type(action.command) == "table" and action.command
+      or { command = action.command, arguments = action.arguments }
+    local provider = client.server_capabilities and client.server_capabilities.executeCommandProvider
+    if type(provider) == "table" and type(provider.commands) == "table" and cmd.command then
+      local supported = false
+      for _, c in ipairs(provider.commands) do
+        if c == cmd.command then supported = true break end
+      end
+      if not supported then finish(false) return end
+    end
+    if client:supports_method("workspace/executeCommand") then
+      client:request("workspace/executeCommand", cmd, function(err) finish(not err) end, bufnr)
+    else
+      finish(false)
+    end
+  else
+    finish(false)
+  end
+end
+
+organize_lsp_imports_async = function(bufnr, on_done)
+  local function done_all() if on_done then on_done() end end
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then done_all() return end
+  local bname = vim.api.nvim_buf_get_name(bufnr)
+  if not bname or bname == "" then done_all() return end
+  local clients = vim.lsp.get_clients({ bufnr = bufnr })
+  local idx = 1
+  local next_client
+  local function doc_params()
+    local last_line = math.max(0, vim.api.nvim_buf_line_count(bufnr) - 1)
+    local last_col = #(vim.api.nvim_buf_get_lines(bufnr, last_line, last_line + 1, false)[1] or "")
+    local diags = (vim.lsp.diagnostic and vim.lsp.diagnostic.from)
+      and vim.lsp.diagnostic.from(vim.diagnostic.get(bufnr)) or {}
+    return {
+      textDocument = vim.lsp.util.make_text_document_params(bufnr),
+      range = {
+        start = { line = 0, character = 0 },
+        ["end"] = { line = last_line, character = last_col },
+      },
+      context = { diagnostics = diags, only = {} },
+    }, diags
+  end
+  local function pick_action(actions, kinds, title_exact, title_pat)
+    if type(actions) ~= "table" then return nil end
+    for _, a in ipairs(actions) do
+      local k = a.kind or ""
+      local title = a.title or ""
+      for _, want in ipairs(kinds) do
+        if k == want then return a end
+      end
+      if title_exact and title == title_exact then return a end
+      if title_pat and title:match(title_pat) then return a end
+    end
+    return nil
+  end
+  local function ts_flow(client, proceed)
+    local params, diags = doc_params()
+    params.context.only = { "source.addMissingImports.ts", "source.addMissingImports" }
+    local function organize_step()
+      if not vim.api.nvim_buf_is_valid(bufnr) then proceed() return end
+      local op = doc_params()
+      op.context.only = {
+        "source.organizeImports.ts", "source.organizeImports",
+        "source.removeUnusedImports.ts", "source.sortImports.ts",
+      }
+      client:request("textDocument/codeAction", op, function(err, res)
+        local act = (not err and res) and pick_action(res.result,
+          { "source.organizeImports.ts", "source.organizeImports", "source.removeUnusedImports.ts", "source.sortImports.ts" },
+          "Organize Imports", "^Remove import from ") or nil
+        if act then
+          apply_code_action_async(client, act, bufnr, function() proceed() end)
+        else
+          proceed()
+        end
+      end, bufnr)
+    end
+    client:request("textDocument/codeAction", params, function(err, res)
+      local act = (not err and res) and pick_action(res.result,
+        { "source.addMissingImports.ts", "source.addMissingImports" }) or nil
+      if act then
+        apply_code_action_async(client, act, bufnr, function() organize_step() end)
+        return
+      end
+      -- Fallback: per-diagnostic unique "Add import from ..." (capped).
+      local all_diags = vim.diagnostic.get(bufnr)
+      local imp = {}
+      for _, d in ipairs(all_diags) do
+        local msg = tostring(d.message or ""):lower()
+        local code = tostring(d.code or ""):lower()
+        if msg:find("import", 1, true) or code:find("import", 1, true) then table.insert(imp, d) end
+      end
+      if #imp == 0 then
+        for i = 1, math.min(5, #all_diags) do imp[i] = all_diags[i] end
+      end
+      local di = 1
+      local function fallback_step()
+        if di > #imp or not vim.api.nvim_buf_is_valid(bufnr) then organize_step() return end
+        local d = imp[di]
+        di = di + 1
+        local qf = {
+          textDocument = vim.lsp.util.make_text_document_params(bufnr),
+          range = {
+            start = { line = d.lnum, character = d.col },
+            ["end"] = { line = d.end_lnum or d.lnum, character = d.end_col or d.col },
+          },
+          context = {
+            diagnostics = (vim.lsp.diagnostic and vim.lsp.diagnostic.from) and vim.lsp.diagnostic.from({ d }) or {},
+            only = { "quickfix" },
+          },
+        }
+        client:request("textDocument/codeAction", qf, function(qerr, qres)
+          if not qerr and qres and type(qres.result) == "table" then
+            local fixes = {}
+            for _, a in ipairs(qres.result) do
+              if a.title and a.title:match("^Add import from ") then table.insert(fixes, a) end
+            end
+            if #fixes == 1 then
+              apply_code_action_async(client, fixes[1], bufnr, function() fallback_step() end)
+              return
+            end
+          end
+          fallback_step()
+        end, bufnr)
+      end
+      fallback_step()
+    end, bufnr)
+  end
+  local function generic_flow(client, proceed)
+    local params = doc_params()
+    params.context.only = { "source.organizeImports", "source.removeUnusedImports" }
+    client:request("textDocument/codeAction", params, function(err, res)
+      local act = (not err and res) and pick_action(res.result,
+        { "source.organizeImports", "source.removeUnusedImports" }) or nil
+      if act then
+        apply_code_action_async(client, act, bufnr, function() proceed() end)
+      else
+        proceed()
+      end
+    end, bufnr)
+  end
+  next_client = function()
+    while idx <= #clients do
+      local client = clients[idx]
+      idx = idx + 1
+      if client.name == "ts_ls" or client.name == "vtsls" or client.name == "typescript-tools" then
+        if client:supports_method("textDocument/codeAction") then ts_flow(client, next_client) return end
+      elseif client:supports_method("textDocument/codeAction") then
+        generic_flow(client, next_client)
+        return
+      end
+    end
+    done_all()
+  end
+  next_client()
+end
+
 _G.format_buffer = function(opts)
   opts = opts or {}
   local bufnr = opts.bufnr or vim.api.nvim_get_current_buf()
@@ -1677,6 +2019,10 @@ _G.format_buffer = function(opts)
   if vim.bo[bufnr].buftype ~= "" or vim.bo[bufnr].readonly or not vim.bo[bufnr].modifiable then
     return
   end
+  -- Async by default (manual format / paste / save pipeline). BufWritePre
+  -- passes sync = true because :w must finish formatting before the write.
+  local use_async = opts.async ~= false and not opts.sync
+  local timeout_ms = tonumber(opts.timeout_ms) or 3000
 
   ensure_conform()
   local pre_folds = {}
@@ -1685,52 +2031,96 @@ _G.format_buffer = function(opts)
       pre_folds[w] = _G.capture_closed_folds(w)
     end
   end
-  if not opts.skip_auto_imports then
-    pcall(organize_lsp_imports, bufnr)
-  end
 
-  local formatted = false
-  local ok, conf = pcall(require, "conform")
-  if ok then
-    local res = conf.format({ bufnr = bufnr, async = false, timeout_ms = 3000, lsp_format = "fallback", quiet = true })
-    if res then
-      formatted = true
+  local finished = false
+  local function finish(formatted)
+    if finished then return end
+    finished = true
+    if _G.refresh_folds_preserving_closed then
+      for w, closed in pairs(pre_folds) do
+        _G.refresh_folds_preserving_closed(w, closed)
+      end
+    end
+    if formatted and not opts.silent then
+      vim.notify("Document formatted", vim.log.levels.INFO)
+    end
+    if opts.on_done then
+      opts.on_done(formatted == true)
+    else
+      pcall(vim.cmd, "startinsert")
     end
   end
 
-  -- Fallback to direct LSP formatting if conform did not format
-  if not formatted then
-    local lsp_clients = vim.lsp.get_clients({ bufnr = bufnr })
-    for _, client in ipairs(lsp_clients) do
+  local lsp_fallback_and_finish
+  lsp_fallback_and_finish = function()
+    if use_async then
+      local target = nil
+      for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
+        if client:supports_method("textDocument/formatting") then target = client break end
+      end
+      if target then
+        vim.lsp.buf.format({
+          bufnr = bufnr, async = true, timeout_ms = timeout_ms,
+          lsp_format = "fallback", quiet = true,
+        }, function() finish(true) end)
+      else
+        finish(false)
+      end
+      return
+    end
+    local formatted = false
+    for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
       if client:supports_method("textDocument/formatting") then
-        local lsp_ok = pcall(vim.lsp.buf.format, { bufnr = bufnr, timeout_ms = 3000 })
+        local lsp_ok = pcall(vim.lsp.buf.format, { bufnr = bufnr, timeout_ms = timeout_ms })
         if lsp_ok then
           formatted = true
           break
         end
       end
     end
-  end
-
-  -- Fallback to Vim smart indentation if no external/LSP formatter was applied
-  if not formatted and not opts.silent then
-    local view = vim.fn.winsaveview()
-    pcall(vim.cmd, "silent! keepjumps normal! gg=G")
-    vim.fn.winrestview(view)
-    formatted = true
-  end
-
-  if _G.refresh_folds_preserving_closed then
-    for w, closed in pairs(pre_folds) do
-      _G.refresh_folds_preserving_closed(w, closed)
+    if not formatted and not opts.silent then
+      local view = vim.fn.winsaveview()
+      pcall(vim.cmd, "silent! keepjumps normal! gg=G")
+      vim.fn.winrestview(view)
+      formatted = true
     end
+    finish(formatted)
   end
 
-  if not opts.silent then
-    vim.notify("Document formatted", vim.log.levels.INFO)
+  local function format_step()
+    local ok, conf = pcall(require, "conform")
+    if ok and conf then
+      if use_async then
+        conf.format({
+          bufnr = bufnr, async = true, timeout_ms = timeout_ms,
+          lsp_format = "fallback", quiet = true,
+        }, function(err)
+          if err then lsp_fallback_and_finish() else finish(true) end
+        end)
+        return
+      end
+      local res = conf.format({
+        bufnr = bufnr, async = false, timeout_ms = timeout_ms,
+        lsp_format = "fallback", quiet = true,
+      })
+      if res then
+        finish(true)
+        return
+      end
+    end
+    lsp_fallback_and_finish()
   end
 
-  pcall(vim.cmd, "startinsert")
+  if not opts.skip_auto_imports then
+    if use_async then
+      organize_lsp_imports(bufnr, { async = true, on_done = format_step })
+    else
+      pcall(organize_lsp_imports, bufnr)
+      format_step()
+    end
+  else
+    format_step()
+  end
 end
 
 

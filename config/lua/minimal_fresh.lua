@@ -446,35 +446,22 @@ local lsp_symbol_kinds = {
   [23] = "Struct",
 }
 
-local function collect_document_symbols(buf)
-  local results = {}
-  local clients = vim.lsp.get_clients({ bufnr = buf })
-  for _, c in ipairs(clients) do
-    if c:supports_method("textDocument/documentSymbol") then
-      local params = { textDocument = vim.lsp.util.make_text_document_params(buf) }
-      local ok, res = pcall(function()
-        return c:request_sync("textDocument/documentSymbol", params, 900, buf)
-      end)
-      if ok and res and type(res.result) == "table" and #res.result > 0 then
-        local function flatten(syms, prefix)
-          for _, s in ipairs(syms) do
-            local r = (s.selectionRange or s.range or (s.location and s.location.range))
-            local lnum = (r and r.start and (r.start.line + 1)) or 1
-            local col0 = (r and r.start and r.start.character) or 0
-            local kind = lsp_symbol_kinds[s.kind] or "Symbol"
-            local label = prefix ~= "" and (prefix .. "." .. (s.name or "")) or (s.name or "")
-            table.insert(results, { name = label, kind = kind, lnum = lnum, col0 = col0 })
-            if type(s.children) == "table" and #s.children > 0 then
-              flatten(s.children, label)
-            end
-          end
-        end
-        flatten(res.result, "")
-        return results
-      end
+local function flatten_document_symbols(syms, prefix, results)
+  for _, s in ipairs(syms) do
+    local r = (s.selectionRange or s.range or (s.location and s.location.range))
+    local lnum = (r and r.start and (r.start.line + 1)) or 1
+    local col0 = (r and r.start and r.start.character) or 0
+    local kind = lsp_symbol_kinds[s.kind] or "Symbol"
+    local label = prefix ~= "" and (prefix .. "." .. (s.name or "")) or (s.name or "")
+    table.insert(results, { name = label, kind = kind, lnum = lnum, col0 = col0 })
+    if type(s.children) == "table" and #s.children > 0 then
+      flatten_document_symbols(s.children, label, results)
     end
   end
+end
 
+local function collect_symbols_fallback(buf)
+  local results = {}
   -- Fallback: fast regex/Tree-sitter scan for common defs
   local lines = vim.api.nvim_buf_get_lines(buf, 0, math.min(2000, vim.api.nvim_buf_line_count(buf)), false)
   for idx, l in ipairs(lines) do
@@ -506,6 +493,56 @@ local function collect_document_symbols(buf)
     end
   end
   return results
+end
+
+local function collect_document_symbols(buf)
+  local results = {}
+  local clients = vim.lsp.get_clients({ bufnr = buf })
+  for _, c in ipairs(clients) do
+    if c:supports_method("textDocument/documentSymbol") then
+      local params = { textDocument = vim.lsp.util.make_text_document_params(buf) }
+      local ok, res = pcall(function()
+        return c:request_sync("textDocument/documentSymbol", params, 900, buf)
+      end)
+      if ok and res and type(res.result) == "table" and #res.result > 0 then
+        flatten_document_symbols(res.result, "", results)
+        return results
+      end
+    end
+  end
+  return collect_symbols_fallback(buf)
+end
+
+-- Non-blocking variant: falls back to regex symbols immediately via cb when
+-- no LSP client answers (or answers empty).
+local function collect_document_symbols_async(buf, cb)
+  local client = nil
+  for _, c in ipairs(vim.lsp.get_clients({ bufnr = buf })) do
+    if c:supports_method("textDocument/documentSymbol") then client = c break end
+  end
+  if not client then
+    cb(collect_symbols_fallback(buf))
+    return
+  end
+  local params = { textDocument = vim.lsp.util.make_text_document_params(buf) }
+  local done = false
+  local function finish(syms)
+    if done then return end
+    done = true
+    if type(syms) == "table" and #syms > 0 then
+      local results = {}
+      flatten_document_symbols(syms, "", results)
+      cb(results)
+    else
+      cb(collect_symbols_fallback(buf))
+    end
+  end
+  client:request("textDocument/documentSymbol", params, function(err, res)
+    vim.schedule(function()
+      if err or not res then finish(nil) else finish(res.result) end
+    end)
+  end, buf)
+  vim.defer_fn(function() finish(nil) end, 900)
 end
 
 -- =============================================================================
@@ -746,6 +783,7 @@ function M.open_find_replace(show_replace)
   end
   _G.register_active_menu(close_find, fwin)
 
+  local _fr_lower_cache = { tick = -1, lines = nil, lowered = nil }
   local function compute_matches(jump_nearest)
     matches = {}
     clear_highlights()
@@ -755,7 +793,19 @@ function M.open_find_replace(show_replace)
       return
     end
 
-    local lines = vim.api.nvim_buf_get_lines(target_buf, 0, -1, false)
+    local tick = vim.api.nvim_buf_get_changedtick(target_buf)
+    local lines, lowered
+    if not use_regex and _fr_lower_cache.tick == tick and _fr_lower_cache.lines then
+      lines = _fr_lower_cache.lines
+      lowered = _fr_lower_cache.lowered
+    else
+      lines = vim.api.nvim_buf_get_lines(target_buf, 0, -1, false)
+      if not use_regex and not case_sensitive then
+        lowered = {}
+        for i, ln in ipairs(lines) do lowered[i] = ln:lower() end
+      end
+      _fr_lower_cache = { tick = tick, lines = lines, lowered = lowered }
+    end
     local q_cmp = case_sensitive and q or q:lower()
     local compiled_re = nil
     if use_regex then
@@ -779,7 +829,7 @@ function M.open_find_replace(show_replace)
           pos = pos + e
         end
       else
-        local hay = case_sensitive and line or line:lower()
+        local hay = case_sensitive and line or (lowered and lowered[l_idx] or line:lower())
         local pos = 1
         while pos <= #hay do
           local s, e = hay:find(q_cmp, pos, true)
@@ -791,8 +841,22 @@ function M.open_find_replace(show_replace)
       if #matches >= 2000 then break end
     end
 
+    -- Highlight only matches in the editor viewport (+margin); the match
+    -- list itself stays complete for counting/navigation.
+    local _vtop, _vbot = 1, #lines
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      local _vis = vim.api.nvim_win_call(ed, function()
+        return { vim.fn.line("w0"), vim.fn.line("w$") }
+      end)
+      if _vis and _vis[1] and _vis[2] then
+        _vtop = math.max(1, _vis[1] - 5)
+        _vbot = math.min(#lines, _vis[2] + 5)
+      end
+    end
     for _, m_it in ipairs(matches) do
-      pcall(vim.api.nvim_buf_add_highlight, target_buf, find_hl_ns, "Search", m_it.lnum - 1, m_it.s, m_it.e)
+      if m_it.lnum >= _vtop and m_it.lnum <= _vbot then
+        pcall(vim.api.nvim_buf_add_highlight, target_buf, find_hl_ns, "Search", m_it.lnum - 1, m_it.s, m_it.e)
+      end
     end
 
     if #matches == 0 then
@@ -865,8 +929,8 @@ function M.open_find_replace(show_replace)
     end
   end
 
-  sb_find = _G.make_searchbar(init_query, function()
-    compute_matches(true)
+  sb_find = _G.make_searchbar(init_query, function(_, cursor_only)
+    if not cursor_only then compute_matches(true) end
     render()
   end)
   sb_repl = _G.make_searchbar("", function()
@@ -1043,6 +1107,55 @@ local function scan_workspace_files(cwd)
     end
   end
   return files
+end
+
+-- Non-blocking rg scan: cb fires immediately with open/MRU files, then
+-- again with the full workspace list when ripgrep finishes.
+local function scan_workspace_files_async(cwd, cb)
+  local files = {}
+  local seen = {}
+  local cwd_norm = vim.fs.normalize(cwd):gsub("/+$", "")
+  if _G.get_listed_editor_bufs then
+    for _, b in ipairs(_G.get_listed_editor_bufs()) do
+      local path = vim.api.nvim_buf_get_name(b)
+      if path ~= "" and not seen[path] and vim.fn.filereadable(path) == 1 then
+        seen[path] = true
+        local pn = vim.fs.normalize(path)
+        local rel = (pn:sub(1, #cwd_norm + 1) == cwd_norm .. "/") and pn:sub(#cwd_norm + 2) or vim.fn.fnamemodify(path, ":~")
+        table.insert(files, { path = path, rel = rel, open = true })
+      end
+    end
+  end
+  cb(files)
+  if vim.fn.executable("rg") ~= 1 then
+    cb(scan_workspace_files(cwd))
+    return
+  end
+  vim.system({
+    "rg", "--files", "--hidden",
+    "-g", "!.git", "-g", "!node_modules", "-g", "!.venv", "-g", "!__pycache__",
+    "-g", "!target", "-g", "!dist", "-g", "!build", "-g", "!.cache",
+    cwd,
+  }, { text = true }, function(obj)
+    local full = {}
+    local fseen = {}
+    for _, f in ipairs(files) do
+      fseen[f.path] = true
+      table.insert(full, f)
+    end
+    if obj.code == 0 and obj.stdout then
+      for pth in obj.stdout:gmatch("[^\n]+") do
+        if #full >= 2000 then break end
+        if pth ~= "" and not fseen[pth] then
+          fseen[pth] = true
+          local pn = vim.fs.normalize(pth)
+          local rel = (pn:sub(1, #cwd_norm + 1) == cwd_norm .. "/") and pn:sub(#cwd_norm + 2) or pn
+          table.insert(full, { path = pth, rel = rel })
+        end
+      end
+    end
+    vim.schedule(function() cb(full) end)
+  end)
 end
 
 local function build_command_list()
@@ -1345,7 +1458,16 @@ function M.open_palette(initial_text, opts)
         end
       end
     elseif mode == "sym" then
-      cached_syms = cached_syms or collect_document_symbols(ed_buf)
+      if not cached_syms then
+      cached_syms = collect_symbols_fallback(ed_buf)
+      collect_document_symbols_async(ed_buf, function(syms)
+        cached_syms = syms
+        if vim.api.nvim_buf_is_valid(buf) then
+          filter_items()
+          render()
+        end
+      end)
+    end
       for _, s in ipairs(cached_syms) do
         if ql == "" or s.name:lower():find(ql, 1, true) or s.kind:lower():find(ql, 1, true) then
           table.insert(items, {
@@ -1362,8 +1484,19 @@ function M.open_palette(initial_text, opts)
           table.insert(items, p_item)
         end
       end
-      cached_files = cached_files or scan_workspace_files(cwd)
-      for _, f in ipairs(cached_files) do
+      if not cached_files then
+      local _prefetched = {}
+      scan_workspace_files_async(cwd, function(files)
+        cached_files = files
+        _prefetched = files
+        if vim.api.nvim_buf_is_valid(buf) then
+          filter_items()
+          render()
+        end
+      end)
+      cached_files = _prefetched
+    end
+      for _, f in ipairs(cached_files or {}) do
         if ql == "" or f.rel:lower():find(ql, 1, true) then
           local fname = vim.fn.fnamemodify(f.path, ":t")
           local ext = vim.fn.fnamemodify(fname, ":e")
@@ -1417,8 +1550,8 @@ function M.open_palette(initial_text, opts)
     end
   end
 
-  sb = _G.make_searchbar(prefix, function()
-    filter_items()
+  sb = _G.make_searchbar(prefix, function(_, cursor_only)
+    if not cursor_only then filter_items() end
     render()
   end)
   _G.bind_searchbar_keys(buf, sb)

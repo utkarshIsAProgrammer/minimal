@@ -171,6 +171,7 @@ function M.open_problems(opts)
     scroll_top = 1
   end
 
+  local _wrap_cache = {}
   local function render()
     if f.is_closed() or not vim.api.nvim_buf_is_valid(f.buf) then return end
     if #filtered > 0 then
@@ -207,9 +208,14 @@ function M.open_problems(opts)
     else
       local max_w = math.max(24, f.width - 2)
       local function wrap_problem(head, body)
+        local cache_key = max_w .. "\0" .. head .. "\0" .. tostring(body)
+        local cached_wrap = _wrap_cache[cache_key]
+        if cached_wrap then return cached_wrap end
         local full = head .. body
         if vim.fn.strdisplaywidth(full) <= max_w then
-          return { full }
+          local single = { full }
+          _wrap_cache[cache_key] = single
+          return single
         end
         local cont_pad = string.rep(" ", math.min(10, vim.fn.strdisplaywidth(head)))
         local res = {}
@@ -237,7 +243,9 @@ function M.open_problems(opts)
         if cur ~= cont_pad and cur ~= "" then
           table.insert(res, cur)
         end
-        return #res > 0 and res or { full }
+        local wrapped_res = #res > 0 and res or { full }
+        _wrap_cache[cache_key] = wrapped_res
+        return wrapped_res
       end
 
       -- Build wrapped line blocks starting from scroll_top, ensuring selected is visible
@@ -296,8 +304,8 @@ function M.open_problems(opts)
     end
   end
 
-  sb = _G.make_searchbar("", function()
-    refilter()
+  sb = _G.make_searchbar("", function(_, cursor_only)
+    if not cursor_only then refilter() end
     render()
   end)
   _G.bind_searchbar_keys(f.buf, sb)
@@ -460,6 +468,8 @@ function M.open_git_panel()
     selected = math.max(1, math.min(#items, selected))
   end
 
+  local _git_diff_cache = {}
+  local _git_diff_seq = 0
   local function update_preview()
     if f.is_closed() or not vim.api.nvim_buf_is_valid(pbuf) then return end
     local it = items[selected]
@@ -467,22 +477,63 @@ function M.open_git_panel()
     if not it then
       plines = { "", "  Working tree is clean." }
       vim.bo[pbuf].filetype = ""
+      vim.bo[pbuf].modifiable = true
+      vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, plines)
+      vim.bo[pbuf].modifiable = false
+      return
     elseif it.untracked then
       local ok_r, content = pcall(vim.fn.readfile, it.path, "", total_h)
       plines = (ok_r and type(content) == "table" and #content > 0) and content or { "  (Empty or binary untracked file)" }
       local ft = vim.filetype.match({ filename = it.path, buf = pbuf }) or ""
       vim.bo[pbuf].filetype = ft
-    else
-      local diff_lines = vim.fn.systemlist({ "git", "-C", repo_root, "diff", "HEAD", "--", it.rel })
-      if not diff_lines or #diff_lines == 0 then
-        diff_lines = vim.fn.systemlist({ "git", "-C", repo_root, "diff", "--cached", "--", it.rel })
-      end
-      plines = (diff_lines and #diff_lines > 0) and diff_lines or { "  (No textual diff)" }
-      vim.bo[pbuf].filetype = "diff"
+      vim.bo[pbuf].modifiable = true
+      vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, plines)
+      vim.bo[pbuf].modifiable = false
+      return
     end
+    local cached = _git_diff_cache[it.rel]
+    local function set_plines(lines)
+      if f.is_closed() or not vim.api.nvim_buf_is_valid(pbuf) then return end
+      if items[selected] ~= it then return end
+      vim.bo[pbuf].filetype = "diff"
+      vim.bo[pbuf].modifiable = true
+      vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, lines)
+      vim.bo[pbuf].modifiable = false
+    end
+    if cached and ((vim.uv or vim.loop).now() - cached.at) < 3000 then
+      set_plines(cached.lines)
+      return
+    end
+    _git_diff_seq = _git_diff_seq + 1
+    local my_seq = _git_diff_seq
     vim.bo[pbuf].modifiable = true
-    vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, plines)
+    vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, { "", "  Loading diff..." })
     vim.bo[pbuf].modifiable = false
+    local function on_done(out)
+      vim.schedule(function()
+        if my_seq ~= _git_diff_seq then return end
+        if not out or #out == 0 then out = { "  (No textual diff)" } end
+        _git_diff_cache[it.rel] = { lines = out, at = (vim.uv or vim.loop).now() }
+        set_plines(out)
+      end)
+    end
+    local function split_lines(txt)
+      local out = {}
+      if txt then
+        for ln in txt:gmatch("[^\n]*") do table.insert(out, ln) end
+        if out[#out] == "" then out[#out] = nil end
+      end
+      return out
+    end
+    vim.system({ "git", "-C", repo_root, "diff", "HEAD", "--", it.rel }, { text = true }, function(obj)
+      if obj.code == 0 and obj.stdout and obj.stdout ~= "" then
+        on_done(split_lines(obj.stdout))
+      else
+        vim.system({ "git", "-C", repo_root, "diff", "--cached", "--", it.rel }, { text = true }, function(obj2)
+          on_done(split_lines(obj2.code == 0 and obj2.stdout or nil))
+        end)
+      end
+    end)
   end
 
   local function render()
@@ -709,11 +760,12 @@ function M.open_project_search(initial_query)
   local seq = 0
   local row_map = {}
 
+  local _preview_cache = {}
   local function update_preview()
     if f.is_closed() or not vim.api.nvim_buf_is_valid(pbuf) then return end
     local it = results[selected]
     local ns = vim.api.nvim_create_namespace("MinimalSearchPreview")
-    if not it or vim.fn.filereadable(it.path) ~= 1 then
+    if not it or not (vim.uv or vim.loop).fs_stat(it.path) then
       vim.bo[pbuf].filetype = ""
       vim.bo[pbuf].modifiable = true
       vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, { "", "  Select a match to preview." })
@@ -721,8 +773,17 @@ function M.open_project_search(initial_query)
       vim.api.nvim_buf_clear_namespace(pbuf, ns, 0, -1)
       return
     end
-    local ok_r, lines = pcall(vim.fn.readfile, it.path, "", math.min(500, it.lnum + 40))
-    if not ok_r or type(lines) ~= "table" then lines = {} end
+    local _st = (vim.uv or vim.loop).fs_stat(it.path)
+    local _mkey = _st and _st.mtime and (_st.mtime.sec .. ":" .. _st.mtime.nsec) or "?"
+    local lines
+    local _centry = _preview_cache[it.path]
+    if _centry and _centry.mkey == _mkey and #_centry.lines >= math.min(500, it.lnum + 40) then
+      lines = _centry.lines
+    else
+      local ok_r, rlines = pcall(vim.fn.readfile, it.path, "", 500)
+      lines = (ok_r and type(rlines) == "table") and rlines or {}
+      _preview_cache[it.path] = { mkey = _mkey, lines = lines }
+    end
     local start_l = math.max(1, it.lnum - math.floor(total_h / 2) + 2)
     local end_l = math.min(#lines, start_l + total_h - 1)
     local slice = {}
@@ -880,7 +941,9 @@ function M.open_project_search(initial_query)
     end, 75)
   end
 
-  sb = _G.make_searchbar(initial_query or "", run_query)
+  sb = _G.make_searchbar(initial_query or "", function(_, cursor_only)
+    if cursor_only then render() else run_query() end
+  end)
   _G.bind_searchbar_keys(f.buf, sb)
 
   local function move(delta)
@@ -988,12 +1051,8 @@ end
 -- =============================================================================
 function M.open_font_family_picker()
   local ui_mod = require("minimal_ui")
-  -- Force-refresh the installed font list so newly installed fonts show up
-  if _G.FontEngine then
-    _G.FontEngine.cached_fonts = nil
-    local cache_path = vim.fn.stdpath("state") .. "/font_cache.json"
-    pcall(os.remove, cache_path)
-  end
+  -- Installed fonts come from FontEngine's in-memory/file cache (no forced
+  -- fc-list spawn + cache-file deletion on every open).
   local all_fonts = _G.FontEngine and _G.FontEngine.get_installed_fonts() or { "CaskaydiaCove Nerd Font" }
   local cfg = _G.FontEngine and _G.FontEngine.get_config() or { editor = { family = "CaskaydiaCove Nerd Font" } }
   local cur_fam = cfg.editor and cfg.editor.family or "CaskaydiaCove Nerd Font"
@@ -1158,22 +1217,29 @@ function M.open_font_family_picker()
     end
   end
 
+  local _preview_timer = (vim.uv or vim.loop).new_timer()
+  local _preview_pending_fam = nil
   local function apply_preview()
     local fam = filtered[selected]
     if not fam or fam == "" then return end
-    if _G.FontEngine then
-      pcall(function()
-        local c = _G.FontEngine.get_config()
-        local ed_cfg = c.editor or {}
+    _preview_pending_fam = fam
+    if _preview_timer then
+      pcall(_preview_timer.stop, _preview_timer)
+      pcall(_preview_timer.start, _preview_timer, 60, 0, vim.schedule_wrap(function()
+        local f2 = _preview_pending_fam
+        if not f2 or closed then return end
+        local ed_cfg = (prev_font and prev_font.editor) or {}
         local size = tostring(ed_cfg.size or "11.5")
-        local font_str = fam .. ":h" .. size
+        local font_str = f2 .. ":h" .. size
         if ed_cfg.bold or ed_cfg.weight == "bold" then
           font_str = font_str .. ":b"
-        elseif ed_cfg.weight and ed_cfg.weight ~= "regular" and ed_cfg.weight and ed_cfg.weight ~= "" then
+        elseif ed_cfg.weight and ed_cfg.weight ~= "regular" and ed_cfg.weight ~= "" then
           font_str = font_str .. ":" .. ed_cfg.weight
         end
-        vim.o.guifont = font_str
-      end)
+        if vim.o.guifont ~= font_str then
+          vim.o.guifont = font_str
+        end
+      end))
     end
   end
 
@@ -1198,9 +1264,11 @@ function M.open_font_family_picker()
     render()
   end
 
-  sb = _G.make_searchbar("", function()
-    refilter()
-    apply_preview()
+  sb = _G.make_searchbar("", function(_, cursor_only)
+    if not cursor_only then
+      refilter()
+      apply_preview()
+    end
     render()
   end)
   _G.bind_searchbar_keys(buf, sb)
@@ -1324,24 +1392,36 @@ _G.open_todo_panel = function()
 
   local TODO_PATTERNS = M.TODO_PATTERNS
 
+  local _todo_dirty = true
   local function scan()
     items = {}
-    local bufs = vim.api.nvim_list_bufs()
-    for _, b in ipairs(bufs) do
+    local uv_t = vim.uv or vim.loop
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
       if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
         local path = vim.api.nvim_buf_get_name(b)
-        if path ~= "" and vim.fn.filereadable(path) == 1 then
+        if path ~= "" and uv_t.fs_stat(path) then
           local lines = vim.api.nvim_buf_get_lines(b, 0, -1, false)
           for ln, line in ipairs(lines) do
             for _, tp in ipairs(TODO_PATTERNS) do
-              local s, e = vim.fn.matchstrpos(line, tp.pat)[2], vim.fn.matchstrpos(line, tp.pat)[3]
-              if s > 0 then
-                local col_text = line:sub(s, e)
-                local rest = vim.fn.strcharpart(line, e + 1, 60)
+              local init = 1
+              local found_s, found_e = nil, nil
+              while true do
+                local fs_, fe_ = line:find(tp.tag, init, true)
+                if not fs_ then break end
+                local before = fs_ > 1 and line:sub(fs_ - 1, fs_ - 1) or " "
+                local after = fe_ < #line and line:sub(fe_ + 1, fe_ + 1) or " "
+                if not before:match("[%w_]") and not after:match("[%w_]") then
+                  found_s, found_e = fs_, fe_
+                  break
+                end
+                init = fe_ + 1
+              end
+              if found_s then
+                local rest = line:sub(found_e + 1, found_e + 60)
                 table.insert(items, {
-                  buf = b, path = path, lnum = ln, col = s - 1,
+                  buf = b, path = path, lnum = ln, col = found_s - 1,
                   tag = tp.tag, hl = tp.hl,
-                  text = vim.fn.strcharpart(rest, 0, width - 40),
+                  text = rest:sub(1, width - 40),
                 })
                 break
               end
@@ -1351,14 +1431,14 @@ _G.open_todo_panel = function()
       end
     end
     table.sort(items, function(a, b)
-      if a.path ~= b.path then return a.path < b.path end
+      if a.path ~= 	b.path then return a.path < b.path end
       return a.lnum < b.lnum
     end)
+    _todo_dirty = false
   end
-
   local function render()
     if closed or not vim.api.nvim_buf_is_valid(buf) then return end
-    scan()
+    if _todo_dirty then scan() end
     if #items > 0 then
       selected = math.max(1, math.min(#items, selected))
       if selected < scroll_top then scroll_top = selected end
@@ -1438,7 +1518,27 @@ _G.open_todo_panel = function()
   vim.keymap.set(modes, "<Esc>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<C-c>", close_fn, { buffer = buf, nowait = true })
 
+  local _last_scan_sig = nil
+  local function _todo_sig()
+    local parts = {}
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
+        parts[#parts + 1] = b .. ":" .. vim.api.nvim_buf_get_changedtick(b)
+      end
+    end
+    return table.concat(parts, ",")
+  end
+  local _orig_render = render
+  render = function()
+    local sig = _todo_sig()
+    if sig ~= _last_scan_sig then
+      _last_scan_sig = sig
+      _todo_dirty = true
+    end
+    _orig_render()
+  end
   scan()
+  _last_scan_sig = _todo_sig()
   render()
 end
 

@@ -13,6 +13,16 @@ local find_editor_win = _G.find_editor_win
 --   col = 0  -> cursor before first char
 --   col = N  -> cursor after Nth char (0-indexed), before char at index N
 
+-- Byte-class tables: word-motion loops classify with string.byte instead of
+-- allocating 1-char substrings + running :match() per character.
+local _b_space = { [9] = true, [10] = true, [11] = true, [12] = true, [13] = true, [32] = true }
+local _b_word = { [95] = true }
+for _b = 48, 57 do _b_word[_b] = true end
+for _b = 65, 90 do _b_word[_b] = true end
+for _b = 97, 122 do _b_word[_b] = true end
+local function is_space_b(b) return b ~= nil and _b_space[b] == true end
+local function is_word_b(b) return b ~= nil and _b_word[b] == true end
+
 -- Move cursor to end of current/next word.
 -- Returns 0-indexed column AFTER the last char of the word (exclusive selection end).
 local function next_word_col(line, col)
@@ -20,25 +30,24 @@ local function next_word_col(line, col)
   local idx = col + 1  -- 1-indexed char at/after cursor
 
   -- Skip whitespace at/after cursor
-  while idx <= len and line:sub(idx, idx):match("%s") do
+  while idx <= len and is_space_b(string.byte(line, idx)) do
     idx = idx + 1
   end
   if idx > len then return nil end
 
-  local ch = line:sub(idx, idx)
-  if ch:match("[%w_]") then
+  if is_word_b(string.byte(line, idx)) then
     -- We're on a word: skip to end of word
-    while idx <= len and line:sub(idx, idx):match("[%w_]") do
+    while idx <= len and is_word_b(string.byte(line, idx)) do
       idx = idx + 1
     end
     return idx - 1  -- 0-indexed col after last word char
   else
     -- We're on a symbol: skip the symbol run
-    while idx <= len and not line:sub(idx, idx):match("[%w_]") and not line:sub(idx, idx):match("%s") do
+    while idx <= len and not is_word_b(string.byte(line, idx)) and not is_space_b(string.byte(line, idx)) do
       idx = idx + 1
     end
     -- Skip whitespace after symbol
-    while idx <= len and line:sub(idx, idx):match("%s") do
+    while idx <= len and is_space_b(string.byte(line, idx)) do
       idx = idx + 1
     end
     if idx > len then return nil end
@@ -63,29 +72,29 @@ local function prev_word_col(line, col)
   local idx = col  -- 1-indexed char just before cursor
 
   -- Skip whitespace backwards
-  while idx > 0 and line:sub(idx, idx):match("%s") do
+  while idx > 0 and is_space_b(string.byte(line, idx)) do
     idx = idx - 1
   end
   if idx <= 0 then return 0 end
 
-  if line:sub(idx, idx):match("[%w_]") then
+  if is_word_b(string.byte(line, idx)) then
     -- We're on a word: skip to start of word
-    while idx > 0 and line:sub(idx, idx):match("[%w_]") do
+    while idx > 0 and is_word_b(string.byte(line, idx)) do
       idx = idx - 1
     end
     return idx  -- 0-indexed col before first word char
   else
     -- We're on a symbol: skip the symbol run backwards
-    while idx > 0 and not line:sub(idx, idx):match("[%w_]") and not line:sub(idx, idx):match("%s") do
+    while idx > 0 and not is_word_b(string.byte(line, idx)) and not is_space_b(string.byte(line, idx)) do
       idx = idx - 1
     end
     -- Skip whitespace backwards
-    while idx > 0 and line:sub(idx, idx):match("%s") do
+    while idx > 0 and is_space_b(string.byte(line, idx)) do
       idx = idx - 1
     end
     if idx <= 0 then return 0 end
     -- Skip word chars backwards to find start of previous word
-    while idx > 0 and line:sub(idx, idx):match("[%w_]") do
+    while idx > 0 and is_word_b(string.byte(line, idx)) do
       idx = idx - 1
     end
     return idx  -- 0-indexed col before first word char
@@ -94,14 +103,14 @@ end
 
 local function has_nonspace_after(line, col)
   for i = col + 1, #line do
-    if not line:sub(i, i):match("%s") then return true end
+    if not is_space_b(string.byte(line, i)) then return true end
   end
   return false
 end
 
 local function last_nonspace_col(line)
   for i = #line, 1, -1 do
-    if not line:sub(i, i):match("%s") then return i - 1 end
+    if not is_space_b(string.byte(line, i)) then return i - 1 end
   end
   return 0
 end
@@ -147,10 +156,10 @@ _G.select_word_right = function()
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
   local line = vim.api.nvim_get_current_line()
   local idx = col + 1
-  while idx <= #line and line:sub(idx, idx):match("%s") do idx = idx + 1 end
+  while idx <= #line and is_space_b(string.byte(line, idx)) do idx = idx + 1 end
   if idx > #line then return end
-  if line:sub(idx, idx):match("[%w_]") then
-    while idx <= #line and line:sub(idx, idx):match("[%w_]") do idx = idx + 1 end
+  if is_word_b(string.byte(line, idx)) then
+    while idx <= #line and is_word_b(string.byte(line, idx)) do idx = idx + 1 end
   else
     idx = idx + 1
   end
@@ -171,25 +180,25 @@ _G.select_word_left = function()
   local idx = col  -- 1-indexed char just before cursor
 
   -- Skip whitespace backwards
-  while idx > 0 and line:sub(idx, idx):match("%s") do idx = idx - 1 end
+  while idx > 0 and is_space_b(string.byte(line, idx)) do idx = idx - 1 end
   if idx <= 0 then return end
 
   -- idx is at last non-whitespace char before cursor
-  if line:sub(idx, idx):match("[%w_]") then
+  if is_word_b(string.byte(line, idx)) then
     -- Skip word chars backwards to find word start
-    while idx > 0 and line:sub(idx, idx):match("[%w_]") do idx = idx - 1 end
+    while idx > 0 and is_word_b(string.byte(line, idx)) do idx = idx - 1 end
     -- idx is 0-indexed col before first word char
     vim.api.nvim_win_set_cursor(0, { row, idx })
   else
     -- On a symbol: skip symbol run backwards
-    while idx > 0 and not line:sub(idx, idx):match("[%w_]") and not line:sub(idx, idx):match("%s") do idx = idx - 1 end
+    while idx > 0 and not is_word_b(string.byte(line, idx)) and not is_space_b(string.byte(line, idx)) do idx = idx - 1 end
     -- Skip whitespace backwards
-    while idx > 0 and line:sub(idx, idx):match("%s") do idx = idx - 1 end
+    while idx > 0 and is_space_b(string.byte(line, idx)) do idx = idx - 1 end
     if idx <= 0 then
       vim.api.nvim_win_set_cursor(0, { row, 0 })
     else
       -- Skip word chars backwards
-      while idx > 0 and line:sub(idx, idx):match("[%w_]") do idx = idx - 1 end
+      while idx > 0 and is_word_b(string.byte(line, idx)) do idx = idx - 1 end
       vim.api.nvim_win_set_cursor(0, { row, idx })
     end
   end
@@ -542,7 +551,8 @@ local function ensure_multicursor()
     })
   end
 end
-vim.schedule(ensure_multicursor)
+-- Deliberately NOT scheduled at boot: every entry point (<C-d>, <C-S-l>, Alt+Click)
+-- calls ensure_multicursor() first, so the plugin + its ~85 maps load on first use.
 
 local function clear_multicursor_state(target_buf)
   local was_active = (vim.g.minimal_mc_active == true)
@@ -656,8 +666,8 @@ local function find_word_bounds_at_cursor()
   if #line == 0 then return nil end
 
   local idx = col0 + 1
-  if idx > #line or not line:sub(idx, idx):match("[%w_]") then
-    if col0 >= 1 and line:sub(col0, col0):match("[%w_]") then
+  if idx > #line or not is_word_b(string.byte(line, idx)) then
+    if col0 >= 1 and is_word_b(string.byte(line, col0)) then
       idx = col0
     else
       return nil
@@ -968,41 +978,64 @@ _G.save_file = function(opts)
       vim.fn.winrestview(view)
     end)
   end
-  if p.formatOnSave ~= false then
+  local function do_write()
+    if not vim.api.nvim_buf_is_valid(bufnr) then return end
+    local ok_write, err = pcall(function()
+      vim.api.nvim_buf_call(bufnr, function()
+        vim.cmd("silent! write!")
+      end)
+    end)
+    if ok_write then
+      pcall(function()
+        vim.bo[bufnr].modified = false
+      end)
+      local fname = vim.fn.fnamemodify(name, ":t")
+      vim.notify("Saved " .. fname, vim.log.levels.INFO)
+      -- Refresh nvim-tree off the save critical path (scheduled, only if visible)
+      if package.loaded["nvim-tree"] then
+        vim.schedule(function()
+          local ok_t, t_api = pcall(require, "nvim-tree.api")
+          if ok_t and t_api.tree and pcall(t_api.tree.is_visible) and t_api.tree.is_visible() then
+            pcall(t_api.tree.reload)
+          end
+        end)
+      end
+    else
+      vim.notify("Save failed: " .. tostring(err), vim.log.levels.ERROR)
+    end
+    pcall(vim.cmd, "startinsert")
+  end
+
+  -- Async pipeline: organize imports + format run without blocking RPCs;
+  -- the actual write happens in on_done. just_formatted stops BufWritePre
+  -- from re-running the same work during that write.
+  if p.formatOnSave ~= false and _G.format_buffer then
     vim.b[bufnr].just_formatted = true
-    pcall(_G.format_buffer, {
+    local called = false
+    local ok_fb = pcall(_G.format_buffer, {
       bufnr = bufnr,
       silent = true,
       timeout_ms = 1500,
+      async = true,
       skip_auto_imports = (p.autoImportsOnSave == false),
+      on_done = function()
+        if not called then called = true do_write() end
+      end,
     })
+    if not ok_fb then do_write() end
   elseif p.autoImportsOnSave ~= false and _G.organize_lsp_imports then
-    pcall(_G.organize_lsp_imports, bufnr)
-  end
-
-  local ok, err = pcall(function()
-    vim.api.nvim_buf_call(bufnr, function()
-      vim.cmd("silent! write!")
-    end)
-  end)
-
-  if ok then
-    pcall(function()
-      vim.bo[bufnr].modified = false
-    end)
-    local fname = vim.fn.fnamemodify(name, ":t")
-    vim.notify("Saved " .. fname, vim.log.levels.INFO)
-    -- Notify nvim-tree of file write
-    if package.loaded["nvim-tree"] then
-      local ok_t, t_api = pcall(require, "nvim-tree.api")
-      if ok_t and t_api.tree and pcall(t_api.tree.is_visible) and t_api.tree.is_visible() then
-        pcall(t_api.tree.reload)
-      end
-    end
+    vim.b[bufnr].just_formatted = true
+    local called = false
+    local ok_org = pcall(_G.organize_lsp_imports, bufnr, {
+      async = true,
+      on_done = function()
+        if not called then called = true do_write() end
+      end,
+    })
+    if not ok_org then do_write() end
   else
-    vim.notify("Save failed: " .. tostring(err), vim.log.levels.ERROR)
+    do_write()
   end
-
   pcall(vim.cmd, "startinsert")
 end
 
@@ -1023,6 +1056,7 @@ vim.api.nvim_create_autocmd("BufWritePre", {
             bufnr = args.buf,
             silent = true,
             timeout_ms = 1500,
+            sync = true,
             skip_auto_imports = (p.autoImportsOnSave == false),
           })
         elseif p.autoImportsOnSave ~= false and _G.organize_lsp_imports then
@@ -2653,62 +2687,25 @@ vim.defer_fn(function()
   map({ "i", "n", "v", "s" }, "<Insert>", "<cmd>startinsert<cr>", { desc = "Prevent Replace Mode" })
   map({ "i", "n", "v", "s" }, "<S-Insert>", '<cmd>startinsert<cr><C-r><C-o>+', { desc = "Paste from Clipboard" })
 
-  -- 3. Block unassigned F1-F60 function keys (preserves F2 Rename & F11 Zen Mode automatically)
-  for i = 1, 60 do
+  -- 3. Block unassigned F-keys (F1-F12 hardware range, plus F13-F24 some
+  -- keyboards emit). Anything already mapped (F2 rename, F11 zen) is kept.
+  for i = 1, 24 do
     block_if_unmapped(all_edit_modes, "<F" .. i .. ">")
-    if i <= 12 then
-      block_if_unmapped(all_edit_modes, "<S-F" .. i .. ">")
-      block_if_unmapped(all_edit_modes, "<C-F" .. i .. ">")
-      block_if_unmapped(all_edit_modes, "<M-F" .. i .. ">")
-      block_if_unmapped(all_edit_modes, "<C-S-F" .. i .. ">")
-      block_if_unmapped(all_edit_modes, "<M-S-F" .. i .. ">")
-    end
+  end
+  for i = 1, 12 do
+    block_if_unmapped(all_edit_modes, "<S-F" .. i .. ">")
+    block_if_unmapped(all_edit_modes, "<C-F" .. i .. ">")
+    block_if_unmapped(all_edit_modes, "<M-F" .. i .. ">")
+    block_if_unmapped(all_edit_modes, "<C-S-F" .. i .. ">")
   end
 
-  -- 4. Block ALL unassigned Ctrl+Shift, Alt, Alt+Shift, Ctrl+Alt, and Super letter/digit combinations
-  for c = 97, 122 do -- a-z
-    local ch = string.char(c)
-    local up = ch:upper()
-    block_if_unmapped(all_edit_modes, "<C-S-" .. ch .. ">")
-    block_if_unmapped(all_edit_modes, "<C-S-" .. up .. ">")
-    block_if_unmapped(all_edit_modes, "<M-" .. ch .. ">")
-    block_if_unmapped(all_edit_modes, "<M-" .. up .. ">")
-    block_if_unmapped(all_edit_modes, "<M-S-" .. ch .. ">")
-    block_if_unmapped(all_edit_modes, "<M-S-" .. up .. ">")
-    block_if_unmapped(all_edit_modes, "<C-M-" .. ch .. ">")
-    block_if_unmapped(all_edit_modes, "<C-M-" .. up .. ">")
-    block_if_unmapped(all_edit_modes, "<C-M-S-" .. ch .. ">")
-    block_if_unmapped(all_edit_modes, "<C-M-S-" .. up .. ">")
-    block_if_unmapped(all_edit_modes, "<D-" .. ch .. ">")
-    block_if_unmapped(all_edit_modes, "<D-" .. up .. ">")
-  end
-  for d = 0, 9 do
-    local ds = tostring(d)
-    block_if_unmapped(all_edit_modes, "<C-" .. ds .. ">")
-    block_if_unmapped(all_edit_modes, "<C-S-" .. ds .. ">")
-    block_if_unmapped(all_edit_modes, "<M-" .. ds .. ">")
-    block_if_unmapped(all_edit_modes, "<M-S-" .. ds .. ">")
-    block_if_unmapped(all_edit_modes, "<C-M-" .. ds .. ">")
-    block_if_unmapped(all_edit_modes, "<D-" .. ds .. ">")
-  end
-
-  -- Block unassigned modifier + punctuation/symbol combinations
-  local mod_symbols = {
-    "!", "@", "#", "$", "%", "^", "&", "*", "(", ")",
-    "-", "_", "=", "+", "[", "]", "{", "}", ";", ":",
-    "'", '"', ",", "<", ".", ">", "/", "?", "\\", "|",
-    "`", "~", "<Space>",
-  }
-  for _, sym in ipairs(mod_symbols) do
-    block_if_unmapped(all_edit_modes, "<M-" .. sym .. ">")
-    block_if_unmapped(all_edit_modes, "<M-S-" .. sym .. ">")
-    if sym ~= "[" and sym ~= "<Space>" then
-      block_if_unmapped(all_edit_modes, "<C-" .. sym .. ">")
-    end
-    block_if_unmapped(all_edit_modes, "<C-S-" .. sym .. ">")
-    block_if_unmapped(all_edit_modes, "<C-M-" .. sym .. ">")
-    block_if_unmapped(all_edit_modes, "<D-" .. sym .. ">")
-  end
+  -- 4. NOTE: the exhaustive modifier+letter/digit/symbol <nop> matrix
+  -- (~2,000 global maps) was removed. It bloated Neovim's keymap table,
+  -- slowed nvim-cmp's InsertEnter map scan, and cluttered the keybinding
+  -- editor, while only guarding against exotic stray chords. Unmapped
+  -- modified keys now fall through to Neovim defaults (no-op in normal
+  -- mode); the genuinely harmful Insert-mode cases (<C-r>, <C-@>, <C-Space>)
+  -- remain blocked above.
 
   -- 5. Standardize 15.6" Laptop Numpad keys (Both NumLock ON and NumLock OFF)
   local numpad_keys = {

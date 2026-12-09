@@ -87,6 +87,11 @@ vim.defer_fn(function()
 
     ibl.setup({
       enabled = _G.minimal_prefs.indent_guides ~= false,
+      debounce = 150,
+      viewport_buffer = {
+        min = 20,
+        max = 120,
+      },
       indent = {
         highlight = rainbow_hl,
         char = "│",
@@ -100,6 +105,7 @@ vim.defer_fn(function()
         enabled = true,
         show_start = false,
         show_end = false,
+        injected_languages = false,
       },
       exclude = {
         filetypes = { "minimal_home", "help" },
@@ -194,12 +200,21 @@ end
 vim.api.nvim_create_autocmd({"BufReadPost", "BufNewFile"}, {
   group = vim.api.nvim_create_augroup('MinimalLazyGitsigns', { clear = true }),
   callback = function(args)
+    if _G._gitsigns_loaded then return end
     local function attach_gs()
+      if _G._gitsigns_loaded then return end
       if not args.buf or not vim.api.nvim_buf_is_valid(args.buf) then return end
       local name = vim.api.nvim_buf_get_name(args.buf)
       if name == '' then return end
       local dir = vim.fn.fnamemodify(name, ':h')
-      if vim.fn.finddir('.git', dir .. ';') ~= '' or vim.fn.findfile('.git', dir .. ';') ~= '' then
+      local cached = _G._minimal_git_dir_cache and _G._minimal_git_dir_cache[dir]
+      if cached == nil then
+        cached = (vim.fn.finddir('.git', dir .. ';') ~= '' or vim.fn.findfile('.git', dir .. ';') ~= '')
+        _G._minimal_git_dir_cache = _G._minimal_git_dir_cache or {}
+        if #_G._minimal_git_dir_cache > 128 then _G._minimal_git_dir_cache = {} end
+        _G._minimal_git_dir_cache[dir] = cached
+      end
+      if cached then
         pcall(_G.ensure_gitsigns)
       end
     end
@@ -460,6 +475,9 @@ end
 -- 15. Code Editor Sidebar & Tabline (deferred 1ms after first frame so startup completes in ~27ms)
 -- Uses Minimal's bespoke Signature Icon Theme (config/lua/minimal_icons.lua)
 _G.reapply_all_icon_colors = function()
+  local _now = (vim.uv or vim.loop).now()
+  if _G._minimal_icon_reapply_at and (_now - _G._minimal_icon_reapply_at) < 50 then return end
+  _G._minimal_icon_reapply_at = _now
   local ok_icons, minimal_icons = pcall(require, "minimal_icons")
   local ok_dev, dev = pcall(require, "nvim-web-devicons")
   if ok_dev then
@@ -468,11 +486,8 @@ _G.reapply_all_icon_colors = function()
       pcall(dev.set_default_icon, "", minimal_icons.palette.starlight, 75)
     end
   end
-  for name, _ in pairs(vim.api.nvim_get_hl(0, {})) do
-    if name:match("^BufferLineMinimalIcon") or name:match("^BufferLineDevIcon") then
-      pcall(vim.api.nvim_set_hl, 0, name, {})
-    end
-  end
+  -- (Previously dumped every highlight group via nvim_get_hl(0, {}) just to
+  -- clear BufferLine icon groups; reset_icon_hl_cache below does this properly.)
   local ok_bl, bl_h = pcall(require, "bufferline.highlights")
   if ok_bl then
     pcall(bl_h.reset_icon_hl_cache)
@@ -742,10 +757,9 @@ _G.sync_buffers_with_disk = function()
             local stat = uv.fs_stat(bname)
             if stat then
               vim.b[b].was_on_disk = true
-              -- Reload unmodified buffers automatically when changed externally (e.g. from integrated terminal)
-              if not vim.bo[b].modified then
-                pcall(vim.cmd, "silent! checktime " .. b)
-              end
+              -- Reloads are handled by minimal_core's checktime autocmds
+              -- (FocusGained/BufEnter/CursorHold); this sync only detects
+              -- deletions, so no per-buffer checktime here.
             else
               -- File was deleted from disk
               if vim.b[b].was_on_disk then
@@ -1146,9 +1160,16 @@ _G.ensure_ui_chrome = function()
   end)
 
   -- Refresh sidebar tree and notify LSP when a new file is created
+  local _filecreated_reload_pending = false
   api.events.subscribe(api.events.Event.FileCreated, function(data)
     if data and data.fname then
-      pcall(api.tree.reload)
+      if not _filecreated_reload_pending then
+        _filecreated_reload_pending = true
+        vim.schedule(function()
+          _filecreated_reload_pending = false
+          pcall(api.tree.reload)
+        end)
+      end
       if _G.notify_lsp_watched_file then
         _G.notify_lsp_watched_file(data.fname, 1)
       end
@@ -1574,26 +1595,71 @@ if ok_bufferline then
     }
   end
 
-  -- Git header probe without a shell: list-form runs git directly instead of
-  -- spawning cmd/PowerShell (~450 ms per spawn on Windows), and the result is
-  -- cached per directory since this runs on every buffer/focus change.
+  -- Git header probe without blocking the UI thread: async vim.system + TTL cache.
   local git_header_cache = {}
-  local git_cache_ttl = (vim.fn.has("win32") == 1) and 10 or 0
-  local function git_header_info(cwd)
+  local git_probe_inflight = {}
+  local git_cache_ttl = (vim.fn.has("win32") == 1) and 10 or 5
+  local last_sidebar_header_text = nil
+  local last_sidebar_is_git = nil
+
+  local function apply_sidebar_header_ui(header_text, is_git)
+    if header_text ~= last_sidebar_header_text then
+      last_sidebar_header_text = header_text
+      _G.setup_bufferline_with_header(header_text)
+    end
+    if is_git ~= last_sidebar_is_git then
+      last_sidebar_is_git = is_git
+      local fg = is_git and ((vim.o.background == "light") and "#2f7d4f" or "#7ee787") or ((vim.o.background == "light") and "#2c313c" or "#ffffff")
+      pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = fg, bold = true })
+    end
+  end
+
+  local function format_sidebar_header(cwd, git_info)
+    local name = vim.fn.fnamemodify(cwd, ":t")
+    if name == "" or name == "/" then name = cwd end
+    local branch = ""
+    if git_info and git_info.is_git and git_info.branch and git_info.branch ~= "" then
+      branch = "   " .. vim.trim(git_info.branch)
+    end
+    local sw = (_G.sidebar_width or 24) - 4
+    local total = vim.fn.strdisplaywidth(name) + vim.fn.strdisplaywidth(branch)
+    local pad = math.max(1, sw - total)
+    return name .. string.rep(" ", pad) .. branch
+  end
+
+  local function git_header_info(cwd, on_async_ready)
     if not cwd or cwd == "" or vim.fn.isdirectory(cwd) ~= 1 then
       return { is_git = false, branch = "", t = os.time() }
     end
     local hit = git_header_cache[cwd]
-    if hit and git_cache_ttl > 0 and (os.time() - (hit.t or 0)) < git_cache_ttl then return hit end
-    local info = { is_git = false, branch = "", t = os.time() }
-    local ok, out = pcall(vim.fn.systemlist, { "git", "-C", cwd, "rev-parse", "--is-inside-work-tree" })
-    if ok and out and out[1] and vim.trim(out[1]) == "true" then
-      info.is_git = true
-      local ok_b, br = pcall(vim.fn.systemlist, { "git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD" })
-      if ok_b and br and br[1] then info.branch = vim.trim(br[1]) end
+    local now = os.time()
+    if hit and (now - (hit.t or 0)) < git_cache_ttl then
+      return hit
     end
-    -- Linux keeps probing on every refresh (TTL 0); Windows reuses the result
-    -- because spawning a process there is an order of magnitude slower.
+    if vim.system and on_async_ready then
+      if not git_probe_inflight[cwd] then
+        git_probe_inflight[cwd] = true
+        vim.system({ "git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD" }, { text = true }, function(res)
+          git_probe_inflight[cwd] = nil
+          local info = {
+            is_git = (res.code == 0),
+            branch = (res.code == 0 and res.stdout) and vim.trim(res.stdout) or "",
+            t = os.time(),
+          }
+          git_header_cache[cwd] = info
+          vim.schedule(function()
+            on_async_ready(info)
+          end)
+        end)
+      end
+      return hit or { is_git = false, branch = "", t = 0 }
+    end
+    local info = { is_git = false, branch = "", t = now }
+    local ok_b, br = pcall(vim.fn.systemlist, { "git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD" })
+    if ok_b and vim.v.shell_error == 0 and br and br[1] then
+      info.is_git = true
+      info.branch = vim.trim(br[1])
+    end
     git_header_cache[cwd] = info
     return info
   end
@@ -1601,23 +1667,7 @@ if ok_bufferline then
 
   _G.sidebar_header_text = function()
     local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
-    local name = vim.fn.fnamemodify(cwd, ":t")
-    if name == "" or name == "/" then name = cwd end
-
-    local branch = ""
-    local git_info = git_header_info(cwd)
-    local is_git = git_info.is_git
-    if is_git then
-      local ok, result = true, git_info.branch
-      if ok and result and result ~= "" then
-        branch = "   " .. vim.trim(result)
-      end
-    end
-
-    local sw = (_G.sidebar_width or 24) - 4
-    local total = vim.fn.strdisplaywidth(name) + vim.fn.strdisplaywidth(branch)
-    local pad = math.max(1, sw - total)
-    return name .. string.rep(" ", pad) .. branch
+    return format_sidebar_header(cwd, git_header_info(cwd))
   end
 
   _G.setup_bufferline_with_header = function(header_text)
@@ -1695,45 +1745,37 @@ if ok_bufferline then
           delay = 200,
           reveal = { "close" },
         },
-        custom_filter = function(buf_number)
-          local bt = vim.bo[buf_number].buftype
-          local ft = vim.bo[buf_number].filetype
-          local is_home = vim.b[buf_number].is_homescreen or (ft == "minimal_home")
-          if bt == "terminal" or ft == "NvimTree" or is_home then
-            return false
-          end
-          return true
-        end,
       },
       highlights = get_bufferline_theme_highlights,
     })
   end
 
   _G.refresh_sidebar_header = function()
-    _G.setup_bufferline_with_header(_G.sidebar_header_text())
-    -- Git-colored header when inside a repo (cached, shell-free)
     local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
-    local is_git = git_header_info(cwd).is_git
-    local fg = is_git and ((vim.o.background == "light") and "#2f7d4f" or "#7ee787") or ((vim.o.background == "light") and "#2c313c" or "#ffffff")
-    pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = fg, bold = true })
+    local git_info = git_header_info(cwd, function(async_info)
+      local cur_cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
+      if cur_cwd == cwd then
+        apply_sidebar_header_ui(format_sidebar_header(cwd, async_info), async_info.is_git)
+      end
+    end)
+    apply_sidebar_header_ui(format_sidebar_header(cwd, git_info), git_info.is_git)
   end
 
-  _G.setup_bufferline_with_header(_G.sidebar_header_text())
+  last_sidebar_header_text = _G.sidebar_header_text()
+  _G.setup_bufferline_with_header(last_sidebar_header_text)
 
   -- Refresh sidebar header (cwd basename + git branch) on directory/focus changes
-  local header_refresh_timer = nil
+  local header_refresh_timer = (vim.uv or vim.loop).new_timer()
+  local header_refresh_cb = vim.schedule_wrap(function() _G.refresh_sidebar_header() end)
   vim.api.nvim_create_autocmd({ "DirChanged", "VimEnter", "BufEnter", "FocusGained" }, {
     callback = function(args)
       if args and args.event == "DirChanged" and _G.invalidate_git_header_cache then
         _G.invalidate_git_header_cache()
       end
       if header_refresh_timer then
-        pcall(function() header_refresh_timer:stop(); header_refresh_timer:close() end)
+        pcall(header_refresh_timer.stop, header_refresh_timer)
+        pcall(header_refresh_timer.start, header_refresh_timer, 300, 0, header_refresh_cb)
       end
-      header_refresh_timer = vim.defer_fn(function()
-        _G.refresh_sidebar_header()
-        header_refresh_timer = nil
-      end, 300)
     end,
   })
 
@@ -1758,11 +1800,15 @@ if ok_bufferline then
     vim.api.nvim_set_hl(0, "WinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
     vim.api.nvim_set_hl(0, "VertSplit", { fg = sep_fg, bg = "NONE", bold = false })
     vim.api.nvim_set_hl(0, "NvimTreeWinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
-    vim.api.nvim_set_hl(0, "sidebar_header", { fg = sidebar_header_fg, bold = true })
+    vim.api.nvim_set_hl(0, "sidebar_header", { fg = is_light and "#2c313c" or "#ffffff", bold = true })
   end
 
   vim.api.nvim_create_autocmd({ "ColorScheme", "VimEnter" }, {
     callback = function()
+      local _started = _G._minimal_theme_apply_started_at
+      if _G._minimal_theme_applying and _started and ((vim.uv or vim.loop).now() - _started) < 2000 then
+        return
+      end
       vim.schedule(function()
         if _G.apply_bufferline_theme_highlights then
           _G.apply_bufferline_theme_highlights()
@@ -1803,16 +1849,6 @@ vim.api.nvim_create_autocmd({ "FocusGained", "TermLeave", "TermClose" }, {
     end
   end,
 })
-vim.api.nvim_create_autocmd("BufEnter", {
-  callback = function()
-    vim.schedule(function()
-      if not vim.g.minimal_is_quitting and _G.sync_buffers_with_disk then
-        _G.sync_buffers_with_disk()
-      end
-    end)
-  end,
-})
-
 -- Continuous background sync timer (3s interval, non-blocking check of open buffers only)
 local disk_sync_timer = (vim.uv or vim.loop).new_timer()
 if disk_sync_timer then
@@ -2010,9 +2046,12 @@ local function save_session()
   local active_path = nil
   local active_cursor = { 1, 0 }
 
+  local uv_ss = vim.uv or vim.loop
   for _, b in ipairs(bufs) do
     local name = vim.api.nvim_buf_get_name(b)
-    if name ~= "" and vim.fn.filereadable(name) == 1 and not seen[name] then
+    local on_disk = vim.b[b].was_on_disk
+    if on_disk == nil then on_disk = uv_ss.fs_stat(name) ~= nil end
+    if name ~= "" and on_disk and not seen[name] then
       seen[name] = true
       table.insert(file_paths, name)
       if b == current_buf then
@@ -2077,10 +2116,13 @@ local function save_session()
     has_workspace = has_workspace,
   }
 
+  local encoded = vim.fn.json_encode(session_data)
+  if _G._minimal_last_session_encoded == encoded then return end
+  _G._minimal_last_session_encoded = encoded
   pcall(vim.fn.mkdir, vim.fn.fnamemodify(session_file, ":p:h"), "p")
   local f = io.open(session_file, "w")
   if f then
-    f:write(vim.fn.json_encode(session_data))
+    f:write(encoded)
     f:close()
   end
 end
@@ -2282,23 +2324,17 @@ local function restore_session()
 end
 
 -- Track active file and persist session safely (debounced to keep tab switches instant)
-local session_save_timer = nil
+local session_save_timer = (vim.uv or vim.loop).new_timer()
+local session_save_cb = vim.schedule_wrap(function()
+  if not is_quitting and session_restored then
+    save_session()
+  end
+end)
 local function schedule_save_session()
   if session_save_timer then
-    pcall(function()
-      session_save_timer:stop()
-      if not session_save_timer:is_closing() then
-        session_save_timer:close()
-      end
-    end)
-    session_save_timer = nil
+    pcall(session_save_timer.stop, session_save_timer)
+    pcall(session_save_timer.start, session_save_timer, 150, 0, session_save_cb)
   end
-  session_save_timer = vim.defer_fn(function()
-    session_save_timer = nil
-    if not is_quitting and session_restored then
-      save_session()
-    end
-  end, 150)
 end
 
 vim.api.nvim_create_autocmd({ "BufEnter", "BufWritePost", "FocusLost" }, {
@@ -2342,31 +2378,23 @@ vim.api.nvim_create_autocmd("VimLeavePre", {
   end,
 })
 
--- Single unified debounced autosave timer while typing (honors autoSave == "afterDelay" & autoSaveDelayMs)
-local autosave_timer = nil
+-- Single persistent debounced autosave timer (reused across keystrokes to avoid uv handle churn)
+local autosave_timer = (vim.uv or vim.loop).new_timer()
+local autosave_cb = vim.schedule_wrap(function()
+  if _G.minimal_autosave_enabled ~= false and (_G.minimal_prefs and _G.minimal_prefs.autoSave ~= "off") then
+    autosave_all_modified()
+  end
+end)
 vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
   callback = function()
-    if vim.g.minimal_mc_active then return end
+    if vim.g.minimal_mc_active or not autosave_timer then return end
     local p = _G.minimal_prefs or {}
     if _G.minimal_autosave_enabled == false or p.autoSave == "off" or p.autoSave == "onFocusChange" then
       return
     end
-    if autosave_timer then
-      pcall(function()
-        autosave_timer:stop()
-        if not autosave_timer:is_closing() then
-          autosave_timer:close()
-        end
-      end)
-      autosave_timer = nil
-    end
     local delay_ms = math.max(300, math.min(30000, tonumber(p.autoSaveDelayMs) or 1500))
-    autosave_timer = vim.defer_fn(function()
-      autosave_timer = nil
-      if _G.minimal_autosave_enabled ~= false and (_G.minimal_prefs and _G.minimal_prefs.autoSave ~= "off") then
-        autosave_all_modified()
-      end
-    end, delay_ms)
+    pcall(autosave_timer.stop, autosave_timer)
+    pcall(autosave_timer.start, autosave_timer, delay_ms, 0, autosave_cb)
   end,
 })
 
@@ -2420,7 +2448,9 @@ local function record_recent_file(bufnr)
   local ft = vim.bo[bufnr].filetype
   if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or vim.b[bufnr].is_picker then return end
   local path = vim.api.nvim_buf_get_name(bufnr)
-  if path == "" or vim.fn.filereadable(path) ~= 1 then return end
+  if path == "" then return end
+  if _G.recent_files_mru[1] == path then return end
+  if not (vim.uv or vim.loop).fs_stat(path) then return end
 
   for i = #_G.recent_files_mru, 1, -1 do
     if _G.recent_files_mru[i] == path then

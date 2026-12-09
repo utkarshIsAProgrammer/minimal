@@ -487,15 +487,13 @@ end
 
 local toast_win = nil
 local toast_buf = nil
-local toast_timer = nil
+local toast_timer = (vim.uv or vim.loop).new_timer()
+local toast_ns = vim.api.nvim_create_namespace("MinimalToast")
+local toast_close_cb = nil
 
 local function close_toast()
   if toast_timer then
-    pcall(function()
-      toast_timer:stop()
-      if not toast_timer:is_closing() then toast_timer:close() end
-    end)
-    toast_timer = nil
+    pcall(toast_timer.stop, toast_timer)
   end
   if toast_win and vim.api.nvim_win_is_valid(toast_win) then
     pcall(vim.api.nvim_win_close, toast_win, true)
@@ -558,9 +556,8 @@ function M.notify(msg, level, _opts)
     pcall(vim.api.nvim_buf_set_lines, toast_buf, 0, -1, false, { display })
     vim.bo[toast_buf].modifiable = false
 
-    local ns = vim.api.nvim_create_namespace("MinimalToast")
-    vim.api.nvim_buf_clear_namespace(toast_buf, ns, 0, -1)
-    pcall(vim.api.nvim_buf_add_highlight, toast_buf, ns, icon_hl, 0, 1, 1 + #icon)
+    vim.api.nvim_buf_clear_namespace(toast_buf, toast_ns, 0, -1)
+    pcall(vim.api.nvim_buf_add_highlight, toast_buf, toast_ns, icon_hl, 0, 1, 1 + #icon)
 
     local win_cfg = {
       relative = "editor",
@@ -589,21 +586,18 @@ function M.notify(msg, level, _opts)
     end
 
     if toast_timer then
-      pcall(function()
-        toast_timer:stop()
-        if not toast_timer:is_closing() then toast_timer:close() end
-      end)
-      toast_timer = nil
-    end
-    local timer = vim.uv.new_timer()
-    if timer then
-      toast_timer = timer
-      timer:start(timeout_ms, 0, vim.schedule_wrap(close_toast))
+      if not toast_close_cb then
+        toast_close_cb = vim.schedule_wrap(close_toast)
+      end
+      pcall(toast_timer.stop, toast_timer)
+      pcall(toast_timer.start, toast_timer, timeout_ms, 0, toast_close_cb)
     end
   end)
 end
 
 function M.install_vim_ui()
+  if vim.g._minimal_vim_ui_installed then return end
+  vim.g._minimal_vim_ui_installed = true
   -- Intercept error messages to filter the noisy URL-search E486.
   local orig_err_writeln = vim.api.nvim_err_writeln
   vim.api.nvim_err_writeln = function(msg)

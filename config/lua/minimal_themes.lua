@@ -48,6 +48,53 @@ end
 
 ThemeEngine.palette_cache = ThemeEngine.palette_cache or {}
 
+-- TODO/FIXME marker state lives at module scope so clear_todos() can delete
+-- matches created by previous apply_theme() calls (a function-local table
+-- leaked 12 matchadds per window on every switch).
+local _todo_pats = {
+  { hl = "TodoTodo",   pat = "\\<TODO\\>",   fg = "#61afef", bg = "#1e3a5a" },
+  { hl = "TodoFixme",  pat = "\\<FIXME\\>",  fg = "#e06c75", bg = "#3a1e23" },
+  { hl = "TodoHack",   pat = "\\<HACK\\>",   fg = "#d19a66", bg = "#3a2c1e" },
+  { hl = "TodoXxx",    pat = "\\<XXX\\>",    fg = "#c678dd", bg = "#2e1e3a" },
+  { hl = "TodoBug",    pat = "\\<BUG\\>",    fg = "#c678dd", bg = "#3a1e23" },
+  { hl = "TodoNote",   pat = "\\<NOTE\\>",   fg = "#56b6c2", bg = "#1e3a3a" },
+  { hl = "TodoImportant", pat = "\\<IMPORTANT\\>", fg = "#e5c07b", bg = "#3a321e" },
+  { hl = "TodoReadme", pat = "\\<README\\>", fg = "#98c379", bg = "#1e3a2e" },
+  { hl = "TodoOptimize", pat = "\\<OPTIMIZE\\>", fg = "#c678dd", bg = "#2e1e3a" },
+  { hl = "TodoReview", pat = "\\<REVIEW\\>", fg = "#61afef", bg = "#1e2e3a" },
+  { hl = "TodoSecurity", pat = "\\<SECURITY\\>", fg = "#e06c75", bg = "#3a1e23" },
+  { hl = "TodoWarn",   pat = "\\<WARN\\>",   fg = "#d19a66", bg = "#3a2c1e" },
+}
+local _todo_win_ids = {}
+function ThemeEngine.clear_todos()
+  for win, ids in pairs(_todo_win_ids) do
+    if vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_call(win, function()
+        for _, id in ipairs(ids) do pcall(vim.matchdelete, id) end
+      end)
+    end
+  end
+  _todo_win_ids = {}
+end
+function ThemeEngine.apply_todos()
+  ThemeEngine.clear_todos()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(win) then
+      local buf = vim.api.nvim_win_get_buf(win)
+      if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == "" then
+        local ids = {}
+        vim.api.nvim_win_call(win, function()
+          for _, tp in ipairs(_todo_pats) do
+            local mid = vim.fn.matchadd(tp.hl, tp.pat)
+            table.insert(ids, mid)
+          end
+        end)
+        _todo_win_ids[win] = ids
+      end
+    end
+  end
+end
+
 function ThemeEngine.get_palette_colors(t)
   if not t then return {} end
   local cached = ThemeEngine.palette_cache[t.id]
@@ -246,7 +293,15 @@ local function apply_theme_picker_highlights()
   vim.api.nvim_set_hl(0, "ThemeItemSel", { bg = sel_bg })
 end
 
-function ThemeEngine.apply_theme(theme_id)
+function ThemeEngine.apply_theme(theme_id, opts)
+  opts = opts or {}
+  if not opts.force and ThemeEngine._last_applied == theme_id
+    and ThemeEngine._last_applied_bg == vim.o.background
+    and vim.g.colors_name == theme_id then
+    return
+  end
+  _G._minimal_theme_applying = true
+  _G._minimal_theme_apply_started_at = (vim.uv or vim.loop).now()
   local want_bg = ThemeEngine.is_light_theme(theme_id) and "light" or "dark"
   if vim.o.background ~= want_bg then
     vim.o.background = want_bg
@@ -360,59 +415,22 @@ function ThemeEngine.apply_theme(theme_id)
     _G.apply_neovide_instant_settings()
   end
 
-  -- Force a full UI repaint so no stale (dark) highlights linger after switching.
-  pcall(vim.cmd, "redraw!")
-  pcall(vim.cmd, "redrawstatus!")
-  pcall(vim.cmd, "redrawtabline")
+  if not opts.skip_redraw then
+    -- Force a full UI repaint so no stale (dark) highlights linger after switching.
+    pcall(vim.cmd, "redraw!")
+    pcall(vim.cmd, "redrawstatus!")
+    pcall(vim.cmd, "redrawtabline")
+  end
 
   -- Re-apply TODO/FIXME/HACK editor highlights (capitalized only) so they survive theme switches
-  local todo_pats = {
-    { hl = "TodoTodo",   pat = "\\<TODO\\>",   fg = "#61afef", bg = "#1e3a5a" },
-    { hl = "TodoFixme",  pat = "\\<FIXME\\>",  fg = "#e06c75", bg = "#3a1e23" },
-    { hl = "TodoHack",   pat = "\\<HACK\\>",   fg = "#d19a66", bg = "#3a2c1e" },
-    { hl = "TodoXxx",    pat = "\\<XXX\\>",    fg = "#c678dd", bg = "#2e1e3a" },
-    { hl = "TodoBug",    pat = "\\<BUG\\>",    fg = "#c678dd", bg = "#3a1e23" },
-    { hl = "TodoNote",   pat = "\\<NOTE\\>",   fg = "#56b6c2", bg = "#1e3a3a" },
-    { hl = "TodoImportant", pat = "\\<IMPORTANT\\>", fg = "#e5c07b", bg = "#3a321e" },
-    { hl = "TodoReadme", pat = "\\<README\\>", fg = "#98c379", bg = "#1e3a2e" },
-    { hl = "TodoOptimize", pat = "\\<OPTIMIZE\\>", fg = "#c678dd", bg = "#2e1e3a" },
-    { hl = "TodoReview", pat = "\\<REVIEW\\>", fg = "#61afef", bg = "#1e2e3a" },
-    { hl = "TodoSecurity", pat = "\\<SECURITY\\>", fg = "#e06c75", bg = "#3a1e23" },
-    { hl = "TodoWarn",   pat = "\\<WARN\\>",   fg = "#d19a66", bg = "#3a2c1e" },
-  }
-  for _, tp in ipairs(todo_pats) do
+  for _, tp in ipairs(_todo_pats) do
     pcall(vim.api.nvim_set_hl, 0, tp.hl, { fg = tp.fg, bg = tp.bg, bold = true })
   end
-  local _todo_win_ids = {}
-  local function clear_todos()
-    for win, ids in pairs(_todo_win_ids) do
-      if vim.api.nvim_win_is_valid(win) then
-        vim.api.nvim_win_call(win, function()
-          for _, id in ipairs(ids) do pcall(vim.matchdelete, id) end
-        end)
-      end
-    end
-    _todo_win_ids = {}
-  end
-  local function apply_todos()
-    clear_todos()
-    for _, win in ipairs(vim.api.nvim_list_wins()) do
-      if vim.api.nvim_win_is_valid(win) then
-        local buf = vim.api.nvim_win_get_buf(win)
-        if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == "" then
-          local ids = {}
-          vim.api.nvim_win_call(win, function()
-            for _, tp in ipairs(todo_pats) do
-              local mid = vim.fn.matchadd(tp.hl, tp.pat)
-              table.insert(ids, mid)
-            end
-          end)
-          _todo_win_ids[win] = ids
-        end
-      end
-    end
-  end
-  apply_todos()
+  ThemeEngine.apply_todos()
+  ThemeEngine._last_applied = theme_id
+  ThemeEngine._last_applied_bg = vim.o.background
+  _G._minimal_theme_applied_at = (vim.uv or vim.loop).now()
+  _G._minimal_theme_applying = false
 end
 
 _G.open_theme_picker = function()
@@ -808,7 +826,22 @@ function FontEngine.get_installed_fonts()
   return FontEngine.refresh_installed_fonts()
 end
 
+local _font_cfg_cache = nil
+local _font_cfg_mtime = nil
+local function font_cfg_mtime_key()
+  local uv = vim.uv or vim.loop
+  local a = uv.fs_stat(FontEngine.config_file)
+  local b = uv.fs_stat(FontEngine.legacy_file)
+  local ka = a and a.mtime and (a.mtime.sec .. ":" .. a.mtime.nsec) or "none"
+  local kb = b and b.mtime and (b.mtime.sec .. ":" .. b.mtime.nsec) or "none"
+  return ka .. "|" .. kb
+end
+
 function FontEngine.get_config()
+  local mkey = font_cfg_mtime_key()
+  if _font_cfg_cache and _font_cfg_mtime == mkey then
+    return vim.deepcopy(_font_cfg_cache)
+  end
   local legacy_name = "CaskaydiaCove Nerd Font"
   if vim.fn.filereadable(FontEngine.legacy_file) == 1 then
     local l = vim.fn.readfile(FontEngine.legacy_file)
@@ -886,6 +919,8 @@ function FontEngine.get_config()
   cfg.bold = cfg.editor.bold
   cfg.line_space = cfg.editor.line_space
 
+  _font_cfg_cache = vim.deepcopy(cfg)
+  _font_cfg_mtime = mkey
   return cfg
 end
 
@@ -918,6 +953,8 @@ function FontEngine.save_config(cfg)
   }
   local encoded = vim.fn.json_encode(out)
   vim.fn.writefile({ encoded }, FontEngine.config_file)
+  _font_cfg_cache = nil
+  _font_cfg_mtime = nil
   pcall(vim.fn.writefile, { ed.family }, FontEngine.legacy_file)
 end
 
@@ -952,7 +989,8 @@ function FontEngine.sanitize_family(fam)
   return fam
 end
 
-function FontEngine.apply_config(cfg)
+function FontEngine.apply_config(cfg, opts)
+  opts = opts or {}
   if not cfg then return end
   local ed = cfg.editor or cfg
   if ed and ed.family and ed.family ~= "" then
@@ -980,10 +1018,15 @@ function FontEngine.apply_config(cfg)
     elseif ed.weight and ed.weight ~= "regular" and ed.weight ~= "" then
       font_str = font_str .. ":" .. ed.weight
     end
-    pcall(function()
-      vim.o.guifont = font_str
-    end)
-    pcall(vim.cmd, "redraw")
+    if FontEngine._last_font_str ~= font_str then
+      FontEngine._last_font_str = font_str
+      pcall(function()
+        vim.o.guifont = font_str
+      end)
+      if not opts.skip_redraw then
+        pcall(vim.cmd, "redraw")
+      end
+    end
     if vim.g.neovide then
       pcall(function()
         vim.g.neovide_line_space = tonumber(ed.line_space) or 0
