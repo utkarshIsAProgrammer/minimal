@@ -2980,8 +2980,6 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_cursor_vfx_mode = ""
     vim.g.neovide_cursor_animate_in_insert_mode = false
     vim.g.neovide_cursor_animate_command_line = false
-    vim.g.neovide_scroll_animation_length = 0
-    vim.g.neovide_scroll_animation_far_lines = 0
     vim.g.neovide_position_animation_length = 0
     vim.g.neovide_hide_mouse_when_typing = false
   else
@@ -3008,16 +3006,32 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_cursor_smooth_blink = true
 
     if strength == "instant" then
-      vim.g.neovide_scroll_animation_length = 0
-      vim.g.neovide_scroll_animation_far_lines = 0
       vim.g.neovide_position_animation_length = 0
     else
       local s_subtle = (strength == "subtle")
-      vim.g.neovide_scroll_animation_length = s_subtle and 0.055 or 0.085
-      vim.g.neovide_scroll_animation_far_lines = s_subtle and 30 or (is_win and 30 or 120)
       vim.g.neovide_position_animation_length = is_win and 0 or (s_subtle and 0.04 or 0.06)
     end
     vim.g.neovide_hide_mouse_when_typing = false
+  end
+
+  -- Scroll animation is input decoupling, not cosmetic motion: with length 0
+  -- every wheel tick forces a full nvim redraw before the next tick is even
+  -- read, so touchpad floods queue up hundreds of ms behind (heavy, laggy
+  -- scrolling). Keep a short glide at every strength; only Reduced Motion /
+  -- Smooth Motion off may zero it. far_lines huge at instant so flings
+  -- always take the animated (decoupled) path instead of far-jump redraws.
+  if p.reducedMotion == true or p.smoothMotion == false then
+    vim.g.neovide_scroll_animation_length = 0
+    vim.g.neovide_scroll_animation_far_lines = 0
+  elseif strength == "instant" then
+    vim.g.neovide_scroll_animation_length = 0.045
+    vim.g.neovide_scroll_animation_far_lines = 100000
+  elseif strength == "subtle" then
+    vim.g.neovide_scroll_animation_length = 0.055
+    vim.g.neovide_scroll_animation_far_lines = 30
+  else
+    vim.g.neovide_scroll_animation_length = 0.085
+    vim.g.neovide_scroll_animation_far_lines = is_win and 30 or 120
   end
 end
 

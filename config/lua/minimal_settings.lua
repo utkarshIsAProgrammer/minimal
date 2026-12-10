@@ -1238,7 +1238,7 @@ local function build_schema()
       options = {
         { value = "subtle", label = "Subtle", desc = "Short, crisp cursor and scroll animations." },
         { value = "flowing", label = "Flowing", desc = "Smooth, fluid cursor glide and viewport easing." },
-        { value = "instant", label = "Instant", desc = "Disables motion smoothing for zero animation delay." },
+        { value = "instant", label = "Instant", desc = "Instant cursor motion; viewport keeps a short scroll glide so wheel input never queues behind redraws. Reduced Motion disables all animation." },
       },
       pref_key = "smoothMotionStrength",
     }),

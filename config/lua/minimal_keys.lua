@@ -2253,16 +2253,18 @@ _G.mc_mouse_add_cursor = function()
     return
   end
   pcall(vim.api.nvim_set_current_win, mp.winid)
-  if mp.line > 0 then
-    local col = math.max(0, (mp.column or 1) - 1)
-    pcall(vim.api.nvim_win_set_cursor, mp.winid, { mp.line, col })
-  end
-  -- Toggle cursor at this position using multiple-cursors
+  -- Toggle cursor at this position using multiple-cursors. The plugin reads
+  -- getmousepos() itself and adds a VIRTUAL cursor there; the main cursor
+  -- must stay put (VS Code semantics), so do not pre-place it here.
   local ok, mcp = pcall(require, "multiple-cursors")
   if ok then
     pcall(vim.cmd, "MultipleCursorsMouseAddDelete")
   else
     -- Fallback: just place cursor
+    if mp.line > 0 then
+      local col = math.max(0, (mp.column or 1) - 1)
+      pcall(vim.api.nvim_win_set_cursor, mp.winid, { mp.line, col })
+    end
     vim.cmd("startinsert")
   end
 end
