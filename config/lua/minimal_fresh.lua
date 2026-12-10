@@ -38,11 +38,30 @@ local function restore_editor_focus(ed)
   end
 end
 
-local function open_file_in_editor(path, lnum, col0)
+-- Current pane if it is a real editor window, else the first editor window.
+-- Split-aware targeting: with >1 split, file opens/splits must act on the
+-- pane the user is in, not always the first pane (find_editor_win).
+local function preferred_editor_win()
+  local cur = vim.api.nvim_get_current_win()
+  if cur and vim.api.nvim_win_is_valid(cur) and vim.api.nvim_win_get_config(cur).relative == "" then
+    local b = vim.api.nvim_win_get_buf(cur)
+    if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
+      local ft = vim.bo[b].filetype
+      if ft ~= "NvimTree" and ft ~= "minimal_home" and not vim.b[b].is_homescreen and not vim.b[b].is_picker then
+        return cur
+      end
+    end
+  end
+  return _G.find_editor_win and _G.find_editor_win() or nil
+end
+
+local function open_file_in_editor(path, lnum, col0, target_win)
   if not path or path == "" then return end
   local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
   local ed = nil
-  if p.reuseWindow ~= false then
+  if target_win and vim.api.nvim_win_is_valid(target_win) and vim.api.nvim_win_get_config(target_win).relative == "" then
+    ed = target_win
+  elseif p.reuseWindow ~= false then
     for _, w in ipairs(vim.api.nvim_list_wins()) do
       if vim.api.nvim_win_is_valid(w) then
         local cfg = vim.api.nvim_win_get_config(w)
@@ -60,7 +79,7 @@ local function open_file_in_editor(path, lnum, col0)
     end
   end
   if not ed then
-    ed = _G.find_editor_win and _G.find_editor_win() or nil
+    ed = preferred_editor_win()
   end
   if not ed or not vim.api.nvim_win_is_valid(ed) then
     pcall(vim.cmd, "rightbelow vsplit")
@@ -532,7 +551,7 @@ end
 -- 4. Split Panes, Case Conversion, Sort & Trim, Block Selection, Git Hunks
 -- =============================================================================
 function M.split_editor(vertical)
-  local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+  local ed = preferred_editor_win() or vim.api.nvim_get_current_win()
   if ed and vim.api.nvim_win_is_valid(ed) then
     vim.api.nvim_set_current_win(ed)
   end
@@ -1351,7 +1370,7 @@ local function resolve_exact_path_matches(raw, ok_icons, devicons)
 end
 
 function M.open_palette(initial_text, opts)
-  local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+  local ed = preferred_editor_win() or vim.api.nvim_get_current_win()
   local ed_buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed) or vim.api.nvim_get_current_buf()
   local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local prefix = initial_text or ""
@@ -1544,13 +1563,13 @@ function M.open_palette(initial_text, opts)
     close_palette()
     if not target then return end
     if target.mode == "file" and target.path then
-      open_file_in_editor(target.path)
+      open_file_in_editor(target.path, nil, nil, ed)
     elseif target.mode == "create_file" and target.path then
       local pdir = vim.fn.fnamemodify(target.path, ":h")
       if pdir and pdir ~= "" and vim.fn.isdirectory(pdir) == 0 then
         pcall(vim.fn.mkdir, pdir, "p")
       end
-      open_file_in_editor(target.path)
+      open_file_in_editor(target.path, nil, nil, ed)
     elseif target.mode == "dir" and target.path then
       if _G.open_workspace_folder then
         vim.schedule(function() _G.open_workspace_folder(target.path) end)

@@ -392,7 +392,9 @@ local function mc_visual_replace_char(ch)
   local ok_del, del_mod = pcall(require, "multiple-cursors.visual_mode.delete_yank_change_put")
   if ok_del and del_mod.c then
     del_mod.c()
-    vim.api.nvim_feedkeys(ch, "ni", false)
+    -- nvim_input (not feedkeys "ni"): feedkeys in insert-marked mode wedges
+    -- the plugin's insert mirroring; typed input replicates to all cursors.
+    vim.api.nvim_input(ch)
   end
 end
 
@@ -472,6 +474,27 @@ local function mc_set_fast_ui(active, buf)
   end
 end
 
+-- Force-reset wedged plugin state after a failed deinit: a throw inside
+-- deinit (bad post_hook, E31 key delete, invalid buf_enter id) leaves
+-- `initialised=true` forever, so init() becomes a no-op and multicursor
+-- never re-arms. Reset the shared upvalues directly.
+local function mc_force_reset()
+  local ok_mc, mc_mod = pcall(require, "multiple-cursors")
+  if not ok_mc or not mc_mod.deinit then return end
+  for i = 1, 32 do
+    local name, val = debug.getupvalue(mc_mod.deinit, i)
+    if not name then break end
+    if name == "buf_enter_autocmd_id" then
+      if type(val) == "number" then pcall(vim.api.nvim_del_autocmd, val) end
+      debug.setupvalue(mc_mod.deinit, i, nil)
+    elseif name == "initialised" then
+      debug.setupvalue(mc_mod.deinit, i, false)
+    elseif name == "bufnr" then
+      debug.setupvalue(mc_mod.deinit, i, nil)
+    end
+  end
+end
+
 local function ensure_multicursor()
   if mc_configured then return end
   mc_configured = true
@@ -513,8 +536,8 @@ local function ensure_multicursor()
       { { "x", "s" }, "<BS>", function() require("multiple-cursors.visual_mode.delete_yank_change_put").c() end, "nowrap" },
       { { "x", "s" }, "<Del>", function() require("multiple-cursors.visual_mode.delete_yank_change_put").c() end, "nowrap" },
       { { "x", "s" }, "<C-v>", mc_visual_paste, "nowrap" },
-      { "i", { "<C-BS>", "<C-BackSpace>" }, function() delete_word_backward() end },
-      { "i", { "<C-Del>", "<C-Delete>" }, function() delete_word_forward() end },
+      { "i", "<C-BS>", function() delete_word_backward() end },
+      { "i", "<C-Del>", function() delete_word_forward() end },
     }
     -- Allow direct typing over multi-cursor visual selections (VS Code behavior)
     local replace_chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-+=*/\\|!@#$%^&;:,." .. "?"
@@ -536,7 +559,7 @@ local function ensure_multicursor()
         vim.g.minimal_mc_active = false
         vim.opt.selection = "exclusive"
         set_autopairs_enabled(true)
-        mc_set_fast_ui(false, args.buf)
+        mc_set_fast_ui(false, vim.api.nvim_get_current_buf())
       end,
       custom_key_maps = mc_custom_maps,
     })
@@ -546,6 +569,32 @@ local function ensure_multicursor()
     end
   end
 end
+-- Watchdog: never let a wedged plugin deinit abort buffer switches. Runs
+-- before the plugin's own BufLeave handler (registered at boot, plugin's at
+-- first init). On deinit failure, strip the plugin autocmd group so its
+-- handler cannot throw again, and force local cleanup; editor stays usable
+-- (multi-cursor needs a restart to re-init in that degraded path).
+if _G.safe_autocmd then
+  _G.safe_autocmd("BufLeave", {
+    callback = function(args)
+      if not package.loaded["multiple-cursors"] then return end
+      local ok_mc, mc_mod = pcall(require, "multiple-cursors")
+      if not ok_mc or not mc_mod.deinit then
+        vim.g.minimal_mc_active = false
+        return
+      end
+      local ok = pcall(mc_mod.deinit, false)
+      if not ok then
+        pcall(vim.api.nvim_clear_autocmds, { group = "MultipleCursors" })
+        mc_force_reset()
+        pcall(function() require("multiple-cursors.virtual_cursors").clear() end)
+        vim.g.minimal_mc_active = false
+        pcall(mc_set_fast_ui, false, args.buf)
+      end
+    end,
+  })
+end
+
 -- Deliberately NOT scheduled at boot: every entry point (<C-d>, <C-S-l>, Alt+Click)
 -- calls ensure_multicursor() first, so the plugin + its ~85 maps load on first use.
 
@@ -553,7 +602,11 @@ local function clear_multicursor_state(target_buf)
   local was_active = (vim.g.minimal_mc_active == true)
   local ok_m, mc_mod = pcall(require, "multiple-cursors")
   if ok_m and mc_mod.deinit then
-    pcall(mc_mod.deinit, true)
+    local ok_deinit = pcall(mc_mod.deinit, true)
+    if not ok_deinit then
+      pcall(vim.api.nvim_clear_autocmds, { group = "MultipleCursors" })
+      mc_force_reset()
+    end
   end
   local ok_vc, vc = pcall(require, "multiple-cursors.virtual_cursors")
   if ok_vc and vc.clear then
@@ -681,6 +734,11 @@ local function find_word_bounds_at_cursor()
 end
 
 _G._mc_select_word_v = function(row, s_col, e_col, then_all)
+  -- Initialise the plugin (maps/autocmds) BEFORE the manual visual select:
+  -- the old bypass left it uninitialised, so typing/copy degraded until the
+  -- second <C-d> happened to init it via the plugin path.
+  local ok_init, mc_mod = pcall(require, "multiple-cursors")
+  if ok_init and mc_mod.init then pcall(mc_mod.init) end
   vim.g.minimal_mc_active = true
   vim.opt.selection = "inclusive"
   vim.fn.cursor({ row, s_col, 0, s_col })
@@ -826,11 +884,60 @@ map({ "i", "n", "v", "s" }, "<C-{>", function() _G.fold_action("zc") end, { desc
 map({ "i", "n", "v", "s" }, "<C-S-]>", function() _G.fold_action("zo") end, { desc = "Fold: open block under cursor" })
 map({ "i", "n", "v", "s" }, "<C-}>", function() _G.fold_action("zo") end, { desc = "Fold: open block under cursor" })
 
+-- Multi-cursor aware copy/cut helpers: collect every selection (main visual
+-- area + each virtual cursor's visual area), or every cursor line when no
+-- selection is active, in main-first order.
+local function mc_collect_ranges()
+  local ok_common, common = pcall(require, "multiple-cursors.common")
+  local ok_vc, vc_mod = pcall(require, "multiple-cursors.virtual_cursors")
+  if not (ok_common and ok_vc) then return nil end
+  local ranges = {}
+  local mode = vim.fn.mode()
+  if mode == "v" or mode == "V" or mode == "\22" or mode == "s" or mode == "S" then
+    local l1, c1, l2, c2 = common.get_normalised_visual_area()
+    ranges[#ranges + 1] = { l1, c1, l2, c2 }
+    vc_mod.visit_all(function(vc)
+      if vc.visual_start_lnum and vc.visual_start_lnum > 0 then
+        local a_l, a_c, b_l, b_c = vc.visual_start_lnum, vc.visual_start_col, vc.lnum, vc.col
+        if a_l > b_l or (a_l == b_l and a_c > b_c) then a_l, a_c, b_l, b_c = b_l, b_c, a_l, a_c end
+        ranges[#ranges + 1] = { a_l, a_c, b_l, b_c }
+      end
+    end)
+  else
+    local function add_line(lnum)
+      if lnum and lnum >= 1 then
+        ranges[#ranges + 1] = { lnum, 1, lnum, common.get_length_of_line(lnum) }
+      end
+    end
+    add_line(vim.fn.line("."))
+    vc_mod.visit_all(function(vc) add_line(vc.lnum) end)
+  end
+  if #ranges == 0 then return nil end
+  return ranges
+end
+
+local function mc_ranges_to_clipboard(ranges)
+  local buf = vim.api.nvim_get_current_buf()
+  local parts = {}
+  for _, r in ipairs(ranges) do
+    local ok_t, txt = pcall(vim.api.nvim_buf_get_text, buf, r[1] - 1, r[2] - 1, r[3] - 1, r[4], {})
+    if ok_t then parts[#parts + 1] = table.concat(txt, "\n") end
+  end
+  if #parts == 0 then return false end
+  local joined = table.concat(parts, "\n")
+  vim.fn.setreg("+", joined, "v")
+  return true, joined
+end
+
 -- Ctrl+C and Ctrl+X Line/Selection Behavior
 local function copy_action()
   local buf = vim.api.nvim_get_current_buf()
   local ft = vim.bo[buf].filetype
   if ft == "NvimTree" or ft == "minimal_home" or vim.b[buf].is_picker then return end
+  if vim.g.minimal_mc_active then
+    local ranges = mc_collect_ranges()
+    if ranges and mc_ranges_to_clipboard(ranges) then return end
+  end
   local mode = vim.fn.mode()
   if mode == "s" or mode == "v" or mode == "V" or mode == "\22" then
     if mode == "s" then
@@ -852,6 +959,35 @@ local function cut_action()
   if not _G.is_editable_buffer(buf) then
     copy_action()
     return
+  end
+  if vim.g.minimal_mc_active then
+    local ranges = mc_collect_ranges()
+    local ok_reg, joined = false, nil
+    if ranges then ok_reg, joined = mc_ranges_to_clipboard(ranges) end
+    if ok_reg then
+      local m = vim.fn.mode()
+      if m == "v" or m == "V" or m == "\22" or m == "s" or m == "S" then
+        local ok_d, dmod = pcall(require, "multiple-cursors.visual_mode.delete_yank_change_put")
+        if ok_d and dmod.d then
+          dmod.d()
+          -- Plugin d() yanks the main selection into "+" via queued keys,
+          -- overwriting the joined register; restore it once typeahead drains.
+          if joined then
+            vim.schedule(function() pcall(vim.fn.setreg, "+", joined, "v") end)
+          end
+        end
+      else
+        local seen, lnums = {}, {}
+        for _, r in ipairs(ranges) do
+          if not seen[r[1]] then seen[r[1]] = true; lnums[#lnums + 1] = r[1] end
+        end
+        table.sort(lnums, function(a, b) return a > b end)
+        for _, ln in ipairs(lnums) do
+          pcall(vim.api.nvim_buf_set_lines, buf, ln - 1, ln, false, {})
+        end
+      end
+      return
+    end
   end
   local mode = vim.fn.mode()
   if mode == "s" or mode == "v" or mode == "V" or mode == "\22" then
@@ -1867,6 +2003,13 @@ map({ "i", "n", "v", "s" }, "<C-k><C-\\>", function()
   if f and f.split_editor then f.split_editor(false) end
 end, { desc = "Split Editor Down" })
 
+-- Split resize (Leader+R + Arrow; mouse drag on the separator also works)
+map({ "n", "v", "s" }, "<leader>r<Right>", function() pcall(vim.cmd, "vertical resize +2") end, { desc = "Split: Widen" })
+map({ "n", "v", "s" }, "<leader>r<Left>", function() pcall(vim.cmd, "vertical resize -2") end, { desc = "Split: Narrow" })
+map({ "n", "v", "s" }, "<leader>r<Down>", function() pcall(vim.cmd, "resize +2") end, { desc = "Split: Taller" })
+map({ "n", "v", "s" }, "<leader>r<Up>", function() pcall(vim.cmd, "resize -2") end, { desc = "Split: Shorter" })
+map({ "n", "v", "s" }, "<leader>r=", function() pcall(vim.cmd, "wincmd =") end, { desc = "Split: Equalize Sizes" })
+
 -- User Commands for Fresh Features & Toggles
 vim.api.nvim_create_user_command("QuickOpen", function() _G.open_file_finder("") end, {})
 vim.api.nvim_create_user_command("OpenPath", function(opts)
@@ -2242,6 +2385,12 @@ end, { desc = "Skip Match and Jump to Next" })
 -- Uses the multiple-cursors plugin API directly for reliability.
 _G.mc_mouse_add_cursor = function()
   ensure_multicursor()
+  local m = vim.fn.mode()
+  if m == "s" or m == "S" or m == "\19" then
+    local seq = vim.api.nvim_replace_termcodes("<C-g><Cmd>lua _G.mc_mouse_add_cursor()<CR>", true, false, true)
+    vim.api.nvim_feedkeys(seq, "ni", false)
+    return
+  end
   local mp = vim.fn.getmousepos()
   if not mp or mp.winid <= 0 or not vim.api.nvim_win_is_valid(mp.winid) then return end
   local target_buf = vim.api.nvim_win_get_buf(mp.winid)
