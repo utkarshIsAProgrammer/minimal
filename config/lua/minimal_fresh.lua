@@ -559,6 +559,61 @@ function M.split_editor(vertical)
   restore_editor_focus(vim.api.nvim_get_current_win())
 end
 
+local function editor_wins_list()
+  local wins = {}
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_config(w).relative == "" then
+      local b = vim.api.nvim_win_get_buf(w)
+      if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
+        local ft = vim.bo[b].filetype
+        if ft ~= "NvimTree" and ft ~= "minimal_home" and not vim.b[b].is_homescreen and not vim.b[b].is_picker then
+          wins[#wins + 1] = w
+        end
+      end
+    end
+  end
+  return wins
+end
+
+function M.other_editor_win()
+  local cur = vim.api.nvim_get_current_win()
+  for _, w in ipairs(editor_wins_list()) do
+    if w ~= cur then return w end
+  end
+  return nil
+end
+
+-- Ctrl+K Ctrl+O: quick-open a file into the OTHER split (new split if none)
+function M.open_file_other_split()
+  local other = M.other_editor_win()
+  if not other then
+    M.split_editor(true)
+    if _G.open_file_finder then _G.open_file_finder("") end
+    return
+  end
+  if _G.open_file_finder then _G.open_file_finder("", { target_win = other }) end
+end
+
+-- Ctrl+K Ctrl+W: move the current editor's buffer to the other split
+function M.move_editor_other_split()
+  local cur = vim.api.nvim_get_current_win()
+  if not cur or not vim.api.nvim_win_is_valid(cur) then return end
+  local buf = vim.api.nvim_win_get_buf(cur)
+  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then return end
+  local other = M.other_editor_win()
+  if not other then
+    M.split_editor(true)
+    return
+  end
+  local alt = vim.fn.bufnr("#")
+  if not alt or alt == buf or not vim.api.nvim_buf_is_valid(alt) or vim.bo[alt].buftype ~= "" then
+    alt = vim.api.nvim_create_buf(false, true)
+  end
+  vim.api.nvim_win_set_buf(other, buf)
+  vim.api.nvim_win_set_buf(cur, alt)
+  restore_editor_focus(other)
+end
+
 function M.switch_window(dir)
   pcall(vim.cmd, "wincmd " .. dir)
   local cur_win = vim.api.nvim_get_current_win()
@@ -1371,6 +1426,9 @@ end
 
 function M.open_palette(initial_text, opts)
   local ed = preferred_editor_win() or vim.api.nvim_get_current_win()
+  if opts and opts.target_win and vim.api.nvim_win_is_valid(opts.target_win) then
+    ed = opts.target_win
+  end
   local ed_buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed) or vim.api.nvim_get_current_buf()
   local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local prefix = initial_text or ""
@@ -1423,6 +1481,7 @@ function M.open_palette(initial_text, opts)
   local max_list_h = math.max(1, height - 2)
   local ok_icons, devicons = pcall(require, "nvim-web-devicons")
   local sb
+  local render -- forward-declared: filter_items' async callbacks call render()
 
   local function filter_items()
     local raw = sb.get_text()
@@ -1516,7 +1575,7 @@ function M.open_palette(initial_text, opts)
     selected_idx = 1
   end
 
-  local function render()
+  function render()
     if not vim.api.nvim_buf_is_valid(buf) then return end
     local search_line = sb.get_display_line(" ❯ ", "Exact path (/..., D:\\..., ~/...), Files, >Cmd, @Sym, :Line")
     local lines = { search_line, "" }

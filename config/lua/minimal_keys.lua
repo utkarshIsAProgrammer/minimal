@@ -2002,6 +2002,14 @@ map({ "i", "n", "v", "s" }, "<C-k><C-\\>", function()
   local f = _G.fresh()
   if f and f.split_editor then f.split_editor(false) end
 end, { desc = "Split Editor Down" })
+map({ "i", "n", "v", "s" }, "<C-k><C-o>", function()
+  local f = _G.fresh()
+  if f and f.open_file_other_split then f.open_file_other_split() end
+end, { desc = "Open File in Other Split" })
+map({ "n", "v", "s" }, "<C-k><C-w>", function()
+  local f = _G.fresh()
+  if f and f.move_editor_other_split then f.move_editor_other_split() end
+end, { desc = "Move Editor to Other Split" })
 
 -- Split resize (Leader+R + Arrow; mouse drag on the separator also works)
 map({ "n", "v", "s" }, "<leader>r<Right>", function() pcall(vim.cmd, "vertical resize +2") end, { desc = "Split: Widen" })
@@ -2401,20 +2409,50 @@ _G.mc_mouse_add_cursor = function()
     pcall(vim.api.nvim_set_current_win, mp.winid)
     return
   end
-  pcall(vim.api.nvim_set_current_win, mp.winid)
-  -- Toggle cursor at this position using multiple-cursors. The plugin reads
-  -- getmousepos() itself and adds a VIRTUAL cursor there; the main cursor
-  -- must stay put (VS Code semantics), so do not pre-place it here.
-  local ok, mcp = pcall(require, "multiple-cursors")
-  if ok then
-    pcall(vim.cmd, "MultipleCursorsMouseAddDelete")
-  else
-    -- Fallback: just place cursor
+  -- Mirror the <C-M-Up>/<C-M-Down> (AddUp/AddDown) path: operate purely
+  -- through the plugin on the click buffer — main cursor, mode and focus
+  -- stay put. Two guards the arrow path gets for free:
+  -- 1) mc active in a DIFFERENT buffer: deinit cleanly first, else the
+  --    click coords land in the old buffer's virtual list (garbage typing).
+  -- 2) visual/select mode: collapse selection sync (normal! bypasses the
+  --    plugin escape -> deinit), select already routed here via <C-g>.
+  local ok_mc, mc_mod = pcall(require, "multiple-cursors")
+  if not ok_mc then
     if mp.line > 0 then
       local col = math.max(0, (mp.column or 1) - 1)
       pcall(vim.api.nvim_win_set_cursor, mp.winid, { mp.line, col })
     end
     vim.cmd("startinsert")
+    return
+  end
+  local mc_bufnr, mc_inited = nil, false
+  for i = 1, 32 do
+    local n, v = debug.getupvalue(mc_mod.deinit, i)
+    if not n then break end
+    if n == "bufnr" then mc_bufnr = v end
+    if n == "initialised" then mc_inited = (v == true) end
+  end
+  if mc_inited and mc_bufnr and mc_bufnr ~= target_buf then
+    local ok_d = pcall(mc_mod.deinit, true)
+    if not ok_d then mc_force_reset() end
+  end
+  if vim.api.nvim_get_current_win() ~= mp.winid then
+    pcall(vim.api.nvim_set_current_win, mp.winid)
+  end
+  local m2 = vim.fn.mode()
+  if m2 == "v" or m2 == "V" or m2 == "\22" then
+    pcall(vim.cmd, "normal! \27")
+  end
+  -- Clamp click column to line end (+1 = after last char, insert-style).
+  if mp.line and mp.line >= 1 then
+    local buf_line = vim.api.nvim_buf_get_lines(target_buf, mp.line - 1, mp.line, false)[1] or ""
+    if mp.column and mp.column > #buf_line + 1 then mp.column = #buf_line + 1 end
+  end
+  local ok_call = pcall(mc_mod.mouse_add_delete_cursor)
+  if not ok_call then
+    pcall(mc_mod.deinit, true)
+    mc_force_reset()
+    pcall(mc_mod.mouse_add_delete_cursor)
   end
 end
 
