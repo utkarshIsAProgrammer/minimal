@@ -389,12 +389,18 @@ _G._minimal_fallback_autopairs_setup = _fallback_autopairs_setup
 _G._fallback_autopairs_setup = _fallback_autopairs_setup
 
 local function mc_visual_replace_char(ch)
+  if _G._mc_delete_ranges_rebuild and _G._mc_delete_ranges_rebuild() then
+    -- Scheduled: the rebuild queued "i" and the plugin re-feeds its own
+    -- "i" behind it; an immediate nvim_input(ch) would be consumed as a
+    -- normal-mode command. Typing after the typeahead drains lands in
+    -- insert at every cursor.
+    vim.schedule(function() vim.api.nvim_input(ch) end)
+    return
+  end
   local ok_del, del_mod = pcall(require, "multiple-cursors.visual_mode.delete_yank_change_put")
   if ok_del and del_mod.c then
     del_mod.c()
-    -- nvim_input (not feedkeys "ni"): feedkeys in insert-marked mode wedges
-    -- the plugin's insert mirroring; typed input replicates to all cursors.
-    vim.api.nvim_input(ch)
+    vim.schedule(function() vim.api.nvim_input(ch) end)
   end
 end
 
@@ -502,7 +508,14 @@ local function ensure_multicursor()
   local ok_mc, mc = pcall(require, "multiple-cursors")
   if ok_mc then
     local mc_custom_maps = {
-      { { "i", "n", "x", "s" }, "<Esc>", nil },
+      -- Insert <Esc>: plugin's own handler feeds a noremap builtin Esc,
+      -- bypassing smart_escape; our ModeChanged snap-back then re-enters
+      -- insert with mc still active, so Esc appears dead. Route through
+      -- handle_escape (deinit + stay insert) instead.
+      { "i", "<Esc>", function()
+        if _G.handle_escape then _G.handle_escape() end
+      end, "nowrap" },
+      { { "n", "x", "s" }, "<Esc>", nil },
       {
         { "i", "n", "x" },
         "<LeftMouse>",
@@ -533,8 +546,16 @@ local function ensure_multicursor()
         end,
         "nowrap",
       },
-      { { "x", "s" }, "<BS>", function() require("multiple-cursors.visual_mode.delete_yank_change_put").c() end, "nowrap" },
-      { { "x", "s" }, "<Del>", function() require("multiple-cursors.visual_mode.delete_yank_change_put").c() end, "nowrap" },
+      { { "x", "s" }, "<BS>", function()
+        if not (_G._mc_delete_ranges_rebuild and _G._mc_delete_ranges_rebuild()) then
+          require("multiple-cursors.visual_mode.delete_yank_change_put").c()
+        end
+      end, "nowrap" },
+      { { "x", "s" }, "<Del>", function()
+        if not (_G._mc_delete_ranges_rebuild and _G._mc_delete_ranges_rebuild()) then
+          require("multiple-cursors.visual_mode.delete_yank_change_put").c()
+        end
+      end, "nowrap" },
       { { "x", "s" }, "<C-v>", mc_visual_paste, "nowrap" },
       { "i", "<C-BS>", function() delete_word_backward() end },
       { "i", "<C-Del>", function() delete_word_forward() end },
@@ -940,6 +961,68 @@ local function mc_ranges_to_clipboard(ranges)
   vim.fn.setreg("+", joined, "v")
   return true, joined
 end
+
+-- Delete all mc visual ranges via the buffer API and rebuild virtual
+-- cursors at the adjusted deletion starts (insert-ready, like plugin c()).
+-- The plugin's c() corrupts ranges across lines in the GUI (its
+-- normal! gv / feedkeys leak as typed text), so BS/<Del>/replace-char
+-- route through here instead.
+local function mc_delete_ranges_rebuild()
+  local buf = vim.api.nvim_get_current_buf()
+  local ranges = mc_collect_ranges()
+  if not ranges then return false end
+  local main_range = ranges[1]
+  table.sort(ranges, function(a, b)
+    if a[1] ~= b[1] then return a[1] < b[1] end
+    return a[2] < b[2]
+  end)
+  local uniq, seen = {}, {}
+  for _, r in ipairs(ranges) do
+    local k = r[1] .. ":" .. r[2] .. "-" .. r[3] .. ":" .. r[4]
+    if not seen[k] then seen[k] = true; uniq[#uniq + 1] = r end
+  end
+  ranges = uniq
+  mc_ranges_to_clipboard(ranges)
+  local adjusted = {}
+  for i, r in ipairs(ranges) do
+    local l, c = r[1], r[2]
+    for j, d in ipairs(ranges) do
+      if j ~= i then
+        if d[3] < r[1] then
+          l = l - (d[3] - d[1])
+        elseif d[1] == d[3] and d[3] == r[1] and d[2] < r[2] then
+          c = c - (d[4] - d[2] + 1)
+        elseif d[3] == r[1] and d[1] < r[1] then
+          c = c - d[4]
+        end
+      end
+    end
+    adjusted[r] = { l, math.max(1, c) }
+  end
+  for i = #ranges, 1, -1 do
+    local r = ranges[i]
+    pcall(vim.api.nvim_buf_set_text, buf, r[1] - 1, r[2] - 1, r[3] - 1, r[4], {})
+  end
+  pcall(vim.cmd, "normal! \27")
+  local ok_vc, vc_mod = pcall(require, "multiple-cursors.virtual_cursors")
+  if ok_vc then
+    pcall(function() require("multiple-cursors.extmarks").clear() end)
+    vc_mod.clear()
+    for _, r in ipairs(ranges) do
+      if r ~= main_range then
+        local a = adjusted[r]
+        vc_mod.add(a[1], a[2], a[2], true)
+      end
+    end
+  end
+  local ma = adjusted[main_range]
+  if ma then
+    pcall(vim.api.nvim_win_set_cursor, 0, { ma[1], ma[2] - 1 })
+  end
+  vim.api.nvim_input("i")
+  return true
+end
+_G._mc_delete_ranges_rebuild = mc_delete_ranges_rebuild
 
 -- Ctrl+C and Ctrl+X Line/Selection Behavior
 local function copy_action()
