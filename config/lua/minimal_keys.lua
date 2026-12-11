@@ -624,6 +624,7 @@ local function clear_multicursor_state(target_buf)
     end
   end
   vim.g.minimal_mc_active = false
+  _G._mc_undo_snapshot = nil
   vim.opt.selection = "exclusive"
   set_autopairs_enabled(true)
   if was_active then
@@ -992,6 +993,17 @@ local function mc_delete_ranges_rebuild()
   end
   ranges = kept
   mc_ranges_to_clipboard(ranges)
+  -- Snapshot pre-delete state for the mc undo/redo wrapper below: buffer-API
+  -- deletions bypass plugin undo tracking, so native undo would leave the
+  -- rebuilt point cursors at stale positions. Tick is stamped post-delete.
+  local snap_ranges, snap_main, snap_points = {}, nil, {}
+  for _, r in ipairs(ranges) do
+    local c = { r[1], r[2], r[3], r[4] }
+    snap_ranges[#snap_ranges + 1] = c
+    if r == main_range then snap_main = c end
+  end
+  if not snap_main then snap_main = snap_ranges[1] end
+  for _, p in ipairs(points) do snap_points[#snap_points + 1] = { p[1], p[2] } end
   local adjusted = {}
   for i, r in ipairs(ranges) do
     local l, c = r[1], r[2]
@@ -1059,6 +1071,14 @@ local function mc_delete_ranges_rebuild()
   if ma then
     pcall(vim.api.nvim_win_set_cursor, 0, { ma[1], ma[2] - 1 })
   end
+  _G._mc_undo_snapshot = {
+    buf = buf,
+    tick = vim.b[buf].changedtick,
+    state = "deleted",
+    ranges = snap_ranges,
+    main = snap_main,
+    points = snap_points,
+  }
   -- No insert entry here: callers schedule mc_enter_insert_scheduled()
   -- (mode-checked). Queueing a literal "i" here races other insert
   -- entries (platform-dependent timing) and can insert as text at every
@@ -1079,6 +1099,146 @@ local function mc_enter_insert_scheduled()
   end)
 end
 _G._mc_enter_insert_scheduled = mc_enter_insert_scheduled
+
+-- Snapshot undo/redo for rebuild deletes: native undo after a rebuild
+-- restores text but leaves point cursors at deletion starts, so typing
+-- appends at word ends (and a virtual can be dropped) instead of replacing
+-- the restored selections. When the snapshot matches the current
+-- changedtick, run builtin undo/redo and rebuild the exact pre-delete
+-- visual ranges (undo) or deletion-adjusted points (redo) around it. Any
+-- intervening edit invalidates the snapshot and falls back to builtin.
+local function mc_undo_redo(dir, retries) -- dir: 1=undo, -1=redo
+  local snap = _G._mc_undo_snapshot
+  if not snap or not vim.g.minimal_mc_active then return false end
+  local buf = vim.api.nvim_get_current_buf()
+  local function stale()
+    _G._mc_undo_snapshot = nil
+    return false
+  end
+  if snap.buf ~= buf or not vim.api.nvim_buf_is_valid(buf) then return stale() end
+  if (vim.b[buf].changedtick or 0) ~= snap.tick then return stale() end
+  if dir > 0 and snap.state ~= "deleted" then return stale() end
+  if dir < 0 and snap.state ~= "undone" then return stale() end
+  local m = vim.fn.mode()
+  if m == "i" or m == "R" or m == "Rv" then
+    pcall(vim.cmd, "stopinsert")
+  elseif m ~= "n" then
+    pcall(vim.cmd, "normal! \27")
+  end
+  if vim.fn.mode() ~= "n" then
+    retries = retries or 3
+    if retries > 0 then
+      vim.schedule(function()
+        if _G._mc_undo_redo then _G._mc_undo_redo(dir, retries - 1) end
+      end)
+      return true
+    end
+    return stale()
+  end
+  local tick_before = vim.b[buf].changedtick or 0
+  pcall(vim.cmd, dir > 0 and "silent! undo" or "silent! redo")
+  if (vim.b[buf].changedtick or 0) == tick_before then
+    -- Nothing left to undo/redo; keep the old startinsert behavior.
+    mc_enter_insert_scheduled()
+    return true
+  end
+  local ok_vc, vc_mod = pcall(require, "multiple-cursors.virtual_cursors")
+  if not ok_vc then return true end
+  pcall(function() require("multiple-cursors.extmarks").clear() end)
+  vc_mod.clear()
+  local function is_main(r)
+    local mm = snap.main
+    return mm and r[1] == mm[1] and r[2] == mm[2] and r[3] == mm[3] and r[4] == mm[4]
+  end
+  if dir > 0 then
+    -- Undo: restore the exact pre-delete visual ranges + point virtuals.
+    for _, r in ipairs(snap.ranges) do
+      if not is_main(r) then
+        vc_mod.add_with_visual_area(r[3], r[4], r[4], r[1], r[2], true)
+      end
+    end
+    for _, p in ipairs(snap.points or {}) do
+      local dup = false
+      for _, r in ipairs(snap.ranges) do
+        if r[1] == p[1] and r[2] == p[2] then dup = true break end
+      end
+      if not dup then vc_mod.add(p[1], p[2], p[2], true) end
+    end
+    local mm = snap.main
+    if mm then
+      pcall(vim.api.nvim_win_set_cursor, 0, { mm[3], mm[4] - 1 })
+      pcall(vim.cmd, "normal! v")
+      pcall(vim.api.nvim_win_set_cursor, 0, { mm[1], mm[2] - 1 })
+    end
+    snap.state = "undone"
+  else
+    -- Redo: recreate the deletion-adjusted point cursors (mirrors rebuild).
+    local ranges = snap.ranges
+    local adjusted = {}
+    for i, r in ipairs(ranges) do
+      local l, c = r[1], r[2]
+      for j, d in ipairs(ranges) do
+        if j ~= i then
+          if d[3] < r[1] then
+            l = l - (d[3] - d[1])
+          elseif d[1] == d[3] and d[3] == r[1] and d[2] < r[2] then
+            c = c - (d[4] - d[2] + 1)
+          elseif d[3] == r[1] and d[1] < r[1] then
+            c = c - d[4]
+          end
+        end
+      end
+      adjusted[i] = { l, math.max(1, c) }
+    end
+    local function adjust_point(l, c)
+      for _, d in ipairs(ranges) do
+        if d[3] < l then
+          l = l - (d[3] - d[1])
+        elseif d[1] <= l and l <= d[3] then
+          if d[1] == d[3] then
+            if c > d[4] then
+              c = c - (d[4] - d[2] + 1)
+            elseif c >= d[2] then
+              c = d[2]
+            end
+          elseif l == d[1] then
+            if c >= d[2] then c = d[2] end
+          elseif l == d[3] then
+            if c > d[4] then c = c - d[4] else c = 1 end
+          else
+            l = d[1]; c = d[2]
+          end
+        end
+      end
+      return l, math.max(1, c)
+    end
+    for i, r in ipairs(ranges) do
+      if not is_main(r) then
+        local a = adjusted[i]
+        vc_mod.add(a[1], a[2], a[2], true)
+      end
+    end
+    for _, p in ipairs(snap.points or {}) do
+      local pl, pc = adjust_point(p[1], p[2])
+      local dup = false
+      for _, a in ipairs(adjusted) do
+        if a[1] == pl and a[2] == pc then dup = true break end
+      end
+      if not dup then vc_mod.add(pl, pc, pc, true) end
+    end
+    for i, r in ipairs(ranges) do
+      if is_main(r) then
+        local a = adjusted[i]
+        pcall(vim.api.nvim_win_set_cursor, 0, { a[1], a[2] - 1 })
+      end
+    end
+    snap.state = "deleted"
+    mc_enter_insert_scheduled()
+  end
+  snap.tick = vim.b[buf].changedtick or 0
+  return true
+end
+_G._mc_undo_redo = mc_undo_redo
 
 -- Ctrl+C and Ctrl+X Line/Selection Behavior
 local function copy_action()
@@ -1213,11 +1373,13 @@ end, { desc = "Paste Over Selection" })
 -- Undo (Ctrl+U & Ctrl+Z)
 local function safe_undo()
   if not _G.is_editable_buffer(0) then return end
+  if _G._mc_undo_redo and _G._mc_undo_redo(1) then return end
   pcall(vim.cmd, "silent! undo")
   pcall(vim.cmd, "startinsert")
 end
 local function safe_redo()
   if not _G.is_editable_buffer(0) then return end
+  if _G._mc_undo_redo and _G._mc_undo_redo(-1) then return end
   pcall(vim.cmd, "silent! redo")
   pcall(vim.cmd, "startinsert")
 end
