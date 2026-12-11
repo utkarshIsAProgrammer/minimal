@@ -1,0 +1,221 @@
+-- =============================================================================
+-- MINIMAL PREFS MODULE - Editor Preferences, Hot-Reload, Defaults
+-- =============================================================================
+local M = {}
+
+local prefs_file = vim.fn.stdpath("state") .. "/editor_prefs.json"
+
+M.open_settings_json = function()
+  vim.cmd("edit " .. vim.fn.fnameescape(prefs_file))
+end
+
+M.defaults = {
+  -- Editor
+  tabSize = 2,
+  insertSpaces = true,
+  detectIndentation = true,
+  wrap = true,
+  lineNumbers = "on",
+  relativenumber = false,
+  cursorStyle = "line",
+  cursorLineHighlight = true,
+  modalVimMode = false,
+  scrollOff = 2,
+  mouseSupport = true,
+  indent_guides = true,
+  rainbowIndentBlocks = true,
+  rainbowBrackets = true,
+  spell_in_code = false,
+  spell_in_prose = true,
+  showWhitespace = false,
+  foldEnabled = false,
+  foldMethod = "indent",
+  foldColumn = "0",
+  confirmUnsavedOnQuit = true,
+  autoIndent = true,
+  smartIndent = true,
+  smoothScroll = true,
+  -- Formatting & Editing
+  formatOnSave = true,
+  autoImportsOnSave = true,
+  trimTrailingWhitespaceOnSave = false,
+  insertFinalNewline = true,
+  formatUseEditorIndent = true,
+  autoClosingBrackets = true,
+  surroundSelection = true,
+  -- Intelligence
+  autoComplete = true,
+  inline_diagnostics = true,
+  inlineDiagnosticStyle = "virtual_lines",
+  diagnosticLevel = "warn",
+  diagnosticsInInsert = true,
+  signColumn = "yes:2",
+  inlayHints = false,
+  codeLens = true,
+  semanticTokens = true,
+  completionAcceptKey = "tab",
+  -- Files
+  autoSave = "afterDelay",
+  autoSaveDelayMs = 1500,
+  autoReload = true,
+  restoreSession = true,
+  largeFileLimitMB = 1.5,
+  -- Explorer & Tabs
+  explorerShowOnStartup = true,
+  explorerShowHidden = true,
+  showStatusBar = true,
+  explorerOpenOnSingleClick = false,
+  compactIcons = true,
+  showTopTabBar = true,
+  showFileIcons = true,
+  showFolderIcons = true,
+  gitBlameInline = false,
+  closeEmptyTabs = true,
+  reuseWindow = true,
+  -- Terminal
+  showTerminalBar = true,
+  terminalCursorBlink = true,
+  -- Appearance
+  dimMenuBackdrop = false,
+  neovideOpacity = 0.78,
+  cursorSmoothness = "flowing",
+  cursorTrail = true,
+  fontLigatures = true,
+  tabBarStyle = "full",
+  statusBarItems = "all",
+  cursorVfxMode = "",
+  -- Productivity
+  focusMode = false,
+  zenDim = false,
+  -- Editing QoL
+  formatOnType = false,
+  formatOnPaste = false,
+}
+
+M.prefs = vim.deepcopy(M.defaults)
+
+-- Load persisted prefs
+local function load()
+  local pf = io.open(prefs_file, "r")
+  if pf then
+    local raw = pf:read("*a")
+    pf:close()
+    local ok_d, decoded = pcall(vim.fn.json_decode, raw)
+    if ok_d and type(decoded) == "table" then
+      for k, v in pairs(decoded) do
+        local def_v = M.defaults[k]
+        if def_v ~= nil and type(v) == type(def_v) then
+          M.prefs[k] = v
+        end
+      end
+      if decoded.lineNumbers == nil and type(decoded.relativenumber) == "boolean" then
+        M.prefs.lineNumbers = decoded.relativenumber and "relative" or "on"
+      end
+      M.prefs.relativenumber = (M.prefs.lineNumbers == "relative")
+    end
+  end
+end
+load()
+
+M.save = function()
+  pcall(vim.fn.mkdir, vim.fn.fnamemodify(prefs_file, ":p:h"), "p")
+  local f = io.open(prefs_file, "w")
+  if f then
+    f:write(vim.fn.json_encode(M.prefs))
+    f:close()
+  end
+end
+
+M.reset = function(key)
+  if key then
+    if M.defaults[key] ~= nil then
+      M.prefs[key] = M.defaults[key]
+      if key == "lineNumbers" then
+        M.prefs.relativenumber = (M.prefs.lineNumbers == "relative")
+      elseif key == "relativenumber" then
+        M.prefs.lineNumbers = M.prefs.relativenumber and "relative" or "on"
+      end
+    end
+  else
+    M.prefs = vim.deepcopy(M.defaults)
+  end
+  M.save()
+  if _G.apply_minimal_prefs then
+    _G.apply_minimal_prefs({ apply_indent_open = true })
+  end
+end
+
+-- Hot-reload preferences on file change
+M._prefs_watcher = nil
+M.start_hot_reload = function()
+  if M._prefs_watcher then return end
+  local fs = vim.uv or vim.loop
+  local last_mtime = 0
+  M._prefs_watcher = fs.new_fs_poll()
+  M._prefs_watcher:start(prefs_file, 1000, function(err, prev, curr)
+    if err then return end
+    if curr and curr.mtime and curr.mtime.nsec > 0 then
+      local mtime = curr.mtime.sec * 1e9 + curr.mtime.nsec
+      if mtime > last_mtime then
+        last_mtime = mtime
+        vim.schedule(function()
+          local pf = io.open(prefs_file, "r")
+          if pf then
+            local raw = pf:read("*a")
+            pf:close()
+            local ok_d, decoded = pcall(vim.fn.json_decode, raw)
+            if ok_d and type(decoded) == "table" then
+              local changed = false
+              for k, v in pairs(decoded) do
+                local def_v = M.defaults[k]
+                if def_v ~= nil and type(v) == type(def_v) and M.prefs[k] ~= v then
+                  M.prefs[k] = v
+                  changed = true
+                end
+              end
+              if decoded.lineNumbers == nil and type(decoded.relativenumber) == "boolean" then
+                M.prefs.lineNumbers = decoded.relativenumber and "relative" or "on"
+              end
+              M.prefs.relativenumber = (M.prefs.lineNumbers == "relative")
+              if changed and _G.apply_minimal_prefs then
+                _G.apply_minimal_prefs({ apply_indent_open = true })
+                vim.notify("Preferences hot-reloaded", vim.log.levels.INFO, { title = "Minimal" })
+              end
+            end
+          end
+        end)
+      end
+    end
+  end)
+end
+
+M.stop_hot_reload = function()
+  if M._prefs_watcher then
+    M._prefs_watcher:stop()
+    M._prefs_watcher:close()
+    M._prefs_watcher = nil
+  end
+end
+
+-- Cursor glyph helpers
+M.get_input_cursor_glyph = function()
+  local p = M.prefs
+  local style = p.cursorStyle or "line"
+  if style == "block" then return "█" end
+  if style == "underline" then return "▁" end
+  return "▏"
+end
+
+M.get_default_guicursor = function()
+  local p = M.prefs
+  local style = p.cursorStyle or "line"
+  local shape = "ver25"
+  if style == "block" then shape = "block" elseif style == "underline" then shape = "hor25" end
+  local blink = "blinkon500-blinkoff500"
+  return string.format("n-v-c-sm:%s-%s,i-ci-ve:%s-%s,r-cr-o:hor20,t:%s-%s", shape, blink, shape, blink, shape, blink)
+end
+
+-- Start hot-reload automatically
+M.start_hot_reload()
+
+return M

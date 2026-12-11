@@ -254,10 +254,10 @@ local function bind_searchbar_keys(buf, sb, is_active_fn)
   end
 end
 
-_G.make_searchbar = make_searchbar
-_G.bind_searchbar_keys = bind_searchbar_keys
+M.make_searchbar = make_searchbar
+M.bind_searchbar_keys = bind_searchbar_keys
 
-_G.minimal_confirm = function(opts, on_choice)
+M.minimal_confirm = function(opts, on_choice)
   return require("minimal_ui").confirm(opts, on_choice)
 end
 pcall(function()
@@ -267,7 +267,7 @@ end)
 -- =============================================================================
 -- VIM RELATIVE LINE JUMP & GO TO LINE (Alt+K / Alt+J / Ctrl+G)
 -- =============================================================================
-_G.relative_jump = function(direction)
+M.relative_jump = function(direction)
   local ed = find_editor_win()
   if not ed or not vim.api.nvim_win_is_valid(ed) then return end
   vim.api.nvim_set_current_win(ed)
@@ -370,7 +370,7 @@ _G.relative_jump = function(direction)
   render()
 end
 
-_G.goto_line = function()
+M.goto_line = function()
   local ed = find_editor_win()
   if not ed or not vim.api.nvim_win_is_valid(ed) then return end
   vim.api.nvim_set_current_win(ed)
@@ -474,7 +474,7 @@ end
 -- =============================================================================
 -- CODE SPELL CHECKER & QUICK FIX MENU (Ctrl+. / Ctrl+Period)
 -- =============================================================================
-_G.open_quick_fix_spell = function()
+M.open_quick_fix_spell = function()
   local ed = find_editor_win()
   if not ed or not vim.api.nvim_win_is_valid(ed) then return end
   vim.api.nvim_set_current_win(ed)
@@ -801,7 +801,7 @@ end
 end
 
 
-_G.open_color_picker = function()
+M.open_color_picker = function()
   local ok, picker = pcall(require, "color-picker")
   if not ok then
     vim.notify("color-picker.nvim not available", vim.log.levels.WARN)
@@ -813,7 +813,7 @@ end
 -- =============================================================================
 -- KEYBOARD SHORTCUTS PALETTE (Ctrl+Shift+P) WITH REAL-TIME SEARCHBAR
 -- =============================================================================
-_G.open_keybindings_panel = function()
+M.open_keybindings_panel = function()
   local col1_data = {
     { type = "head", text = "EDITING" },
     { cat = "EDITING", key = "Ctrl + S", desc = "Save active file" },
@@ -1065,7 +1065,7 @@ _G.open_keybindings_panel = function()
 end
 
 
-_G.open_workspace_folder = function(target_dir)
+M.open_workspace_folder = function(target_dir)
   if not target_dir or target_dir == "" then return end
   target_dir = _G.normalize_dir_path and _G.normalize_dir_path(target_dir) or vim.fn.fnamemodify(target_dir, ":p"):gsub("/+$", "")
   if vim.fn.isdirectory(target_dir) ~= 1 then
@@ -1181,7 +1181,7 @@ _G.open_workspace_folder = function(target_dir)
   if _G.save_session then pcall(_G.save_session) end
 end
 
-_G.open_folder_picker = function()
+M.open_folder_picker = function()
   if _G.ensure_valid_cwd then _G.ensure_valid_cwd() end
   local current_dir = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local show_hidden = false
@@ -1917,7 +1917,7 @@ end
 -- =============================================================================
 -- MINIMAL HOMESCREEN & WELCOME DASHBOARD (named "minimal")
 -- =============================================================================
-_G.create_new_folder = function()
+M.create_new_folder = function()
   vim.ui.input({
     prompt = "Create New Folder (name or path): ",
     default = "",

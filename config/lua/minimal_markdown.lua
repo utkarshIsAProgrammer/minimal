@@ -5,7 +5,7 @@ local M = {}
 
 local md_ns = vim.api.nvim_create_namespace("minimal_markdown_visuals")
 
-_G.apply_markdown_highlights = function()
+M.apply_markdown_highlights = function()
   local is_light = (vim.o.background == "light")
   local function copy_fg(target, fallback_fg, extra)
     local hl = vim.api.nvim_get_hl(0, { name = target, link = false })
@@ -325,7 +325,7 @@ _G.safe_autocmd({ "BufWipeout", "BufDelete" }, {
   end,
 })
 
-_G.render_markdown_visuals = function(buf, force_full)
+M.render_markdown_visuals = function(buf, force_full)
   buf = (buf and buf ~= 0) and buf or vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].filetype ~= "markdown" then return end
 
@@ -432,7 +432,7 @@ _G.render_markdown_visuals = function(buf, force_full)
   vim.b[buf]._md_last_row = nil
 end
 
-_G.md_toggle_checkbox = function()
+M.md_toggle_checkbox = function()
   local row = vim.api.nvim_win_get_cursor(0)[1]
   local line = vim.api.nvim_get_current_line()
   local updated = line
@@ -451,7 +451,7 @@ _G.md_toggle_checkbox = function()
   end
 end
 
-_G.md_wrap_text = function(prefix, suffix)
+M.md_wrap_text = function(prefix, suffix)
   suffix = suffix or prefix
   local mode = vim.api.nvim_get_mode().mode
   if mode:match("^[vVsS\x16]") then
@@ -510,7 +510,7 @@ _G.md_wrap_text = function(prefix, suffix)
   end
 end
 
-_G.md_smart_enter = function()
+M.md_smart_enter = function()
   local cur = vim.api.nvim_win_get_cursor(0)
   local row, col = cur[1], cur[2]
   local line = vim.api.nvim_get_current_line()
@@ -571,7 +571,7 @@ _G.md_smart_enter = function()
   vim.api.nvim_feedkeys(cr, "n", false)
 end
 
-_G.md_open_link = function()
+M.md_open_link = function()
   local line = vim.api.nvim_get_current_line()
   local col = vim.api.nvim_win_get_cursor(0)[2] + 1
   local target = nil
@@ -646,7 +646,7 @@ _G.md_open_link = function()
   end
 end
 
-_G.md_align_tables = function()
+M.md_align_tables = function()
   local buf = vim.api.nvim_get_current_buf()
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local changed = false
@@ -709,7 +709,7 @@ _G.md_align_tables = function()
   end
 end
 
-_G.open_markdown_outline = function()
+M.open_markdown_outline = function()
   local src_buf = vim.api.nvim_get_current_buf()
   local src_win = vim.api.nvim_get_current_win()
   if vim.bo[src_buf].filetype ~= "markdown" then
@@ -889,7 +889,7 @@ _G.open_markdown_outline = function()
   render()
 end
 
-_G.preview_markdown = function()
+M.preview_markdown = function()
   local buf = vim.api.nvim_get_current_buf()
   if vim.bo[buf].filetype ~= "markdown" then
     vim.notify("Preview is available for Markdown (.md) files", vim.log.levels.INFO)
@@ -1055,7 +1055,7 @@ vim.api.nvim_create_user_command("MdTableAlign", function() _G.md_align_tables()
 
 _G.apply_markdown_highlights()
 
-_G.setup_markdown_buffer = function(b)
+M.setup_markdown_buffer = function(b)
   if not b or not vim.api.nvim_buf_is_valid(b) or vim.bo[b].filetype ~= "markdown" then return end
   vim.bo[b].tabstop = 2
   vim.bo[b].shiftwidth = 2
@@ -1140,9 +1140,9 @@ _G.safe_autocmd("ColorScheme", {
   end,
 })
 
-_G.markdown_preview_win = nil
-_G.markdown_preview_buf = nil
-_G.markdown_preview_src_buf = nil
+M.markdown_preview_win = nil
+M.markdown_preview_buf = nil
+M.markdown_preview_src_buf = nil
 
 local function render_preview_content(src_buf, target_buf)
   if not vim.api.nvim_buf_is_valid(src_buf) or not vim.api.nvim_buf_is_valid(target_buf) then return end
@@ -1179,12 +1179,12 @@ local function render_preview_content(src_buf, target_buf)
   vim.bo[target_buf].modifiable = false
 end
 
-_G.toggle_markdown_preview = function()
-  if _G.markdown_preview_win and vim.api.nvim_win_is_valid(_G.markdown_preview_win) then
-    pcall(vim.api.nvim_win_close, _G.markdown_preview_win, true)
-    _G.markdown_preview_win = nil
-    _G.markdown_preview_buf = nil
-    _G.markdown_preview_src_buf = nil
+M.toggle_markdown_preview = function()
+  if M.markdown_preview_win and vim.api.nvim_win_is_valid(M.markdown_preview_win) then
+    pcall(vim.api.nvim_win_close, M.markdown_preview_win, true)
+    M.markdown_preview_win = nil
+    M.markdown_preview_buf = nil
+    M.markdown_preview_src_buf = nil
     return
   end
 
@@ -1209,17 +1209,17 @@ _G.toggle_markdown_preview = function()
   vim.wo[pwin].signcolumn = "no"
   vim.wo[pwin].winfixwidth = true
 
-  _G.markdown_preview_win = pwin
-  _G.markdown_preview_buf = pbuf
-  _G.markdown_preview_src_buf = cur_buf
+  M.markdown_preview_win = pwin
+  M.markdown_preview_buf = pbuf
+  M.markdown_preview_src_buf = cur_buf
 
   render_preview_content(cur_buf, pbuf)
 
   local group = vim.api.nvim_create_augroup("MdLivePreview_" .. cur_buf, { clear = true })
   local _prev_timer = (vim.uv or vim.loop).new_timer()
   local _prev_cb = vim.schedule_wrap(function()
-    if _G.markdown_preview_buf and vim.api.nvim_buf_is_valid(_G.markdown_preview_buf) then
-      render_preview_content(cur_buf, _G.markdown_preview_buf)
+    if M.markdown_preview_buf and vim.api.nvim_buf_is_valid(M.markdown_preview_buf) then
+      render_preview_content(cur_buf, M.markdown_preview_buf)
     end
   end)
   _G.safe_autocmd({ "TextChanged", "TextChangedI", "BufWritePost" }, {
@@ -1237,9 +1237,9 @@ _G.toggle_markdown_preview = function()
     group = group,
     buffer = cur_buf,
     callback = function()
-      if _G.markdown_preview_win and vim.api.nvim_win_is_valid(_G.markdown_preview_win) then
-        pcall(vim.api.nvim_win_close, _G.markdown_preview_win, true)
-        _G.markdown_preview_win = nil
+      if M.markdown_preview_win and vim.api.nvim_win_is_valid(M.markdown_preview_win) then
+        pcall(vim.api.nvim_win_close, M.markdown_preview_win, true)
+        M.markdown_preview_win = nil
       end
     end,
   })
