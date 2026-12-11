@@ -516,36 +516,6 @@ local function ensure_multicursor()
         if _G.handle_escape then _G.handle_escape() end
       end, "nowrap" },
       { { "n", "x", "s" }, "<Esc>", nil },
-      {
-        { "i", "n", "x" },
-        "<LeftMouse>",
-        function()
-          local mp = vim.fn.getmousepos()
-          if mp and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid) then
-            local target_buf = vim.api.nvim_win_get_buf(mp.winid)
-            local target_bt = vim.bo[target_buf].buftype
-            local target_ft = vim.bo[target_buf].filetype
-            if target_bt == "terminal" then
-              _G.handle_escape()
-              pcall(vim.api.nvim_set_current_win, mp.winid)
-              pcall(vim.cmd, "startinsert")
-              return
-            end
-            if target_ft == "NvimTree" then
-              pcall(vim.api.nvim_set_current_win, mp.winid)
-              return
-            end
-            _G.handle_escape()
-            pcall(vim.api.nvim_set_current_win, mp.winid)
-            if mp.line > 0 then
-              local col = math.max(0, (mp.column or 1) - 1)
-              pcall(vim.api.nvim_win_set_cursor, mp.winid, { mp.line, col })
-            end
-            pcall(vim.cmd, "startinsert")
-          end
-        end,
-        "nowrap",
-      },
       { { "x", "s" }, "<BS>", function()
         if not (_G._mc_delete_ranges_rebuild and _G._mc_delete_ranges_rebuild()) then
           require("multiple-cursors.visual_mode.delete_yank_change_put").c()
@@ -972,6 +942,17 @@ local function mc_delete_ranges_rebuild()
   local ranges = mc_collect_ranges()
   if not ranges then return false end
   local main_range = ranges[1]
+  -- Preserve point virtuals (Alt+Click): they have no collect range, but a
+  -- visual delete must not silently wipe them via clear() below.
+  local points = {}
+  local ok_vc_pre, vc_pre = pcall(require, "multiple-cursors.virtual_cursors")
+  if ok_vc_pre and vc_pre.visit_all then
+    vc_pre.visit_all(function(vc)
+      if not vc.visual_start_lnum or vc.visual_start_lnum <= 0 then
+        points[#points + 1] = { vc.lnum, vc.col }
+      end
+    end)
+  end
   table.sort(ranges, function(a, b)
     if a[1] ~= b[1] then return a[1] < b[1] end
     return a[2] < b[2]
@@ -982,6 +963,26 @@ local function mc_delete_ranges_rebuild()
     if not seen[k] then seen[k] = true; uniq[#uniq + 1] = r end
   end
   ranges = uniq
+  -- Clamp stale ends to current line lengths, then drop any range that
+  -- overlaps an already-kept one: mixed Ctrl+D/Alt+Click state can
+  -- double-report a span, and deleting it twice over shifted text fails
+  -- (swallowed by pcall) or eats the wrong characters.
+  for _, r in ipairs(ranges) do
+    local len = #(vim.api.nvim_buf_get_lines(buf, r[3] - 1, r[3], false)[1] or "")
+    if r[4] > len then r[4] = math.max(r[2] - 1, len) end
+    if r[3] == r[1] and r[4] < r[2] then r[4] = r[2] - 1 end
+  end
+  local kept = {}
+  for _, r in ipairs(ranges) do
+    local overlap = false
+    for _, k in ipairs(kept) do
+      local k_before = (k[1] < r[3]) or (k[1] == r[3] and k[2] <= r[4])
+      local r_before = (r[1] < k[3]) or (r[1] == k[3] and r[2] <= k[4])
+      if k_before and r_before then overlap = true break end
+    end
+    if not overlap then kept[#kept + 1] = r end
+  end
+  ranges = kept
   mc_ranges_to_clipboard(ranges)
   local adjusted = {}
   for i, r in ipairs(ranges) do
@@ -999,6 +1000,28 @@ local function mc_delete_ranges_rebuild()
     end
     adjusted[r] = { l, math.max(1, c) }
   end
+  local function adjust_point(l, c)
+    for _, d in ipairs(ranges) do
+      if d[3] < l then
+        l = l - (d[3] - d[1])
+      elseif d[1] <= l and l <= d[3] then
+        if d[1] == d[3] then
+          if c > d[4] then
+            c = c - (d[4] - d[2] + 1)
+          elseif c >= d[2] then
+            c = d[2]
+          end
+        elseif l == d[1] then
+          if c >= d[2] then c = d[2] end
+        elseif l == d[3] then
+          if c > d[4] then c = c - d[4] else c = 1 end
+        else
+          l = d[1]; c = d[2]
+        end
+      end
+    end
+    return l, math.max(1, c)
+  end
   for i = #ranges, 1, -1 do
     local r = ranges[i]
     pcall(vim.api.nvim_buf_set_text, buf, r[1] - 1, r[2] - 1, r[3] - 1, r[4], {})
@@ -1013,6 +1036,15 @@ local function mc_delete_ranges_rebuild()
         local a = adjusted[r]
         vc_mod.add(a[1], a[2], a[2], true)
       end
+    end
+    for _, p in ipairs(points) do
+      local pl, pc = adjust_point(p[1], p[2])
+      local dup = false
+      for _, r in ipairs(ranges) do
+        local a = adjusted[r]
+        if a and a[1] == pl and a[2] == pc then dup = true break end
+      end
+      if not dup then vc_mod.add(pl, pc, pc, true) end
     end
   end
   local ma = adjusted[main_range]
@@ -2524,6 +2556,21 @@ _G.mc_mouse_add_cursor = function()
     mc_force_reset()
     pcall(mc_mod.mouse_add_delete_cursor)
   end
+  -- The visual collapse above (normal! Esc) lands in Normal mode, and the
+  -- ModeChanged snap-back to insert is suppressed while mc is active --
+  -- the user would be stranded in Normal with inert virtual cursors
+  -- (typing does nothing, Esc does not deinit). In non-modal mode, route
+  -- back to Insert through the plugin's n-mode i so typing mirrors again.
+  -- Scheduled + mode-checked: queueing "i" immediately can land while the
+  -- mode is still Select/Visual (select-guard feedkeys still draining),
+  -- where it fires replace-char and inserts a literal "i" per cursor.
+  if not _G.vim_mode_active and vim.fn.mode() == "n" then
+    vim.schedule(function()
+      if vim.g.minimal_mc_active and vim.fn.mode() == "n" then
+        vim.api.nvim_input("i")
+      end
+    end)
+  end
 end
 
 local function ctrl_click_goto_definition()
@@ -2831,12 +2878,27 @@ end
 
 map({ "i", "s", "x", "n" }, "<Esc>", _G.smart_escape, { desc = "Smart Escape (Dismiss Popups / Enter Normal Mode)" })
 
+-- Plain <LeftMouse> press: keep native handling (cursor positioning and
+-- the drag-select anchor) by returning the key expr-style, and defer the
+-- multi-cursor collapse to a scheduled callback so it runs after the
+-- native press. A consuming callback map (the old plugin custom map)
+-- never starts a core drag anchor, so drag-select after Alt+Click/Ctrl+D
+-- silently did nothing.
+local function mc_collapse_on_click_schedule(target_buf)
+  if not vim.g.minimal_mc_active then return end
+  if target_buf and vim.api.nvim_buf_is_valid(target_buf) and vim.bo[target_buf].filetype == "NvimTree" then return end
+  vim.schedule(function()
+    if vim.g.minimal_mc_active then clear_multicursor_state() end
+  end)
+end
+
 -- Single LeftMouse click in Normal mode enters Insert mode immediately (keep native drag/select intact)
 map("n", "<LeftMouse>", function()
   local cur_bt = vim.bo.buftype
   local mp = vim.fn.getmousepos()
   local target_win = (mp and mp.winid and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid)) and mp.winid or nil
   local target_buf = target_win and vim.api.nvim_win_get_buf(target_win) or nil
+  mc_collapse_on_click_schedule(target_buf)
   if cur_bt == "terminal" or (target_buf and vim.bo[target_buf].buftype == "terminal") then
     return "<LeftMouse>"
   end
@@ -2857,6 +2919,20 @@ map("n", "<LeftMouse>", function()
   end
   return "<LeftMouse>"
 end, { expr = true, replace_keycodes = true, desc = "Click and Start Typing" })
+
+map("i", "<LeftMouse>", function()
+  local mp = vim.fn.getmousepos()
+  local target_buf = (mp and mp.winid and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid)) and vim.api.nvim_win_get_buf(mp.winid) or nil
+  mc_collapse_on_click_schedule(target_buf)
+  return "<LeftMouse>"
+end, { expr = true, replace_keycodes = true, desc = "Click (native; collapses multi-cursor)" })
+
+map({ "x", "s" }, "<LeftMouse>", function()
+  local mp = vim.fn.getmousepos()
+  local target_buf = (mp and mp.winid and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid)) and vim.api.nvim_win_get_buf(mp.winid) or nil
+  mc_collapse_on_click_schedule(target_buf)
+  return "<LeftMouse>"
+end, { expr = true, replace_keycodes = true, desc = "Click (native; collapses multi-cursor)" })
 
 
 -- Disable colon command line access (unless Modal Vim Mode is enabled)
