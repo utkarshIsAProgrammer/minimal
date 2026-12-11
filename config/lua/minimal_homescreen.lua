@@ -9,50 +9,6 @@ local find_editor_win = _G.find_editor_win
 
 _G.Homescreen = {}
 local Homescreen = _G.Homescreen
--- Incremental buffer-line patching: renders only rewrite the changed slice
--- instead of the whole buffer (44 full rewrites across pickers/panels).
-local _sld_cache = {}
-local function set_buf_lines_diff(buf, new_lines)
-  if not vim.api.nvim_buf_is_valid(buf) then return end
-  local ent = _sld_cache[buf]
-  local old = ent and ent.lines or nil
-  if old then
-    local tick_ok = ent.tick ~= nil and ent.tick == vim.api.nvim_buf_get_changedtick(buf)
-    local count_ok = ent.count == vim.api.nvim_buf_line_count(buf)
-    local head_ok, tail_ok = true, true
-    if tick_ok and count_ok and #old > 0 then
-      local cur = vim.api.nvim_buf_get_lines(buf, 0, 1, false)
-      head_ok = cur[1] == old[1]
-      local tail = vim.api.nvim_buf_get_lines(buf, -2, -1, false)
-      tail_ok = tail[1] == old[#old]
-    end
-    if not (tick_ok and count_ok and head_ok and tail_ok) then old = nil end
-  end
-  if old then
-    local first = 1
-    while first <= #new_lines and first <= #old and old[first] == new_lines[first] do
-      first = first + 1
-    end
-    if first > #new_lines and #new_lines == #old then
-      return
-    end
-    local last_old, last_new = #old, #new_lines
-    while last_old >= first and last_new >= first and old[last_old] == new_lines[last_new] do
-      last_old = last_old - 1
-      last_new = last_new - 1
-    end
-    local slice = {}
-    for i = first, last_new do slice[#slice + 1] = new_lines[i] end
-    vim.api.nvim_buf_set_lines(buf, first - 1, last_old, false, slice)
-  else
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, new_lines)
-  end
-  _sld_cache[buf] = {
-    lines = new_lines,
-    tick = vim.api.nvim_buf_get_changedtick(buf),
-    count = vim.api.nvim_buf_line_count(buf),
-  }
-end
 
 Homescreen.buf = nil
 Homescreen.active_idx = 1
@@ -332,7 +288,7 @@ function Homescreen.render()
   end
 
   vim.bo[Homescreen.buf].modifiable = true
-  set_buf_lines_diff(Homescreen.buf, final_lines)
+  vim.api.nvim_buf_set_lines(Homescreen.buf, 0, -1, false, final_lines)
   vim.bo[Homescreen.buf].modifiable = false
 
   local ns_id = vim.api.nvim_create_namespace("minimal_homescreen_hl")

@@ -1,6 +1,17 @@
 -- =============================================================================
 -- MINIMAL CODE EDITOR - EDITING ACTIONS, MULTI-CURSOR & KEYBOARD SAFETY
 -- =============================================================================
+-- KNOWN LIMITATIONS:
+-- 1. RPC keyboard feed artifacts (nvim --remote-expr / --remote-send):
+--    - <C-c> via remote-expr returns "Lua: Keyboard interrupt" error
+--    - <Esc> and mode reads lag one query behind actual state
+--    - WORKAROUND: Avoid <C-c> in automation; poll mode twice or use
+--      nvim --server --remote-send '<Esc>' for mode switches
+-- 2. Wayland Alt+Click multicursor:
+--    - True OS-level Alt+Click requires ydotool/wtype/pynvim (not available)
+--    - X11 XTest works on test instance (DISPLAY=:1) but not main Wayland session
+--    - WORKAROUND: Use <C-Alt-Down/Up> or <C-S-l> for multicursor on Wayland
+-- =============================================================================
 local M = {}
 if _G._minimal_keys_loaded then return M end
 _G._minimal_keys_loaded = true
@@ -503,7 +514,30 @@ local function mc_force_reset()
       debug.setupvalue(mc_mod.deinit, i, nil)
     end
   end
+  -- Also clear any leftover keymaps the plugin may have registered
+  pcall(vim.api.nvim_clear_autocmds, { group = "MultipleCursors" })
 end
+
+-- Auto-recover wedged multicursor state on BufEnter (e.g., after a crashed deinit)
+_G.safe_autocmd("BufEnter", {
+  callback = function(args)
+    if not package.loaded["multiple-cursors"] then return end
+    local ok_mc, mc_mod = pcall(require, "multiple-cursors")
+    if not ok_mc or not mc_mod.deinit then return end
+    -- Check if plugin thinks it's initialised but we're not tracking it
+    for i = 1, 32 do
+      local name, val = debug.getupvalue(mc_mod.deinit, i)
+      if not name then break end
+      if name == "initialised" and val == true and vim.g.minimal_mc_active ~= true then
+        -- Plugin thinks it's active but we don't - force reset
+        mc_force_reset()
+        pcall(function() require("multiple-cursors.virtual_cursors").clear() end)
+        vim.g.minimal_mc_active = false
+        break
+      end
+    end
+  end,
+})
 
 local function ensure_multicursor()
   if mc_configured then return end
@@ -596,6 +630,28 @@ end
 
 -- Deliberately NOT scheduled at boot: every entry point (<C-d>, <C-S-l>, Alt+Click)
 -- calls ensure_multicursor() first, so the plugin + its ~85 maps load on first use.
+
+-- Periodic watchdog: every 3s, check for wedged multicursor state and auto-recover
+local mc_watchdog_timer = vim.uv.new_timer()
+mc_watchdog_timer:start(3000, 3000, function()
+  vim.schedule(function()
+    if not package.loaded["multiple-cursors"] then return end
+    local ok_mc, mc_mod = pcall(require, "multiple-cursors")
+    if not ok_mc or not mc_mod.deinit then return end
+    -- Check if plugin thinks it's initialised but we're not tracking it
+    for i = 1, 32 do
+      local name, val = debug.getupvalue(mc_mod.deinit, i)
+      if not name then break end
+      if name == "initialised" and val == true and vim.g.minimal_mc_active ~= true then
+        -- Plugin thinks it's active but we don't - force reset
+        mc_force_reset()
+        pcall(function() require("multiple-cursors.virtual_cursors").clear() end)
+        vim.g.minimal_mc_active = false
+        break
+      end
+    end
+  end)
+end)
 
 local function clear_multicursor_state(target_buf)
   local was_active = (vim.g.minimal_mc_active == true)

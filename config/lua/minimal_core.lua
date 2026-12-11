@@ -575,6 +575,62 @@ _G.save_minimal_prefs = function()
   end
 end
 
+-- Hot-reload preferences on file change (fs_poll)
+_G._prefs_watcher = nil
+_G.start_prefs_hot_reload = function()
+  if _G._prefs_watcher then return end
+  local fs = vim.uv or vim.loop
+  local last_mtime = 0
+  _G._prefs_watcher = fs.new_fs_poll()
+  _G._prefs_watcher:start(prefs_file, 1000, function(err, prev, curr)
+    if err then return end
+    if curr and curr.mtime and curr.mtime.nsec > 0 then
+      local mtime = curr.mtime.sec * 1e9 + curr.mtime.nsec
+      if mtime > last_mtime then
+        last_mtime = mtime
+        vim.schedule(function()
+          -- Reload prefs from file
+          local pf = io.open(prefs_file, "r")
+          if pf then
+            local raw = pf:read("*a")
+            pf:close()
+            local ok_d, decoded = pcall(vim.fn.json_decode, raw)
+            if ok_d and type(decoded) == "table" then
+              local changed = false
+              for k, v in pairs(decoded) do
+                local def_v = _G.minimal_default_prefs[k]
+                if def_v ~= nil and type(v) == type(def_v) and _G.minimal_prefs[k] ~= v then
+                  _G.minimal_prefs[k] = v
+                  changed = true
+                end
+              end
+              if decoded.lineNumbers == nil and type(decoded.relativenumber) == "boolean" then
+                _G.minimal_prefs.lineNumbers = decoded.relativenumber and "relative" or "on"
+              end
+              _G.minimal_prefs.relativenumber = (_G.minimal_prefs.lineNumbers == "relative")
+              if changed and _G.apply_minimal_prefs then
+                _G.apply_minimal_prefs({ apply_indent_open = true })
+                vim.notify("Preferences hot-reloaded", vim.log.levels.INFO, { title = "Minimal" })
+              end
+            end
+          end
+        end)
+      end
+    end
+  end)
+end
+
+_G.stop_prefs_hot_reload = function()
+  if _G._prefs_watcher then
+    _G._prefs_watcher:stop()
+    _G._prefs_watcher:close()
+    _G._prefs_watcher = nil
+  end
+end
+
+-- Start hot-reload automatically
+_G.start_prefs_hot_reload()
+
 _G.get_input_cursor_glyph = function()
   local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
   local style = p.cursorStyle or "line"

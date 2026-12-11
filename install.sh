@@ -256,36 +256,50 @@ provision_plugins() {
     cp -rf "$HOME/.local/share/nvim/site/parser/"* "$DATA_DIR/site/parser"/ 2>/dev/null || true
   fi
 
-  local core_plugins=(
-    "akinsho/bufferline.nvim"
-    "nvim-tree/nvim-tree.lua"
-    "nvim-tree/nvim-web-devicons"
-  )
-  local opt_plugins=(
-    "hrsh7th/cmp-buffer"
-    "saadparwaiz1/cmp_luasnip"
-    "hrsh7th/cmp-nvim-lsp"
-    "hrsh7th/cmp-nvim-lua"
-    "hrsh7th/cmp-path"
-    "ziontee113/color-picker.nvim"
-    "stevearc/conform.nvim"
-    "mattn/emmet-vim"
-    "rafamadriz/friendly-snippets"
-    "lukas-reineke/indent-blankline.nvim"
-    "L3MON4D3/LuaSnip"
-    "brenton-leighton/multiple-cursors.nvim"
-    "windwp/nvim-autopairs"
-    "hrsh7th/nvim-cmp"
-    "norcalli/nvim-colorizer.lua"
-    "neovim/nvim-lspconfig"
-    "nvim-treesitter/nvim-treesitter"
-    "lewis6991/gitsigns.nvim"
-    "HiPhish/rainbow-delimiters.nvim"
-    "folke/lazydev.nvim"
-    "mfussenegger/nvim-lint"
-    "folke/ts-comments.nvim"
-    "windwp/nvim-ts-autotag"
-  )
+  local plugin_json="$INSTALL_DIR/config/plugins.json"
+  if [ ! -f "$plugin_json" ]; then
+    log_error "Plugin list not found at $plugin_json"
+    return 1
+  fi
+
+  local core_plugins=()
+  local opt_plugins=()
+  if command -v jq >/dev/null 2>&1; then
+    mapfile -t core_plugins < <(jq -r '.core_plugins[]' "$plugin_json" 2>/dev/null)
+    mapfile -t opt_plugins < <(jq -r '.opt_plugins[]' "$plugin_json" 2>/dev/null)
+  else
+    # Fallback if jq not available
+    core_plugins=(
+      "akinsho/bufferline.nvim"
+      "nvim-tree/nvim-tree.lua"
+      "nvim-tree/nvim-web-devicons"
+    )
+    opt_plugins=(
+      "hrsh7th/cmp-buffer"
+      "saadparwaiz1/cmp_luasnip"
+      "hrsh7th/cmp-nvim-lsp"
+      "hrsh7th/cmp-nvim-lua"
+      "hrsh7th/cmp-path"
+      "ziontee113/color-picker.nvim"
+      "stevearc/conform.nvim"
+      "mattn/emmet-vim"
+      "rafamadriz/friendly-snippets"
+      "lukas-reineke/indent-blankline.nvim"
+      "L3MON4D3/LuaSnip"
+      "brenton-leighton/multiple-cursors.nvim"
+      "windwp/nvim-autopairs"
+      "hrsh7th/nvim-cmp"
+      "norcalli/nvim-colorizer.lua"
+      "neovim/nvim-lspconfig"
+      "nvim-treesitter/nvim-treesitter"
+      "lewis6991/gitsigns.nvim"
+      "HiPhish/rainbow-delimiters.nvim"
+      "folke/lazydev.nvim"
+      "mfussenegger/nvim-lint"
+      "folke/ts-comments.nvim"
+      "windwp/nvim-ts-autotag"
+    )
+  fi
 
   local all_plugins=("${core_plugins[@]}" "${opt_plugins[@]}")
 

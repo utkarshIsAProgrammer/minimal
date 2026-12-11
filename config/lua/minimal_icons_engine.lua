@@ -488,6 +488,13 @@ local function build(opts)
   end
 
   function M.resolve_file_icon(fname, ext, filetype)
+    -- Cache for devicon lookups (key: "fname|ext|filetype")
+    if not M._icon_cache then M._icon_cache = {} end
+    local cache_key = (fname or "") .. "|" .. (ext or "") .. "|" .. (filetype or "")
+    if M._icon_cache[cache_key] then
+      return M._icon_cache[cache_key].icon, M._icon_cache[cache_key].hl
+    end
+
     local ok_dev, d = pcall(require, "nvim-web-devicons")
     local name_str = fname or ""
     local ext_str = ext or ""
@@ -499,7 +506,9 @@ local function build(opts)
 
     local exact = M.filename_overrides[name_str] or M.filename_overrides[lower_name]
     if exact then
-      return exact.icon, get_hl_for_hex(exact.color)
+      local icon, hl = exact.icon, get_hl_for_hex(exact.color)
+      M._icon_cache[cache_key] = { icon = icon, hl = hl }
+      return icon, hl
     end
 
     local lang_meta = M.extension_overrides[lower_ext]
@@ -520,21 +529,33 @@ local function build(opts)
       for _, rule in ipairs(FILE_NAME_ROLES) do
         if lower_name:find(rule.pat) then
           local color_hex = rule.fixed_color or lang_hex
-          return rule.icon, get_hl_for_hex(color_hex)
+          local icon, hl = rule.icon, get_hl_for_hex(color_hex)
+          M._icon_cache[cache_key] = { icon = icon, hl = hl }
+          return icon, hl
         end
       end
     end
 
     if lang_meta then
-      return lang_meta.icon, get_hl_for_hex(lang_meta.color)
+      local icon, hl = lang_meta.icon, get_hl_for_hex(lang_meta.color)
+      M._icon_cache[cache_key] = { icon = icon, hl = hl }
+      return icon, hl
     end
     if dev_icon and dev_hl then
+      M._icon_cache[cache_key] = { icon = dev_icon, hl = dev_hl }
       return dev_icon, dev_hl
     end
-    return "", get_hl_for_hex(P.white)
+    local icon, hl = "", get_hl_for_hex(P.white)
+    M._icon_cache[cache_key] = { icon = icon, hl = hl }
+    return icon, hl
   end
 
   function M.resolve_folder_icon(folder_name, is_open, is_empty)
+    local cache_key = "folder|" .. (folder_name or "") .. "|" .. tostring(is_open) .. "|" .. tostring(is_empty)
+    if M._icon_cache and M._icon_cache[cache_key] then
+      return M._icon_cache[cache_key].icon, M._icon_cache[cache_key].hl
+    end
+
     local key = (folder_name or ""):lower()
     local spec = M.folder_specs[key]
     if not spec and key ~= "" then
@@ -545,16 +566,19 @@ local function build(opts)
         end
       end
     end
+    local icon, hl
     if spec then
-      return (is_open and spec.open or spec.closed), spec.hl
+      icon, hl = (is_open and spec.open or spec.closed), spec.hl
+    elseif is_open then
+      icon, hl = "", "MinimalFolderWhite"
+    elseif is_empty then
+      icon, hl = "", "MinimalFolderWhite"
+    else
+      icon, hl = "", "MinimalFolderWhite"
     end
-    if is_open then
-      return "", "MinimalFolderWhite"
-    end
-    if is_empty then
-      return "", "MinimalFolderWhite"
-    end
-    return "", "MinimalFolderWhite"
+    if not M._icon_cache then M._icon_cache = {} end
+    M._icon_cache[cache_key] = { icon = icon, hl = hl }
+    return icon, hl
   end
 
   function M.create_decorator(api)

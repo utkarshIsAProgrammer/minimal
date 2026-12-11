@@ -183,42 +183,55 @@ rm -rf "$STAGE/config-extract"
 
 # --- Clone / update plugins into bundle (all lazy-loaded in opt/) ---
 step "Syncing plugins"
-SITE_DIR="$STAGE/site"
-OPT_PLUGINS_DIR="$SITE_DIR/pack/plugins/opt"
-mkdir -p "$SITE_DIR/pack/plugins/start" "$OPT_PLUGINS_DIR"
 
-if [ "$CLEAN_INSTALL" = false ] && [ -d "$INSTALL_DIR/site/pack/plugins" ]; then
-  cp -a "$INSTALL_DIR/site/pack/plugins/." "$SITE_DIR/pack/plugins/" 2>/dev/null || true
+# Use unified plugin tree at ~/.local/share/minimal/site
+MAIN_MINIMAL_SITE="$HOME/.local/share/minimal/site"
+mkdir -p "$MAIN_MINIMAL_SITE/pack/plugins/start" "$MAIN_MINIMAL_SITE/pack/plugins/opt"
+
+# Symlink GUI site to main minimal site (single plugin tree)
+SITE_DIR="$INSTALL_DIR/site"
+if [ -L "$SITE_DIR" ] || [ -d "$SITE_DIR" ]; then
+  rm -rf "$SITE_DIR"
 fi
+ln -sf "$MAIN_MINIMAL_SITE" "$SITE_DIR"
 
-PLUGINS=(
-  "akinsho/bufferline.nvim"
-  "nvim-tree/nvim-tree.lua"
-  "nvim-tree/nvim-web-devicons"
-  "L3MON4D3/LuaSnip"
-  "rafamadriz/friendly-snippets"
-  "hrsh7th/nvim-cmp"
-  "hrsh7th/cmp-buffer"
-  "saadparwaiz1/cmp_luasnip"
-  "hrsh7th/cmp-nvim-lsp"
-  "hrsh7th/cmp-nvim-lua"
-  "hrsh7th/cmp-path"
-  "windwp/nvim-autopairs"
-  "mattn/emmet-vim"
-  "stevearc/conform.nvim"
-  "norcalli/nvim-colorizer.lua"
-  "ziontee113/color-picker.nvim"
-  "lukas-reineke/indent-blankline.nvim"
-  "brenton-leighton/multiple-cursors.nvim"
-  "neovim/nvim-lspconfig"
-  "nvim-treesitter/nvim-treesitter"
-  "lewis6991/gitsigns.nvim"
-  "HiPhish/rainbow-delimiters.nvim"
-  "folke/lazydev.nvim"
-  "mfussenegger/nvim-lint"
-  "folke/ts-comments.nvim"
-  "windwp/nvim-ts-autotag"
-)
+OPT_PLUGINS_DIR="$MAIN_MINIMAL_SITE/pack/plugins/opt"
+
+local plugin_json="$INSTALL_DIR/config/plugins.json"
+local PLUGINS=()
+if command -v jq >/dev/null 2>&1 && [ -f "$plugin_json" ]; then
+  mapfile -t PLUGINS < <(jq -r '.core_plugins[], .opt_plugins[]' "$plugin_json" 2>/dev/null)
+else
+  # Fallback if jq not available or JSON missing
+  PLUGINS=(
+    "akinsho/bufferline.nvim"
+    "nvim-tree/nvim-tree.lua"
+    "nvim-tree/nvim-web-devicons"
+    "L3MON4D3/LuaSnip"
+    "rafamadriz/friendly-snippets"
+    "hrsh7th/nvim-cmp"
+    "hrsh7th/cmp-buffer"
+    "saadparwaiz1/cmp_luasnip"
+    "hrsh7th/cmp-nvim-lsp"
+    "hrsh7th/cmp-nvim-lua"
+    "hrsh7th/cmp-path"
+    "windwp/nvim-autopairs"
+    "mattn/emmet-vim"
+    "stevearc/conform.nvim"
+    "norcalli/nvim-colorizer.lua"
+    "ziontee113/color-picker.nvim"
+    "lukas-reineke/indent-blankline.nvim"
+    "brenton-leighton/multiple-cursors.nvim"
+    "neovim/nvim-lspconfig"
+    "nvim-treesitter/nvim-treesitter"
+    "lewis6991/gitsigns.nvim"
+    "HiPhish/rainbow-delimiters.nvim"
+    "folke/lazydev.nvim"
+    "mfussenegger/nvim-lint"
+    "folke/ts-comments.nvim"
+    "windwp/nvim-ts-autotag"
+  )
+fi
 
 # Migrate any legacy start/ plugins directly into opt/
 for repo in "${PLUGINS[@]}"; do
