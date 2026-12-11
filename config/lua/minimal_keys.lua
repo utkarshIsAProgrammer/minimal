@@ -390,11 +390,15 @@ _G._fallback_autopairs_setup = _fallback_autopairs_setup
 
 local function mc_visual_replace_char(ch)
   if _G._mc_delete_ranges_rebuild and _G._mc_delete_ranges_rebuild() then
-    -- Scheduled: the rebuild queued "i" and the plugin re-feeds its own
-    -- "i" behind it; an immediate nvim_input(ch) would be consumed as a
-    -- normal-mode command. Typing after the typeahead drains lands in
-    -- insert at every cursor.
-    vim.schedule(function() vim.api.nvim_input(ch) end)
+    -- Chained schedules: enter insert (mode-checked), then type the char
+    -- on the next turn so it lands in insert at every cursor instead of
+    -- being consumed as a Normal-mode command behind the plugin's fed i.
+    vim.schedule(function()
+      if vim.g.minimal_mc_active and vim.fn.mode() == "n" then
+        vim.api.nvim_input("i")
+      end
+      vim.schedule(function() vim.api.nvim_input(ch) end)
+    end)
     return
   end
   local ok_del, del_mod = pcall(require, "multiple-cursors.visual_mode.delete_yank_change_put")
@@ -517,12 +521,16 @@ local function ensure_multicursor()
       end, "nowrap" },
       { { "n", "x", "s" }, "<Esc>", nil },
       { { "x", "s" }, "<BS>", function()
-        if not (_G._mc_delete_ranges_rebuild and _G._mc_delete_ranges_rebuild()) then
+        if _G._mc_delete_ranges_rebuild and _G._mc_delete_ranges_rebuild() then
+          if _G._mc_enter_insert_scheduled then _G._mc_enter_insert_scheduled() end
+        else
           require("multiple-cursors.visual_mode.delete_yank_change_put").c()
         end
       end, "nowrap" },
       { { "x", "s" }, "<Del>", function()
-        if not (_G._mc_delete_ranges_rebuild and _G._mc_delete_ranges_rebuild()) then
+        if _G._mc_delete_ranges_rebuild and _G._mc_delete_ranges_rebuild() then
+          if _G._mc_enter_insert_scheduled then _G._mc_enter_insert_scheduled() end
+        else
           require("multiple-cursors.visual_mode.delete_yank_change_put").c()
         end
       end, "nowrap" },
@@ -1051,10 +1059,26 @@ local function mc_delete_ranges_rebuild()
   if ma then
     pcall(vim.api.nvim_win_set_cursor, 0, { ma[1], ma[2] - 1 })
   end
-  vim.api.nvim_input("i")
+  -- No insert entry here: callers schedule mc_enter_insert_scheduled()
+  -- (mode-checked). Queueing a literal "i" here races other insert
+  -- entries (platform-dependent timing) and can insert as text at every
+  -- cursor; synchronous startinsert skips the plugin's insert-entry
+  -- callback and breaks first-char mirroring.
   return true
 end
 _G._mc_delete_ranges_rebuild = mc_delete_ranges_rebuild
+
+-- Mode-checked insert re-entry after a rebuild: only queues "i" once the
+-- mode has settled to Normal with mc still active, so the key can never
+-- be consumed as insert-mode text (or as a Select/Visual replace-char).
+local function mc_enter_insert_scheduled()
+  vim.schedule(function()
+    if vim.g.minimal_mc_active and vim.fn.mode() == "n" then
+      vim.api.nvim_input("i")
+    end
+  end)
+end
+_G._mc_enter_insert_scheduled = mc_enter_insert_scheduled
 
 -- Ctrl+C and Ctrl+X Line/Selection Behavior
 local function copy_action()
@@ -1728,11 +1752,35 @@ map({ "i", "n", "v", "s" }, "<C-a>", function()
   vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>gg0vG$<C-g>", true, false, true), "n", false)
 end, { desc = "Select All" })
 
--- Selection Deletion (Backspace & Delete in Select and Visual modes)
-map("s", "<BS>", '<C-g>"_d<cmd>startinsert<cr>', { desc = "Delete Selection" })
-map("s", "<Del>", '<C-g>"_d<cmd>startinsert<cr>', { desc = "Delete Selection" })
-map("x", "<BS>", '"_d<cmd>startinsert<cr>', { desc = "Delete Selection" })
-map("x", "<Del>", '"_d<cmd>startinsert<cr>', { desc = "Delete Selection" })
+-- Selection Deletion (Backspace & Delete in Select and Visual modes).
+-- While multi-cursor is active these defer to the range rebuild (the
+-- plugin's buffer-local customs normally shadow these globals; the guard
+-- covers the case where plugin maps were lost to a wedged deinit, where
+-- the plain `"_d` would delete only the main selection).
+map("s", "<BS>", function()
+  if vim.g.minimal_mc_active and _G._mc_delete_ranges_rebuild then
+    return "<Cmd>lua _G._mc_delete_ranges_rebuild()<CR><Cmd>lua _G._mc_enter_insert_scheduled()<CR>"
+  end
+  return '<C-g>"_d<cmd>startinsert<cr>'
+end, { expr = true, replace_keycodes = true, desc = "Delete Selection" })
+map("s", "<Del>", function()
+  if vim.g.minimal_mc_active and _G._mc_delete_ranges_rebuild then
+    return "<Cmd>lua _G._mc_delete_ranges_rebuild()<CR><Cmd>lua _G._mc_enter_insert_scheduled()<CR>"
+  end
+  return '<C-g>"_d<cmd>startinsert<cr>'
+end, { expr = true, replace_keycodes = true, desc = "Delete Selection" })
+map("x", "<BS>", function()
+  if vim.g.minimal_mc_active and _G._mc_delete_ranges_rebuild then
+    return "<Cmd>lua _G._mc_delete_ranges_rebuild()<CR><Cmd>lua _G._mc_enter_insert_scheduled()<CR>"
+  end
+  return '"_d<cmd>startinsert<cr>'
+end, { expr = true, replace_keycodes = true, desc = "Delete Selection" })
+map("x", "<Del>", function()
+  if vim.g.minimal_mc_active and _G._mc_delete_ranges_rebuild then
+    return "<Cmd>lua _G._mc_delete_ranges_rebuild()<CR><Cmd>lua _G._mc_enter_insert_scheduled()<CR>"
+  end
+  return '"_d<cmd>startinsert<cr>'
+end, { expr = true, replace_keycodes = true, desc = "Delete Selection" })
 
 -- Selection Auto-Surround (Quotes & Brackets wrap selected text in visual/select mode)
 local function apply_surround_to_current_selection(buf, open_ch, close_ch, mode_override)
