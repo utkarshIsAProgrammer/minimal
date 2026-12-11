@@ -745,8 +745,18 @@ _G._mc_select_word_v = function(row, s_col, e_col, then_all)
   vim.cmd("normal! v")
   vim.fn.cursor({ row, e_col, 0, e_col })
   if then_all then
-    pcall(vim.cmd, "MultipleCursorsAddMatches")
+    -- Defer: running the plugin command inside the <Cmd>lua feedkeys
+    -- sequence deadlocks (plugin feeds keys mid-sequence).
+    vim.schedule(function() pcall(vim.cmd, "MultipleCursorsAddMatches") end)
   end
+end
+
+_G._mc_insert_guard_until = 0
+local function mc_insert_guard()
+  local now = vim.uv.now()
+  if now < _G._mc_insert_guard_until then return true end
+  _G._mc_insert_guard_until = now + 400
+  return false
 end
 
 _G.multicursor_add_next = function()
@@ -762,6 +772,7 @@ _G.multicursor_add_next = function()
     normalize_to_inclusive_visual()
     vim.g.minimal_mc_active = true
   elseif m == "i" then
+    if mc_insert_guard() then return end
     local ok_vc, vc = pcall(require, "multiple-cursors.virtual_cursors")
     if not ok_vc or vc.get_num_virtual_cursors() == 0 then
       local row, s_col, e_col = find_word_bounds_at_cursor()
@@ -793,6 +804,7 @@ _G.multicursor_select_all = function()
   elseif m == "v" or m == "V" then
     normalize_to_inclusive_visual()
   elseif m == "i" then
+    if mc_insert_guard() then return end
     local row, s_col, e_col = find_word_bounds_at_cursor()
     vim.opt.selection = "inclusive"
     vim.g.minimal_mc_active = true
@@ -1992,31 +2004,6 @@ map({ "i", "n", "v", "s" }, "<C-S-b>", function()
   if f and f.block_select then return f.block_select("down") end
   return ""
 end, { expr = true, replace_keycodes = true, desc = "Column / Block Selection" })
-
--- Split Panes (Ctrl+\ Split Right, Ctrl+K Ctrl+\ Split Down)
-map({ "i", "n", "v", "s" }, "<C-\\>", function()
-  local f = _G.fresh()
-  if f and f.split_editor then f.split_editor(true) end
-end, { desc = "Split Editor Right" })
-map({ "i", "n", "v", "s" }, "<C-k><C-\\>", function()
-  local f = _G.fresh()
-  if f and f.split_editor then f.split_editor(false) end
-end, { desc = "Split Editor Down" })
-map({ "i", "n", "v", "s" }, "<C-k><C-o>", function()
-  local f = _G.fresh()
-  if f and f.open_file_other_split then f.open_file_other_split() end
-end, { desc = "Open File in Other Split" })
-map({ "n", "v", "s" }, "<C-k><C-w>", function()
-  local f = _G.fresh()
-  if f and f.move_editor_other_split then f.move_editor_other_split() end
-end, { desc = "Move Editor to Other Split" })
-
--- Split resize (Leader+R + Arrow; mouse drag on the separator also works)
-map({ "n", "v", "s" }, "<leader>r<Right>", function() pcall(vim.cmd, "vertical resize +2") end, { desc = "Split: Widen" })
-map({ "n", "v", "s" }, "<leader>r<Left>", function() pcall(vim.cmd, "vertical resize -2") end, { desc = "Split: Narrow" })
-map({ "n", "v", "s" }, "<leader>r<Down>", function() pcall(vim.cmd, "resize +2") end, { desc = "Split: Taller" })
-map({ "n", "v", "s" }, "<leader>r<Up>", function() pcall(vim.cmd, "resize -2") end, { desc = "Split: Shorter" })
-map({ "n", "v", "s" }, "<leader>r=", function() pcall(vim.cmd, "wincmd =") end, { desc = "Split: Equalize Sizes" })
 
 -- User Commands for Fresh Features & Toggles
 vim.api.nvim_create_user_command("QuickOpen", function() _G.open_file_finder("") end, {})

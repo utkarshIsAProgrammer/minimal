@@ -1684,37 +1684,7 @@ if ok_bufferline then
         themable = true,
         numbers = "none",
         close_command = function(bufnr) _G.close_buffer(bufnr) end,
-        right_mouse_command = function(bufnr)
-          -- Right-click tab: open that buffer in the OTHER split (new split if none)
-          if not (bufnr and vim.api.nvim_buf_is_valid(bufnr)) then return end
-          local wins = {}
-          for _, w in ipairs(vim.api.nvim_list_wins()) do
-            if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_config(w).relative == "" then
-              local b = vim.api.nvim_win_get_buf(w)
-              if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
-                local ft = vim.bo[b].filetype
-                if ft ~= "NvimTree" and ft ~= "minimal_home" and not vim.b[b].is_homescreen and not vim.b[b].is_picker then
-                  wins[#wins + 1] = w
-                end
-              end
-            end
-          end
-          local cur = vim.api.nvim_get_current_win()
-          local target = nil
-          for _, w in ipairs(wins) do if w ~= cur then target = w; break end end
-          if not target then
-            local ed = cur
-            for _, w in ipairs(wins) do ed = w; break end
-            if ed and vim.api.nvim_win_is_valid(ed) then vim.api.nvim_set_current_win(ed) end
-            pcall(vim.cmd, "rightbelow vsplit")
-            target = vim.api.nvim_get_current_win()
-          end
-          if target and vim.api.nvim_win_is_valid(target) then
-            vim.api.nvim_set_current_win(target)
-            pcall(vim.api.nvim_set_current_buf, bufnr)
-            pcall(vim.cmd, "startinsert")
-          end
-        end,
+        right_mouse_command = nil,
         left_mouse_command = function(bufnr)
           local cur = vim.api.nvim_get_current_win()
           local ed = nil

@@ -550,70 +550,6 @@ end
 -- =============================================================================
 -- 4. Split Panes, Case Conversion, Sort & Trim, Block Selection, Git Hunks
 -- =============================================================================
-function M.split_editor(vertical)
-  local ed = preferred_editor_win() or vim.api.nvim_get_current_win()
-  if ed and vim.api.nvim_win_is_valid(ed) then
-    vim.api.nvim_set_current_win(ed)
-  end
-  pcall(vim.cmd, vertical and "rightbelow vsplit" or "rightbelow split")
-  restore_editor_focus(vim.api.nvim_get_current_win())
-end
-
-local function editor_wins_list()
-  local wins = {}
-  for _, w in ipairs(vim.api.nvim_list_wins()) do
-    if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_config(w).relative == "" then
-      local b = vim.api.nvim_win_get_buf(w)
-      if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
-        local ft = vim.bo[b].filetype
-        if ft ~= "NvimTree" and ft ~= "minimal_home" and not vim.b[b].is_homescreen and not vim.b[b].is_picker then
-          wins[#wins + 1] = w
-        end
-      end
-    end
-  end
-  return wins
-end
-
-function M.other_editor_win()
-  local cur = vim.api.nvim_get_current_win()
-  for _, w in ipairs(editor_wins_list()) do
-    if w ~= cur then return w end
-  end
-  return nil
-end
-
--- Ctrl+K Ctrl+O: quick-open a file into the OTHER split (new split if none)
-function M.open_file_other_split()
-  local other = M.other_editor_win()
-  if not other then
-    M.split_editor(true)
-    if _G.open_file_finder then _G.open_file_finder("") end
-    return
-  end
-  if _G.open_file_finder then _G.open_file_finder("", { target_win = other }) end
-end
-
--- Ctrl+K Ctrl+W: move the current editor's buffer to the other split
-function M.move_editor_other_split()
-  local cur = vim.api.nvim_get_current_win()
-  if not cur or not vim.api.nvim_win_is_valid(cur) then return end
-  local buf = vim.api.nvim_win_get_buf(cur)
-  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then return end
-  local other = M.other_editor_win()
-  if not other then
-    M.split_editor(true)
-    return
-  end
-  local alt = vim.fn.bufnr("#")
-  if not alt or alt == buf or not vim.api.nvim_buf_is_valid(alt) or vim.bo[alt].buftype ~= "" then
-    alt = vim.api.nvim_create_buf(false, true)
-  end
-  vim.api.nvim_win_set_buf(other, buf)
-  vim.api.nvim_win_set_buf(cur, alt)
-  restore_editor_focus(other)
-end
-
 function M.switch_window(dir)
   pcall(vim.cmd, "wincmd " .. dir)
   local cur_win = vim.api.nvim_get_current_win()
@@ -1275,8 +1211,6 @@ local function build_command_list()
     { name = "View: Todo Panel", hint = "Ctrl+Shift+T", run = function() if _G.open_todo_panel then _G.open_todo_panel() end end },
     { name = "Git: Open Git Changes Panel", hint = "Ctrl+Shift+G", run = function() if _G.open_git_panel then _G.open_git_panel() end end },
     { name = "Edit: Redo", hint = "Ctrl+Shift+Z", run = function() pcall(vim.cmd, "silent! redo") end },
-    { name = "View: Split Editor Right", hint = "Ctrl+\\", run = function() M.split_editor(true) end },
-    { name = "View: Split Editor Down", hint = "Ctrl+K Ctrl+\\", run = function() M.split_editor(false) end },
     { name = "View: Toggle Sidebar Explorer", hint = "Ctrl+B", run = function() if _G.toggle_tree then _G.toggle_tree() end end },
     { name = "View: Toggle Terminal Drawer", hint = "Ctrl+`", run = function() if _G.toggle_terminal then _G.toggle_terminal() end end },
     { name = "View: New Terminal Tab", hint = "Alt+N T", run = function() if _G.new_terminal then _G.new_terminal() end end },
@@ -1426,9 +1360,6 @@ end
 
 function M.open_palette(initial_text, opts)
   local ed = preferred_editor_win() or vim.api.nvim_get_current_win()
-  if opts and opts.target_win and vim.api.nvim_win_is_valid(opts.target_win) then
-    ed = opts.target_win
-  end
   local ed_buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed) or vim.api.nvim_get_current_buf()
   local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
   local prefix = initial_text or ""
