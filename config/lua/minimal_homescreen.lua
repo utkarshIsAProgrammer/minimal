@@ -71,7 +71,7 @@ local banner_lines = {
 
 local home_actions = {
   { key = "n", label = "New File", hint = "Ctrl+N", action = function() _G.homescreen_new_file() end },
-  { key = "e", label = "Open File / Path", hint = "Ctrl+O", action = function() _G.open_file_finder("", { title = " Open File or Exact Path " }) end },
+  { key = "e", label = "Open File / Path", hint = "Ctrl+O", action = function() _G.open_file_finder("~", { title = " Open File (Browser) " }) end },
   { key = "p", label = "Command Palette", hint = "Ctrl+Shift+P", action = function() _G.open_file_finder() end },
   { key = "o", label = "Open Folder", hint = "Ctrl+K Ctrl+O", action = function() _G.open_folder_picker() end },
   { key = "s", label = "Search Project", hint = "Ctrl+Shift+F", action = function() _G.open_project_search() end },
@@ -406,9 +406,15 @@ function Homescreen.setup_keymaps(buf)
     if Homescreen.on_click() == false then homescreen_mouse_fallback() end
   end, { buffer = buf, nowait = true })
 
+  -- Escape key: exit insert mode, or do nothing in normal mode
+  vim.keymap.set({ "i", "s" }, "<Esc>", function()
+    vim.cmd("stopinsert")
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "v" }, "<Esc>", "<nop>", { buffer = buf, nowait = true })
+
   -- Action hotkeys
   vim.keymap.set({ "n", "i", "s", "v" }, "n", function() _G.homescreen_new_file() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "e", function() _G.open_file_finder("", { title = " Open File or Exact Path " }) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "e", function() _G.open_file_finder("~", { title = " Open File (Browser) " }) end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "o", function() _G.open_folder_picker() end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "p", function() _G.open_file_finder() end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "s", function() _G.open_project_search() end, { buffer = buf, nowait = true })
@@ -438,7 +444,7 @@ function Homescreen.setup_keymaps(buf)
   -- Fallback: any other printable key starts editing in a new file
   for c = 32, 126 do
     local ch = string.char(c)
-    if not ch:match("[nopstfkjq12345,]") then
+    if not ch:match("[nopstfkjqe12345,]") then
       vim.keymap.set({ "n", "i", "s", "v" }, ch, function()
         _G.homescreen_new_file(ch)
       end, { buffer = buf, nowait = true })

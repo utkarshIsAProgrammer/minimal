@@ -1427,6 +1427,9 @@ function M.open_palette(initial_text, opts)
     elseif raw:sub(1, 1) == ":" then
       mode = "line"
       q = vim.trim(raw:sub(2))
+    elseif raw:sub(1, 1) == "~" then
+      mode = "browse"
+      q = vim.trim(raw:sub(2))
     else
       q = vim.trim(raw)
     end
@@ -1470,6 +1473,47 @@ function M.open_palette(initial_text, opts)
           })
         end
       end
+    elseif mode == "browse" then
+      local browse_dir = (q ~= "" and q ~= ".") and q or cwd
+      browse_dir = vim.fs.normalize(browse_dir)
+      local uv = vim.uv or vim.loop
+      local ok_s, handle = pcall(uv.fs_scandir, browse_dir)
+      if ok_s and handle then
+        local dirs = {}
+        local files = {}
+        while true do
+          local name, t = uv.fs_scandir_next(handle)
+          if not name then break end
+          if name:sub(1, 1) ~= "." then
+            local full = browse_dir .. "/" .. name
+            if t == "directory" or (t == "link" and vim.fn.isdirectory(full) == 1) then
+              table.insert(dirs, { name = name, path = full, is_dir = true })
+            elseif t == "file" or (t == "link" and vim.fn.filereadable(full) == 1) then
+              table.insert(files, { name = name, path = full, is_dir = false })
+            end
+          end
+        end
+        table.sort(dirs, function(a, b) return a.name:lower() < b.name:lower() end)
+        table.sort(files, function(a, b) return a.name:lower() < b.name:lower() end)
+        if browse_dir ~= "/" then
+          table.insert(items, 1, { mode = "browse", path = vim.fn.fnamemodify(browse_dir, ":h"), display = " 󰉋  .. (parent)", is_dir = true })
+        end
+        for _, d in ipairs(dirs) do
+          table.insert(items, { mode = "browse", path = d.path, display = " 󰉋  " .. d.name, is_dir = true })
+        end
+        for _, f in ipairs(files) do
+          local fname = f.name
+          local ext = vim.fn.fnamemodify(fname, ":e")
+          local icon = ""
+          if ok_icons then
+            local ic = devicons.get_icon(fname, ext, { default = true })
+            if ic then icon = ic end
+          end
+          table.insert(items, { mode = "browse", path = f.path, display = " " .. icon .. "  " .. f.name, is_dir = false })
+        end
+      else
+        table.insert(items, { mode = "browse", path = nil, display = "   Cannot read directory: " .. browse_dir })
+      end
     else
       if q ~= "" then
         for _, p_item in ipairs(resolve_exact_path_matches(raw, ok_icons, devicons)) do
@@ -1508,7 +1552,7 @@ function M.open_palette(initial_text, opts)
 
   function render()
     if not vim.api.nvim_buf_is_valid(buf) then return end
-    local search_line = sb.get_display_line(" ❯ ", "Exact path (/..., D:\\..., ~/...), Files, >Cmd, @Sym, :Line")
+    local search_line = sb.get_display_line(" ❯ ", "Exact path (/..., D:\\..., ~/...), Files, >Cmd, @Sym, :Line, ~Browse")
     local lines = { search_line, "" }
     if #items == 0 then
       table.insert(lines, "   No matches")
@@ -1550,23 +1594,27 @@ function M.open_palette(initial_text, opts)
 
   local function accept()
     local target = items[selected_idx]
-    close_palette()
     if not target then return end
     if target.mode == "file" and target.path then
+      close_palette()
       open_file_in_editor(target.path, nil, nil, ed)
     elseif target.mode == "create_file" and target.path then
+      close_palette()
       local pdir = vim.fn.fnamemodify(target.path, ":h")
       if pdir and pdir ~= "" and vim.fn.isdirectory(pdir) == 0 then
         pcall(vim.fn.mkdir, pdir, "p")
       end
       open_file_in_editor(target.path, nil, nil, ed)
     elseif target.mode == "dir" and target.path then
+      close_palette()
       if _G.open_workspace_folder then
         vim.schedule(function() _G.open_workspace_folder(target.path) end)
       end
     elseif target.mode == "cmd" and target.run then
+      close_palette()
       vim.schedule(function() pcall(target.run) end)
     elseif target.mode == "sym" and target.lnum then
+      close_palette()
       if ed and vim.api.nvim_win_is_valid(ed) then
         vim.api.nvim_set_current_win(ed)
         pcall(vim.api.nvim_win_set_cursor, ed, { target.lnum, target.col0 or 0 })
@@ -1574,6 +1622,7 @@ function M.open_palette(initial_text, opts)
       end
       restore_editor_focus(ed)
     elseif target.mode == "line" and target.lnum then
+      close_palette()
       if ed and vim.api.nvim_win_is_valid(ed) then
         vim.api.nvim_set_current_win(ed)
         local total = vim.api.nvim_buf_line_count(ed_buf)
@@ -1582,6 +1631,17 @@ function M.open_palette(initial_text, opts)
         pcall(vim.cmd, "normal! zz")
       end
       restore_editor_focus(ed)
+    elseif target.mode == "browse" and target.path then
+      if target.is_dir then
+        -- Navigate into directory
+        sb.set_text("~" .. target.path)
+        filter_items()
+        render()
+      else
+        -- Open file
+        close_palette()
+        open_file_in_editor(target.path, nil, nil, ed)
+      end
     end
   end
 

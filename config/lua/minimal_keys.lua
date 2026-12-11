@@ -1329,8 +1329,10 @@ local function cut_action()
   end
 end
 
-map({ "i", "n", "s", "x" }, "<C-c>", copy_action, { desc = "Copy Selection or Current Line" })
-map({ "i", "n", "s", "x" }, "<C-x>", cut_action, { desc = "Cut Selection or Current Line" })
+map({ "v", "x", "s" }, "<C-c>", copy_action, { desc = "Copy Selection" })
+map({ "v", "x", "s" }, "<C-x>", cut_action, { desc = "Cut Selection" })
+map("n", "<C-c>", "<C-c>", { desc = "Interrupt (native)" })
+map("i", "<C-c>", "<C-c>", { desc = "Interrupt (native)" })
 
 -- Paste (Ctrl+V) — safe in all modes (never triggers Normal-mode redo <C-r>)
 local function _schedule_format_after_paste()
@@ -1383,11 +1385,8 @@ local function safe_redo()
   pcall(vim.cmd, "silent! redo")
   pcall(vim.cmd, "startinsert")
 end
-map({ "i", "n", "v", "s" }, "<C-u>", safe_undo, { desc = "Undo Last Action" })
+-- Undo (Ctrl+Z) & Redo (Ctrl+Shift+Z)
 map({ "i", "n", "v", "s" }, "<C-z>", safe_undo, { desc = "Undo Last Action" })
-
--- Redo (Ctrl+Y & Ctrl+Shift+Z)
-map({ "i", "n", "v", "s" }, "<C-y>", safe_redo, { desc = "Redo" })
 map({ "i", "n", "v", "s" }, "<C-S-z>", safe_redo, { desc = "Redo" })
 
 -- Robust Save File Handler: Supports named, unnamed (floating Save As), directory auto-creation, and sync format/imports
@@ -1542,11 +1541,8 @@ end, { desc = "Auto-Import, Format & Save File" })
 vim.api.nvim_create_user_command("Save", function() _G.save_file() end, { desc = "Save File" })
 vim.api.nvim_create_user_command("SaveFile", function() _G.save_file() end, { desc = "Save File" })
 
--- Format Code (Alt+Shift+F & Ctrl+Shift+I)
+-- Format Code (Alt+F)
 map({ "i", "n", "v", "s" }, "<M-F>", _G.format_buffer, { desc = "Format Document" })
-map({ "i", "n", "v", "s" }, "<M-S-f>", _G.format_buffer, { desc = "Format Document" })
-map({ "i", "n", "v", "s" }, "<M-S-F>", _G.format_buffer, { desc = "Format Document" })
-map({ "i", "n", "v", "s" }, "<C-S-i>", _G.format_buffer, { desc = "Format Document" })
 
 vim.api.nvim_create_user_command("Format", function() _G.format_buffer() end, { desc = "Format Document" })
 vim.api.nvim_create_user_command("FormatDocument", function() _G.format_buffer() end, { desc = "Format Document" })
@@ -1649,7 +1645,6 @@ local function toggle_comment()
 end
 
 map({ "i", "n", "v", "s" }, "<C-/>", toggle_comment, { desc = "Toggle Comment" })
-map({ "i", "n", "v", "s" }, "<C-_>", toggle_comment, { desc = "Toggle Comment" })
 
 -- Toggle Multiline / Block Comments (Shift+Alt+A) like VS Code
 local block_delims = {
@@ -1825,8 +1820,6 @@ _G.toggle_block_comment = function()
 end
 
 map({ "i", "n", "v", "s" }, "<M-A>", _G.toggle_block_comment, { desc = "Toggle Multiline Block Comment" })
-map({ "i", "n", "v", "s" }, "<M-S-a>", _G.toggle_block_comment, { desc = "Toggle Multiline Block Comment" })
-map({ "i", "n", "v", "s" }, "<M-S-A>", _G.toggle_block_comment, { desc = "Toggle Multiline Block Comment" })
 
 -- Indent / Unindent Line or Selection (Ctrl+] adds a tab space, Ctrl+[ removes one tab space)
 _G.indent_line_or_selection = function(delta)
@@ -2162,23 +2155,13 @@ for _, lhs in ipairs({ "<C-S-Left>", "<S-C-Left>" }) do
 end
 
 -- Word Deletion (Ctrl+Backspace & Ctrl+Delete across all modes)
+-- Word Deletion (Ctrl+Backspace backward, Ctrl+Del forward)
 map({ "i", "n", "s" }, "<C-BS>", delete_word_backward, { desc = "Delete Word Backward" })
-map({ "i", "n", "s" }, "<C-BackSpace>", delete_word_backward, { desc = "Delete Word Backward" })
-map({ "i", "n", "s" }, "<M-BS>", delete_word_backward, { desc = "Delete Word Backward" })
-map({ "i", "n", "s" }, "<M-BackSpace>", delete_word_backward, { desc = "Delete Word Backward" })
 
 map({ "i", "n", "s" }, "<C-Del>", delete_word_forward, { desc = "Delete Word Forward" })
-map({ "i", "n", "s" }, "<C-Delete>", delete_word_forward, { desc = "Delete Word Forward" })
-map({ "i", "n", "s" }, "<M-Del>", delete_word_forward, { desc = "Delete Word Forward" })
-map({ "i", "n", "s" }, "<M-Delete>", delete_word_forward, { desc = "Delete Word Forward" })
 
--- Line Deletion (Shift+Delete & Ctrl+Shift+Delete - keep Ctrl+Shift+K dedicated to Font Picker chord)
+-- Line Deletion (Shift+Delete)
 map({ "i", "n", "v", "s" }, "<S-Del>", _G.delete_line, { desc = "Delete Line or Selection" })
-map({ "i", "n", "v", "s" }, "<S-Delete>", _G.delete_line, { desc = "Delete Line or Selection" })
-map({ "i", "n", "v", "s" }, "<C-S-Del>", _G.delete_line, { desc = "Delete Line or Selection" })
-map({ "i", "n", "v", "s" }, "<C-S-Delete>", _G.delete_line, { desc = "Delete Line or Selection" })
-map({ "i", "n", "v", "s" }, "<S-kDel>", _G.delete_line, { desc = "Delete Line or Selection" })
-map({ "i", "n", "v", "s" }, "<C-S-kDel>", _G.delete_line, { desc = "Delete Line or Selection" })
 
 -- Shift + BackSpace
 map({ "i", "n" }, "<S-BS>", "<BS>", { desc = "Backspace" })
@@ -2221,7 +2204,6 @@ local function smart_quick_fix()
   _G.open_quick_fix_spell()
 end
 map({ "i", "n", "v", "s" }, "<C-.>", smart_quick_fix, { desc = "Quick Fix / Auto Import / Spell" })
-map({ "i", "n", "v", "s" }, "<C-Period>", smart_quick_fix, { desc = "Quick Fix / Auto Import / Spell" })
 
 -- Home / End Navigation
 map("i", "<Home>", "<C-o>0", { desc = "Line Start" })
@@ -2272,15 +2254,12 @@ map("i", "<C-S-CR>", function()
   end
 end, { desc = "Insert Line Above" })
 
--- Live In-File Find & Replace (Ctrl+F / Ctrl+H)
+-- Live In-File Find (Ctrl+F) — Ctrl+H is now free for <C-w>h (window left)
 map({ "i", "n", "v", "s" }, "<C-f>", function()
   local f = _G.fresh()
   if f and f.open_find_replace then f.open_find_replace(false) end
 end, { desc = "Find in File" })
-map({ "i", "n", "v", "s" }, "<C-h>", function()
-  local f = _G.fresh()
-  if f and f.open_find_replace then f.open_find_replace(true) end
-end, { desc = "Find & Replace in File" })
+-- Find & Replace: use <C-S-f> (Project Search) or :FindReplace command
 
 -- Quick Open (Ctrl+P / Ctrl+O Exact Path), Command Palette (Ctrl+Shift+P), Document Symbols (Ctrl+Shift+O)
 map({ "i", "n", "v", "s", "t" }, "<C-p>", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, { desc = "Keyboard Shortcuts" })
@@ -2289,7 +2268,6 @@ if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
   map("n", "<C-o>", function() if _G.open_file_finder then _G.open_file_finder("", { title = " Open File or Exact Path " }) end end, { desc = "Open File or Exact Path" })
 end
 map({ "i", "n", "v", "s", "t" }, "<C-S-p>", function() if _G.open_file_finder then _G.open_file_finder(">") end end, { desc = "Command Palette" })
-map({ "i", "n", "v", "s", "t" }, "<C-S-P>", function() if _G.open_file_finder then _G.open_file_finder(">") end end, { desc = "Command Palette" })
 map({ "i", "n", "v", "s" }, "<C-S-o>", function() _G.open_file_finder("@") end, { desc = "Go to Symbol in File" })
 
 -- LSP Go to Definition (F12), Find References (Shift+F12), Jump Back (Alt+-)
@@ -2324,6 +2302,10 @@ map({ "i", "n", "v", "s" }, "<F8>", function()
   local f = _G.fresh()
   if f and f.convert_case then f.convert_case(false) end
 end, { desc = "Transform to Lowercase" })
+
+-- Color Picker (Alt+C)
+map({ "i", "n", "v", "s" }, "<M-c>", function() _G.open_color_picker() end, { desc = "Open Color Picker" })
+
 map({ "i", "n", "v", "s" }, "<C-S-b>", function()
   local f = _G.fresh()
   if f and f.block_select then return f.block_select("down") end
@@ -2402,19 +2384,14 @@ end, {})
 -- Project Search & Replace (Ctrl+Shift+F)
 map({ "i", "n", "v", "s", "t" }, "<C-S-f>", function() _G.open_project_search() end, { desc = "Project Search & Replace" })
 
--- Recent Files Switcher (Ctrl+E / Alt+E)
+-- Recent Files Switcher (Ctrl+E)
 map({ "i", "n", "v", "s", "t" }, "<C-e>", function() _G.open_recent_files_picker() end, { desc = "Recent Files Switcher" })
-map({ "i", "n", "v", "s", "t" }, "<M-e>", function() _G.open_recent_files_picker() end, { desc = "Recent Files Switcher" })
 
--- Hover Documentation Card (Alt+H / Ctrl+K Ctrl+I)
+-- Hover Documentation Card (Alt+H)
 map({ "i", "n", "v", "s" }, "<M-h>", function() _G.show_hover_doc() end, { desc = "Hover Documentation Card" })
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-i>", function() _G.show_hover_doc() end, { desc = "Hover Documentation Card" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>i", function() _G.show_hover_doc() end, { desc = "Hover Documentation Card" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>I", function() _G.show_hover_doc() end, { desc = "Hover Documentation Card" })
 
 -- Quick-Fix & Code Actions (Alt+Enter)
 map({ "i", "n", "v", "s" }, "<M-CR>", function() _G.show_code_actions() end, { desc = "Quick-Fix & Code Actions" })
-map({ "i", "n", "v", "s" }, "<M-Enter>", function() _G.show_code_actions() end, { desc = "Quick-Fix & Code Actions" })
 
 -- Instant Symbol Rename (F2 / Ctrl+Shift+R)
 map({ "i", "n", "v", "s", "t" }, "<F2>", function()
@@ -2427,36 +2404,20 @@ map({ "i", "n", "v", "s", "t" }, "<F2>", function()
 end, { desc = "Rename Symbol / Terminal Tab" })
 map({ "i", "n", "v", "s" }, "<C-S-r>", function() _G.rename_symbol() end, { desc = "Rename Symbol" })
 
--- Zen / Focus Mode (F11 / Ctrl+K Z)
+-- Zen / Focus Mode (F11)
 map({ "i", "n", "v", "s", "t" }, "<F11>", function() _G.toggle_zen_mode() end, { desc = "Toggle Zen Mode" })
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-z>", function() _G.toggle_zen_mode() end, { desc = "Toggle Zen Mode" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>z", function() _G.toggle_zen_mode() end, { desc = "Toggle Zen Mode" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>Z", function() _G.toggle_zen_mode() end, { desc = "Toggle Zen Mode" })
 
--- In-Editor Markdown Live Preview (Ctrl+K Ctrl+V / Alt+P)
+-- In-Editor Markdown Live Preview (Ctrl+K Ctrl+V)
 map({ "i", "n", "v", "s", "t" }, "<C-k><C-v>", function() _G.toggle_markdown_preview() end, { desc = "Markdown Live Preview" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>v", function() _G.toggle_markdown_preview() end, { desc = "Markdown Live Preview" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>V", function() _G.toggle_markdown_preview() end, { desc = "Markdown Live Preview" })
 
--- Theme Picker (Ctrl+K Ctrl+T / Ctrl+K t) Like VS Code
+-- Theme Picker (Ctrl+K Ctrl+T)
 map({ "i", "n", "v", "s", "t" }, "<C-k><C-t>", function() if _G.open_theme_picker then _G.open_theme_picker() end end, { desc = "Color Theme Picker" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>t", function() if _G.open_theme_picker then _G.open_theme_picker() end end, { desc = "Color Theme Picker" })
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-T>", function() if _G.open_theme_picker then _G.open_theme_picker() end end, { desc = "Color Theme Picker" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>T", function() if _G.open_theme_picker then _G.open_theme_picker() end end, { desc = "Color Theme Picker" })
 
--- Desktop Fonts Picker (Ctrl+Shift+K+T / Ctrl+Shift+K t / Ctrl+K Ctrl+Shift+T)
-for _, pfx in ipairs({ "<C-S-k>", "<C-S-K>" }) do
-  for _, sfx in ipairs({ "<C-S-t>", "<C-S-T>", "<C-t>", "<C-T>", "t", "T" }) do
-    map({ "i", "n", "v", "s", "t" }, pfx .. sfx, _G.open_font_picker, { desc = "Desktop Font Picker" })
-  end
-  map({ "i", "n", "v", "s", "t" }, pfx, "<nop>", { desc = "Font Picker Chord Prefix" })
-end
+-- Desktop Fonts Picker (Ctrl+K Ctrl+Shift+T)
 map({ "i", "n", "v", "s", "t" }, "<C-k><C-S-t>", _G.open_font_picker, { desc = "Desktop Font Picker" })
 
--- Open Folder (Ctrl+K Ctrl+O / Ctrl+K o) Like VS Code
+-- Open Folder (Ctrl+K Ctrl+O)
 map({ "i", "n", "v", "s", "t" }, "<C-k><C-o>", _G.open_folder_picker, { desc = "Open Folder" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>o", _G.open_folder_picker, { desc = "Open Folder" })
-map({ "i", "n", "v", "s", "t" }, "<C-k>O", _G.open_folder_picker, { desc = "Open Folder" })
 
 -- Keyboard Shortcuts Panel (Ctrl+Shift+P is now Command Palette; shortcuts sheet available via :Keybindings or Command Palette)
 vim.api.nvim_create_user_command("Keybindings", function() _G.open_keybindings_panel() end, {})
@@ -2575,13 +2536,9 @@ map("t", "<C-b>", "<C-\\><C-n><cmd>lua _G.toggle_tree()<cr>", { desc = "Toggle S
 map({ "i", "n", "v", "s" }, "<C-S-e>", _G.toggle_sidebar_focus, { desc = "Toggle Sidebar Focus" })
 map("t", "<C-S-e>", "<C-\\><C-n><cmd>lua _G.toggle_sidebar_focus()<cr>", { desc = "Toggle Sidebar Focus" })
 
--- Built-in Terminal Drawer Toggle (Ctrl+` / Ctrl+~ / Ctrl+J) in ALL modes
+-- Built-in Terminal Drawer Toggle (Ctrl+`) in ALL modes
 map({ "i", "n", "v", "s" }, "<C-`>", _G.toggle_terminal, { desc = "Toggle Built-in Terminal" })
 map("t", "<C-`>", "<C-\\><C-n><cmd>lua _G.toggle_terminal()<cr>", { desc = "Toggle Built-in Terminal" })
-map({ "i", "n", "v", "s" }, "<C-~>", _G.toggle_terminal, { desc = "Toggle Built-in Terminal" })
-map("t", "<C-~>", "<C-\\><C-n><cmd>lua _G.toggle_terminal()<cr>", { desc = "Toggle Built-in Terminal" })
-map({ "i", "n", "v", "s" }, "<C-j>", _G.toggle_terminal, { desc = "Toggle Built-in Terminal" })
-map("t", "<C-j>", "<C-\\><C-n><cmd>lua _G.toggle_terminal()<cr>", { desc = "Toggle Built-in Terminal" })
 
 -- Duplicate line / selection (Ctrl+Shift+D)
 _G.duplicate_line_or_selection = function()
@@ -2646,23 +2603,19 @@ _G.surround_with = function()
   end)
 end
 map({ "i", "n", "v", "s" }, "<C-k>s", _G.surround_with, { desc = "Surround With..." })
-map({ "i", "n", "v", "s" }, "<C-k>S", _G.surround_with, { desc = "Surround With..." })
 
--- Bookmarks (Ctrl+K Ctrl+B toggle / Ctrl+K B list)
+-- Bookmarks (Ctrl+K Ctrl+B toggle / Ctrl+K b list)
 map({ "i", "n", "v", "s" }, "<C-k><C-b>", function() _G.toggle_bookmark() end, { desc = "Toggle Bookmark" })
 map({ "i", "n", "v", "s" }, "<C-k>b", function() _G.open_bookmarks_picker() end, { desc = "Open Bookmarks" })
-map({ "i", "n", "v", "s" }, "<C-k>B", function() _G.open_bookmarks_picker() end, { desc = "Open Bookmarks" })
 
 -- Multiple Terminal Instances: Alt+N T creates a new terminal instance
 map({ "i", "n", "v", "s", "t" }, "<M-n>t", _G.new_terminal, { desc = "New Terminal Instance" })
-map({ "i", "n", "v", "s", "t" }, "<M-n><M-t>", _G.new_terminal, { desc = "New Terminal Instance" })
 
 -- Kill Active Terminal Instance: Shift+Alt+K kills active/focused terminal instance
 map({ "i", "n", "v", "s", "t" }, "<M-K>", _G.kill_active_terminal, { desc = "Kill Active Terminal Instance" })
 
 -- Smart PageDown and PageUp Navigation (VS Code behavior)
 map({ "i", "n", "v", "s" }, "<PageDown>", _G.smart_page_down, { desc = "Smart Page Down" })
-map({ "i", "n", "v", "s" }, "<PgDn>", _G.smart_page_down, { desc = "Smart Page Down" })
 map({ "i", "n", "v", "s" }, "<PageUp>", _G.smart_page_up, { desc = "Smart Page Up" })
 map({ "i", "n", "v", "s" }, "<PgUp>", _G.smart_page_up, { desc = "Smart Page Up" })
 
@@ -2836,15 +2789,6 @@ map({ "i", "n", "v", "s", "t" }, "<C-PageDown>", function()
   end
 end, { desc = "Next Tab (Editor or Terminal)" })
 
-map({ "i", "n", "v", "s", "t" }, "<C-PgDn>", function()
-  local tw = _G.get_term_win and _G.get_term_win()
-  if vim.bo.buftype == "terminal" or (tw and vim.api.nvim_get_current_win() == tw) then
-    _G.term_next()
-  else
-    _G.tab_next()
-  end
-end, { desc = "Next Tab (Editor or Terminal)" })
-
 map({ "i", "n", "v", "s", "t" }, "<C-PageUp>", function()
   local tw = _G.get_term_win and _G.get_term_win()
   if vim.bo.buftype == "terminal" or (tw and vim.api.nvim_get_current_win() == tw) then
@@ -2854,26 +2798,9 @@ map({ "i", "n", "v", "s", "t" }, "<C-PageUp>", function()
   end
 end, { desc = "Previous Tab (Editor or Terminal)" })
 
-map({ "i", "n", "v", "s", "t" }, "<C-PgUp>", function()
-  local tw = _G.get_term_win and _G.get_term_win()
-  if vim.bo.buftype == "terminal" or (tw and vim.api.nvim_get_current_win() == tw) then
-    _G.term_prev()
-  else
-    _G.tab_prev()
-  end
-end, { desc = "Previous Tab (Editor or Terminal)" })
-
-map({ "i", "n", "v", "s", "t" }, "<C-Tab>", function() _G.tab_next() end, { desc = "Next Tab" })
-map({ "i", "n", "v", "s", "t" }, "<C-S-Tab>", function() _G.tab_prev() end, { desc = "Previous Tab" })
-
--- Tab Position Reordering (VS Code style: Ctrl+Shift+PageUp/Down, Alt+Shift+Left/Right)
+-- Tab Position Reordering (VS Code style: Ctrl+Shift+PageUp/Down)
 map({ "i", "n", "v", "s", "t" }, "<C-S-PageUp>", function() _G.move_tab_left() end, { desc = "Move Tab Left" })
-map({ "i", "n", "v", "s", "t" }, "<C-S-PgUp>", function() _G.move_tab_left() end, { desc = "Move Tab Left" })
-map({ "i", "n", "v", "s", "t" }, "<M-S-Left>", function() _G.move_tab_left() end, { desc = "Move Tab Left" })
-
 map({ "i", "n", "v", "s", "t" }, "<C-S-PageDown>", function() _G.move_tab_right() end, { desc = "Move Tab Right" })
-map({ "i", "n", "v", "s", "t" }, "<C-S-PgDn>", function() _G.move_tab_right() end, { desc = "Move Tab Right" })
-map({ "i", "n", "v", "s", "t" }, "<M-S-Right>", function() _G.move_tab_right() end, { desc = "Move Tab Right" })
 
 -- Terminal paste in terminal mode
 map("t", "<C-v>", '<C-\\><C-n>"+pi', { desc = "Paste into Terminal" })
@@ -2898,7 +2825,6 @@ for i = 1, 9 do
     end
   end
   map({ "i", "n", "v", "s", "t" }, "<M-" .. i .. ">", go_tab_i, { desc = "Go to Tab " .. i })
-  map({ "i", "n", "v", "s", "t" }, "<A-" .. i .. ">", go_tab_i, { desc = "Go to Tab " .. i })
 end
 
 -- Safe Quit (Ctrl+Q): Autosave named files, guard unsaved untitled files, and stop terminal jobs cleanly
@@ -2946,7 +2872,8 @@ _G.quit_minimal = function(force)
   pcall(vim.cmd, "qa!")
 end
 
--- Close File (Ctrl+W) & Quit (Ctrl+Q)
+-- Close File (Ctrl+Shift+W) & Quit (Ctrl+Q)
+-- <C-w> is now free for native window commands (split, navigate, etc.)
 map({ "i", "n", "v", "s" }, "<C-w>", function() _G.close_buffer() end, { desc = "Close Active File" })
 map({ "i", "n", "v", "s", "t" }, "<C-q>", _G.quit_minimal, { desc = "Quit Notepad" })
 

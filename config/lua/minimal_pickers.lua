@@ -802,7 +802,12 @@ end
 
 
 _G.open_color_picker = function()
-  -- disabled
+  local ok, picker = pcall(require, "color-picker")
+  if not ok then
+    vim.notify("color-picker.nvim not available", vim.log.levels.WARN)
+    return
+  end
+  pcall(picker.pop, "normal")
 end
 
 -- =============================================================================
@@ -812,40 +817,40 @@ _G.open_keybindings_panel = function()
   local col1_data = {
     { type = "head", text = "EDITING" },
     { cat = "EDITING", key = "Ctrl + S", desc = "Save active file" },
-    { cat = "EDITING", key = "Ctrl + Z / Ctrl + U", desc = "Undo last action" },
-    { cat = "EDITING", key = "Ctrl+Y / Ctrl+Shift+Z", desc = "Redo last action" },
-    { cat = "EDITING", key = "Ctrl + C", desc = "Copy line or selection" },
-    { cat = "EDITING", key = "Ctrl + X", desc = "Cut line or selection" },
+    { cat = "EDITING", key = "Ctrl + Z", desc = "Undo last action" },
+    { cat = "EDITING", key = "Ctrl+Shift+Z", desc = "Redo last action" },
+    { cat = "EDITING", key = "Ctrl + C", desc = "Copy selection (visual/select mode)" },
+    { cat = "EDITING", key = "Ctrl + X", desc = "Cut selection (visual/select mode)" },
     { cat = "EDITING", key = "Ctrl + V", desc = "Paste from clipboard" },
     { cat = "EDITING", key = "Ctrl + A", desc = "Select all text" },
     { cat = "EDITING", key = "Ctrl + /", desc = "Toggle line comment" },
     { cat = "EDITING", key = "Shift + Alt + A", desc = "Toggle block comment" },
-    { cat = "EDITING", key = "Shift+Alt+F / C-S-I", desc = "Format Document (Prettier/LSP)" },
+    { cat = "EDITING", key = "Alt+F", desc = "Format Document (Prettier/LSP)" },
     { cat = "EDITING", key = "Tab / Ctrl + ]", desc = "Indent line or selection" },
     { cat = "EDITING", key = "Shift+Tab / Ctrl + [", desc = "Unindent line or selection" },
     { cat = "EDITING", key = "Ctrl + Enter", desc = "Insert line below" },
     { cat = "EDITING", key = "Ctrl + Shift + Enter", desc = "Insert line above" },
-    { cat = "EDITING", key = "Alt+U/L or F7/F8", desc = "Uppercase / Lowercase" },
-    { cat = "EDITING", key = "Alt+C / Ctrl+Shift+C", desc = "Open Color Picker" },
+    { cat = "EDITING", key = "Alt+U / Alt+L", desc = "Uppercase / Lowercase" },
     { cat = "EDITING", key = "Ctrl + . / Alt+Enter", desc = "Quick Fix & Code Actions" },
     { cat = "EDITING", key = "Shift + Delete", desc = "Delete entire line" },
     { cat = "EDITING", key = "Ctrl + Backspace / Del", desc = "Delete word backward / forward" },
     { cat = "EDITING", key = "Ctrl + K S", desc = "Surround selection with..." },
+    { cat = "EDITING", key = "Alt + C", desc = "Open Color Picker" },
     { type = "head", text = "PALETTES & VIEW" },
     { cat = "PALETTES", key = "Ctrl + Shift + P", desc = "Command Palette (>Cmd @Sym :Ln)" },
     { cat = "PALETTES", key = "Ctrl + P", desc = "Keyboard Shortcuts panel" },
     { cat = "PALETTES", key = "Ctrl + O / :OpenPath", desc = "Open file or exact path" },
-    { cat = "PALETTES", key = "Ctrl + E / Alt + E", desc = "Recent Files switcher" },
+    { cat = "PALETTES", key = "Ctrl + E", desc = "Recent Files switcher" },
     { cat = "PALETTES", key = "Ctrl + K Ctrl + T", desc = "Color Themes picker" },
     { cat = "PALETTES", key = "Ctrl + Shift + K T", desc = "Desktop Fonts picker" },
     { cat = "PALETTES", key = "Ctrl + = / - / 0", desc = "Zoom font size in / out / reset" },
-    { cat = "PALETTES", key = "Ctrl + , / Alt + ,", desc = "Open Settings menu" },
+    { cat = "PALETTES", key = "Ctrl + ,", desc = "Open Settings menu" },
     { cat = "PALETTES", key = "Ctrl + Shift + M", desc = "Problems panel" },
     { cat = "PALETTES", key = ":CycleInlineDiagnosticStyle", desc = "Cycle inline diagnostic style" },
     { cat = "PALETTES", key = "Ctrl + Shift + G", desc = "Quick Git panel" },
     { cat = "PALETTES", key = "Ctrl + Shift + T", desc = "Todo comments panel" },
-    { cat = "PALETTES", key = "Ctrl+K Ctrl+B / C-K B", desc = "Toggle bookmark / Bookmarks" },
-    { cat = "PALETTES", key = "F11 / Ctrl+K Ctrl+Z", desc = "Toggle Zen / Focus mode" },
+    { cat = "PALETTES", key = "Ctrl+K Ctrl+B / C-K b", desc = "Toggle bookmark / Bookmarks" },
+    { cat = "PALETTES", key = "F11", desc = "Toggle Zen / Focus mode" },
   }
 
   local col2_data = {
@@ -855,27 +860,27 @@ _G.open_keybindings_panel = function()
     { cat = "MULTI-CURSOR", key = "Ctrl + D", desc = "Select next occurrence" },
     { cat = "MULTI-CURSOR", key = "Ctrl + Shift + L", desc = "Select all occurrences" },
     { cat = "MULTI-CURSOR", key = "Ctrl + Alt + Down/Up", desc = "Add cursor below / above" },
-    { cat = "MULTI-CURSOR", key = "Alt + Click", desc = "Add or remove cursor" },
+    { cat = "MULTI-CURSOR", key = "Alt + Click", desc = "Add or remove cursor (Wayland: requires ydotool/wtype)" },
     { cat = "MULTI-CURSOR", key = "Shift + Alt + I", desc = "Insert cursor at line ends" },
     { cat = "MULTI-CURSOR", key = "Ctrl + K Ctrl + D", desc = "Skip match & jump next" },
     { cat = "MULTI-CURSOR", key = "Ctrl + Shift + B", desc = "Column / block selection" },
     { cat = "MULTI-CURSOR", key = "Esc", desc = "Dismiss popup / clear / Vim mode" },
     { type = "head", text = "NAVIGATION & SEARCH" },
-    { cat = "NAVIGATION", key = "Ctrl + F / Ctrl + H", desc = "Find / Find & Replace" },
+    { cat = "NAVIGATION", key = "Ctrl + F", desc = "Find in File" },
     { cat = "NAVIGATION", key = "Ctrl + Shift + F", desc = "Search & Replace in Project" },
     { cat = "NAVIGATION", key = "Ctrl+Click / F12", desc = "Go to Definition" },
     { cat = "NAVIGATION", key = "Shift + F12", desc = "Find All References" },
-    { cat = "NAVIGATION", key = "Alt+H / Ctrl+K Ctrl+I", desc = "Hover documentation card" },
-    { cat = "NAVIGATION", key = "F2 / Ctrl + Shift + R", desc = "Rename symbol (or term tab)" },
+    { cat = "NAVIGATION", key = "Alt+H", desc = "Hover documentation card" },
+    { cat = "NAVIGATION", key = "F2 / Ctrl + Shift + R", desc = "Rename symbol" },
     { cat = "NAVIGATION", key = "Ctrl + Shift + O", desc = "Go to Symbol in File (@)" },
     { cat = "NAVIGATION", key = "Alt + -", desc = "Jump back" },
-    { cat = "NAVIGATION", key = "Ctrl+\\ / Ctrl+K Ctrl+\\", desc = "Split editor right / down" },
     { cat = "NAVIGATION", key = "Ctrl+Tab / C-S-Tab", desc = "Next / Previous file tab" },
     { cat = "NAVIGATION", key = "Alt + 1 .. 9", desc = "Jump to file tab 1 .. 9" },
-    { cat = "NAVIGATION", key = "Ctrl + W / Ctrl + Q", desc = "Close active tab / Quit" },
+    { cat = "NAVIGATION", key = "Ctrl + Shift + W / Ctrl + Q", desc = "Close active tab / Quit" },
     { cat = "NAVIGATION", key = "Ctrl + G / Alt + G", desc = "Go to line / relative jump" },
     { cat = "NAVIGATION", key = "Alt + J / Alt + K", desc = "Jump relative lines down / up" },
-    { cat = "NAVIGATION", key = "Smart Esc / Alt + ;", desc = "Toggle Insert <-> Normal mode" },
+    { cat = "NAVIGATION", key = "]h / [h", desc = "Next / Prev Git Hunk" },
+    { cat = "NAVIGATION", key = "gp / gs / gr", desc = "Preview / Stage / Reset Git Hunk" },
     { type = "head", text = "FOLDING" },
     { cat = "FOLDING", key = "Ctrl + Shift + [ / ]", desc = "Fold / Unfold block (any mode)" },
     { cat = "FOLDING", key = "za / \\za", desc = "(Normal) Toggle fold at cursor" },
@@ -896,32 +901,19 @@ _G.open_keybindings_panel = function()
     { cat = "SIDEBAR", key = "H / R", desc = "(Sidebar) Hidden files / Refresh" },
     { cat = "SIDEBAR", key = "Enter / Double Click", desc = "(Sidebar) Open file / folder" },
     { type = "head", text = "INTEGRATED TERMINAL" },
-    { cat = "TERMINAL", key = "Ctrl + ` / Ctrl + J", desc = "Toggle terminal drawer" },
+    { cat = "TERMINAL", key = "Ctrl + `", desc = "Toggle terminal drawer" },
     { cat = "TERMINAL", key = "Alt + N T", desc = "New terminal tab" },
     { cat = "TERMINAL", key = "Shift + Alt + K", desc = "Kill active terminal tab" },
     { cat = "TERMINAL", key = "Ctrl + PgUp / PgDn", desc = "Switch terminal tab" },
     { cat = "TERMINAL", key = "Alt + Up / Down", desc = "Resize terminal drawer height" },
-    { type = "head", text = "GIT, DAP & TOOLS" },
-    { cat = "GIT & DAP", key = "]h / [h", desc = "(Normal) Next / Prev git hunk" },
-    { cat = "GIT & DAP", key = "gp / gs / gr", desc = "(Normal) Preview / Stage / Reset" },
-    { cat = "GIT & DAP", key = "\\gd", desc = "(Normal) Git diff split" },
-    { cat = "GIT & DAP", key = "F5 / F10 / Shift+F11", desc = "(Normal) DAP Continue/Over/Out" },
-    { cat = "GIT & DAP", key = "\\db / \\di / \\dr / \\du", desc = "(Normal) DAP Break/Into/Run/UI" },
-    { cat = "TOOLS", key = "\\kk", desc = "(Normal) Keybindings editor" },
-    { cat = "TOOLS", key = "\\ek / \\ik", desc = "(Normal) Export / Import binds" },
-    { cat = "TOOLS", key = "\\sn / \\sp / \\se", desc = "(Normal) Snippet New/Pick/Edit" },
-    { cat = "TOOLS", key = "\\wa / \\ws / \\wl", desc = "(Normal) Workspace Add/Switch" },
-    { cat = "TOOLS", key = "\\tn / \\tN", desc = "(Normal) Run test (term/float)" },
-    { cat = "TOOLS", key = "\\on", desc = "(Normal) Tooling onboarding" },
-    { cat = "TOOLS", key = ":AltShortcuts", desc = "List Alt keys + their fallbacks" },
     { type = "head", text = "MARKDOWN (.MD)" },
-    { cat = "MARKDOWN", key = "Ctrl+K Ctrl+V / Alt+P", desc = "Live Markdown preview" },
-    { cat = "MARKDOWN", key = "Alt + M", desc = "Heading outline jumper" },
+    { cat = "MARKDOWN", key = "Ctrl+K Ctrl+V", desc = "Live Markdown preview" },
     { cat = "MARKDOWN", key = "Alt + X", desc = "Toggle checkbox [ ] <-> [x]" },
-    { cat = "MARKDOWN", key = "Alt + B / Alt + I", desc = "Toggle Bold / Italic" },
-    { cat = "MARKDOWN", key = "Alt + E / Alt + L", desc = "Wrap as Code or Link" },
     { cat = "MARKDOWN", key = "Alt + O / gx", desc = "Open link under cursor" },
-    { cat = "MARKDOWN", key = ":MdTableAlign", desc = "Align Markdown table" },
+    { cat = "MARKDOWN", key = "Alt + B", desc = "Toggle Bold" },
+    { cat = "MARKDOWN", key = "Alt + I", desc = "Toggle Italic" },
+    { cat = "MARKDOWN", key = "Alt + E", desc = "Wrap as Code" },
+    { cat = "MARKDOWN", key = "Alt + L", desc = "Wrap as Link" },
   }
 
   local all_items = {}
@@ -957,6 +949,7 @@ _G.open_keybindings_panel = function()
   vim.cmd("stopinsert")
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
+  vim.wo[win].mouse = "a"
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 

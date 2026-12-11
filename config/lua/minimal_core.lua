@@ -470,8 +470,6 @@ _G.minimal_default_prefs = {
   lineNumbers = "on", -- "on" | "relative" | "off"
   relativenumber = false,
   cursorStyle = "line", -- "line" | "block" | "underline"
-  cursorBlinking = false,
-  terminalCursorBlink = true,
   cursorLineHighlight = true,
   modalVimMode = false, -- Enable Vim Normal mode toggle (Alt+; )
   scrollOff = 2,
@@ -479,13 +477,6 @@ _G.minimal_default_prefs = {
   indent_guides = true,
   rainbowIndentBlocks = true,
   rainbowBrackets = true,
-  breadcrumbs = false,
-  stickyScope = true,
-  debugAdapter = true,
-  testRunner = true,
-  fileWatcher = true,
-  autoPairsFallback = true,
-  clickableBreadcrumbs = true,
   spell_in_code = false,
   spell_in_prose = true,
   showWhitespace = false,
@@ -535,16 +526,10 @@ _G.minimal_default_prefs = {
   reuseWindow = true,
   -- Terminal
   showTerminalBar = true,
+  terminalCursorBlink = true,
   -- Appearance
   dimMenuBackdrop = false,
   neovideOpacity = 0.78,
-  smoothMotion = true,
-  smoothMotionStrength = "flowing", -- "subtle" | "flowing" | "instant"
-  reducedMotion = false,
-  screenReaderMode = false,
-  disableAltShortcuts = false,
-  oledBlack = false,
-  instantPickerScroll = true,
   cursorSmoothness = "flowing", -- "instant" | "subtle" | "flowing"
   cursorTrail = true,
   fontLigatures = true,
@@ -554,7 +539,6 @@ _G.minimal_default_prefs = {
   -- Productivity
   focusMode = false,
   zenDim = false,
-  restoreCursorPosition = true,
   -- Editing QoL
   formatOnType = false,
   formatOnPaste = false,
@@ -608,7 +592,7 @@ _G.get_default_guicursor = function()
   elseif style == "underline" then
     shape = "hor25"
   end
-  local blink = (p.cursorBlinking == false) and "blinkoff0" or "blinkon500-blinkoff500"
+  local blink = "blinkon500-blinkoff500"
   return string.format("n-v-c-sm:%s-%s,i-ci-ve:%s-%s,r-cr-o:hor20,t:%s-%s", shape, blink, shape, blink, shape, blink)
 end
 
@@ -914,7 +898,7 @@ _G.sync_window_editor_options = function(w, opts)
     vim.wo[w].foldenable = target_fe
   end
   local fc_pref = tostring(p.foldColumn or "0")
-  vim.wo[w].foldcolumn = "0"
+  vim.wo[w].foldcolumn = fc_pref
   if target_fe and fc_pref ~= "0" then
     vim.wo[w].statuscolumn = "%!v:lua._G.minimal_statuscolumn()"
   else
@@ -1082,7 +1066,8 @@ _G.safe_autocmd("BufWritePost", {
   callback = function(args)
     if not args.buf or not vim.api.nvim_buf_is_valid(args.buf) then return end
     for _, w in ipairs(vim.fn.win_findbuf(args.buf)) do
-      refresh_folds_preserving_closed(w)
+      -- Skip fold refresh on write to avoid visual blink; folds are preserved automatically
+      -- refresh_folds_preserving_closed(w)
     end
     save_fold_view(args.buf)
   end,
@@ -1480,6 +1465,52 @@ _G.apply_minimal_diagnostic_config = function()
   })
 end
 
+_G.apply_focus_mode = function(enabled)
+  if enabled then
+    -- Hide sidebar
+    if _G.tree_close then pcall(_G.tree_close) end
+    -- Hide tab bar
+    vim.opt_global.showtabline = 0
+    -- Hide terminal bar
+    vim.opt_global.laststatus = 0
+  else
+    local p = _G.minimal_prefs or _G.minimal_default_prefs
+    -- Restore sidebar
+    if _G.tree_open and p.explorerShowOnStartup then pcall(_G.tree_open) end
+    -- Restore tab bar
+    vim.opt_global.showtabline = (p.showTopTabBar == false) and 0 or 2
+    -- Restore status bar
+    local ls = (p.showStatusBar == false) and 0 or 2
+    vim.opt_global.laststatus = ls
+  end
+end
+
+_G.apply_zen_dim = function(enabled)
+  if enabled then
+    -- Dim inactive windows by adjusting winhighlight
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(w) then
+        local b = vim.api.nvim_win_get_buf(w)
+        if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
+          local cfg = vim.api.nvim_win_get_config(w)
+          if cfg.relative == "" and not vim.wo[w].diff then
+            vim.wo[w].winhighlight = "Normal:NormalDim,NormalNC:NormalDim"
+          end
+        end
+      end
+    end
+    vim.api.nvim_set_hl(0, "NormalDim", { link = "Normal", default = true, bg = "#1a1a2e" })
+  else
+    -- Restore normal highlighting
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(w) then
+        vim.wo[w].winhighlight = ""
+      end
+    end
+    pcall(vim.api.nvim_del_hl, 0, "NormalDim")
+  end
+end
+
 _G.apply_minimal_prefs = function(opts)
   opts = opts or {}
   local p = _G.minimal_prefs or _G.minimal_default_prefs
@@ -1531,10 +1562,6 @@ _G.apply_minimal_prefs = function(opts)
     end
   end
 
-  if p.screenReaderMode == true then
-    p.reducedMotion = true
-    vim.opt.smoothscroll = false
-  end
   _G.minimal_autosave_enabled = (p.autoSave ~= "off")
   _G.spotlight_dimmer_enabled = (p.dimMenuBackdrop == true)
   -- Reset theme-derived highlights when OLED toggle changes
@@ -1554,16 +1581,8 @@ _G.apply_minimal_prefs = function(opts)
     pcall(vim.api.nvim_set_hl, 0, "EndOfBuffer", { bg = "#000000" })
   end
 
-  -- Keep global defaults fold/whitespace-free so floating menus, panels, pickers,
-  -- homescreen, and terminal windows never inherit code-editor folding or listchars.
-  vim.opt_global.list = false
-  vim.opt.list = false
   vim.opt_global.listchars = { tab = "→ ", trail = "·", nbsp = "␣", space = "·", extends = "›", precedes = "‹" }
-  vim.opt_global.foldenable = false
-  vim.opt_global.foldmethod = "manual"
-  vim.opt_global.foldcolumn = "0"
-  vim.opt_global.foldlevel = 99
-  vim.opt_global.foldlevelstart = 99
+
   vim.opt_global.confirm = (p.confirmUnsavedOnQuit ~= false)
   vim.opt_global.autoindent = (p.autoIndent ~= false)
   vim.opt_global.smartindent = (p.smartIndent ~= false)
@@ -2538,11 +2557,6 @@ _G.register_active_menu = function(close_fn, current_win)
     end
   end
   _G.active_menu_close_fn = close_fn
-  if (_G.minimal_prefs or {}).instantPickerScroll ~= false and vim.g.neovide then
-    _G._saved_picker_scroll_anim = vim.g.neovide_scroll_animation_length
-    vim.g.neovide_scroll_animation_length = 0
-    vim.g.neovide_scroll_animation_far_lines = 0
-  end
   _G.set_picker_cursor()
   show_spotlight_dimmer(current_win)
 end
@@ -2553,9 +2567,6 @@ _G.clear_active_menu = function(caller_fn)
   end
   _G.active_menu_close_fn = nil
   _G.restore_picker_cursor()
-  if (_G.minimal_prefs or {}).instantPickerScroll ~= false and vim.g.neovide then
-    pcall(_G.apply_neovide_instant_settings)
-  end
   hide_spotlight_dimmer()
 end
 
@@ -2777,10 +2788,6 @@ _G.get_minimal_breadcrumbs = function()
     res = res .. " %#BreadcrumbSep#❯ %#BreadcrumbSymbol#" .. sym
   end
 
-  -- Make breadcrumbs clickable (reveal current file in explorer) when enabled
-  if not (_G.minimal_prefs and _G.minimal_prefs.clickableBreadcrumbs == false) then
-    res = "%@v:lua._G.breadcrumb_click@1%X" .. res .. "%X"
-  end
   return res
 end
 
@@ -2895,13 +2902,7 @@ local function update_window_winbar(win)
   if ft == "NvimTree" or name:match("NvimTree") or vim.wo[win].diff then
     set_winbar_if_changed(win, "")
   elseif bt == "" and ft ~= "minimal_home" and not vim.b[buf].is_homescreen and not vim.b[buf].is_picker then
-    if not _G.is_zen_active and _G.minimal_prefs and _G.minimal_prefs.breadcrumbs then
-      set_winbar_if_changed(win, "%!v:lua._G.get_minimal_breadcrumbs()")
-    elseif not _G.is_zen_active and _G.minimal_prefs and _G.minimal_prefs.stickyScope then
-      set_winbar_if_changed(win, "%!v:lua._G.get_sticky_scope_bar()")
-    else
-      set_winbar_if_changed(win, "")
-    end
+    set_winbar_if_changed(win, "")
   else
     set_winbar_if_changed(win, "")
   end
@@ -2958,8 +2959,7 @@ end
 _G.apply_neovide_instant_settings = function()
   if not vim.g.neovide then return end
   local p = _G.minimal_prefs or {}
-  local strength = p.smoothMotionStrength or "flowing"
-  local cursor_smooth = p.cursorSmoothness or strength
+  local cursor_smooth = p.cursorSmoothness or "flowing"
 
   local op = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 1.0))
   if not is_win or op < 0.999 then
@@ -2973,7 +2973,8 @@ _G.apply_neovide_instant_settings = function()
   vim.g.neovide_light_angle_degrees = 45
   vim.g.neovide_light_radius = 5
 
-  if p.reducedMotion == true or p.smoothMotion == false or (strength == "instant" and cursor_smooth == "instant") then
+  -- Reduced motion / instant mode: disable all cursor animation and VFX
+  if cursor_smooth == "instant" then
     vim.g.neovide_cursor_animation_length = 0
     vim.g.neovide_cursor_short_animation_length = 0
     vim.g.neovide_cursor_trail_size = 0
@@ -2984,33 +2985,21 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_hide_mouse_when_typing = false
   else
     -- Snappy, low-latency GPU-interpolated cursor glide without rubber-band typing lag.
-    if cursor_smooth == "instant" then
-      vim.g.neovide_cursor_animation_length = 0
-      vim.g.neovide_cursor_short_animation_length = 0
-      vim.g.neovide_cursor_trail_size = 0
-      vim.g.neovide_cursor_animate_in_insert_mode = false
-      vim.g.neovide_cursor_animate_command_line = false
-    else
-      local c_subtle = (cursor_smooth == "subtle")
-      vim.g.neovide_cursor_animation_length = c_subtle and 0.075 or 0.13
-      vim.g.neovide_cursor_short_animation_length = c_subtle and 0.02 or 0.04
-      -- Trail size stretches the cursor into a flowing tail on fast moves
-      -- (longer/faster move = longer tail). GPU-composited by Neovide;
-      -- no measurable CPU/input cost at these values.
-      vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.35 or 0.85)
-      vim.g.neovide_cursor_animate_in_insert_mode = true
-      vim.g.neovide_cursor_animate_command_line = true
-    end
+    local c_subtle = (cursor_smooth == "subtle")
+    vim.g.neovide_cursor_animation_length = c_subtle and 0.075 or 0.13
+    vim.g.neovide_cursor_short_animation_length = c_subtle and 0.02 or 0.04
+    -- Trail size stretches the cursor into a flowing tail on fast moves
+    -- (longer/faster move = longer tail). GPU-composited by Neovide;
+    -- no measurable CPU/input cost at these values.
+    vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.35 or 0.85)
+    vim.g.neovide_cursor_animate_in_insert_mode = true
+    vim.g.neovide_cursor_animate_command_line = true
     vim.g.neovide_cursor_vfx_mode = (p.cursorTrail == false) and "" or (p.cursorVfxMode or "")
     vim.g.neovide_cursor_antialiasing = true
     vim.g.neovide_cursor_smooth_blink = true
 
-    if strength == "instant" then
-      vim.g.neovide_position_animation_length = 0
-    else
-      local s_subtle = (strength == "subtle")
-      vim.g.neovide_position_animation_length = is_win and 0 or (s_subtle and 0.04 or 0.06)
-    end
+    -- Viewport position animation (scroll glide)
+    vim.g.neovide_position_animation_length = is_win and 0 or (c_subtle and 0.04 or 0.06)
     vim.g.neovide_hide_mouse_when_typing = false
   end
 
@@ -3319,7 +3308,7 @@ _G.run_minimal_update = function()
   end
 
   _G._minimal_updating = true
-  vim.notify("Updating Minimal from GitHub (main)...", vim.log.levels.INFO)
+  local update_notif_id = vim.notify("Updating...", vim.log.levels.INFO, { timeout = false, title = "Minimal Update" })
 
   local env_vars = {
     MINIMAL_IS_BUNDLE = paths.is_bundle and "1" or "0",
@@ -3425,10 +3414,10 @@ fi
       vim.schedule(function()
         _G._minimal_updating = false
         if code == 0 then
-          vim.notify("Minimal updated from main (config + plugins synced). Restart Minimal to apply.", vim.log.levels.INFO)
+          vim.notify("Restart to apply changes", vim.log.levels.INFO, { timeout = 5000, title = "Minimal Update", replaces = update_notif_id })
         else
           local detail = (#err_lines > 0) and (": " .. table.concat(err_lines, " | ")) or ""
-          vim.notify("MinimalUpdate failed (exit " .. code .. ")" .. detail, vim.log.levels.ERROR)
+          vim.notify("Update failed (exit " .. code .. ")" .. detail, vim.log.levels.ERROR, { timeout = 5000, title = "Minimal Update", replaces = update_notif_id })
         end
       end)
     end,
@@ -3555,12 +3544,10 @@ vim.paste = function(...)
   return ok
 end
 
--- Restore last cursor position on file reopen (gated by preference).
+-- Restore last cursor position on file reopen.
 _G.safe_autocmd("BufReadPost", {
   pattern = "*",
   callback = function(args)
-    local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
-    if p.restoreCursorPosition == false then return end
     local b = args.buf
     if not b or not vim.api.nvim_buf_is_valid(b) then return end
     if vim.bo[b].buftype ~= "" then return end
@@ -3851,7 +3838,6 @@ _G.safe_autocmd(is_win and { "FocusGained", "BufEnter" } or { "FocusGained", "Bu
 })
 _G.safe_autocmd("FileChangedShell", {
   callback = function(args)
-    if _G.minimal_prefs and _G.minimal_prefs.fileWatcher == false then return end
     local buf = args.buf
     if vim.bo[buf].modified then
       vim.notify("File changed on disk. Use :e! to reload or :w to overwrite.", vim.log.levels.WARN)

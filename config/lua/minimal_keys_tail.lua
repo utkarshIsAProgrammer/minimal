@@ -533,6 +533,105 @@ map("n", "gp", function() _G.git_preview_hunk() end, { desc = "Preview Git Hunk"
 map("n", "gs", function() _G.git_stage_hunk() end, { desc = "Stage Git Hunk" })
 map("n", "gr", function() _G.git_reset_hunk() end, { desc = "Reset Git Hunk" })
 
+-- =============================================================================
+-- MARKDOWN BASICS
+-- =============================================================================
+
+_G.markdown_toggle_checkbox = function()
+  local line = vim.api.nvim_get_current_line()
+  local row = vim.api.nvim_win_get_cursor(0)[1]
+  if line:match("%[ %]") then
+    line = line:gsub("%[ %]", "[x]")
+  elseif line:match("%[x%]") then
+    line = line:gsub("%[x%]", "[ ]")
+  else
+    -- Add checkbox at start of line
+    line = "- [ ] " .. line:gsub("^%s*[-*+]%s*", "")
+  end
+  vim.api.nvim_set_current_line(line)
+  vim.api.nvim_win_set_cursor(0, { row, 0 })
+end
+
+_G.markdown_open_link = function()
+  local line = vim.api.nvim_get_current_line()
+  local col = vim.api.nvim_win_get_cursor(0)[2]
+  -- Find URL under cursor
+  local before = line:sub(1, col)
+  local after = line:sub(col + 1)
+  local url = before:match("(%S+)$") .. after:match("^(%S+)")
+  url = url:match("%[(.-)%]") or url:match("%(.-%)") or url:match("https?://%S+")
+  if url and url:match("^https?://") then
+    vim.fn.system("xdg-open " .. vim.fn.shellescape(url) .. " >/dev/null 2>&1 &")
+  else
+    vim.notify("No URL under cursor", vim.log.levels.WARN)
+  end
+end
+
+_G.markdown_toggle_bold = function()
+  local mode = vim.fn.mode()
+  if mode == "v" or mode == "V" or mode == "\22" then
+    vim.api.nvim_feedkeys('c**<C-r>"**', "n", false)
+  else
+    local line = vim.api.nvim_get_current_line()
+    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+    local before = line:sub(1, col)
+    local after = line:sub(col + 1)
+    vim.api.nvim_set_current_line(before .. "**" .. after)
+    vim.api.nvim_win_set_cursor(0, { row, col + 2 })
+  end
+end
+
+_G.markdown_toggle_italic = function()
+  local mode = vim.fn.mode()
+  if mode == "v" or mode == "V" or mode == "\22" then
+    vim.api.nvim_feedkeys('c*<C-r>"*', "n", false)
+  else
+    local line = vim.api.nvim_get_current_line()
+    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+    local before = line:sub(1, col)
+    local after = line:sub(col + 1)
+    vim.api.nvim_set_current_line(before .. "*" .. after)
+    vim.api.nvim_win_set_cursor(0, { row, col + 1 })
+  end
+end
+
+_G.markdown_wrap_code = function()
+  local mode = vim.fn.mode()
+  if mode == "v" or mode == "V" or mode == "\22" then
+    vim.api.nvim_feedkeys('c`<C-r>"`', "n", false)
+  else
+    local line = vim.api.nvim_get_current_line()
+    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+    local before = line:sub(1, col)
+    local after = line:sub(col + 1)
+    vim.api.nvim_set_current_line(before .. "`" .. after)
+    vim.api.nvim_win_set_cursor(0, { row, col + 1 })
+  end
+end
+
+_G.markdown_wrap_link = function()
+  local mode = vim.fn.mode()
+  if mode == "v" or mode == "V" or mode == "\22" then
+    vim.api.nvim_feedkeys('c[<C-r>"]()', "n", false)
+    vim.api.nvim_feedkeys("F)i", "n", false)
+  else
+    local line = vim.api.nvim_get_current_line()
+    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+    local before = line:sub(1, col)
+    local after = line:sub(col + 1)
+    vim.api.nvim_set_current_line(before .. "[]()" .. after)
+    vim.api.nvim_win_set_cursor(0, { row, col + 1 })
+  end
+end
+
+-- Markdown keymaps (Alt+X checkbox, Alt+O/gx open link, Alt+B bold, Alt+I italic, Alt+E code, Alt+L link)
+map({ "i", "n", "v", "s" }, "<M-x>", function() _G.markdown_toggle_checkbox() end, { desc = "Markdown: Toggle Checkbox" })
+map({ "i", "n", "v", "s" }, "<M-o>", function() _G.markdown_open_link() end, { desc = "Markdown: Open Link" })
+map("n", "gx", function() _G.markdown_open_link() end, { desc = "Open Link Under Cursor" })
+map({ "i", "n", "v", "s" }, "<M-b>", function() _G.markdown_toggle_bold() end, { desc = "Markdown: Toggle Bold" })
+map({ "i", "n", "v", "s" }, "<M-i>", function() _G.markdown_toggle_italic() end, { desc = "Markdown: Toggle Italic" })
+map({ "i", "n", "v", "s" }, "<M-e>", function() _G.markdown_wrap_code() end, { desc = "Markdown: Wrap as Code" })
+map({ "i", "n", "v", "s" }, "<M-l>", function() _G.markdown_wrap_link() end, { desc = "Markdown: Wrap as Link" })
 
 
 -- TEST RUNNER (run nearest test in terminal)
