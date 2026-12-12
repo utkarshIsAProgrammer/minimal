@@ -1250,7 +1250,7 @@ M.toggle_markdown_preview = function()
     end,
   })
 
-  local ed = _G.find_editor_win and _G.find_editor_win()
+  local ed = find_editor_win()
   if ed and vim.api.nvim_win_is_valid(ed) then
     vim.api.nvim_set_current_win(ed)
   end

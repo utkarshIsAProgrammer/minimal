@@ -95,10 +95,12 @@ end
 _G.set_vim_mode = require("minimal_ui_state").set_vim_mode
 _G.toggle_vim_mode = require("minimal_ui_state").toggle_vim_mode
 
+local M = {}
 -- Apply prefs (delegates to prefs module)
-_G.apply_minimal_prefs = function(opts)
+M.apply_minimal_prefs = function(opts)
   opts = opts or {}
-  local p = _G.minimal_prefs or _G.minimal_default_prefs
+  local prefs = require("minimal_prefs")
+  local p = prefs.prefs or prefs.defaults
   if opts.sync_legacy then
     p.lineNumbers = p.relativenumber and "relative" or (p.lineNumbers == "off" and "off" or "on")
   else

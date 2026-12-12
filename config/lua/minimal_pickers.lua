@@ -337,10 +337,10 @@ M.relative_jump = function(direction)
       vim.api.nvim_set_current_win(ed)
     end
     vim.cmd("startinsert")
-    _G.clear_active_menu(close_popup)
+    ui_state.clear_active_menu(close_popup)
   end
 
-  _G.register_active_menu(close_popup, win)
+  ui_state.register_active_menu(close_popup, win)
 
   local function confirm_jump()
     local count = tonumber(sb.get_text()) or 1
@@ -602,7 +602,6 @@ vim.wo[win].wrap = false
 vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
 
 local active_idx = 1
-if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end
 
 local function render()
   local lines = {}
@@ -979,8 +978,6 @@ M.open_keybindings_panel = function()
 
   ui_state.register_active_menu(close_panel, win)
 
-  if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end
-
   local sb
   local function render()
     if not vim.api.nvim_buf_is_valid(buf) then return end
@@ -1254,8 +1251,6 @@ M.open_folder_picker = function()
 
   ui_state.register_active_menu(close_picker, win)
   ui_state.set_picker_cursor("FolderCursorHidden")
-
-  if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end
 
   local items = {}
   local empty_message = nil
