@@ -7,6 +7,12 @@ _G._minimal_chrome_loaded = true
 
 local core_utils = require("minimal_core_utils")
 local minimal_prefs = require("minimal_prefs")
+local minimal_homescreen = require("minimal_homescreen")
+local minimal_pickers = require("minimal_pickers")
+local minimal_ui_state = require("minimal_ui_state")
+local minimal_themes = require("minimal_themes")
+local minimal_core = require("minimal_core")
+local minimal_terminal = require("minimal_terminal")
 local packadd_safe = core_utils.packadd_safe
 local find_editor_win = core_utils.find_editor_win
 local get_listed_editor_bufs = core_utils.get_listed_editor_bufs
@@ -14,6 +20,10 @@ local ensure_valid_cwd = core_utils.ensure_valid_cwd
 local find_nearest_existing_dir = core_utils.find_nearest_existing_dir
 local normalize_dir_path = core_utils.normalize_dir_path
 local safe_getcwd = core_utils.safe_getcwd
+local safe_autocmd = core_utils.safe_autocmd
+local minimal_natural_name_less = core_utils.minimal_natural_name_less
+local minimal_tree_sort = core_utils.minimal_tree_sort
+local resolve_input_path = core_utils.resolve_input_path
 
 -- 5. Colorful Rainbow Indentations & Rainbow Delimiters (7-color indent blocks)
 local function apply_rainbow_hls()
@@ -203,7 +213,7 @@ M.ensure_gitsigns = function()
     pcall(gs.refresh)
   end
 end
-_G.safe_autocmd({"BufReadPost", "BufNewFile"}, {
+safe_autocmd({"BufReadPost", "BufNewFile"}, {
   group = vim.api.nvim_create_augroup('MinimalLazyGitsigns', { clear = true }),
   callback = function(args)
     if _G._gitsigns_loaded then return end
@@ -282,7 +292,7 @@ M.ensure_dap = function()
   dap.configurations.php = { { type = "php", request = "launch", name = "Listen for Xdebug", port = 9003 } }
 
   -- Java (jdtls-dap setup on attach)
-  _G.safe_autocmd("FileType", {
+  safe_autocmd("FileType", {
     pattern = "java",
     callback = function()
       packadd_safe("nvim-jdtls")
@@ -377,7 +387,7 @@ M.inline_rename = function()
   vim.wo[float_win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   vim.wo[float_win].sidescrolloff = 0
   vim.wo[float_win].wrap = false
-  if _G.restore_sidebar_cursor then _G.restore_sidebar_cursor() end
+  if minimal_ui_state.restore_sidebar_cursor then minimal_ui_state.restore_sidebar_cursor() end
   pcall(vim.api.nvim_win_set_cursor, float_win, { 1, #node.name })
 
   local function commit_rename()
@@ -385,7 +395,7 @@ M.inline_rename = function()
     pcall(vim.api.nvim_win_close, float_win, true)
     if tree_win and vim.api.nvim_win_is_valid(tree_win) then
       vim.api.nvim_set_current_win(tree_win)
-      if _G.hide_sidebar_cursor then _G.hide_sidebar_cursor() end
+      if minimal_ui_state.hide_sidebar_cursor then minimal_ui_state.hide_sidebar_cursor() end
     end
     if text == "" or text == node.name then
       return
@@ -418,9 +428,9 @@ M.inline_rename = function()
           end
         end
       end
-      if _G.notify_lsp_watched_file then
-        _G.notify_lsp_watched_file(node.absolute_path, 3)
-        _G.notify_lsp_watched_file(new_path, 1)
+      if M.notify_lsp_watched_file then
+        M.notify_lsp_watched_file(node.absolute_path, 3)
+        M.notify_lsp_watched_file(new_path, 1)
       end
       pcall(api.tree.reload)
       pcall(api.tree.find_file, new_path)
@@ -433,7 +443,7 @@ M.inline_rename = function()
     pcall(vim.api.nvim_win_close, float_win, true)
     if tree_win and vim.api.nvim_win_is_valid(tree_win) then
       vim.api.nvim_set_current_win(tree_win)
-      if _G.hide_sidebar_cursor then _G.hide_sidebar_cursor() end
+      if minimal_ui_state.hide_sidebar_cursor then minimal_ui_state.hide_sidebar_cursor() end
     end
   end
 
@@ -465,7 +475,7 @@ M.inline_rename = function()
   end, { buffer = buf, nowait = true })
 
   -- Close on window/buffer leave
-  _G.safe_autocmd({ "BufLeave", "WinLeave" }, {
+  safe_autocmd({ "BufLeave", "WinLeave" }, {
     buffer = buf,
     once = true,
     callback = function()
@@ -613,11 +623,11 @@ M.wipe_buffer_for_path = function(path, is_dir)
               if other_buf then
                 vim.api.nvim_win_set_buf(w, other_buf)
               else
-                if _G.open_homescreen then
-                  _G.open_homescreen()
+                if minimal_homescreen.open_homescreen then
+                  minimal_homescreen.open_homescreen()
                 end
                 if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == b then
-                  local hs = _G.Homescreen
+                  local hs = minimal_homescreen.Homescreen
                   local fallback_buf = (hs and hs.buf and vim.api.nvim_buf_is_valid(hs.buf))
                     and hs.buf
                     or vim.api.nvim_create_buf(true, false)
@@ -675,8 +685,8 @@ M.recover_from_deleted_workspace = function(deleted_dir)
     end
   end
 
-  if _G.invalidate_git_header_cache then pcall(_G.invalidate_git_header_cache) end
-  if _G.refresh_sidebar_header then pcall(_G.refresh_sidebar_header) end
+  if M.invalidate_git_header_cache then pcall(M.invalidate_git_header_cache) end
+  if M.refresh_sidebar_header then pcall(M.refresh_sidebar_header) end
   pcall(vim.cmd, "redrawtabline")
   pcall(vim.cmd, "redrawstatus!")
 
@@ -691,7 +701,7 @@ M.recover_from_deleted_workspace = function(deleted_dir)
   end
 
   local mode = vim.fn.mode()
-  if mode == "t" or _G.active_menu_close_fn ~= nil or not _G.minimal_confirm then
+  if mode == "t" or minimal_ui_state.active_menu_close_fn ~= nil or not M.minimal_confirm then
     vim.notify(
       string.format("Folder '%s' removed — workspace moved to %s (Ctrl+K Ctrl+O to open folder)", folder_name, short_fallback),
       vim.log.levels.INFO,
@@ -701,8 +711,8 @@ M.recover_from_deleted_workspace = function(deleted_dir)
   end
 
   vim.schedule(function()
-    if vim.g.minimal_is_quitting or _G.active_menu_close_fn ~= nil then return end
-    _G.minimal_confirm({
+    if vim.g.minimal_is_quitting or minimal_ui_state.active_menu_close_fn ~= nil then return end
+    M.minimal_confirm({
       title = "Workspace Folder Removed",
       message = string.format(
         "'%s' was deleted from the terminal or outside Minimal.\nWorking directory moved to '%s' so you can keep working.",
@@ -717,20 +727,20 @@ M.recover_from_deleted_workspace = function(deleted_dir)
       },
       default_idx = 1,
     }, function(idx)
-      if idx == 1 and _G.open_folder_picker then
-        _G.open_folder_picker()
+      if idx == 1 and minimal_pickers.open_folder_picker then
+        minimal_pickers.open_folder_picker()
       elseif idx == 2 then
         local ok_mk = pcall(vim.fn.mkdir, target, "p")
         if ok_mk and vim.fn.isdirectory(target) == 1 then
-          _G._handled_deleted_workspace = nil
-          if _G.open_workspace_folder then
-            _G.open_workspace_folder(target)
+          M._handled_deleted_workspace = nil
+          if minimal_pickers.open_workspace_folder then
+            minimal_pickers.open_workspace_folder(target)
           end
         else
           vim.notify("Could not recreate folder: " .. target, vim.log.levels.WARN)
         end
-      elseif idx == 3 and _G.open_homescreen then
-        _G.open_homescreen()
+      elseif idx == 3 and minimal_homescreen.open_homescreen then
+        minimal_homescreen.open_homescreen()
       end
     end)
   end)
@@ -847,14 +857,14 @@ M.ensure_ui_chrome = function()
     local item_desc = is_dir and ("folder '" .. node.name .. "/' and all its contents") or ("file '" .. node.name .. "'")
 
     local function perform_delete()
-      _G.wipe_buffer_for_path(path, is_dir)
+      M.wipe_buffer_for_path(path, is_dir)
       local ok_del, err
       if is_dir then
         ok_del, err = pcall(vim.fn.delete, path, "rf")
       else
         ok_del, err = pcall(vim.fn.delete, path)
       end
-      if _G.notify_lsp_file_deleted then _G.notify_lsp_file_deleted(path) end
+      if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(path) end
       pcall(api.tree.reload)
       if ok_del and (err == 0 or err == nil) then
         vim.notify("Deleted " .. node.name, vim.log.levels.INFO)
@@ -863,8 +873,8 @@ M.ensure_ui_chrome = function()
       end
     end
 
-    if _G.minimal_confirm then
-      _G.minimal_confirm({
+    if M.minimal_confirm then
+      M.minimal_confirm({
         title = "Delete " .. (is_dir and "Folder" or "File"),
         message = "Delete " .. item_desc .. "?",
         choices = {
@@ -980,8 +990,8 @@ M.ensure_ui_chrome = function()
     end, { desc = "Clear Filter & Return to Editor", buffer = bufnr, noremap = true, silent = true })
 
     -- Resize Sidebar with Alt+Left / Alt+Right
-    local function shrink_sb() _G.resize_sidebar(-2) end
-    local function grow_sb() _G.resize_sidebar(2) end
+    local function shrink_sb() minimal_terminal.resize_sidebar(-2) end
+    local function grow_sb() minimal_terminal.resize_sidebar(2) end
     for _, k in ipairs({ "<M-Left>", "<A-Left>" }) do
       vim.keymap.set({ "n", "i", "v", "s" }, k, shrink_sb, { desc = "Shrink Sidebar Width", buffer = bufnr, noremap = true, silent = true })
     end
@@ -990,10 +1000,10 @@ M.ensure_ui_chrome = function()
     end
   end
 
-  local initial_cfg = _G.FontEngine and _G.FontEngine.get_config() or {}
+  local initial_cfg = minimal_themes.FontEngine and minimal_themes.FontEngine.get_config() or {}
   local sb_cfg = initial_cfg.sidebar or { width = 24, icon_padding = " ", indent_width = 2, chevron_style = 1, git_badge = 1 }
-  local chev = (_G.FontEngine and _G.FontEngine.chevron_styles and _G.FontEngine.chevron_styles[sb_cfg.chevron_style]) or { id = "sleek", closed = "›", open = "⌄" }
-  local git_opt = (_G.FontEngine and _G.FontEngine.git_badge_styles and _G.FontEngine.git_badge_styles[sb_cfg.git_badge]) or { placement = "after", show = true, style = "dot" }
+  local chev = (minimal_themes.FontEngine and minimal_themes.FontEngine.chevron_styles and minimal_themes.FontEngine.chevron_styles[sb_cfg.chevron_style]) or { id = "sleek", closed = "›", open = "⌄" }
+  local git_opt = (minimal_themes.FontEngine and minimal_themes.FontEngine.git_badge_styles and minimal_themes.FontEngine.git_badge_styles[sb_cfg.git_badge]) or { placement = "after", show = true, style = "dot" }
   local git_glyphs = {
     unstaged = (git_opt.style == "dot") and "●" or "M",
     staged = (git_opt.style == "dot") and "●" or "A",
@@ -1003,7 +1013,7 @@ M.ensure_ui_chrome = function()
     deleted = "D",
     ignored = "·",
   }
-  _G.sidebar_width = tonumber(sb_cfg.width) or _G.sidebar_width or 24
+  M.sidebar_width = tonumber(sb_cfg.width) or M.sidebar_width or 24
 
   tree.setup({
     on_attach = sidebar_on_attach,
@@ -1012,7 +1022,7 @@ M.ensure_ui_chrome = function()
     hijack_cursor = false,         -- Standard block cursor in sidebar
     sync_root_with_cwd = true,     -- Only show files and folders of directory opened in editor
     respect_buf_cwd = true,
-    sort = _G.minimal_tree_sort,
+    sort = minimal_tree_sort,
     update_focused_file = {
       enable = true,
       update_root = false,
@@ -1058,7 +1068,7 @@ M.ensure_ui_chrome = function()
       },
     },
     view = {
-      width = function() return _G.sidebar_width or 24 end,
+      width = function() return M.sidebar_width or 24 end,
       side = "left",
       signcolumn = "no",
       cursorline = true,           -- Highlights row under block cursor
@@ -1159,15 +1169,15 @@ M.ensure_ui_chrome = function()
   -- Automatically wipe buffers and notify LSP when files or folders are removed
   api.events.subscribe(api.events.Event.FileRemoved, function(data)
     if data and data.fname then
-      _G.wipe_buffer_for_path(data.fname, false)
-      if _G.notify_lsp_file_deleted then _G.notify_lsp_file_deleted(data.fname) end
+      M.wipe_buffer_for_path(data.fname, false)
+      if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(data.fname) end
     end
   end)
 
   api.events.subscribe(api.events.Event.FolderRemoved, function(data)
     if data and data.folder_name then
-      _G.wipe_buffer_for_path(data.folder_name, true)
-      if _G.notify_lsp_file_deleted then _G.notify_lsp_file_deleted(data.folder_name) end
+      M.wipe_buffer_for_path(data.folder_name, true)
+      if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(data.folder_name) end
     end
   end)
 
@@ -1298,8 +1308,8 @@ M.ensure_ui_chrome = function()
 
   -- Normalize external startup targets (file:// URIs, ~, quotes, C:\, relative)
   local function clean_startup_target(raw)
-    if _G.resolve_input_path then
-      return _G.resolve_input_path(raw)
+    if resolve_input_path then
+      return resolve_input_path(raw)
     end
     return raw or ""
   end
@@ -1314,13 +1324,13 @@ M.ensure_ui_chrome = function()
       probe = parent
     end
     if vim.fn.isdirectory(probe) ~= 1 then
-      return _G.normalize_dir_path and _G.normalize_dir_path(vim.fn.getcwd()) or vim.fn.getcwd()
+      return normalize_dir_path and normalize_dir_path(vim.fn.getcwd()) or vim.fn.getcwd()
     end
     local git_hit = vim.fs.find(".git", { path = probe, upward = true })[1]
     if git_hit then
       return vim.fn.fnamemodify(git_hit, ":h")
     end
-    return _G.normalize_dir_path and _G.normalize_dir_path(probe) or probe
+    return normalize_dir_path and normalize_dir_path(probe) or probe
   end
 
   local function norm_buf_abs(buf)
@@ -1342,7 +1352,7 @@ M.ensure_ui_chrome = function()
 
     if target ~= "" and vim.fn.isdirectory(target) == 1 then
       is_dir = true
-      dir_path = _G.normalize_dir_path and _G.normalize_dir_path(target) or vim.fn.fnamemodify(target, ":p"):gsub("/+$", "")
+      dir_path = normalize_dir_path and normalize_dir_path(target) or vim.fn.fnamemodify(target, ":p"):gsub("/+$", "")
     elseif target == "." then
       is_dir = true
       dir_path = vim.fn.getcwd()
@@ -1351,7 +1361,7 @@ M.ensure_ui_chrome = function()
         local arg0 = clean_startup_target(vim.fn.argv(0) or "")
         if arg0 ~= "" and vim.fn.isdirectory(arg0) == 1 then
           is_dir = true
-          dir_path = _G.normalize_dir_path and _G.normalize_dir_path(arg0) or vim.fn.fnamemodify(arg0, ":p"):gsub("/+$", "")
+          dir_path = normalize_dir_path and normalize_dir_path(arg0) or vim.fn.fnamemodify(arg0, ":p"):gsub("/+$", "")
         elseif arg0 == "" then
           is_dir = true
           dir_path = vim.fn.getcwd()
@@ -1395,7 +1405,7 @@ M.ensure_ui_chrome = function()
               table.insert(cand_files, name)
             end
           end
-          table.sort(cand_files, _G.minimal_natural_name_less)
+          table.sort(cand_files, minimal_natural_name_less)
           if #cand_files > 0 then
             entry = dir_path .. "/" .. cand_files[1]
           end
@@ -1419,8 +1429,8 @@ M.ensure_ui_chrome = function()
         if vim.bo.filetype == "" then pcall(vim.cmd, "filetype detect") end
         pcall(vim.cmd, "startinsert")
       else
-        if _G.open_homescreen then
-          _G.open_homescreen()
+        if minimal_homescreen.open_homescreen then
+          minimal_homescreen.open_homescreen()
         end
       end
 
@@ -1428,7 +1438,7 @@ M.ensure_ui_chrome = function()
       -- pop in and shift the editor (visible startup blink).
       local tree_win = api.tree.winid()
       if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-        if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tree_win, _G.sidebar_width or 24) end
+        if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tree_win, M.sidebar_width or 24) end
       end
       local editor = find_editor_win()
       if editor and vim.api.nvim_win_is_valid(editor) then
@@ -1480,7 +1490,7 @@ M.ensure_ui_chrome = function()
 
         local tree_win = api.tree.winid()
         if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-          if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (_G.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tree_win, _G.sidebar_width or 24) end
+          if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tree_win, M.sidebar_width or 24) end
         end
         local cur_ed = find_editor_win()
         if cur_ed and vim.api.nvim_win_is_valid(cur_ed) then
@@ -1500,7 +1510,7 @@ M.ensure_ui_chrome = function()
     end
   end
 
-  _G.safe_autocmd({ "VimEnter" }, { callback = open_sidebar_on_startup })
+  safe_autocmd({ "VimEnter" }, { callback = open_sidebar_on_startup })
   if vim.v.vim_did_enter == 1 then
     open_sidebar_on_startup({ file = vim.fn.argv(0) or "" })
   end
@@ -1518,12 +1528,12 @@ M.ensure_ui_chrome = function()
 
   -- Strictly lock compact sidebar width across all window and display resize events
   local locking_sidebar_width = false
-  _G.safe_autocmd({ "VimResized", "WinResized" }, {
+  safe_autocmd({ "VimResized", "WinResized" }, {
     callback = function()
       if locking_sidebar_width then return end
       if api.tree.is_visible() then
         local tw = api.tree.winid()
-        local target_w = _G.sidebar_width or 24
+        local target_w = M.sidebar_width or 24
         if tw and vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= target_w then
           locking_sidebar_width = true
           pcall(vim.api.nvim_win_set_width, tw, target_w)
@@ -1534,7 +1544,7 @@ M.ensure_ui_chrome = function()
   })
 
   -- Close editor cleanly when only the sidebar remains
-  _G.safe_autocmd("QuitPre", {
+  safe_autocmd("QuitPre", {
     callback = function()
       local tree_wins = {}
       local floating_wins = {}
@@ -1620,7 +1630,7 @@ if ok_bufferline then
   local function apply_sidebar_header_ui(header_text, is_git)
     if header_text ~= last_sidebar_header_text then
       last_sidebar_header_text = header_text
-      _G.setup_bufferline_with_header(header_text)
+      M.setup_bufferline_with_header(header_text)
     end
     if is_git ~= last_sidebar_is_git then
       last_sidebar_is_git = is_git
@@ -1636,7 +1646,7 @@ if ok_bufferline then
     if git_info and git_info.is_git and git_info.branch and git_info.branch ~= "" then
       branch = "   " .. vim.trim(git_info.branch)
     end
-    local sw = (_G.sidebar_width or 24) - 4
+    local sw = (M.sidebar_width or 24) - 4
     local total = vim.fn.strdisplaywidth(name) + vim.fn.strdisplaywidth(branch)
     local pad = math.max(1, sw - total)
     return name .. string.rep(" ", pad) .. branch
@@ -1689,7 +1699,7 @@ if ok_bufferline then
         style_preset = (((minimal_prefs.prefs or {}).tabBarStyle == "slim") and bufferline.style_preset.minimal or bufferline.style_preset.default),
         themable = true,
         numbers = "none",
-        close_command = function(bufnr) _G.close_buffer(bufnr) end,
+        close_command = function(bufnr) M.close_buffer(bufnr) end,
         right_mouse_command = nil,
         left_mouse_command = function(bufnr)
           local cur = vim.api.nvim_get_current_win()
@@ -1707,7 +1717,7 @@ if ok_bufferline then
             pcall(vim.cmd, "startinsert")
           end
         end,
-        middle_mouse_command = function(bufnr) _G.close_buffer(bufnr) end,
+        middle_mouse_command = function(bufnr) M.close_buffer(bufnr) end,
         indicator = {
           style = "none",
         },
@@ -1823,7 +1833,7 @@ if ok_bufferline then
     vim.api.nvim_set_hl(0, "sidebar_header", { fg = is_light and "#2c313c" or "#ffffff", bold = true })
   end
 
-  _G.safe_autocmd({ "ColorScheme", "VimEnter" }, {
+  safe_autocmd({ "ColorScheme", "VimEnter" }, {
     callback = function()
       local _started = _G._minimal_theme_apply_started_at
       if _G._minimal_theme_applying and _started and ((vim.uv or vim.loop).now() - _started) < 2000 then
@@ -1831,11 +1841,11 @@ if ok_bufferline then
       end
       -- Synchronous: deferring made bufferline/icon colors pop in one
       -- tick after the colorscheme text itself repainted.
-      if _G.apply_bufferline_theme_highlights then
-        _G.apply_bufferline_theme_highlights()
+      if M.apply_bufferline_theme_highlights then
+        M.apply_bufferline_theme_highlights()
       end
-      if _G.reapply_all_icon_colors then
-        _G.reapply_all_icon_colors()
+      if M.reapply_all_icon_colors then
+        M.reapply_all_icon_colors()
       end
     end,
   })
@@ -1847,15 +1857,15 @@ end -- end M.ensure_ui_chrome
 -- opening shifts the editor horizontally after the first frame.
 
 -- Track file disk presence on read & write
-_G.safe_autocmd({ "BufReadPost", "BufWritePost" }, {
+safe_autocmd({ "BufReadPost", "BufWritePost" }, {
   callback = function(args)
     if args.buf and vim.api.nvim_buf_is_valid(args.buf) then
       local n = vim.api.nvim_buf_get_name(args.buf)
       if n ~= "" and (vim.uv or vim.loop).fs_stat(n) then
         local was_on_disk = vim.b[args.buf].was_on_disk
         vim.b[args.buf].was_on_disk = true
-        if args.event == "BufWritePost" and vim.bo[args.buf].buftype == "" and _G.notify_lsp_watched_file then
-          _G.notify_lsp_watched_file(n, was_on_disk and 2 or 1)
+        if args.event == "BufWritePost" and vim.bo[args.buf].buftype == "" and M.notify_lsp_watched_file then
+          M.notify_lsp_watched_file(n, was_on_disk and 2 or 1)
         end
       end
     end
@@ -1864,10 +1874,10 @@ _G.safe_autocmd({ "BufReadPost", "BufWritePost" }, {
 
 -- Auto-sync open buffers when returning to editor or switching buffers
 -- Schedule on BufEnter so wiping deleted buffers never invalidates event.buf for downstream BufEnter hooks (e.g. nvim-tree)
-_G.safe_autocmd({ "FocusGained", "TermLeave", "TermClose" }, {
+safe_autocmd({ "FocusGained", "TermLeave", "TermClose" }, {
   callback = function()
-    if not vim.g.minimal_is_quitting and _G.sync_buffers_with_disk then
-      _G.sync_buffers_with_disk()
+    if not vim.g.minimal_is_quitting and M.sync_buffers_with_disk then
+      M.sync_buffers_with_disk()
     end
   end,
 })
@@ -2105,8 +2115,8 @@ end
 M.toggle_focus_mode = function()
   local p = minimal_prefs.prefs or {}
   p.focusMode = not (p.focusMode == true)
-  if _G.save_minimal_prefs then _G.save_minimal_prefs() end
-  if _G.apply_minimal_prefs then pcall(_G.apply_minimal_prefs) end
+  if minimal_prefs.save then minimal_prefs.save() end
+  if minimal_core.apply_minimal_prefs then pcall(minimal_core.apply_minimal_prefs) end
   M.apply_focus_mode(p.focusMode == true)
   vim.notify("Focus Mode: " .. (p.focusMode and "ON" or "OFF"), vim.log.levels.INFO)
 end
