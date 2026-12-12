@@ -16,8 +16,23 @@ local M = {}
 if _G._minimal_keys_loaded then return M end
 _G._minimal_keys_loaded = true
 
-local packadd_safe = _G.packadd_safe
-local find_editor_win = _G.find_editor_win
+local core_utils = require("minimal_core_utils")
+local packadd_safe = core_utils.packadd_safe
+local find_editor_win = core_utils.find_editor_win
+local get_listed_editor_bufs = core_utils.get_listed_editor_bufs
+local is_editable_buffer = core_utils.is_editable_buffer
+local safe_autocmd = core_utils.safe_autocmd
+local minimal_chrome = require("minimal_chrome")
+local minimal_lsp = require("minimal_lsp")
+local minimal_pickers = require("minimal_pickers")
+local minimal_themes = require("minimal_themes")
+local minimal_prefs = require("minimal_prefs")
+local minimal_folding = require("minimal_folding")
+local minimal_diagnostics = require("minimal_diagnostics")
+local minimal_homescreen = require("minimal_homescreen")
+local minimal_ui_state = require("minimal_ui_state")
+local minimal_panels = require("minimal_panels")
+local minimal_markdown = require("minimal_markdown")
 
 -- 13. Word Navigation & Deletion Helpers
 -- All column math uses 0-indexed columns (nvim_win_set_cursor convention):
@@ -217,7 +232,7 @@ end
 
 
 local function delete_word_backward()
-  if not _G.is_editable_buffer(0) then return end
+  if not is_editable_buffer(0) then return end
   local cursor = vim.api.nvim_win_get_cursor(0)
   local row, col = cursor[1], cursor[2]
   local line = vim.api.nvim_get_current_line()
@@ -235,7 +250,7 @@ local function delete_word_backward()
 end
 
 local function delete_word_forward()
-  if not _G.is_editable_buffer(0) then return end
+  if not is_editable_buffer(0) then return end
   local cursor = vim.api.nvim_win_get_cursor(0)
   local row, col = cursor[1], cursor[2]
   local line = vim.api.nvim_get_current_line()
@@ -252,7 +267,7 @@ end
 
 -- Line Deletion (Shift+Delete & Ctrl+Shift+K like VS Code / Notepad)
 _G.delete_line = function()
-  if not _G.is_editable_buffer(0) then return end
+  if not is_editable_buffer(0) then return end
   local mode = vim.api.nvim_get_mode().mode
   if mode:match("^[vVsS\x16]") then
     if mode:match("^[sS]") then
@@ -348,7 +363,7 @@ end
 local mc_configured = false
 local function set_autopairs_enabled(enabled)
   local ok_ap, ap = pcall(require, 'nvim-autopairs')
-  local want = enabled and not (_G.minimal_prefs and _G.minimal_prefs.autoClosingBrackets == false)
+  local want = enabled and not (minimal_prefs.prefs and minimal_prefs.prefs.autoClosingBrackets == false)
   if ok_ap and ap then
     if want and ap.enable then pcall(ap.enable) elseif not want and ap.disable then pcall(ap.disable) end
   end
@@ -359,8 +374,8 @@ _G.set_autopairs_enabled = set_autopairs_enabled
 local function _fallback_autopairs_setup()
   local ok = pcall(require, 'nvim-autopairs')
   if ok then return end
-  if _G.minimal_prefs and _G.minimal_prefs.autoClosingBrackets == false then return end
-  if _G.minimal_prefs and _G.minimal_prefs.autoPairsFallback == false then return end
+  if minimal_prefs.prefs and minimal_prefs.prefs.autoClosingBrackets == false then return end
+  if minimal_prefs.prefs and minimal_prefs.prefs.autoPairsFallback == false then return end
   local pair_map = { ["("]=")", ["["]="]", ["{"]="}", ['"']='"', ["'"] = "'" }
   for open_ch, close_ch in pairs(pair_map) do
     vim.keymap.set("i", open_ch, function()
@@ -462,7 +477,7 @@ local function mc_set_fast_ui(active, buf)
     end
     -- Collapse heavy multiline virtual_lines & pause inlay hints while moving multiple cursors
     -- so arrow navigation and multi-cursor extmark updates never lag or jump line heights.
-    local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+    local p = minimal_prefs.prefs or minimal_prefs.defaults or {}
     if p.inline_diagnostics ~= false and (p.inlineDiagnosticStyle == "virtual_lines" or p.inlineDiagnosticStyle == "current_line" or not p.inlineDiagnosticStyle) then
       pcall(vim.diagnostic.config, {
         virtual_lines = false,
@@ -479,18 +494,18 @@ local function mc_set_fast_ui(active, buf)
       vim.g.neovide_cursor_short_animation_length = 0.04
     end
   else
-    if _G.apply_minimal_diagnostic_config then
-      pcall(_G.apply_minimal_diagnostic_config)
+    if minimal_diagnostics.apply_config then
+      pcall(minimal_diagnostics.apply_config)
     end
-    local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+    local p = minimal_prefs.prefs or minimal_prefs.defaults or {}
     if p.inlayHints == true and vim.lsp and vim.lsp.inlay_hint then
       pcall(vim.lsp.inlay_hint.enable, true)
     end
     if _G.apply_neovide_instant_settings then
       pcall(_G.apply_neovide_instant_settings)
     end
-    if _G.flush_mc_fold_refresh then
-      pcall(_G.flush_mc_fold_refresh, buf)
+    if minimal_folding.flush_mc_fold_refresh then
+      pcall(minimal_folding.flush_mc_fold_refresh, buf)
     end
   end
 end
@@ -519,7 +534,7 @@ local function mc_force_reset()
 end
 
 -- Auto-recover wedged multicursor state on BufEnter (e.g., after a crashed deinit)
-_G.safe_autocmd("BufEnter", {
+safe_autocmd("BufEnter", {
   callback = function(args)
     if not package.loaded["multiple-cursors"] then return end
     local ok_mc, mc_mod = pcall(require, "multiple-cursors")
@@ -607,8 +622,8 @@ end
 -- first init). On deinit failure, strip the plugin autocmd group so its
 -- handler cannot throw again, and force local cleanup; editor stays usable
 -- (multi-cursor needs a restart to re-init in that degraded path).
-if _G.safe_autocmd then
-  _G.safe_autocmd("BufLeave", {
+if safe_autocmd then
+  safe_autocmd("BufLeave", {
     callback = function(args)
       if not package.loaded["multiple-cursors"] then return end
       local ok_mc, mc_mod = pcall(require, "multiple-cursors")
@@ -688,7 +703,7 @@ local function clear_multicursor_state(target_buf)
   end
 end
 
-_G.safe_autocmd("BufLeave", {
+safe_autocmd("BufLeave", {
   callback = function(args)
     if vim.g.minimal_mc_active then
       clear_multicursor_state(args.buf)
@@ -885,7 +900,7 @@ end
 local _orig_map = vim.keymap.set
 local map = function(modes, lhs, rhs, opts)
   opts = opts or {}
-  if _G.minimal_prefs and _G.minimal_prefs.disableAltShortcuts and type(lhs) == "string" and lhs:lower():find("<[ma]-") then
+  if minimal_prefs.prefs and minimal_prefs.prefs.disableAltShortcuts and type(lhs) == "string" and lhs:lower():find("<[ma]-") then
     return nil
   end
   if type(rhs) == "function" then
@@ -1311,7 +1326,7 @@ local function copy_action()
       vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g>", true, false, true), "nx", false)
     end
     pcall(vim.cmd, 'normal! "+y')
-    if _G.is_editable_buffer(buf) or vim.bo[buf].buftype == "terminal" then
+    if is_editable_buffer(buf) or vim.bo[buf].buftype == "terminal" then
       pcall(vim.cmd, "startinsert")
     end
   else
@@ -1323,7 +1338,7 @@ end
 
 local function cut_action()
   local buf = vim.api.nvim_get_current_buf()
-  if not _G.is_editable_buffer(buf) then
+  if not is_editable_buffer(buf) then
     copy_action()
     return
   end
@@ -1393,36 +1408,36 @@ map("i", "<C-c>", "<C-c>", { desc = "Interrupt (native)" })
 
 -- Paste (Ctrl+V) — safe in all modes (never triggers Normal-mode redo <C-r>)
 local function _schedule_format_after_paste()
-  local p = _G.minimal_prefs or {}
+  local p = minimal_prefs.prefs or {}
   if not p.formatOnPaste then return end
   vim.schedule(function()
     vim.schedule(function()
-      pcall(_G.format_buffer, { bufnr = vim.api.nvim_get_current_buf(), silent = true, timeout_ms = 1500, skip_auto_imports = true })
+      pcall(minimal_lsp.format_buffer, { bufnr = vim.api.nvim_get_current_buf(), silent = true, timeout_ms = 1500, skip_auto_imports = true })
     end)
   end)
 end
 
 map("i", "<C-v>", function()
-  if _G.is_editable_buffer(0) then
+  if is_editable_buffer(0) then
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-r><C-o>+", true, false, true), "n", false)
     _schedule_format_after_paste()
   end
 end, { desc = "Paste Clipboard" })
 map("n", "<C-v>", function()
-  if _G.is_editable_buffer(0) then
+  if is_editable_buffer(0) then
     pcall(vim.cmd, 'normal! "+p')
     pcall(vim.cmd, "startinsert")
     _schedule_format_after_paste()
   end
 end, { desc = "Paste Clipboard" })
 map("s", "<C-v>", function()
-  if _G.is_editable_buffer(0) then
+  if is_editable_buffer(0) then
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<C-g>"+p<cmd>startinsert<cr>', true, false, true), "n", false)
     _schedule_format_after_paste()
   end
 end, { desc = "Paste Over Selection" })
 map("x", "<C-v>", function()
-  if _G.is_editable_buffer(0) then
+  if is_editable_buffer(0) then
     pcall(vim.cmd, 'normal! "+p')
     pcall(vim.cmd, "startinsert")
     _schedule_format_after_paste()
@@ -1431,13 +1446,13 @@ end, { desc = "Paste Over Selection" })
 
 -- Undo (Ctrl+U & Ctrl+Z)
 local function safe_undo()
-  if not _G.is_editable_buffer(0) then return end
+  if not is_editable_buffer(0) then return end
   if _G._mc_undo_redo and _G._mc_undo_redo(1) then return end
   pcall(vim.cmd, "silent! undo")
   pcall(vim.cmd, "startinsert")
 end
 local function safe_redo()
-  if not _G.is_editable_buffer(0) then return end
+  if not is_editable_buffer(0) then return end
   if _G._mc_undo_redo and _G._mc_undo_redo(-1) then return end
   pcall(vim.cmd, "silent! redo")
   pcall(vim.cmd, "startinsert")
@@ -1447,7 +1462,7 @@ map({ "i", "n", "v", "s" }, "<C-z>", safe_undo, { desc = "Undo Last Action" })
 map({ "i", "n", "v", "s" }, "<C-S-z>", safe_redo, { desc = "Redo" })
 
 -- Robust Save File Handler: Supports named, unnamed (floating Save As), directory auto-creation, and sync format/imports
-_G.save_file = function(opts)
+M.save_file = function(opts)
   opts = opts or {}
   local bufnr = opts.bufnr or vim.api.nvim_get_current_buf()
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
@@ -1460,8 +1475,8 @@ _G.save_file = function(opts)
 
   local name = vim.api.nvim_buf_get_name(bufnr)
   if name == "" then
-    if _G.save_file_as then
-      _G.save_file_as(bufnr)
+    if core_utils.save_file_as then
+      core_utils.save_file_as(bufnr)
     end
     return
   end
@@ -1473,7 +1488,7 @@ _G.save_file = function(opts)
   end
 
   -- Respect formatOnSave, autoImportsOnSave, and trimTrailingWhitespaceOnSave preferences
-  local p = _G.minimal_prefs or {}
+  local p = minimal_prefs.prefs or {}
   if p.trimTrailingWhitespaceOnSave == true then
     pcall(vim.api.nvim_buf_call, bufnr, function()
       local view = vim.fn.winsaveview()
@@ -1512,10 +1527,10 @@ _G.save_file = function(opts)
   -- Async pipeline: organize imports + format run without blocking RPCs;
   -- the actual write happens in on_done. just_formatted stops BufWritePre
   -- from re-running the same work during that write.
-  if p.formatOnSave ~= false and _G.format_buffer then
+  if p.formatOnSave ~= false and minimal_lsp.format_buffer then
     vim.b[bufnr].just_formatted = true
     local called = false
-    local ok_fb = pcall(_G.format_buffer, {
+    local ok_fb = pcall(minimal_lsp.format_buffer, {
       bufnr = bufnr,
       silent = true,
       timeout_ms = 1500,
@@ -1526,10 +1541,10 @@ _G.save_file = function(opts)
       end,
     })
     if not ok_fb then do_write() end
-  elseif p.autoImportsOnSave ~= false and _G.organize_lsp_imports then
+  elseif p.autoImportsOnSave ~= false and minimal_lsp.organize_lsp_imports then
     vim.b[bufnr].just_formatted = true
     local called = false
-    local ok_org = pcall(_G.organize_lsp_imports, bufnr, {
+    local ok_org = pcall(minimal_lsp.organize_lsp_imports, bufnr, {
       async = true,
       on_done = function()
         if not called then called = true do_write() end
@@ -1543,7 +1558,7 @@ _G.save_file = function(opts)
 end
 
 -- Automatically create parent directories on save if they don't exist, and auto-format
-_G.safe_autocmd("BufWritePre", {
+safe_autocmd("BufWritePre", {
   callback = function(args)
     if args.file and args.file ~= "" and not args.file:match("^%a+://") then
       local dir = vim.fn.fnamemodify(args.file, ":p:h")
@@ -1552,24 +1567,24 @@ _G.safe_autocmd("BufWritePre", {
       end
     end
     if args.buf and vim.api.nvim_buf_is_valid(args.buf) and vim.bo[args.buf].buftype == "" and vim.bo[args.buf].modifiable then
-      local p = _G.minimal_prefs or {}
+      local p = minimal_prefs.prefs or {}
       if not vim.b[args.buf].just_formatted then
         if p.formatOnSave ~= false then
-          pcall(_G.format_buffer, {
+          pcall(minimal_lsp.format_buffer, {
             bufnr = args.buf,
             silent = true,
             timeout_ms = 1500,
             sync = true,
             skip_auto_imports = (p.autoImportsOnSave == false),
           })
-        elseif p.autoImportsOnSave ~= false and _G.organize_lsp_imports then
-          pcall(_G.organize_lsp_imports, args.buf)
+        elseif p.autoImportsOnSave ~= false and minimal_lsp.organize_lsp_imports then
+          pcall(minimal_lsp.organize_lsp_imports, args.buf)
         end
         if p.trimTrailingWhitespaceOnSave == true then
           local pre_folds = {}
-          if _G.capture_closed_folds then
+          if minimal_folding.capture_closed_folds then
             for _, w in ipairs(vim.fn.win_findbuf(args.buf)) do
-              pre_folds[w] = _G.capture_closed_folds(w)
+              pre_folds[w] = minimal_folding.capture_closed_folds(w)
             end
           end
           pcall(vim.api.nvim_buf_call, args.buf, function()
@@ -1577,9 +1592,9 @@ _G.safe_autocmd("BufWritePre", {
             vim.cmd([[silent! keeppatterns %s/\s\+$//e]])
             vim.fn.winrestview(view)
           end)
-          if _G.refresh_folds_preserving_closed then
+          if minimal_folding.refresh_folds_preserving_closed then
             for w, closed in pairs(pre_folds) do
-              _G.refresh_folds_preserving_closed(w, closed)
+              minimal_folding.refresh_folds_preserving_closed(w, closed)
             end
           end
         end
@@ -1592,17 +1607,17 @@ _G.safe_autocmd("BufWritePre", {
 
 -- Save (Ctrl+S) with auto-imports, formatting, and reliable disk sync
 map({ "i", "n", "v", "s" }, "<C-s>", function()
-  _G.save_file()
+  M.save_file()
 end, { desc = "Auto-Import, Format & Save File" })
 
-vim.api.nvim_create_user_command("Save", function() _G.save_file() end, { desc = "Save File" })
-vim.api.nvim_create_user_command("SaveFile", function() _G.save_file() end, { desc = "Save File" })
+vim.api.nvim_create_user_command("Save", function() M.save_file() end, { desc = "Save File" })
+vim.api.nvim_create_user_command("SaveFile", function() M.save_file() end, { desc = "Save File" })
 
 -- Format Code (Alt+F)
-map({ "i", "n", "v", "s" }, "<M-F>", _G.format_buffer, { desc = "Format Document" })
+map({ "i", "n", "v", "s" }, "<M-F>", minimal_lsp.format_buffer, { desc = "Format Document" })
 
-vim.api.nvim_create_user_command("Format", function() _G.format_buffer() end, { desc = "Format Document" })
-vim.api.nvim_create_user_command("FormatDocument", function() _G.format_buffer() end, { desc = "Format Document" })
+vim.api.nvim_create_user_command("Format", function() minimal_lsp.format_buffer() end, { desc = "Format Document" })
+vim.api.nvim_create_user_command("FormatDocument", function() minimal_lsp.format_buffer() end, { desc = "Format Document" })
 
 -- Toggle Comments (Ctrl+/) for Single Line & Multiline in all languages
 local function resolve_commentstring(buf)
@@ -1948,7 +1963,7 @@ map({ "i", "n", "v", "s" }, "<C-[>", function() _G.indent_line_or_selection(-1) 
 map({ "i", "n", "v", "s" }, "<S-Tab>", function() _G.indent_line_or_selection(-1) end, { desc = "Unindent Line or Selection" })
 
 -- New File (Ctrl+N)
-map({ "i", "n", "v", "s" }, "<C-n>", function() _G.homescreen_new_file() end, { desc = "New File" })
+map({ "i", "n", "v", "s" }, "<C-n>", function() minimal_homescreen.homescreen_new_file() end, { desc = "New File" })
 
 -- Select All (Ctrl+A): Selects entire buffer safely in editable buffers only
 map({ "i", "n", "v", "s" }, "<C-a>", function()
@@ -2105,7 +2120,7 @@ for key, pair in pairs(surround_pairs) do
   map({ "s", "x" }, key, function()
     local m = vim.api.nvim_get_mode().mode
     local in_select = (m == "s" or m == "S" or m == "\19")
-    if is_active_snippet_placeholder_selection() or (in_select and _G.minimal_prefs and _G.minimal_prefs.surroundSelection == false) then
+    if is_active_snippet_placeholder_selection() or (in_select and minimal_prefs.prefs and minimal_prefs.prefs.surroundSelection == false) then
       -- Replace active snippet placeholders (e.g. gopls `name string`) instead of wrapping them in quotes/brackets.
       -- Queue key BEFORE typeahead with remap ("mi") so autopairs runs, then prepend noremap delete-select ("ni").
       local replace_keys = vim.api.nvim_replace_termcodes('<C-g>"_c', true, false, true)
@@ -2113,7 +2128,7 @@ for key, pair in pairs(surround_pairs) do
       vim.api.nvim_feedkeys(replace_keys, "ni", false)
       return
     end
-    if _G.minimal_prefs and _G.minimal_prefs.surroundSelection == false then
+    if minimal_prefs.prefs and minimal_prefs.prefs.surroundSelection == false then
       local fallback = key
       vim.api.nvim_feedkeys(fallback, "ni", false)
       return
@@ -2245,7 +2260,7 @@ local function smart_quick_fix()
       end
     end
     if has_ca and #line_diags > 0 then
-      _G.show_code_actions()
+      minimal_lsp.show_code_actions()
       return
     end
     local bad = ""
@@ -2254,11 +2269,11 @@ local function smart_quick_fix()
       if ok_sb and type(sb) == "table" then bad = sb[1] or "" end
     end
     if has_ca and bad == "" then
-      _G.show_code_actions()
+      minimal_lsp.show_code_actions()
       return
     end
   end
-  _G.open_quick_fix_spell()
+  minimal_pickers.open_quick_fix_spell()
 end
 map({ "i", "n", "v", "s" }, "<C-.>", smart_quick_fix, { desc = "Quick Fix / Auto Import / Spell" })
 
@@ -2301,87 +2316,87 @@ map({ "i", "s", "n" }, "<C-S-End>", function() return shift_home_end_expr("doc_e
 
 -- Line Insertion (Ctrl+Enter & Ctrl+Shift+Enter)
 map("i", "<C-CR>", function()
-  if _G.is_editable_buffer(0) then
+  if is_editable_buffer(0) then
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-o>o", true, false, true), "n", false)
   end
 end, { desc = "Insert Line Below" })
 map("i", "<C-S-CR>", function()
-  if _G.is_editable_buffer(0) then
+  if is_editable_buffer(0) then
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-o>O", true, false, true), "n", false)
   end
 end, { desc = "Insert Line Above" })
 
 -- Live In-File Find (Ctrl+F) — Ctrl+H is now free for <C-w>h (window left)
 map({ "i", "n", "v", "s" }, "<C-f>", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.open_find_replace then f.open_find_replace(false) end
 end, { desc = "Find in File" })
 -- Find & Replace: use <C-S-f> (Project Search) or :FindReplace command
 
 -- Quick Open (Ctrl+P / Ctrl+O Exact Path), Command Palette (Ctrl+Shift+P), Document Symbols (Ctrl+Shift+O)
-map({ "i", "n", "v", "s", "t" }, "<C-p>", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, { desc = "Keyboard Shortcuts" })
-map({ "i", "s", "v", "t" }, "<C-o>", function() if _G.open_file_finder then _G.open_file_finder("", { title = " Open File or Exact Path " }) end end, { desc = "Open File or Exact Path" })
-if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
-  map("n", "<C-o>", function() if _G.open_file_finder then _G.open_file_finder("", { title = " Open File or Exact Path " }) end end, { desc = "Open File or Exact Path" })
+map({ "i", "n", "v", "s", "t" }, "<C-p>", function() if minimal_pickers.open_keybindings_panel then minimal_pickers.open_keybindings_panel() end end, { desc = "Keyboard Shortcuts" })
+map({ "i", "s", "v", "t" }, "<C-o>", function() if core_utils.open_file_finder then core_utils.open_file_finder("", { title = " Open File or Exact Path " }) end end, { desc = "Open File or Exact Path" })
+if not (minimal_prefs.prefs and minimal_prefs.prefs.modalVimMode) then
+  map("n", "<C-o>", function() if core_utils.open_file_finder then core_utils.open_file_finder("", { title = " Open File or Exact Path " }) end end, { desc = "Open File or Exact Path" })
 end
-map({ "i", "n", "v", "s", "t" }, "<C-S-p>", function() if _G.open_file_finder then _G.open_file_finder(">") end end, { desc = "Command Palette" })
-map({ "i", "n", "v", "s" }, "<C-S-o>", function() _G.open_file_finder("@") end, { desc = "Go to Symbol in File" })
+map({ "i", "n", "v", "s", "t" }, "<C-S-p>", function() if core_utils.open_file_finder then core_utils.open_file_finder(">") end end, { desc = "Command Palette" })
+map({ "i", "n", "v", "s" }, "<C-S-o>", function() core_utils.open_file_finder("@") end, { desc = "Go to Symbol in File" })
 
 -- LSP Go to Definition (F12), Find References (Shift+F12), Jump Back (Alt+-)
 map({ "i", "n", "v", "s" }, "<F12>", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.goto_definition then f.goto_definition() end
 end, { desc = "Go to Definition" })
 map({ "i", "n", "v", "s" }, "<S-F12>", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.find_references then f.find_references() end
 end, { desc = "Find References" })
 map({ "i", "n", "v", "s" }, "<M-->", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.jump_back then f.jump_back() end
 end, { desc = "Jump Back" })
 
 -- Case Conversion (Alt+U Uppercase / Alt+L Lowercase) & Block Selection (Ctrl+Shift+B)
 map({ "i", "n", "v", "s" }, "<M-u>", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.convert_case then f.convert_case(true) end
 end, { desc = "Transform to Uppercase" })
 map({ "i", "n", "v", "s" }, "<M-l>", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.convert_case then f.convert_case(false) end
 end, { desc = "Transform to Lowercase" })
 -- Simple fallback when WM intercepts Alt+U/Alt+L
 map({ "i", "n", "v", "s" }, "<F7>", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.convert_case then f.convert_case(true) end
 end, { desc = "Transform to Uppercase" })
 map({ "i", "n", "v", "s" }, "<F8>", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.convert_case then f.convert_case(false) end
 end, { desc = "Transform to Lowercase" })
 
 -- Color Picker (Alt+C)
-map({ "i", "n", "v", "s" }, "<M-c>", function() _G.open_color_picker() end, { desc = "Open Color Picker" })
+map({ "i", "n", "v", "s" }, "<M-c>", function() minimal_pickers.open_color_picker() end, { desc = "Open Color Picker" })
 
 map({ "i", "n", "v", "s" }, "<C-S-b>", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.block_select then return f.block_select("down") end
   return ""
 end, { expr = true, replace_keycodes = true, desc = "Column / Block Selection" })
 
 -- User Commands for Fresh Features & Toggles
-vim.api.nvim_create_user_command("QuickOpen", function() _G.open_file_finder("") end, {})
+vim.api.nvim_create_user_command("QuickOpen", function() core_utils.open_file_finder("") end, {})
 vim.api.nvim_create_user_command("OpenPath", function(opts)
   local arg = vim.trim(opts.args or "")
   if arg == "" then
-    if _G.open_file_finder then
-      _G.open_file_finder("", { title = " Open File or Exact Path " })
+    if core_utils.open_file_finder then
+      core_utils.open_file_finder("", { title = " Open File or Exact Path " })
     end
     return
   end
-  local resolved = _G.resolve_input_path and _G.resolve_input_path(arg) or vim.fn.fnamemodify(arg, ":p")
+  local resolved = vim.fn.fnamemodify(arg, ":p")
   if vim.fn.isdirectory(resolved) == 1 then
-    if _G.open_workspace_folder then _G.open_workspace_folder(resolved) end
+    if minimal_pickers.open_workspace_folder then minimal_pickers.open_workspace_folder(resolved) end
     return
   end
   local pdir = vim.fn.fnamemodify(resolved, ":h")
@@ -2391,149 +2406,148 @@ vim.api.nvim_create_user_command("OpenPath", function(opts)
   pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(resolved))
   pcall(vim.cmd, "startinsert")
 end, { nargs = "?", complete = "file" })
-vim.api.nvim_create_user_command("CommandPalette", function() _G.open_file_finder(">") end, {})
-vim.api.nvim_create_user_command("DocumentSymbols", function() _G.open_file_finder("@") end, {})
+vim.api.nvim_create_user_command("CommandPalette", function() core_utils.open_file_finder(">") end, {})
+vim.api.nvim_create_user_command("DocumentSymbols", function() core_utils.open_file_finder("@") end, {})
 vim.api.nvim_create_user_command("FindReplace", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.open_find_replace then f.open_find_replace(true) end
 end, {})
 vim.api.nvim_create_user_command("GoToDefinition", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.goto_definition then f.goto_definition() end
 end, {})
 vim.api.nvim_create_user_command("FindReferences", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.find_references then f.find_references() end
 end, {})
 vim.api.nvim_create_user_command("SpellToggle", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.toggle_spell_check then f.toggle_spell_check() end
 end, {})
 vim.api.nvim_create_user_command("ToggleRelativeNumbers", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.toggle_relative_numbers then f.toggle_relative_numbers() end
 end, {})
 vim.api.nvim_create_user_command("ToggleBreadcrumbs", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.toggle_breadcrumbs then f.toggle_breadcrumbs() end
 end, {})
 vim.api.nvim_create_user_command("ToggleIndentGuides", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.toggle_indent_guides then f.toggle_indent_guides() end
 end, {})
 vim.api.nvim_create_user_command("ToggleInlineDiagnostics", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.toggle_inline_diagnostics then f.toggle_inline_diagnostics() end
 end, {})
 vim.api.nvim_create_user_command("CycleInlineDiagnosticStyle", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.cycle_inline_diagnostic_style then f.cycle_inline_diagnostic_style() end
 end, {})
 vim.api.nvim_create_user_command("ToggleWordWrap", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.toggle_word_wrap then f.toggle_word_wrap() end
 end, {})
 vim.api.nvim_create_user_command("DiffFile", function()
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.git_action then f.git_action("diff") end
 end, {})
 
 -- Project Search & Replace (Ctrl+Shift+F)
-map({ "i", "n", "v", "s", "t" }, "<C-S-f>", function() _G.open_project_search() end, { desc = "Project Search & Replace" })
+map({ "i", "n", "v", "s", "t" }, "<C-S-f>", function() minimal_panels.open_project_search() end, { desc = "Project Search & Replace" })
 
 -- Recent Files Switcher (Ctrl+E)
-map({ "i", "n", "v", "s", "t" }, "<C-e>", function() _G.open_recent_files_picker() end, { desc = "Recent Files Switcher" })
+map({ "i", "n", "v", "s", "t" }, "<C-e>", function() minimal_pickers.open_recent_files_picker() end, { desc = "Recent Files Switcher" })
 
 -- Hover Documentation Card (Alt+H)
-map({ "i", "n", "v", "s" }, "<M-h>", function() _G.show_hover_doc() end, { desc = "Hover Documentation Card" })
+map({ "i", "n", "v", "s" }, "<M-h>", function() minimal_lsp.show_hover_doc() end, { desc = "Hover Documentation Card" })
 
 -- Quick-Fix & Code Actions (Alt+Enter)
-map({ "i", "n", "v", "s" }, "<M-CR>", function() _G.show_code_actions() end, { desc = "Quick-Fix & Code Actions" })
+map({ "i", "n", "v", "s" }, "<M-CR>", function() minimal_lsp.show_code_actions() end, { desc = "Quick-Fix & Code Actions" })
 
 -- Instant Symbol Rename (F2 / Ctrl+Shift+R)
 map({ "i", "n", "v", "s", "t" }, "<F2>", function()
   local cur = vim.api.nvim_get_current_buf()
-  if cur and vim.api.nvim_buf_is_valid(cur) and vim.bo[cur].buftype == "terminal" and _G.rename_terminal_tab then
-    _G.rename_terminal_tab()
+  if cur and vim.api.nvim_buf_is_valid(cur) and vim.bo[cur].buftype == "terminal" and minimal_terminal.rename_terminal_tab then
+    minimal_terminal.rename_terminal_tab()
   else
-    _G.rename_symbol()
+    minimal_lsp.rename_symbol()
   end
 end, { desc = "Rename Symbol / Terminal Tab" })
-map({ "i", "n", "v", "s" }, "<C-S-r>", function() _G.rename_symbol() end, { desc = "Rename Symbol" })
+map({ "i", "n", "v", "s" }, "<C-S-r>", function() minimal_lsp.rename_symbol() end, { desc = "Rename Symbol" })
 
 -- Zen / Focus Mode (F11)
-map({ "i", "n", "v", "s", "t" }, "<F11>", function() _G.toggle_zen_mode() end, { desc = "Toggle Zen Mode" })
+map({ "i", "n", "v", "s", "t" }, "<F11>", function() minimal_chrome.toggle_zen_mode() end, { desc = "Toggle Zen Mode" })
 
 -- In-Editor Markdown Live Preview (Ctrl+K Ctrl+V)
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-v>", function() _G.toggle_markdown_preview() end, { desc = "Markdown Live Preview" })
+map({ "i", "n", "v", "s", "t" }, "<C-k><C-v>", function() minimal_markdown.toggle_markdown_preview() end, { desc = "Markdown Live Preview" })
 
 -- Theme Picker (Ctrl+K Ctrl+T)
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-t>", function() if _G.open_theme_picker then _G.open_theme_picker() end end, { desc = "Color Theme Picker" })
+map({ "i", "n", "v", "s", "t" }, "<C-k><C-t>", function() if minimal_themes.open_theme_picker then minimal_themes.open_theme_picker() end end, { desc = "Color Theme Picker" })
 
 -- Desktop Fonts Picker (Ctrl+K Ctrl+Shift+T)
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-S-t>", _G.open_font_picker, { desc = "Desktop Font Picker" })
+map({ "i", "n", "v", "s", "t" }, "<C-k><C-S-t>", minimal_themes.open_font_picker, { desc = "Desktop Font Picker" })
 
 -- Open Folder (Ctrl+K Ctrl+O)
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-o>", _G.open_folder_picker, { desc = "Open Folder" })
+map({ "i", "n", "v", "s", "t" }, "<C-k><C-o>", minimal_pickers.open_folder_picker, { desc = "Open Folder" })
 
 -- Keyboard Shortcuts Panel (Ctrl+Shift+P is now Command Palette; shortcuts sheet available via :Keybindings or Command Palette)
-vim.api.nvim_create_user_command("Keybindings", function() _G.open_keybindings_panel() end, {})
-vim.api.nvim_create_user_command("ThemePicker", function() if _G.open_theme_picker then _G.open_theme_picker() end end, {})
-vim.api.nvim_create_user_command("Themes", function() if _G.open_theme_picker then _G.open_theme_picker() end end, {})
+vim.api.nvim_create_user_command("Keybindings", function() minimal_pickers.open_keybindings_panel() end, {})
+vim.api.nvim_create_user_command("ThemePicker", function() if minimal_themes.open_theme_picker then minimal_themes.open_theme_picker() end end, {})
+vim.api.nvim_create_user_command("Themes", function() if minimal_themes.open_theme_picker then minimal_themes.open_theme_picker() end end, {})
 
 -- Interactive Settings Menu (Ctrl+, / Alt+, / :Settings / :Preferences)
-_G.open_settings_menu = function(category)
-  local ok_s, mod = pcall(require, "minimal_settings")
-  if ok_s and mod and mod.open then
-    mod.open(category)
+local function open_settings_menu(category)
+  if minimal_prefs.open then
+    minimal_prefs.open(category)
   else
     vim.notify("Settings module unavailable", vim.log.levels.ERROR)
   end
 end
-_G.reset_all_settings = function()
-  local ok_s, mod = pcall(require, "minimal_settings")
-  if ok_s and mod and mod.reset_all then
-    mod.reset_all()
-  elseif _G.reset_minimal_prefs then
-    _G.reset_minimal_prefs()
+
+local function reset_all_settings()
+  if minimal_prefs.reset_all then
+    minimal_prefs.reset_all()
   end
 end
 
-map({ "i", "n", "v", "s" }, "<C-,>", function() _G.open_settings_menu() end, { desc = "Open Settings Menu" })
-map({ "i", "n", "v", "s" }, "<M-,>", function() _G.open_settings_menu() end, { desc = "Open Settings Menu" })
+map({ "i", "n", "v", "s" }, "<C-,>", function() open_settings_menu() end, { desc = "Open Settings Menu" })
+map({ "i", "n", "v", "s" }, "<M-,>", function() open_settings_menu() end, { desc = "Open Settings Menu" })
 map("t", "<C-,>", function()
   vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>", true, false, true), "n", false)
-  vim.schedule(function() _G.open_settings_menu() end)
+  vim.schedule(function() open_settings_menu() end)
 end, { desc = "Open Settings Menu" })
 map("t", "<M-,>", function()
   vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>", true, false, true), "n", false)
-  vim.schedule(function() _G.open_settings_menu() end)
+  vim.schedule(function() open_settings_menu() end)
 end, { desc = "Open Settings Menu" })
 vim.api.nvim_create_user_command("Settings", function(opts)
-  _G.open_settings_menu(opts and opts.args ~= "" and opts.args or nil)
+  open_settings_menu(opts and opts.args ~= "" and opts.args or nil)
 end, { nargs = "?" })
 vim.api.nvim_create_user_command("OpenSettings", function(opts)
-  _G.open_settings_menu(opts and opts.args ~= "" and opts.args or nil)
+  open_settings_menu(opts and opts.args ~= "" and opts.args or nil)
 end, { nargs = "?" })
 vim.api.nvim_create_user_command("Preferences", function(opts)
-  _G.open_settings_menu(opts and opts.args ~= "" and opts.args or nil)
+  open_settings_menu(opts and opts.args ~= "" and opts.args or nil)
 end, { nargs = "?" })
 
 -- Problems Panel (Ctrl+Shift+M / :Problems) & Quick Git Panel (Ctrl+Shift+G / :GitPanel)
-_G.open_problems_panel = function(opts)
-  require("minimal_panels").open_problems(opts)
+local function open_problems_panel(opts)
+  minimal_panels.open_problems(opts)
 end
-_G.open_git_panel = function()
-  require("minimal_panels").open_git_panel()
+
+local function open_git_panel()
+  minimal_panels.open_git_panel()
 end
-map({ "i", "n", "v", "s" }, "<C-S-m>", function() _G.open_problems_panel() end, { desc = "Open Problems Panel" })
-map({ "i", "n", "v", "s" }, "<C-S-g>", function() _G.open_git_panel() end, { desc = "Open Git Changes Panel" })
-map({ "i", "n", "v", "s" }, "<C-S-t>", function() if _G.open_todo_panel then _G.open_todo_panel() end end, { desc = "Open Todo Panel" })
+
+map({ "i", "n", "v", "s" }, "<C-S-m>", function() open_problems_panel() end, { desc = "Open Problems Panel" })
+map({ "i", "n", "v", "s" }, "<C-S-g>", function() open_git_panel() end, { desc = "Open Git Changes Panel" })
+map({ "i", "n", "v", "s" }, "<C-S-t>", function() minimal_panels.open_todo_panel() end, { desc = "Open Todo Panel" })
 vim.api.nvim_create_user_command("Problems", function(opts)
-  _G.open_problems_panel(opts and opts.args == "file" and { scope = "file" } or nil)
+  open_problems_panel(opts and opts.args == "file" and { scope = "file" } or nil)
 end, { nargs = "?" })
-vim.api.nvim_create_user_command("GitPanel", function() _G.open_git_panel() end, {})
-vim.api.nvim_create_user_command("GitStatus", function() _G.open_git_panel() end, {})
+vim.api.nvim_create_user_command("GitPanel", function() open_git_panel() end, {})
+vim.api.nvim_create_user_command("GitStatus", function() open_git_panel() end, {})
 
 -- Sidebar Toggle (Ctrl+B) & Focus Toggle (Ctrl+Shift+E)
 _G.toggle_sidebar_focus = function()
@@ -2815,7 +2829,7 @@ local function ctrl_click_goto_definition()
     local col = math.max(0, (mp.column or 1) - 1)
     pcall(vim.api.nvim_win_set_cursor, mp.winid, { mp.line, col })
   end
-  local f = _G.fresh()
+  local f = core_utils.fresh()
   if f and f.goto_definition then
     f.goto_definition()
   end
@@ -2905,7 +2919,7 @@ _G.quit_minimal = function(force)
             default_idx = 1,
           }, function(idx)
             if idx == 1 then
-              if _G.save_file_as then _G.save_file_as(b) end
+              if core_utils.save_file_as then core_utils.save_file_as(b) end
             elseif idx == 2 then
               _G.quit_minimal(true)
             end
@@ -3008,7 +3022,7 @@ end
 --       1. Dismisses open completion/popups/multi-cursors/selection first (keeping current mode).
 --       2. Otherwise toggles between Insert mode <-> Normal mode.
 _G.smart_escape = function()
-  if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
+  if not (minimal_prefs.prefs and minimal_prefs.prefs.modalVimMode) then
     _G.handle_escape()
     return
   end
@@ -3130,7 +3144,7 @@ end, { expr = true, replace_keycodes = true, desc = "Click (native; collapses mu
 
 
 -- Disable colon command line access (unless Modal Vim Mode is enabled)
-if not (_G.minimal_prefs and _G.minimal_prefs.modalVimMode) then
+if not (minimal_prefs.prefs and minimal_prefs.prefs.modalVimMode) then
   map("n", ":", "<cmd>startinsert<cr>")
 end
 
@@ -3155,7 +3169,7 @@ vim.defer_fn(function()
   end
 
   local all_edit_modes = { "i", "s", "n", "v" }
-  if _G.minimal_prefs and _G.minimal_prefs.modalVimMode then
+  if minimal_prefs.prefs and minimal_prefs.prefs.modalVimMode then
     -- In modal Vim mode, don't block keys; let Neovim/Vim handle them.
     all_edit_modes = {}
   end
@@ -3246,8 +3260,8 @@ map("s", "<C-Down>", "<C-g><C-e><C-g>", { desc = "Scroll Viewport Down" })
 
 
 -- Keyboard Shortcuts command aliases (use the curated Shortcuts Panel from minimal_pickers.lua)
-vim.api.nvim_create_user_command("Keybindings", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, {})
-vim.api.nvim_create_user_command("MinimalKeybinds", function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end, {})
+vim.api.nvim_create_user_command("Keybindings", function() if minimal_pickers.open_keybindings_panel then minimal_pickers.open_keybindings_panel() end end, {})
+vim.api.nvim_create_user_command("MinimalKeybinds", function() if minimal_pickers.open_keybindings_panel then minimal_pickers.open_keybindings_panel() end end, {})
 
 -- Apply fallback auto-pairs if nvim-autopairs is unavailable
 pcall(_fallback_autopairs_setup)
@@ -3567,7 +3581,7 @@ _G.open_keybindings_editor = function()
     end, { buffer = buf, nowait = true })
 
     -- Close on window/buffer leave (like sidebar rename)
-    _G.safe_autocmd({ "BufLeave", "WinLeave" }, {
+    safe_autocmd({ "BufLeave", "WinLeave" }, {
       buffer = buf,
       once = true,
       callback = function()
@@ -3771,7 +3785,7 @@ map({ "i", "n", "v", "s" }, "<M-l>", function() _G.markdown_wrap_link() end, { d
 
 -- TEST RUNNER (run nearest test in terminal)
 _G.run_nearest_test = function()
-  if _G.minimal_prefs and _G.minimal_prefs.testRunner == false then
+  if minimal_prefs.prefs and minimal_prefs.prefs.testRunner == false then
     vim.notify("Test runner disabled in Settings", vim.log.levels.WARN)
     return
   end
@@ -3797,7 +3811,7 @@ map("n", "<leader>tn", function() _G.run_nearest_test() end, { desc = "Run Neare
 
 -- Inline test runner: runs synchronously and shows results in a float
 _G.run_nearest_test_inline = function()
-  if _G.minimal_prefs and _G.minimal_prefs.testRunner == false then
+  if minimal_prefs.prefs and minimal_prefs.prefs.testRunner == false then
     vim.notify("Test runner disabled in Settings", vim.log.levels.WARN)
     return
   end
@@ -4158,7 +4172,7 @@ vim.api.nvim_create_user_command("OpenSettingsJson", function() if _G.open_setti
 
 -- Enforce workbench.disableAltShortcuts: drop any remaining global Alt maps
 -- registered outside the map() helper (direct vim.keymap.set calls).
-if _G.minimal_prefs and _G.minimal_prefs.disableAltShortcuts then
+if minimal_prefs.prefs and minimal_prefs.prefs.disableAltShortcuts then
   for _, mode in ipairs({ "n", "i", "v", "s", "x", "o", "t", "c" }) do
     for _, m in ipairs(vim.api.nvim_get_keymap(mode)) do
       if m.lhs:lower():find("<[ma]-") then

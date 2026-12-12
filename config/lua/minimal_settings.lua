@@ -3,6 +3,16 @@
 -- Big, airy, single-list Settings UI with clean category tabs & live search
 -- =============================================================================
 local M = {}
+local prefs = require("minimal_prefs")
+local chrome = require("minimal_chrome")
+local themes = require("minimal_themes")
+local panels = require("minimal_panels")
+local pickers = require("minimal_pickers")
+local ui_state = require("minimal_ui_state")
+local core = require("minimal_core")
+local icons = require("minimal_icons")
+
+local _minimal_settings_applying = false
 
 local CATEGORIES = {
   "Editor",
@@ -29,7 +39,7 @@ local function restore_editor_focus(ed)
         return
       end
     end
-    local fallback = _G.find_editor_win and _G.find_editor_win()
+    local fallback = chrome.find_editor_win and chrome.find_editor_win()
     if fallback and vim.api.nvim_win_is_valid(fallback) then
       pcall(vim.api.nvim_set_current_win, fallback)
       local fb = vim.api.nvim_win_get_buf(fallback)
@@ -59,27 +69,26 @@ local function pref_item(spec)
     step = spec.step,
     unit = spec.unit,
     get = function()
-      local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+      local p = prefs.prefs or prefs.defaults or {}
       return p[key]
     end,
     set = function(val)
-      _G.minimal_prefs = _G.minimal_prefs or {}
       if is_num and spec.round then
         val = spec.round(val)
       end
-      _G.minimal_prefs[key] = val
+      prefs.prefs[key] = val
       if key == "lineNumbers" then
-        _G.minimal_prefs.relativenumber = (val == "relative")
+        prefs.prefs.relativenumber = (val == "relative")
       end
-      if _G.save_minimal_prefs then _G.save_minimal_prefs() end
-      if _G.apply_minimal_prefs then _G.apply_minimal_prefs(apply_opts) end
+      prefs.save()
+      if core.apply_minimal_prefs then core.apply_minimal_prefs(apply_opts) end
       local msg_val = val
       if type(val) == "boolean" then msg_val = val and "ON" or "OFF" end
       vim.notify(string.format("%s: %s", spec.label or key, tostring(msg_val)), vim.log.levels.INFO)
     end,
     is_modified = function()
-      local defs = _G.minimal_default_prefs or {}
-      local cur = (_G.minimal_prefs or defs)[key]
+      local defs = prefs.defaults or {}
+      local cur = (prefs.prefs or defs)[key]
       local def_v = defs[key]
       if def_v == nil or cur == nil then return false end
       if is_num then
@@ -88,16 +97,14 @@ local function pref_item(spec)
       return cur ~= def_v
     end,
     reset = function()
-      if _G.reset_minimal_prefs then
-        _G.reset_minimal_prefs(key)
-      end
+      prefs.reset(key)
     end,
   }
 end
 
 local function font_cfg()
-  if _G.FontEngine and _G.FontEngine.get_config then
-    return _G.FontEngine.get_config()
+  if themes.FontEngine and themes.FontEngine.get_config then
+    return themes.FontEngine.get_config()
   end
   return {
     target = 1,
@@ -108,13 +115,13 @@ local function font_cfg()
 end
 
 local function save_font_cfg(cfg)
-  if not _G.FontEngine then return end
-  _G._minimal_settings_applying = true
+  if not themes.FontEngine then return end
+  _minimal_settings_applying = true
   pcall(function()
-    if _G.FontEngine.save_config then _G.FontEngine.save_config(cfg) end
-    if _G.FontEngine.apply_config then _G.FontEngine.apply_config(cfg) end
+    if themes.FontEngine.save_config then themes.FontEngine.save_config(cfg) end
+    if themes.FontEngine.apply_config then themes.FontEngine.apply_config(cfg) end
   end)
-  _G._minimal_settings_applying = false
+  _minimal_settings_applying = false
 end
 
 local function build_schema()
@@ -816,7 +823,7 @@ local function build_schema()
       kind = "enum",
       options = function()
         local out = {}
-        local shells = (_G.FontEngine and _G.FontEngine.terminal_shells) or { { id = "auto", name = "Auto-Detect" } }
+        local shells = (themes.FontEngine and themes.FontEngine.terminal_shells) or { { id = "auto", name = "Auto-Detect" } }
         for _, sh in ipairs(shells) do
           local d = (sh.id == "auto")
             and "Automatically picks your system shell (bash/zsh/pwsh) for new terminal tabs."
@@ -887,32 +894,32 @@ local function build_schema()
       end,
       options = function()
         local out = {}
-        local list = (_G.ThemeEngine and _G.ThemeEngine.themes) or {}
+        local list = (themes.ThemeEngine and themes.ThemeEngine.themes) or {}
         for _, t in ipairs(list) do
           table.insert(out, { value = t.id, label = t.name })
         end
         return out
       end,
       get = function()
-        if _G.ThemeEngine and _G.ThemeEngine.get_active_theme then
-          return _G.ThemeEngine.get_active_theme()
+        if themes.ThemeEngine and themes.ThemeEngine.get_active_theme then
+          return themes.ThemeEngine.get_active_theme()
         end
         return vim.g.colors_name or "onedark"
       end,
       set = function(val)
-        if _G.ThemeEngine then
-          if _G.ThemeEngine.apply_theme then pcall(_G.ThemeEngine.apply_theme, val) end
-          if _G.ThemeEngine.save_active_theme then pcall(_G.ThemeEngine.save_active_theme, val) end
+        if themes.ThemeEngine then
+          if themes.ThemeEngine.apply_theme then pcall(themes.ThemeEngine.apply_theme, val) end
+          if themes.ThemeEngine.save_active_theme then pcall(themes.ThemeEngine.save_active_theme, val) end
         end
       end,
       open_picker = function()
-        if _G.open_theme_picker then _G.open_theme_picker() end
+        if themes.open_theme_picker then themes.open_theme_picker() end
       end,
       is_modified = function() return false end,
       reset = function()
-        if _G.ThemeEngine then
-          pcall(_G.ThemeEngine.apply_theme, "onedark")
-          pcall(_G.ThemeEngine.save_active_theme, "onedark")
+        if themes.ThemeEngine then
+          pcall(themes.ThemeEngine.apply_theme, "onedark")
+          pcall(themes.ThemeEngine.save_active_theme, "onedark")
         end
       end,
     },
@@ -928,7 +935,7 @@ local function build_schema()
       get = function() return tostring(font_cfg().editor.family or "CaskaydiaCove Nerd Font") end,
       set = function(_) end,
       open_picker = function()
-        if _G.open_font_picker then _G.open_font_picker() end
+        if panels.open_font_family_picker then panels.open_font_family_picker() end
       end,
       is_modified = function()
         return tostring(font_cfg().editor.family or "") ~= "CaskaydiaCove Nerd Font"
@@ -979,7 +986,7 @@ local function build_schema()
       kind = "enum",
       options = function()
         local out = {}
-        local wts = (_G.FontEngine and _G.FontEngine.font_weights) or { { id = "regular", name = "Regular" } }
+        local wts = (themes.FontEngine and themes.FontEngine.font_weights) or { { id = "regular", name = "Regular" } }
         for _, w in ipairs(wts) do
           local lbl = w.name:gsub(" %(.*", "")
           table.insert(out, {
@@ -1043,32 +1050,30 @@ local function build_schema()
         { value = "mono", label = "Mono", desc = "Minimalist monochrome icon palette." },
       },
       get = function()
-        local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+        local p = prefs.prefs or prefs.defaults or {}
         return p.iconTheme or "signature"
       end,
       set = function(val)
-        _G.minimal_prefs = _G.minimal_prefs or {}
-        _G.minimal_prefs.iconTheme = val
-        if _G.save_minimal_prefs then _G.save_minimal_prefs() end
-        if _G.FontEngine and _G.FontEngine.apply_config then
+        prefs.prefs.iconTheme = val
+        prefs.save()
+        if themes.FontEngine and themes.FontEngine.apply_config then
           local c = font_cfg()
-          _G.FontEngine.apply_config(c)
+          themes.FontEngine.apply_config(c)
         end
-        if _G.minimal_icons_set_theme then
-          _G.minimal_icons_set_theme(val)
+        if chrome.minimal_icons_set_theme then
+          chrome.minimal_icons_set_theme(val)
         end
         vim.notify("Icon Theme: " .. val, vim.log.levels.INFO)
       end,
       is_modified = function()
-        local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+        local p = prefs.prefs or prefs.defaults or {}
         return (p.iconTheme or "signature") ~= "signature"
       end,
       reset = function()
-        _G.minimal_prefs = _G.minimal_prefs or {}
-        _G.minimal_prefs.iconTheme = "signature"
-        if _G.save_minimal_prefs then _G.save_minimal_prefs() end
-        if _G.minimal_icons_set_theme then
-          _G.minimal_icons_set_theme("signature")
+        prefs.prefs.iconTheme = "signature"
+        prefs.save()
+        if chrome.minimal_icons_set_theme then
+          chrome.minimal_icons_set_theme("signature")
         end
       end,
     }),
@@ -1363,17 +1368,15 @@ function M.is_open()
 end
 
 function M.reset_all()
-  if _G.reset_minimal_prefs then
-    _G.reset_minimal_prefs()
-  end
+  prefs.reset()
   local c = font_cfg()
   c.editor = { family = "CaskaydiaCove Nerd Font", size = "11.5", weight = "regular", bold = false, line_space = 0 }
   c.sidebar = { scale = 2, width = 24, icon_padding = " ", indent_width = 2, chevron_style = 1, git_badge = 1 }
   c.terminal = { height = 24, shell = "auto", line_space = 0 }
   save_font_cfg(c)
-  if _G.ThemeEngine then
-    pcall(_G.ThemeEngine.apply_theme, "onedark")
-    pcall(_G.ThemeEngine.save_active_theme, "onedark")
+  if themes.ThemeEngine then
+    pcall(themes.ThemeEngine.apply_theme, "onedark")
+    pcall(themes.ThemeEngine.save_active_theme, "onedark")
   end
   vim.notify("All settings reset to defaults", vim.log.levels.INFO)
 end
@@ -1384,7 +1387,7 @@ function M.open(initial_cat)
     return
   end
 
-  local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+  local ed = chrome.find_editor_win and chrome.find_editor_win() or vim.api.nvim_get_current_win()
   local schema = build_schema()
   local cat_idx = 1
   if type(initial_cat) == "string" and initial_cat ~= "" then
@@ -1432,12 +1435,12 @@ function M.open(initial_cat)
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if chrome.style_minimal_float_win then chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local closed = false
   local function close_fn(opts)
     if closed then return end
-    if _G._minimal_settings_applying then
+    if _minimal_settings_applying then
       if not (opts and opts._rearmed) then
         vim.schedule(function()
           if closed or not win or not vim.api.nvim_win_is_valid(win) then return end

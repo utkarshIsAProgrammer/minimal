@@ -22,7 +22,6 @@ M.apply_focus_mode = function(enabled)
     end
   end
 end
-_G.apply_focus_mode = M.apply_focus_mode
 
 -- Zen Dim: dim inactive windows
 M.apply_zen_dim = function(enabled)
@@ -53,7 +52,6 @@ M.apply_zen_dim = function(enabled)
     end
   end
 end
-_G.apply_zen_dim = M.apply_zen_dim
 
 -- Sidebar cursor handling
 local sidebar_cursor_hidden = false
@@ -65,7 +63,6 @@ M.hide_sidebar_cursor = function()
     vim.opt_local.guicursor = "a:CursorHidden"
   end
 end
-_G.hide_sidebar_cursor = M.hide_sidebar_cursor
 
 M.restore_sidebar_cursor = function()
   sidebar_cursor_hidden = false
@@ -75,7 +72,6 @@ M.restore_sidebar_cursor = function()
     vim.opt_local.guicursor = _G.get_default_guicursor()
   end
 end
-_G.restore_sidebar_cursor = M.restore_sidebar_cursor
 
 -- Vim mode toggle (Alt+;)
 local _blocked_ctrl_keys = { "<C-l>", "<C-o>", "<C-r>", "<C-t>", "<C-^>", "<C-@>" }
@@ -105,14 +101,12 @@ M.set_vim_mode = function(active, opts)
     _unblock_ctrl_keys()
   end
 end
-_G.set_vim_mode = M.set_vim_mode
 
 M.toggle_vim_mode = function()
   local new_state = not M._vim_mode_was_active
   M.set_vim_mode(new_state, { enter_normal = true })
   vim.notify("Vim mode " .. (new_state and "ON" or "OFF"), vim.log.levels.INFO)
 end
-_G.toggle_vim_mode = M.toggle_vim_mode
 
 -- Active menu tracking
 M.active_menu_close_fn = nil
@@ -120,7 +114,6 @@ M.register_active_menu = function(close_fn, win)
   M.active_menu_close_fn = close_fn
   if win then M.active_menu_win = win end
 end
-_G.register_active_menu = M.register_active_menu
 
 M.clear_active_menu = function(close_fn)
   if M.active_menu_close_fn == close_fn then
@@ -128,17 +121,14 @@ M.clear_active_menu = function(close_fn)
     M.active_menu_win = nil
   end
 end
-_G.clear_active_menu = M.clear_active_menu
 
 M.restore_picker_cursor = function()
   if _G.set_picker_cursor then pcall(_G.set_picker_cursor, "MenuCursorHidden") end
 end
-_G.restore_picker_cursor = M.restore_picker_cursor
 
 M.set_picker_cursor = function(name)
   -- Placeholder - actual implementation in minimal_chrome
 end
-_G.set_picker_cursor = M.set_picker_cursor
 
 -- Spotlight dimmer
 M.spotlight_dimmer_enabled = false

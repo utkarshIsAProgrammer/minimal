@@ -117,6 +117,9 @@ local function load()
 end
 load()
 
+-- Expose prefs globally for backward compatibility
+_G.minimal_prefs = M.prefs
+
 M.save = function()
   pcall(vim.fn.mkdir, vim.fn.fnamemodify(prefs_file, ":p:h"), "p")
   local f = io.open(prefs_file, "w")
@@ -139,6 +142,7 @@ M.reset = function(key)
   else
     M.prefs = vim.deepcopy(M.defaults)
   end
+  _G.minimal_prefs = M.prefs
   M.save()
   if _G.apply_minimal_prefs then
     _G.apply_minimal_prefs({ apply_indent_open = true })
@@ -178,6 +182,7 @@ M.start_hot_reload = function()
               end
               M.prefs.relativenumber = (M.prefs.lineNumbers == "relative")
               if changed and _G.apply_minimal_prefs then
+                _G.minimal_prefs = M.prefs
                 _G.apply_minimal_prefs({ apply_indent_open = true })
                 vim.notify("Preferences hot-reloaded", vim.log.levels.INFO, { title = "Minimal" })
               end

@@ -114,6 +114,5 @@ M.apply_config = function()
     float = { border = "rounded", source = "if_many", focusable = false },
   })
 end
-_G.apply_minimal_diagnostic_config = M.apply_config
 
 return M

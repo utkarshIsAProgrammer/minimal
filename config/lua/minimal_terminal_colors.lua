@@ -82,6 +82,4 @@ M.apply = function()
   end
 end
 
-_G.apply_terminal_ansi_colors = M.apply
-
 return M

@@ -49,10 +49,24 @@ end
 local M = {}
 if _G._minimal_pickers_loaded then return M end
 _G._minimal_pickers_loaded = true
+local _minimal_pickers_loaded = true
 
-local packadd_safe = _G.packadd_safe
-local find_editor_win = _G.find_editor_win
-local get_listed_editor_bufs = _G.get_listed_editor_bufs
+local chrome = require("minimal_chrome")
+local ui_state = require("minimal_ui_state")
+local prefs = require("minimal_prefs")
+local panels = require("minimal_panels")
+local terminal = require("minimal_terminal")
+local lsp = require("minimal_lsp")
+local folding = require("minimal_folding")
+local homescreen = require("minimal_homescreen")
+local core_utils = require("minimal_core_utils")
+
+local packadd_safe = chrome.packadd_safe
+local find_editor_win = chrome.find_editor_win
+local get_listed_editor_bufs = chrome.get_listed_editor_bufs
+local normalize_dir_path = core_utils.normalize_dir_path
+local find_nearest_existing_dir = core_utils.find_nearest_existing_dir
+local resolve_input_path = core_utils.resolve_input_path
 
 -- =============================================================================
 -- INTERACTIVE SEARCHBAR ENGINE & CURSOR NAVIGATION
@@ -79,7 +93,7 @@ local function make_searchbar(initial_text, on_change)
   function sb.get_display_line(prompt, placeholder)
     prompt = prompt or "  Search: "
     placeholder = placeholder or "(type to filter...)"
-    local cg = _G.get_input_cursor_glyph and _G.get_input_cursor_glyph() or "▏"
+    local cg = prefs.get_input_cursor_glyph and prefs.get_input_cursor_glyph() or "▏"
     if sb.text == "" then
       return prompt .. cg .. (placeholder ~= "" and (" " .. placeholder) or "")
     else
@@ -356,7 +370,7 @@ M.relative_jump = function(direction)
     sb.set_text(tostring(math.max(1, n - 1)))
   end, { buffer = buf, nowait = true })
 
-  _G.safe_autocmd("WinLeave", {
+  chrome.safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_popup,
@@ -423,10 +437,10 @@ M.goto_line = function()
       vim.api.nvim_set_current_win(ed)
     end
     vim.cmd("startinsert")
-    _G.clear_active_menu(close_popup)
+    ui_state.clear_active_menu(close_popup)
   end
 
-  _G.register_active_menu(close_popup, win)
+  ui_state.register_active_menu(close_popup, win)
 
   local function confirm_jump()
     local str = vim.trim(sb.get_text())
@@ -457,7 +471,7 @@ M.goto_line = function()
 
   bind_searchbar_keys(buf, sb)
 
-  _G.safe_autocmd("WinLeave", {
+  chrome.safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_popup,
@@ -479,12 +493,12 @@ M.open_quick_fix_spell = function()
   if not ed or not vim.api.nvim_win_is_valid(ed) then return end
   vim.api.nvim_set_current_win(ed)
 
-  local ed_buf = vim.api.nvim_win_get_buf(ed)
-  local cur = vim.api.nvim_win_get_cursor(ed)
-  local row, col = cur[1], cur[2]
-  local line = vim.api.nvim_get_current_line()
-  local cword = vim.fn.expand("<cword>")
-  local fresh = _G.fresh()
+   local ed_buf = vim.api.nvim_win_get_buf(ed)
+   local cur = vim.api.nvim_win_get_cursor(ed)
+   local row, col = cur[1], cur[2]
+   local line = vim.api.nvim_get_current_line()
+   local cword = vim.fn.expand("<cword>")
+   local fresh = core_utils.fresh()
 
   if not cword or cword == "" then
     local left_part = line:sub(1, col)
@@ -618,16 +632,16 @@ local function render()
   pcall(vim.api.nvim_win_set_cursor, win, { cursor_row, 1 })
 end
 
-local function close_popup()
-  pcall(vim.api.nvim_win_close, win, true)
-  if vim.api.nvim_win_is_valid(ed) then
-    vim.api.nvim_set_current_win(ed)
+  local function close_popup()
+    pcall(vim.api.nvim_win_close, win, true)
+    if vim.api.nvim_win_is_valid(ed) then
+      vim.api.nvim_set_current_win(ed)
+    end
+    vim.cmd("startinsert")
+    ui_state.clear_active_menu(close_popup)
   end
-  vim.cmd("startinsert")
-  _G.clear_active_menu(close_popup)
-end
 
-_G.register_active_menu(close_popup, win)
+  ui_state.register_active_menu(close_popup, win)
 
 render()
 
@@ -636,8 +650,8 @@ local function apply_action(action)
   if not action then return end
 
   if action.kind == "lsp_code_action" then
-    if _G.apply_lsp_code_action then
-      _G.apply_lsp_code_action(action.client, action.lsp_action, ed_buf)
+    if lsp.apply_lsp_code_action then
+      lsp.apply_lsp_code_action(action.client, action.lsp_action, ed_buf)
     end
   elseif action.kind == "replace" then
     local cur_pos = vim.api.nvim_win_get_cursor(ed)
@@ -735,7 +749,7 @@ for _, wk in ipairs({ "<C-w>w", "<C-w>h", "<C-w>j", "<C-w>k", "<C-w>l", "<C-w><U
   vim.keymap.set({ "n", "i", "s", "v" }, wk, "<nop>", { buffer = buf, nowait = true })
 end
 
-_G.safe_autocmd("WinLeave", {
+chrome.safe_autocmd("WinLeave", {
   buffer = buf,
   once = true,
   callback = close_popup,
@@ -951,7 +965,7 @@ M.open_keybindings_panel = function()
   vim.wo[win].wrap = false
   vim.wo[win].mouse = "a"
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if chrome.style_minimal_float_win then chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_panel()
     pcall(vim.api.nvim_win_close, win, true)
@@ -960,10 +974,10 @@ M.open_keybindings_panel = function()
       vim.api.nvim_set_current_win(ed)
     end
     vim.cmd("startinsert")
-    _G.clear_active_menu(close_panel)
+    ui_state.clear_active_menu(close_panel)
   end
 
-  _G.register_active_menu(close_panel, win)
+  ui_state.register_active_menu(close_panel, win)
 
   if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end
 
@@ -1046,7 +1060,7 @@ M.open_keybindings_panel = function()
     vim.api.nvim_win_set_cursor(win, { target, 1 })
   end
 
-  _G.safe_autocmd("WinLeave", {
+  chrome.safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_panel,
@@ -1067,14 +1081,14 @@ end
 
 M.open_workspace_folder = function(target_dir)
   if not target_dir or target_dir == "" then return end
-  target_dir = _G.normalize_dir_path and _G.normalize_dir_path(target_dir) or vim.fn.fnamemodify(target_dir, ":p"):gsub("/+$", "")
+  target_dir = normalize_dir_path(target_dir) or vim.fn.fnamemodify(target_dir, ":p"):gsub("/+$", "")
   if vim.fn.isdirectory(target_dir) ~= 1 then
     vim.notify("Not a valid directory: " .. target_dir, vim.log.levels.WARN)
     return
   end
 
   -- Autosave all modified buffers before switching folder
-  _G.autosave_all_modified()
+  terminal.autosave_all_modified()
   vim.g.explicit_workspace_opened = true
 
   -- Change Neovim working directory
@@ -1126,7 +1140,7 @@ M.open_workspace_folder = function(target_dir)
           table.insert(first_files, name)
         end
       end
-      table.sort(first_files, _G.minimal_natural_name_less)
+      table.sort(first_files, core_utils.minimal_natural_name_less)
       if #first_files > 0 then
         file_to_open = target_dir .. "/" .. first_files[1]
       end
@@ -1145,8 +1159,8 @@ M.open_workspace_folder = function(target_dir)
     vim.cmd("silent! edit " .. vim.fn.fnameescape(file_to_open))
     pcall(vim.cmd, "startinsert")
   else
-    if _G.open_homescreen then
-      _G.open_homescreen()
+    if homescreen.open_homescreen then
+      homescreen.open_homescreen()
     else
       vim.cmd("enew")
       pcall(vim.cmd, "startinsert")
@@ -1178,12 +1192,13 @@ M.open_workspace_folder = function(target_dir)
   vim.cmd("startinsert")
 
   -- Persist session immediately
-  if _G.save_session then pcall(_G.save_session) end
+  local sess = require("minimal_session")
+  if sess.save_session then pcall(sess.save_session) end
 end
 
 M.open_folder_picker = function()
-  if _G.ensure_valid_cwd then _G.ensure_valid_cwd() end
-  local current_dir = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
+  if chrome.ensure_valid_cwd then chrome.ensure_valid_cwd() end
+  local current_dir = (chrome.safe_getcwd and chrome.safe_getcwd()) or vim.fn.getcwd()
   local show_hidden = false
   local search_active = true
   local selected_idx = 1
@@ -1222,7 +1237,7 @@ M.open_folder_picker = function()
   vim.wo[win].scrolloff = 0
   vim.wo[win].sidescrolloff = 0
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if chrome.style_minimal_float_win then chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_picker()
     pcall(vim.api.nvim_win_close, win, true)
@@ -1234,11 +1249,11 @@ M.open_folder_picker = function()
         vim.cmd("startinsert")
       end
     end
-    _G.clear_active_menu(close_picker)
+    ui_state.clear_active_menu(close_picker)
   end
 
-  _G.register_active_menu(close_picker, win)
-  _G.set_picker_cursor("FolderCursorHidden")
+  ui_state.register_active_menu(close_picker, win)
+  ui_state.set_picker_cursor("FolderCursorHidden")
 
   if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end
 
@@ -1336,13 +1351,13 @@ M.open_folder_picker = function()
             table.insert(dirs, name)
           end
         end
-      end
     end
-    table.sort(dirs, _G.minimal_natural_name_less)
-    if #imm_cache > 64 then imm_cache = {} end
-    imm_cache[imm_key] = dirs
-    return dirs
   end
+  table.sort(dirs, core_utils.minimal_natural_name_less)
+  if #imm_cache > 64 then imm_cache = {} end
+  imm_cache[imm_key] = dirs
+  return dirs
+end
 
   local function get_recursive_dirs()
     local cache_key = current_dir .. "|" .. tostring(show_hidden)
@@ -1519,7 +1534,7 @@ M.open_folder_picker = function()
           if vim.fn.isdirectory(home) == 1 then
             table.insert(items, {
               type = "dir",
-              path = _G.normalize_dir_path and _G.normalize_dir_path(home) or home,
+              path = normalize_dir_path and normalize_dir_path(home) or home,
               name = "Home",
               label = "   󰉋  Home (" .. truncate_left(home, math.max(12, max_item_text - 8)) .. ")",
             })
@@ -1576,7 +1591,7 @@ M.open_folder_picker = function()
       local looks_like_path = query:match("^/") or query:match("^~") or query:match("^[A-Za-z]:")
         or query:match("^%.") or query:match('^["\']') or query:match("^file://") or query:match("^\\\\")
       if looks_like_path then
-        local norm_q = _G.resolve_input_path and _G.resolve_input_path(query) or vim.fn.fnamemodify(vim.fn.expand(query), ":p")
+        local norm_q = resolve_input_path and resolve_input_path(query) or vim.fn.fnamemodify(vim.fn.expand(query), ":p")
         if norm_q ~= "" and vim.fn.filereadable(norm_q) == 1 then
           table.insert(items, {
             type = "open_file",
@@ -1584,7 +1599,7 @@ M.open_folder_picker = function()
             name = norm_q,
             label = "   󰈔  Open file: " .. truncate_left(norm_q, math.max(12, max_item_text - 11)),
           })
-          local pdir = _G.normalize_dir_path and _G.normalize_dir_path(vim.fn.fnamemodify(norm_q, ":h")) or vim.fn.fnamemodify(norm_q, ":h")
+          local pdir = normalize_dir_path and normalize_dir_path(vim.fn.fnamemodify(norm_q, ":h")) or vim.fn.fnamemodify(norm_q, ":h")
           if pdir ~= "" and vim.fn.isdirectory(pdir) == 1 then
             table.insert(items, {
               type = "dir",
@@ -1615,7 +1630,7 @@ M.open_folder_picker = function()
                   end
                 end
               end
-              table.sort(kids, function(a, b) return _G.minimal_natural_name_less(a.name, b.name) end)
+              table.sort(kids, function(a, b) return core_utils.minimal_natural_name_less(a.name, b.name) end)
               for idx, k in ipairs(kids) do
                 if idx > 25 then break end
                 table.insert(items, {
@@ -1645,7 +1660,7 @@ M.open_folder_picker = function()
                   end
                 end
               end
-              table.sort(kids, function(a, b) return _G.minimal_natural_name_less(a.name, b.name) end)
+              table.sort(kids, function(a, b) return core_utils.minimal_natural_name_less(a.name, b.name) end)
               for idx, k in ipairs(kids) do
                 if idx > 25 then break end
                 table.insert(items, {
@@ -1702,7 +1717,7 @@ M.open_folder_picker = function()
         table.sort(matches, function(a, b)
           if a.score ~= b.score then return a.score < b.score end
           if a.depth ~= b.depth then return a.depth < b.depth end
-          return _G.minimal_natural_name_less(a.rel, b.rel)
+          return core_utils.minimal_natural_name_less(a.rel, b.rel)
         end)
 
         local max_show = 40
@@ -1747,7 +1762,7 @@ M.open_folder_picker = function()
     elseif item.type == "open_current" or item.type == "dir" then
       local target = item.path
       close_picker()
-      _G.open_workspace_folder(target)
+      M.open_workspace_folder(target)
     elseif item.type == "parent" or item.type == "drives_root" then
       current_dir = item.path
       if sb then sb.clear() end
@@ -1772,7 +1787,7 @@ M.open_folder_picker = function()
     end
     if target == DRIVES_VIEW then return end
     close_picker()
-    _G.open_workspace_folder(target)
+    M.open_workspace_folder(target)
   end
 
   local function on_browse_inside()
@@ -1785,7 +1800,7 @@ M.open_folder_picker = function()
     elseif item.type == "open_current" then
       local target = item.path
       close_picker()
-      _G.open_workspace_folder(target)
+      M.open_workspace_folder(target)
     end
   end
 
@@ -1904,7 +1919,7 @@ M.open_folder_picker = function()
     on_confirm()
   end, { buffer = buf, nowait = true })
 
-  _G.safe_autocmd("WinLeave", {
+  chrome.safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_picker,
@@ -1922,23 +1937,23 @@ M.create_new_folder = function()
     prompt = "Create New Folder (name or path): ",
     default = "",
     completion = "dir",
-  }, function(input)
-    if input and input:match("%S") then
-      local trimmed = vim.trim(input)
-      local full_path = trimmed
-      if not full_path:match("^/") and not full_path:match("^~") and not full_path:match("^[A-Za-z]:[/\\]") and not full_path:match("^[/\\][/\\]") then
-        full_path = ((_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()) .. "/" .. full_path
+    }, function(input)
+      if input and input:match("%S") then
+        local trimmed = vim.trim(input)
+        local full_path = trimmed
+        if not full_path:match("^/") and not full_path:match("^~") and not full_path:match("^[A-Za-z]:[/\\]") and not full_path:match("^[/\\][/\\]") then
+          full_path = ((chrome.safe_getcwd and chrome.safe_getcwd()) or vim.fn.getcwd()) .. "/" .. full_path
+        end
+        local expanded = vim.fn.expand(full_path)
+        local ok, err = pcall(vim.fn.mkdir, expanded, "p")
+        if ok and vim.fn.isdirectory(expanded) == 1 then
+          vim.notify("Folder created: " .. vim.fn.fnamemodify(expanded, ":~"), vim.log.levels.INFO)
+          M.open_workspace_folder(expanded)
+        else
+          vim.notify("Failed to create folder: " .. tostring(err or input), vim.log.levels.ERROR)
+        end
       end
-      local expanded = vim.fn.expand(full_path)
-      local ok, err = pcall(vim.fn.mkdir, expanded, "p")
-      if ok and vim.fn.isdirectory(expanded) == 1 then
-        vim.notify("Folder created: " .. vim.fn.fnamemodify(expanded, ":~"), vim.log.levels.INFO)
-        _G.open_workspace_folder(expanded)
-      else
-        vim.notify("Failed to create folder: " .. tostring(err or input), vim.log.levels.ERROR)
-      end
-    end
-  end)
+    end)
 end
 
 

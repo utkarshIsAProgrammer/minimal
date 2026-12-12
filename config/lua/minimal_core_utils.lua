@@ -154,4 +154,103 @@ M.minimal_tree_sort = {
   end,
 }
 
+-- Normalize any user/external path (quotes, file:// URIs, ~, relative, C:\, UNC)
+M.resolve_input_path = function(raw)
+  if not raw or raw == "" then return "" end
+  local p = raw:gsub('^["\']+', ''):gsub('["\']+$', '')
+  if p:match("^file://") then
+    p = p:sub(8)
+    p = p:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+  end
+  if p:match("^~") then
+    p = vim.fn.expand(p)
+  end
+  if p:match("^[A-Za-z]:[/\\]") then
+    p = p:gsub("\\", "/")
+  end
+  if p:match("^//") or p:match("^\\\\") then
+    p = p:gsub("\\", "/")
+  end
+  p = p:gsub("[/\\]+", "/")
+  return vim.fn.fnamemodify(p, ":p")
+end
+
+-- Normalize directory path (remove trailing slash)
+M.normalize_dir_path = function(dir)
+  if not dir or dir == "" then return "" end
+  local uv = vim.uv or vim.loop
+  local full = uv.fs_realpath(dir) or dir
+  return (full:gsub("/+$", ""))
+end
+
+-- Get valid cwd (handles deleted directories)
+M.get_valid_cwd = function()
+  local uv = vim.uv or vim.loop
+  local ok_uv, uv_cwd = pcall(uv.cwd)
+  if ok_uv and type(uv_cwd) == "string" and uv_cwd ~= "" and vim.fn.isdirectory(uv_cwd) == 1 then
+    return M.normalize_dir_path(uv_cwd)
+  end
+  local cwd = vim.fn.getcwd()
+  if type(cwd) == "string" and cwd ~= "" and vim.fn.isdirectory(cwd) == 1 then
+    return M.normalize_dir_path(cwd)
+  end
+  return nil
+end
+
+-- Find nearest existing parent directory
+M.find_nearest_existing_dir = function(path)
+  local home = vim.fn.expand("~")
+  local cur = (type(path) == "string" and path ~= "") and M.normalize_dir_path(path) or ""
+  local guard = 0
+  while cur ~= "" and guard < 64 do
+    guard = guard + 1
+    if vim.fn.isdirectory(cur) == 1 then
+      return cur
+    end
+    local parent = M.normalize_dir_path(vim.fn.fnamemodify(cur, ":h"))
+    if parent == cur then break end
+    cur = parent
+  end
+  return home
+end
+
+M.minimal_last_valid_cwd = M.get_valid_cwd() or vim.fn.expand("~")
+
+-- Safe getcwd (returns last valid cwd if current is invalid)
+M.safe_getcwd = function()
+  local cur = M.get_valid_cwd()
+  if cur then
+    M.minimal_last_valid_cwd = cur
+    return cur
+  end
+  return M.find_nearest_existing_dir(M.minimal_last_valid_cwd)
+end
+
+-- Ensure valid cwd (fixes deleted workspace directories)
+M.ensure_valid_cwd = function()
+  local cur = M.get_valid_cwd()
+  if cur then
+    M.minimal_last_valid_cwd = cur
+    return true, cur, cur
+  end
+  local missing = M.minimal_last_valid_cwd or ""
+  local fallback = M.find_nearest_existing_dir(missing)
+  pcall(vim.cmd.cd, fallback)
+  M.minimal_last_valid_cwd = fallback
+  return false, missing, fallback
+end
+
+-- Track cwd changes
+M.safe_autocmd("DirChanged", {
+  callback = function()
+    local cur = M.get_valid_cwd()
+    if cur then
+      M.minimal_last_valid_cwd = cur
+      if M._handled_deleted_workspace and M._handled_deleted_workspace ~= cur then
+        M._handled_deleted_workspace = nil
+      end
+    end
+  end,
+})
+
 return M

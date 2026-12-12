@@ -3,6 +3,8 @@
 -- =============================================================================
 local M = {}
 
+local keys = require("minimal_keys")
+
 function M.boot_after_paint()
   if M._booted then return end
   M._booted = true
@@ -20,8 +22,8 @@ function M.boot_after_paint()
   -- the editor accepts shortcuts immediately instead of after tree setup.
   vim.schedule(function()
     pcall(require, "minimal_keys")
-    if _G.apply_keybind_overrides then
-      pcall(_G.apply_keybind_overrides)
+    if keys.apply_keybind_overrides then
+      pcall(keys.apply_keybind_overrides)
     end
   end)
 

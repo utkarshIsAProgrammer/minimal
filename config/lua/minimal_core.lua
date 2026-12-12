@@ -60,11 +60,15 @@ end
 -- Load all modules
 require("minimal_core_utils")
 require("minimal_prefs")
+local minimal_chrome = require("minimal_chrome")
 require("minimal_folding")
 require("minimal_diagnostics")
 require("minimal_terminal_colors")
 require("minimal_ui_state")
 require("minimal_statusline")
+
+-- Initialize UI chrome (loads nvim-tree, bufferline, gitsigns, etc.)
+pcall(minimal_chrome.ensure_ui_chrome)
 
 -- Prose spell filetypes
 local prose_spell_fts = {
@@ -176,7 +180,7 @@ _G.apply_minimal_prefs = function(opts)
     end
   end
 
-  if _G.apply_rainbow_hls then pcall(_G.apply_rainbow_hls) end
+  if minimal_chrome.apply_rainbow_hls then pcall(minimal_chrome.apply_rainbow_hls) end
   if package.loaded["ibl"] then
     local ok_i, ibl = pcall(require, "ibl")
     if ok_i and ibl.update then
@@ -215,10 +219,13 @@ local function bootstrap_after_paint()
     callback = function(ev)
       if vim.v.vim_did_enter == 0 then
         vim.defer_fn(require("minimal_lsp").bootstrap_once, 25)
+        vim.defer_fn(function() if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end end, 50)
       elseif ev.event == "InsertEnter" or is_win then
         vim.schedule(require("minimal_lsp").bootstrap_once)
+        vim.schedule(function() if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end end)
       else
         require("minimal_lsp").bootstrap_once()
+        if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end
       end
     end,
   })

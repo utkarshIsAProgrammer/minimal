@@ -5,6 +5,12 @@ local M = {}
 
 local md_ns = vim.api.nvim_create_namespace("minimal_markdown_visuals")
 
+local core_utils = require("minimal_core_utils")
+local safe_autocmd = core_utils.safe_autocmd
+local find_editor_win = core_utils.find_editor_win
+local minimal_prefs = require("minimal_prefs")
+local minimal_ui_state = require("minimal_ui_state")
+
 M.apply_markdown_highlights = function()
   local is_light = (vim.o.background == "light")
   local function copy_fg(target, fallback_fg, extra)
@@ -308,12 +314,12 @@ local function md_debounce_render(b)
   if t then
     pcall(t.stop, t)
     pcall(t.start, t, 80, 0, vim.schedule_wrap(function()
-      if vim.api.nvim_buf_is_valid(b) then _G.render_markdown_visuals(b) end
+      if vim.api.nvim_buf_is_valid(b) then M.render_markdown_visuals(b) end
     end))
   end
 end
 
-_G.safe_autocmd({ "BufWipeout", "BufDelete" }, {
+safe_autocmd({ "BufWipeout", "BufDelete" }, {
   callback = function(ev)
     md_cache[ev.buf] = nil
     local t = _md_debounce_timers[ev.buf]
@@ -447,7 +453,7 @@ M.md_toggle_checkbox = function()
   end
   if updated ~= line then
     vim.api.nvim_set_current_line(updated)
-    _G.render_markdown_visuals(0)
+    M.render_markdown_visuals(0)
   end
 end
 
@@ -704,7 +710,7 @@ M.md_align_tables = function()
   end
   if changed then
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-    _G.render_markdown_visuals(buf)
+    M.render_markdown_visuals(buf)
     vim.notify("Markdown tables aligned", vim.log.levels.INFO)
   end
 end
@@ -782,11 +788,11 @@ M.open_markdown_outline = function()
       vim.api.nvim_set_current_win(src_win)
       vim.cmd("startinsert")
     end
-    _G.clear_active_menu(close_outline)
+    minimal_ui_state.clear_active_menu(close_outline)
   end
 
-  _G.register_active_menu(close_outline, win)
-  _G.set_picker_cursor("FolderCursorHidden")
+  minimal_ui_state.register_active_menu(close_outline, win)
+  minimal_ui_state.set_picker_cursor("FolderCursorHidden")
 
   local filtered = {}
   local selected_idx = 1
@@ -847,11 +853,11 @@ M.open_markdown_outline = function()
     update_hl()
   end
 
-  sb = _G.make_searchbar("", function()
+  sb = core_utils.make_searchbar("", function()
     selected_idx = 1
     render()
   end)
-  _G.bind_searchbar_keys(buf, sb)
+  core_utils.bind_searchbar_keys(buf, sb)
 
   local function jump_selected()
     local item = filtered[selected_idx]
@@ -884,7 +890,7 @@ M.open_markdown_outline = function()
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", jump_selected, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_outline, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_outline, { buffer = buf, nowait = true })
-  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_outline })
+  safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_outline })
 
   render()
 end
@@ -1048,12 +1054,12 @@ M.preview_markdown = function()
   end
 end
 
-vim.api.nvim_create_user_command("MdOutline", function() _G.open_markdown_outline() end, {})
-vim.api.nvim_create_user_command("MdPreview", function() _G.preview_markdown() end, {})
-vim.api.nvim_create_user_command("MdToggleCheckbox", function() _G.md_toggle_checkbox() end, {})
-vim.api.nvim_create_user_command("MdTableAlign", function() _G.md_align_tables() end, {})
+vim.api.nvim_create_user_command("MdOutline", function() M.open_markdown_outline() end, {})
+vim.api.nvim_create_user_command("MdPreview", function() M.preview_markdown() end, {})
+vim.api.nvim_create_user_command("MdToggleCheckbox", function() M.md_toggle_checkbox() end, {})
+vim.api.nvim_create_user_command("MdTableAlign", function() M.md_align_tables() end, {})
 
-_G.apply_markdown_highlights()
+M.apply_markdown_highlights()
 
 M.setup_markdown_buffer = function(b)
   if not b or not vim.api.nvim_buf_is_valid(b) or vim.bo[b].filetype ~= "markdown" then return end
@@ -1063,9 +1069,9 @@ M.setup_markdown_buffer = function(b)
 
   local cur_win = vim.api.nvim_get_current_win()
   if cur_win and vim.api.nvim_win_is_valid(cur_win) and vim.api.nvim_win_get_buf(cur_win) == b and not vim.wo[cur_win].diff then
-    vim.wo[cur_win].wrap = not (_G.minimal_prefs and _G.minimal_prefs.wrap == false)
+    vim.wo[cur_win].wrap = not (minimal_prefs.prefs and minimal_prefs.prefs.wrap == false)
     vim.wo[cur_win].linebreak = true
-    vim.wo[cur_win].spell = not (_G.minimal_prefs and _G.minimal_prefs.spell_in_prose == false)
+    vim.wo[cur_win].spell = not (minimal_prefs.prefs and minimal_prefs.prefs.spell_in_prose == false)
     vim.bo[b].spellcapcheck = ""
     vim.wo[cur_win].conceallevel = 2
     vim.wo[cur_win].concealcursor = ""
@@ -1073,41 +1079,41 @@ M.setup_markdown_buffer = function(b)
 
   if not vim.b[b].minimal_md_keys_set then
     vim.b[b].minimal_md_keys_set = true
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-x>", _G.md_toggle_checkbox, { buffer = b, silent = true, desc = "Toggle Checkbox" })
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-b>", function() _G.md_wrap_text("**", "**") end, { buffer = b, silent = true, desc = "Bold Markdown" })
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-i>", function() _G.md_wrap_text("*", "*") end, { buffer = b, silent = true, desc = "Italic Markdown" })
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-e>", function() _G.md_wrap_text("`", "`") end, { buffer = b, silent = true, desc = "Inline Code Markdown" })
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-l>", function() _G.md_wrap_text("[", "](url)") end, { buffer = b, silent = true, desc = "Insert Link Markdown" })
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-m>", _G.open_markdown_outline, { buffer = b, silent = true, desc = "Markdown Outline" })
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-p>", _G.preview_markdown, { buffer = b, silent = true, desc = "Markdown Preview" })
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-o>", _G.md_open_link, { buffer = b, silent = true, desc = "Open Link" })
-    vim.keymap.set("n", "gx", _G.md_open_link, { buffer = b, silent = true, desc = "Open Markdown Link" })
-    vim.keymap.set("i", "<CR>", _G.md_smart_enter, { buffer = b, silent = true, desc = "Smart List Continuation" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-x>", M.md_toggle_checkbox, { buffer = b, silent = true, desc = "Toggle Checkbox" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-b>", function() M.md_wrap_text("**", "**") end, { buffer = b, silent = true, desc = "Bold Markdown" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-i>", function() M.md_wrap_text("*", "*") end, { buffer = b, silent = true, desc = "Italic Markdown" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-e>", function() M.md_wrap_text("`", "`") end, { buffer = b, silent = true, desc = "Inline Code Markdown" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-l>", function() M.md_wrap_text("[", "](url)") end, { buffer = b, silent = true, desc = "Insert Link Markdown" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-m>", M.open_markdown_outline, { buffer = b, silent = true, desc = "Markdown Outline" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-p>", M.preview_markdown, { buffer = b, silent = true, desc = "Markdown Preview" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-o>", M.md_open_link, { buffer = b, silent = true, desc = "Open Link" })
+    vim.keymap.set("n", "gx", M.md_open_link, { buffer = b, silent = true, desc = "Open Markdown Link" })
+    vim.keymap.set("i", "<CR>", M.md_smart_enter, { buffer = b, silent = true, desc = "Smart List Continuation" })
   end
 
-  _G.render_markdown_visuals(b)
+  M.render_markdown_visuals(b)
 end
 
-_G.safe_autocmd("FileType", {
+safe_autocmd("FileType", {
   pattern = "markdown",
   callback = function(args)
-    _G.setup_markdown_buffer(args.buf)
+    M.setup_markdown_buffer(args.buf)
   end,
 })
 
 for _, existing_buf in ipairs(vim.api.nvim_list_bufs()) do
   if vim.api.nvim_buf_is_valid(existing_buf) and vim.bo[existing_buf].filetype == "markdown" then
-    _G.setup_markdown_buffer(existing_buf)
+    M.setup_markdown_buffer(existing_buf)
   end
 end
 
-_G.safe_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextChangedI", "CursorMoved", "CursorMovedI", "WinScrolled" }, {
+safe_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextChangedI", "CursorMoved", "CursorMovedI", "WinScrolled" }, {
   pattern = { "*.md", "*.markdown" },
   callback = function(args)
     local b = args.buf
     if vim.api.nvim_buf_is_valid(b) and vim.bo[b].filetype == "markdown" then
       if not vim.b[b].minimal_md_keys_set then
-        _G.setup_markdown_buffer(b)
+        M.setup_markdown_buffer(b)
       else
         local win = vim.api.nvim_get_current_win()
         if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == b then
@@ -1115,25 +1121,25 @@ _G.safe_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextChangedI", "Cur
           if vim.wo[win].concealcursor ~= "" then vim.wo[win].concealcursor = "" end
         end
         if args.event == "WinScrolled" then
-          _G.render_markdown_visuals(b, true)
+          M.render_markdown_visuals(b, true)
         elseif args.event == "TextChanged" or args.event == "TextChangedI" then
           md_debounce_render(b)
         else
-          _G.render_markdown_visuals(b)
+          M.render_markdown_visuals(b)
         end
       end
     end
   end,
 })
 
-_G.safe_autocmd("ColorScheme", {
+safe_autocmd("ColorScheme", {
   callback = function()
-    _G.apply_markdown_highlights()
+    M.apply_markdown_highlights()
     for _, win in ipairs(vim.api.nvim_list_wins()) do
       if vim.api.nvim_win_is_valid(win) then
         local b = vim.api.nvim_win_get_buf(win)
         if vim.bo[b].filetype == "markdown" then
-          _G.render_markdown_visuals(b, true)
+          M.render_markdown_visuals(b, true)
         end
       end
     end
@@ -1222,7 +1228,7 @@ M.toggle_markdown_preview = function()
       render_preview_content(cur_buf, M.markdown_preview_buf)
     end
   end)
-  _G.safe_autocmd({ "TextChanged", "TextChangedI", "BufWritePost" }, {
+  safe_autocmd({ "TextChanged", "TextChangedI", "BufWritePost" }, {
     group = group,
     buffer = cur_buf,
     callback = function()
@@ -1233,7 +1239,7 @@ M.toggle_markdown_preview = function()
     end,
   })
 
-  _G.safe_autocmd({ "BufWipeout", "BufDelete" }, {
+  safe_autocmd({ "BufWipeout", "BufDelete" }, {
     group = group,
     buffer = cur_buf,
     callback = function()

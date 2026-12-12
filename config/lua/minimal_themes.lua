@@ -4,10 +4,27 @@
 local M = {}
 if _G._minimal_themes_loaded then return M end
 _G._minimal_themes_loaded = true
+local _minimal_themes_loaded = true
+
+local minimal_chrome = require("minimal_chrome")
+local prefs = require("minimal_prefs")
 
 -- 18. MINIMAL CODE EDITOR THEMES ENGINE & LIVE PREVIEW SELECTOR (Ctrl+K Ctrl+T)
-_G.ThemeEngine = {}
-local ThemeEngine = _G.ThemeEngine
+M.ThemeEngine = {}
+local ThemeEngine = M.ThemeEngine
+
+-- Theme application state (previously _G._minimal_theme_applying, etc.)
+local _minimal_theme_applying = false
+local _minimal_theme_apply_started_at = 0
+local _minimal_theme_applied_at = 0
+local _theme_preview_timer = nil
+
+-- Local state previously in _G
+local _sidebar_width = 24
+local _term_height = 24
+local _set_term_height = nil
+local _get_term_win = nil
+
 ThemeEngine.themes = {
   { id = "cyberaurora", name = "Aurora", desc = "High-contrast Electric Aurora on Deep Midnight", is_light = false, accent = "#00d9ff",
     palette = { "#07070f", "#e2ebf5", "#00e5ff", "#bf7af0", "#ff5ea0", "#ffd166", "#38ef7d", "#ff9f43" } },
@@ -300,8 +317,8 @@ function ThemeEngine.apply_theme(theme_id, opts)
     and vim.g.colors_name == theme_id then
     return
   end
-  _G._minimal_theme_applying = true
-  _G._minimal_theme_apply_started_at = (vim.uv or vim.loop).now()
+  _minimal_theme_applying = true
+  _minimal_theme_apply_started_at = (vim.uv or vim.loop).now()
   local want_bg = ThemeEngine.is_light_theme(theme_id) and "light" or "dark"
   if vim.o.background ~= want_bg then
     vim.o.background = want_bg
@@ -380,20 +397,20 @@ function ThemeEngine.apply_theme(theme_id, opts)
   if _G.apply_menu_theme_highlights then
     _G.apply_menu_theme_highlights()
   end
-  if _G.apply_nvimtree_theme_highlights then
-    _G.apply_nvimtree_theme_highlights()
+  if minimal_chrome.apply_nvimtree_theme_highlights then
+    minimal_chrome.apply_nvimtree_theme_highlights()
   end
-  if _G.apply_bufferline_theme_highlights then
-    _G.apply_bufferline_theme_highlights()
+  if minimal_chrome.apply_bufferline_theme_highlights then
+    minimal_chrome.apply_bufferline_theme_highlights()
   end
-  if _G.reapply_all_icon_colors then
-    _G.reapply_all_icon_colors()
+  if minimal_chrome.reapply_all_icon_colors then
+    minimal_chrome.reapply_all_icon_colors()
   end
   if _G.apply_markdown_highlights then
     _G.apply_markdown_highlights()
   end
-  if _G.apply_rainbow_hls then
-    _G.apply_rainbow_hls()
+  if minimal_chrome.apply_rainbow_hls then
+    minimal_chrome.apply_rainbow_hls()
   end
   if _G.apply_breadcrumb_highlights then
     _G.apply_breadcrumb_highlights()
@@ -429,11 +446,11 @@ function ThemeEngine.apply_theme(theme_id, opts)
   ThemeEngine.apply_todos()
   ThemeEngine._last_applied = theme_id
   ThemeEngine._last_applied_bg = vim.o.background
-  _G._minimal_theme_applied_at = (vim.uv or vim.loop).now()
-  _G._minimal_theme_applying = false
+  _minimal_theme_applied_at = (vim.uv or vim.loop).now()
+  _minimal_theme_applying = false
 end
 
-_G.open_theme_picker = function()
+M.open_theme_picker = function()
   local prev_theme = vim.g.colors_name or ThemeEngine.get_active_theme()
   local active_id = prev_theme
   local active_sel = 1
@@ -515,8 +532,8 @@ _G.open_theme_picker = function()
       local sel = filtered[active_sel]
       if sel then
         local sid = sel.id
-        if _G._theme_preview_timer then pcall(vim.fn.timer_stop, _G._theme_preview_timer) end
-        _G._theme_preview_timer = vim.fn.timer_start(120, function()
+        if _theme_preview_timer then pcall(vim.fn.timer_stop, _theme_preview_timer) end
+        _theme_preview_timer = vim.fn.timer_start(120, function()
           vim.schedule(function()
             ThemeEngine.apply_theme(sid)
           end)
@@ -680,8 +697,8 @@ end
 --   2: Sidebar  -> Combined Scale Presets, Width, Icon Padding, Indent Depth, Chevrons, Git Badges
 --   3: Terminal -> Drawer Height, Shell Profile, Line Spacing
 -- =============================================================================
-_G.FontEngine = {}
-local FontEngine = _G.FontEngine
+M.FontEngine = {}
+local FontEngine = M.FontEngine
 FontEngine.config_file = vim.fn.stdpath("state") .. "/font_config.json"
 FontEngine.legacy_file = vim.fn.stdpath("state") .. "/active_font.txt"
 FontEngine.cached_fonts = nil
@@ -995,7 +1012,7 @@ function FontEngine.apply_config(cfg, opts)
   local ed = cfg.editor or cfg
   if ed and ed.family and ed.family ~= "" then
     local fam = FontEngine.sanitize_family(ed.family)
-    local compact_icons = (_G.minimal_prefs == nil or _G.minimal_prefs.compactIcons ~= false)
+    local compact_icons = (prefs.prefs == nil or prefs.prefs.compactIcons ~= false)
     if vim.fn.has("win32") == 1 then
       -- Keep only the resolved family on Windows: appending families that are
       -- not installed makes the GUI log fallbacks and re-shape glyphs.
@@ -1041,10 +1058,10 @@ function FontEngine.apply_config(cfg, opts)
   local sb = cfg.sidebar
   if sb then
     if sb.width then
-      _G.sidebar_width = tonumber(sb.width) or 24
+      _sidebar_width = tonumber(sb.width) or 24
     end
     local sb_sig = table.concat({
-      tostring(_G.sidebar_width),
+      tostring(_sidebar_width),
       tostring(sb.indent_width or 2),
       tostring(sb.icon_padding or " "),
       tostring(sb.chevron_style or 1),
@@ -1052,7 +1069,7 @@ function FontEngine.apply_config(cfg, opts)
     }, "|")
     local tree_loaded = package.loaded["nvim-tree"]
     -- Record the signature even before nvim-tree loads: the tree is then
-    -- created with _G.sidebar_width directly, and a later identical
+    -- created with _sidebar_width directly, and a later identical
     -- apply_config must not re-setup + resize + reload it (layout shift).
     local _sb_sig_changed = FontEngine._last_sidebar_sig ~= sb_sig
     if _sb_sig_changed then
@@ -1075,8 +1092,8 @@ function FontEngine.apply_config(cfg, opts)
         deleted = "D",
         ignored = "·",
       }
-      local decorators = _G.minimal_icon_decorator and {
-        "Git", "Open", "Hidden", "Modified", "Bookmark", "Diagnostics", "Copied", _G.minimal_icon_decorator, "Cut"
+      local decorators = minimal_chrome.minimal_icon_decorator and {
+        "Git", "Open", "Hidden", "Modified", "Bookmark", "Diagnostics", "Copied", minimal_chrome.minimal_icon_decorator, "Cut"
       } or nil
 
       pcall(function()
@@ -1092,7 +1109,7 @@ function FontEngine.apply_config(cfg, opts)
             timeout = 400,
           },
           view = {
-            width = _G.sidebar_width,
+            width = _sidebar_width,
             side = "left",
             signcolumn = "no",
             cursorline = true,
@@ -1129,7 +1146,7 @@ function FontEngine.apply_config(cfg, opts)
             pcall(api.tree.open, { focus = was_tree_focused })
           end
           if api.tree.is_visible() then
-            pcall(api.tree.resize, { width = _G.sidebar_width })
+            pcall(api.tree.resize, { width = _sidebar_width })
             pcall(api.tree.reload)
           end
           if not was_tree_focused and prev_win and vim.api.nvim_win_is_valid(prev_win) then
@@ -1143,8 +1160,8 @@ function FontEngine.apply_config(cfg, opts)
   local tm = cfg.terminal
   if tm and tm.height then
     local th = tonumber(tm.height) or 24
-    if _G.set_term_height then _G.set_term_height(th) else _G.term_height = th end
-    local tw = _G.get_term_win and _G.get_term_win()
+    if _set_term_height then _set_term_height(th) else _term_height = th end
+    local tw = _get_term_win and _get_term_win()
     if tw and vim.api.nvim_win_is_valid(tw) then
       pcall(vim.api.nvim_win_set_height, tw, th)
     end
@@ -1217,10 +1234,10 @@ vim.api.nvim_create_user_command("FontPreset", function(opts)
   end
 end, { nargs = 1 })
 
-_G.open_font_picker = function()
+M.open_font_picker = function()
   require("minimal_panels").open_font_family_picker()
 end
 
-M.ThemeEngine = _G.ThemeEngine
-M.FontEngine = _G.FontEngine
+M.ThemeEngine = M.ThemeEngine
+M.FontEngine = M.FontEngine
 return M

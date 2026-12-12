@@ -7,8 +7,8 @@ _G._minimal_homescreen_loaded = true
 
 local find_editor_win = _G.find_editor_win
 
-_G.Homescreen = {}
-local Homescreen = _G.Homescreen
+M.Homescreen = {}
+local Homescreen = M.Homescreen
 
 Homescreen.buf = nil
 Homescreen.active_idx = 1
@@ -26,7 +26,7 @@ local banner_lines = {
 }
 
 local home_actions = {
-  { key = "n", label = "New File", hint = "Ctrl+N", action = function() _G.homescreen_new_file() end },
+  { key = "n", label = "New File", hint = "Ctrl+N", action = function() M.homescreen_new_file() end },
   { key = "e", label = "Open File / Path", hint = "Ctrl+O", action = function() _G.open_file_finder("~", { title = " Open File (Browser) " }) end },
   { key = "p", label = "Command Palette", hint = "Ctrl+Shift+P", action = function() _G.open_file_finder() end },
   { key = "o", label = "Open Folder", hint = "Ctrl+K Ctrl+O", action = function() _G.open_folder_picker() end },
@@ -39,7 +39,7 @@ local home_actions = {
   { key = "q", label = "Quit Editor", hint = "Ctrl+Q", action = function() _G.quit_minimal() end },
 }
 
-_G.homescreen_new_file = function(initial_char)
+M.homescreen_new_file = function(initial_char)
   local ed = find_editor_win()
   if ed and vim.api.nvim_win_is_valid(ed) then
     vim.api.nvim_set_current_win(ed)
@@ -369,7 +369,7 @@ function Homescreen.setup_keymaps(buf)
   vim.keymap.set({ "n", "v" }, "<Esc>", "<nop>", { buffer = buf, nowait = true })
 
   -- Action hotkeys
-  vim.keymap.set({ "n", "i", "s", "v" }, "n", function() _G.homescreen_new_file() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "n", function() M.homescreen_new_file() end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "e", function() _G.open_file_finder("~", { title = " Open File (Browser) " }) end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "o", function() _G.open_folder_picker() end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "p", function() _G.open_file_finder() end, { buffer = buf, nowait = true })
@@ -402,13 +402,13 @@ function Homescreen.setup_keymaps(buf)
     local ch = string.char(c)
     if not ch:match("[nopstfkjqe12345,]") then
       vim.keymap.set({ "n", "i", "s", "v" }, ch, function()
-        _G.homescreen_new_file(ch)
+        M.homescreen_new_file(ch)
       end, { buffer = buf, nowait = true })
     end
   end
 end
 
-_G.open_homescreen = function()
+M.open_homescreen = function()
   if not Homescreen.buf or not vim.api.nvim_buf_is_valid(Homescreen.buf) then
     Homescreen.buf = vim.api.nvim_create_buf(false, true)
     vim.b[Homescreen.buf].is_homescreen = true
@@ -479,9 +479,9 @@ _G.open_homescreen = function()
   Homescreen.render()
 end
 
-vim.api.nvim_create_user_command("Minimal", function() _G.open_homescreen() end, {})
-vim.api.nvim_create_user_command("Home", function() _G.open_homescreen() end, {})
-vim.keymap.set({ "n", "i", "v", "s" }, "<C-M-h>", function() _G.open_homescreen() end, { desc = "Go to Minimal Homescreen" })
+vim.api.nvim_create_user_command("Minimal", function() M.open_homescreen() end, {})
+vim.api.nvim_create_user_command("Home", function() M.open_homescreen() end, {})
+vim.keymap.set({ "n", "i", "v", "s" }, "<C-M-h>", function() M.open_homescreen() end, { desc = "Go to Minimal Homescreen" })
 
 local last_home_w, last_home_h = 0, 0
 _G.safe_autocmd({ "VimResized", "WinResized" }, {
@@ -542,5 +542,5 @@ _G.safe_autocmd("BufEnter", {
 })
 
 
-M.open = _G.open_homescreen
+M.open = M.open_homescreen
 return M

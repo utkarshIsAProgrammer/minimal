@@ -9,6 +9,7 @@
 -- =============================================================================
 
 local M = {}
+local minimal_chrome = require("minimal_chrome")
 
 local function is_editable_buf(buf)
   if not buf or not vim.api.nvim_buf_is_valid(buf) then return false end
@@ -1159,7 +1160,7 @@ local function build_command_list()
     { name = "File: Open File or Exact Path...", hint = "Ctrl+O", run = function() if _G.open_file_finder then _G.open_file_finder("", { title = " Open File or Exact Path " }) end end },
     { name = "File: Save File (Auto-Import & Format)", hint = "Ctrl+S", run = function() if _G.save_file then _G.save_file() end end },
     { name = "File: Save As...", hint = "", run = function() if _G.save_file_as then _G.save_file_as() end end },
-    { name = "File: Close Tab", hint = "Ctrl+W", run = function() if _G.close_buffer then _G.close_buffer() end end },
+    { name = "File: Close Tab", hint = "Ctrl+W", run = function() if minimal_chrome.close_buffer then minimal_chrome.close_buffer() end end },
     { name = "File: Open Workspace Folder", hint = "Ctrl+K Ctrl+O", run = function() if _G.open_folder_picker then _G.open_folder_picker() end end },
     { name = "File: Recent Files", hint = "Ctrl+E", run = function() if _G.open_recent_files_picker then _G.open_recent_files_picker() end end },
     { name = "Search: Find in File", hint = "Ctrl+F", run = function() M.open_find_replace(false) end },
@@ -1214,7 +1215,7 @@ local function build_command_list()
     { name = "View: Toggle Sidebar Explorer", hint = "Ctrl+B", run = function() if _G.toggle_tree then _G.toggle_tree() end end },
     { name = "View: Toggle Terminal Drawer", hint = "Ctrl+`", run = function() if _G.toggle_terminal then _G.toggle_terminal() end end },
     { name = "View: New Terminal Tab", hint = "Alt+N T", run = function() if _G.new_terminal then _G.new_terminal() end end },
-    { name = "View: Toggle Zen Mode", hint = "F11", run = function() if _G.toggle_zen_mode then _G.toggle_zen_mode() end end },
+    { name = "View: Toggle Zen Mode", hint = "F11", run = function() if minimal_chrome.toggle_zen_mode then minimal_chrome.toggle_zen_mode() end end },
     { name = "View: Markdown Live Preview", hint = "Ctrl+K Ctrl+V", run = function() if _G.toggle_markdown_preview then _G.toggle_markdown_preview() end end },
     { name = "View: Color Theme Picker", hint = "Ctrl+K Ctrl+T", run = function() if _G.open_theme_picker then _G.open_theme_picker() end end },
     { name = "View: Font & Display Settings", hint = "Ctrl+Shift+K+T", run = function() if _G.open_font_picker then _G.open_font_picker() end end },

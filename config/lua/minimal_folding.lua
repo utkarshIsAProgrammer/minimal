@@ -53,7 +53,6 @@ M.save_fold_view = function(bufnr, sync)
     if sync then flush_saved_folds(true) end
   end
 end
-_G._minimal_save_fold_view = M.save_fold_view
 
 local function restore_fold_view(win, bufnr)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
@@ -134,7 +133,6 @@ M.minimal_indent_foldexpr = function(lnum)
   local levels = get_buf_fold_levels(buf, tick)
   return levels[lnum] or 0
 end
-_G.minimal_indent_foldexpr = M.minimal_indent_foldexpr
 
 -- Fold click handler
 M.minimal_fold_click = function(minwid, _clicks, _button, _mods)
@@ -148,7 +146,6 @@ M.minimal_fold_click = function(minwid, _clicks, _button, _mods)
     vim.cmd("normal! zc")
   end
 end
-_G.minimal_fold_click = M.minimal_fold_click
 
 -- Statuscolumn for editor windows
 M.minimal_statuscolumn = function()
@@ -179,13 +176,11 @@ M.minimal_statuscolumn = function()
   if foldw_num > 0 then table.insert(parts, "%{" .. string.rep(" ", foldw_num) .. "}") end
   return table.concat(parts, " ")
 end
-_G.minimal_statuscolumn = M.minimal_statuscolumn
 
 -- Homescreen statuscolumn (empty)
 M.minimal_homescreen_statuscolumn = function()
   return ""
 end
-_G.minimal_homescreen_statuscolumn = M.minimal_homescreen_statuscolumn
 
 -- Sync window editor options
 M.sync_window_editor_options = function(w, opts)
@@ -266,7 +261,6 @@ M.sync_window_editor_options = function(w, opts)
   vim.bo[b].autoindent = (p.autoIndent ~= false)
   vim.bo[b].smartindent = (p.smartIndent ~= false)
 end
-_G.sync_window_editor_options = M.sync_window_editor_options
 
 -- Safe fold normal check
 local function is_safe_for_fold_normal()
@@ -307,7 +301,6 @@ M.refresh_folds_preserving_closed = function(win, explicit_closed)
     pcall(vim.api.nvim__redraw, { win = win, statuscolumn = true })
   end)
 end
-_G.refresh_folds_preserving_closed = M.refresh_folds_preserving_closed
 
 -- Capture closed folds
 M.capture_closed_folds = function(win)
@@ -330,7 +323,6 @@ M.capture_closed_folds = function(win)
   end)
   return closed
 end
-_G.capture_closed_folds = M.capture_closed_folds
 
 -- MC fold dirty tracking
 local _fold_refresh_timers = {}

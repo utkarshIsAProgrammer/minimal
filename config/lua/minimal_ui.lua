@@ -4,6 +4,10 @@
 -- =============================================================================
 local M = {}
 
+local chrome = require("minimal_chrome")
+local ui_state = require("minimal_ui_state")
+local pickers = require("minimal_pickers")
+
 -- Install E486 "No matches found" filter at module-load time.
 if not vim.g._minimal_e486_filter_installed then
   vim.g._minimal_e486_filter_installed = true
@@ -48,7 +52,7 @@ function M.restore_editor_focus(ed)
         return
       end
     end
-    local fallback = _G.find_editor_win and _G.find_editor_win()
+    local fallback = chrome.find_editor_win and chrome.find_editor_win()
     if fallback and vim.api.nvim_win_is_valid(fallback) then
       pcall(vim.api.nvim_set_current_win, fallback)
       local fb = vim.api.nvim_win_get_buf(fallback)
@@ -61,7 +65,7 @@ end
 
 function M.open_float(opts)
   opts = opts or {}
-  local ed = opts.editor_win or (_G.find_editor_win and _G.find_editor_win()) or vim.api.nvim_get_current_win()
+  local ed = opts.editor_win or (chrome.find_editor_win and chrome.find_editor_win()) or vim.api.nvim_get_current_win()
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
   local width = math.min(opts.max_w or 88, math.max(opts.min_w or 36, math.floor(ui.width * (opts.w_ratio or 0.62))))
   if opts.width then width = math.min(opts.width, math.max(24, ui.width - 4)) end
@@ -103,8 +107,8 @@ function M.open_float(opts)
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then
-    _G.style_minimal_float_win(win, { winblend = opts.winblend, animate = opts.animate })
+  if chrome.style_minimal_float_win then
+    chrome.style_minimal_float_win(win, { winblend = opts.winblend, animate = opts.animate })
   else
     pcall(function() vim.wo[win].winblend = opts.winblend ~= nil and opts.winblend or 6 end)
   end
@@ -114,8 +118,8 @@ function M.open_float(opts)
     if closed then return end
     closed = true
     if opts.on_close then pcall(opts.on_close) end
-    if _G.clear_active_menu then _G.clear_active_menu(close_fn) end
-    if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
+    if ui_state.clear_active_menu then ui_state.clear_active_menu(close_fn) end
+    if ui_state.restore_picker_cursor then pcall(ui_state.restore_picker_cursor) end
     if win and vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
     end
@@ -124,11 +128,11 @@ function M.open_float(opts)
     end
   end
 
-  if _G.register_active_menu then _G.register_active_menu(close_fn, win) end
-  if not opts.show_cursor and _G.set_picker_cursor then
-    pcall(_G.set_picker_cursor, "MenuCursorHidden")
+  if ui_state.register_active_menu then ui_state.register_active_menu(close_fn, win) end
+  if not opts.show_cursor and ui_state.set_picker_cursor then
+    pcall(ui_state.set_picker_cursor, "MenuCursorHidden")
   end
-  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  chrome.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 
   return {
     buf = buf,
@@ -316,8 +320,8 @@ function M.ui_input(opts, on_confirm)
     pcall(vim.api.nvim_buf_add_highlight, f.buf, ns, "FolderPickerSearch", 0, 0, 5)
   end
 
-  sb = _G.make_searchbar(tostring(opts.default or ""), render)
-  _G.bind_searchbar_keys(f.buf, sb)
+  sb = pickers.make_searchbar(tostring(opts.default or ""), render)
+  pickers.bind_searchbar_keys(f.buf, sb)
 
   local modes = { "n", "i", "s", "v" }
   vim.keymap.set(modes, "<CR>", function() submit(sb.get_text()) end, { buffer = f.buf, nowait = true })
@@ -449,11 +453,11 @@ function M.ui_select(items, opts, on_choice)
     end
   end
 
-  sb = _G.make_searchbar("", function()
+  sb = pickers.make_searchbar("", function()
     refilter()
     render()
   end)
-  _G.bind_searchbar_keys(f.buf, sb)
+  pickers.bind_searchbar_keys(f.buf, sb)
 
   local modes = { "n", "i", "s", "v" }
   vim.keymap.set(modes, "<Up>", function()
@@ -577,8 +581,8 @@ function M.notify(msg, level, _opts)
       if ok_w and w and vim.api.nvim_win_is_valid(w) then
         toast_win = w
         vim.wo[w].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-        if _G.style_minimal_float_win then
-          _G.style_minimal_float_win(w, { winblend = 8 })
+        if chrome.style_minimal_float_win then
+          chrome.style_minimal_float_win(w, { winblend = 8 })
         else
           pcall(function() vim.wo[w].winblend = 8 end)
         end

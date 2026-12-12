@@ -77,7 +77,7 @@ local function setup_todo_hls()
   end
 end
 
-_G.clear_todo_highlights = function()
+M.clear_todo_highlights = function()
   for win, ids in pairs(todo_win_ids) do
     if vim.api.nvim_win_is_valid(win) then
       vim.api.nvim_win_call(win, function()
@@ -90,9 +90,9 @@ _G.clear_todo_highlights = function()
   todo_win_ids = {}
 end
 
-_G.apply_todo_highlights = function()
+M.apply_todo_highlights = function()
   setup_todo_hls()
-  _G.clear_todo_highlights()
+  M.clear_todo_highlights()
   for _, win in ipairs(vim.api.nvim_list_wins()) do
     if vim.api.nvim_win_is_valid(win) then
       local buf = vim.api.nvim_win_get_buf(win)
@@ -1373,7 +1373,7 @@ end
 -- =============================================================================
 -- 4. TODO / FIXME / HACK PANEL
 -- =============================================================================
-_G.open_todo_panel = function()
+M.open_todo_panel = function()
   local ui_mod = require("minimal_ui")
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
   local width = math.min(86, math.max(50, math.floor(ui.width * 0.62)))

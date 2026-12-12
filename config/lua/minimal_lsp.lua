@@ -4,10 +4,20 @@
 local M = {}
 if _G._minimal_lsp_loaded then return M end
 _G._minimal_lsp_loaded = true
+local _minimal_lsp_loaded = true
 
-local packadd_safe = _G.packadd_safe
-local ensure_code_spell = _G.ensure_code_spell
-local prose_spell_fts = _G._prose_spell_fts or { markdown = true, text = true, gitcommit = true, rst = true, tex = true, plaintex = true, org = true, asciidoc = true }
+local chrome = require("minimal_chrome")
+local prefs = require("minimal_prefs")
+local ui_state = require("minimal_ui_state")
+local diagnostics = require("minimal_diagnostics")
+local themes = require("minimal_themes")
+local folding = require("minimal_folding")
+local core_utils = require("minimal_core_utils")
+
+local packadd_safe = core_utils.packadd_safe
+local safe_autocmd = core_utils.safe_autocmd
+local ensure_code_spell = ui_state.ensure_code_spell
+local prose_spell_fts = core_utils._prose_spell_fts or { markdown = true, text = true, gitcommit = true, rst = true, tex = true, plaintex = true, org = true, asciidoc = true }
 
 -- 4. Syntax Highlighting & Full Dev Stack Language Support (syntax deferred after first paint)
 vim.cmd("filetype plugin indent on")
@@ -189,7 +199,7 @@ local function maybe_install_treesitter_parser(ft)
   end
 end
 
-_G.safe_autocmd("FileType", {
+safe_autocmd("FileType", {
   pattern = "*",
   callback = function(args)
     if vim.v.vim_did_enter == 0 then return end
@@ -204,7 +214,7 @@ _G.safe_autocmd("FileType", {
     if ensure_treesitter_configured() then
       local started = pcall(vim.treesitter.start, b)
       if started then
-        if _G.apply_spell_highlights then _G.apply_spell_highlights() end
+        if themes.apply_spell_highlights then themes.apply_spell_highlights() end
       else
         maybe_install_treesitter_parser(ft)
       end
@@ -278,8 +288,8 @@ end, 25)
 
 
 -- 6. Diagnostics, Clean Gutter & Inline / Multiline Hints
-if _G.apply_minimal_diagnostic_config then
-  _G.apply_minimal_diagnostic_config()
+if diagnostics.apply_config then
+  diagnostics.apply_config()
 end
 
 -- Guard diagnostic handlers against out-of-bounds line numbers (e.g. stale diagnostics on buffer switch)
@@ -375,7 +385,7 @@ local function move_cursor_inside_empty_quotes(prefer_before)
   return false
 end
 
-_G.move_cursor_inside_empty_quotes = move_cursor_inside_empty_quotes
+M.move_cursor_inside_empty_quotes = move_cursor_inside_empty_quotes
 
 local emmet_fts = {
   html = true, htmldjango = true, css = true, scss = true, less = true,
@@ -415,7 +425,7 @@ local _lsp_avail_cache = {}
 local function is_lsp_available(bin, allow_local_node)
   local cwd_key = ""
   if allow_local_node then
-    cwd_key = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
+    cwd_key = (chrome.safe_getcwd and chrome.safe_getcwd()) or vim.fn.getcwd()
   end
   local ck = (allow_local_node and "L" or "P") .. "|" .. cwd_key .. "|" .. bin
   local hit = _lsp_avail_cache[ck]
@@ -892,7 +902,7 @@ end
 
 -- Lazy LSP discovery: probe/enable servers only once a real file is open,
 -- instead of on every startup.
-_G.safe_autocmd({ "FileType", "BufEnter" }, {
+safe_autocmd({ "FileType", "BufEnter" }, {
   callback = function(ev)
     if lsp_setup_done then return end
     local b = ev.buf
@@ -967,7 +977,7 @@ local function ensure_completion_and_snippets()
       enable_check_bracket_line = false,
       fast_wrap = {},
     })
-    if _G.minimal_prefs and _G.minimal_prefs.autoClosingBrackets == false and autopairs.disable then
+    if prefs.prefs and prefs.prefs.autoClosingBrackets == false and autopairs.disable then
       pcall(autopairs.disable)
     end
   end
@@ -1073,7 +1083,7 @@ local function ensure_completion_and_snippets()
     end, 120)
 
     local lint_timer = nil
-    _G.safe_autocmd({ "BufWritePost", "BufReadPost", "InsertLeave" }, {
+    safe_autocmd({ "BufWritePost", "BufReadPost", "InsertLeave" }, {
       callback = function(ev)
         if not ev.buf or not vim.api.nvim_buf_is_valid(ev.buf) then return end
         if vim.bo[ev.buf].buftype ~= "" or vim.b[ev.buf].minimal_large_file then return end
@@ -1154,7 +1164,7 @@ local function ensure_completion_and_snippets()
 
     -- Cache project root per buffer for cmp-buffer so completion never re-stats 11 markers on every keystroke.
     local cmp_root_gen = 1
-    _G.safe_autocmd({ "DirChanged", "BufFilePost" }, {
+    safe_autocmd({ "DirChanged", "BufFilePost" }, {
       group = vim.api.nvim_create_augroup("MinimalCmpRootCache", { clear = true }),
       callback = function(ev)
         if ev.event == "DirChanged" then
@@ -1230,7 +1240,7 @@ local function ensure_completion_and_snippets()
         },
         enabled = function()
           if vim.g.minimal_mc_active then return false end
-          if _G.minimal_prefs and _G.minimal_prefs.autoComplete == false then return false end
+          if prefs.prefs and prefs.prefs.autoComplete == false then return false end
           return true
         end,
         snippet = {
@@ -1277,7 +1287,7 @@ local function ensure_completion_and_snippets()
           ["<C-p>"] = cmp.mapping.select_prev_item(),
           ["<C-n>"] = cmp.mapping.select_next_item(),
           ["<CR>"] = cmp.mapping(function(fallback)
-            local mode = ((_G.minimal_prefs or {}).completionAcceptKey) or "tab"
+            local mode = ((prefs.prefs or {}).completionAcceptKey) or "tab"
             if cmp.visible() and (mode == "enter" or mode == "both") then
               cmp.confirm({ select = true })
             else
@@ -1285,7 +1295,7 @@ local function ensure_completion_and_snippets()
             end
           end, { "i", "s" }),
           ["<Tab>"] = cmp.mapping(function(fallback)
-            local mode = ((_G.minimal_prefs or {}).completionAcceptKey) or "tab"
+            local mode = ((prefs.prefs or {}).completionAcceptKey) or "tab"
             if cmp.visible() and (mode == "tab" or mode == "both") then
               cmp.confirm({ select = true })
             elseif cmp.visible() then
@@ -1373,7 +1383,7 @@ local function ensure_completion_and_snippets()
     -- Install Minimal's handler after startup so it can route snippets, Emmet,
     -- and completion in the intended order.
     vim.keymap.set({ "i", "s" }, "<Tab>", function()
-      local mode = ((_G.minimal_prefs or {}).completionAcceptKey) or "tab"
+      local mode = ((prefs.prefs or {}).completionAcceptKey) or "tab"
       if cmp.visible() and (mode == "tab" or mode == "both") then
         cmp.confirm({ select = true })
       elseif cmp.visible() then
@@ -1398,7 +1408,7 @@ local function ensure_completion_and_snippets()
     end, { desc = "Trigger completion" })
 
     -- Abort active completion menu when entering Visual/Select mode (e.g. mouse drag selection)
-    _G.safe_autocmd("ModeChanged", {
+    safe_autocmd("ModeChanged", {
       pattern = "*:[vVsS\19\22]*",
       callback = function()
         if cmp.visible() then
@@ -1408,7 +1418,7 @@ local function ensure_completion_and_snippets()
     })
 
     -- Support Java jdt:// classfile URIs from jdtls Go-to-Definition
-    _G.safe_autocmd("BufReadCmd", {
+    safe_autocmd("BufReadCmd", {
       pattern = "jdt://*",
       callback = function(ev)
         local uri = vim.api.nvim_buf_get_name(ev.buf)
@@ -1438,20 +1448,20 @@ local function ensure_completion_and_snippets()
   end
 end
 
-_G.safe_autocmd("InsertEnter", {
+safe_autocmd("InsertEnter", {
   once = true,
   callback = function(ev)
     vim.schedule(ensure_completion_and_snippets)
   end,
 })
-_G.safe_autocmd({ "BufEnter", "LspAttach" }, {
+safe_autocmd({ "BufEnter", "LspAttach" }, {
   callback = function(ev)
     if completion_ready then return end
     if ev.event == "BufEnter" and vim.v.vim_did_enter == 0 then return end
     vim.schedule(ensure_completion_and_snippets)
   end,
 })
-_G.safe_autocmd("LspAttach", {
+safe_autocmd("LspAttach", {
   callback = function(args)
     if args.buf and vim.api.nvim_buf_is_valid(args.buf) and vim.b[args.buf].minimal_large_file then
       if args.data and args.data.client_id then
@@ -1467,12 +1477,12 @@ _G.safe_autocmd("LspAttach", {
   end,
 })
 -- On-type formatting (LSP) when Format On Type is enabled.
-_G.safe_autocmd("LspAttach", {
+safe_autocmd("LspAttach", {
   callback = function(args)
     local client = args.data and args.data.client_id and vim.lsp.get_client_by_id(args.data.client_id)
     local bufnr = args.buf
     if not client or not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
-    local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+    local p = prefs.prefs or prefs.defaults or {}
     if p.formatOnType ~= false and client.supports_method and client:supports_method("textDocument/onTypeFormatting") then
       pcall(vim.lsp.on_type_formatting.enable, true, { client_id = client.id, bufnr = bufnr })
     end
@@ -1485,11 +1495,11 @@ _G.safe_autocmd("LspAttach", {
       else
         pcall(vim.lsp.codelens.refresh, { bufnr = bufnr })
         local group = vim.api.nvim_create_augroup("minimal_codelens_" .. bufnr, { clear = true })
-        _G.safe_autocmd({ "BufEnter", "InsertLeave", "BufWritePost" }, {
+        safe_autocmd({ "BufEnter", "InsertLeave", "BufWritePost" }, {
           group = group,
           buffer = bufnr,
           callback = function()
-            local cur = _G.minimal_prefs or _G.minimal_default_prefs or {}
+            local cur = prefs.prefs or prefs.defaults or {}
             if cur.codeLens == false then return end
             pcall(vim.lsp.codelens.refresh, { bufnr = bufnr })
           end,
@@ -1502,7 +1512,7 @@ _G.safe_autocmd("LspAttach", {
   end,
 })
 vim.schedule(ensure_completion_and_snippets)
-_G.safe_autocmd("VimEnter", {
+safe_autocmd("VimEnter", {
   once = true,
   callback = function()
     vim.schedule(ensure_completion_and_snippets)
@@ -1580,7 +1590,7 @@ local function ensure_conform()
         prettier = {
           args = function(self, ctx)
             local args = { "--stdin-filepath", "$FILENAME" }
-            local p = _G.minimal_prefs or {}
+            local p = prefs.prefs or {}
             if p.formatUseEditorIndent == true then
               local ts = tonumber(p.tabSize) or 2
               table.insert(args, "--tab-width")
@@ -1597,7 +1607,7 @@ local function ensure_conform()
         stylua = {
           args = function(self, ctx)
             local args = { "--search-parent-directories", "--respect-ignores", "--stdin-filepath", "$FILENAME", "-" }
-            local p = _G.minimal_prefs or {}
+            local p = prefs.prefs or {}
             if p.formatUseEditorIndent == true then
               local ts = tonumber(p.tabSize) or 2
               table.insert(args, 1, "--indent-width")
@@ -1616,7 +1626,7 @@ local function ensure_conform()
         shfmt = {
           args = function(self, ctx)
             local args = { "-filename", "$FILENAME" }
-            local p = _G.minimal_prefs or {}
+            local p = prefs.prefs or {}
             if p.formatUseEditorIndent == true then
               local ts = tonumber(p.tabSize) or 2
               table.insert(args, "-i")
@@ -1787,7 +1797,7 @@ local function restore_edit_anchors(anchors)
   end
 end
 
-_G.apply_lsp_code_action = function(client, action, bufnr)
+M.apply_lsp_code_action = function(client, action, bufnr)
   if not client or not action then return false end
   bufnr = (bufnr and bufnr ~= 0) and bufnr or vim.api.nvim_get_current_buf()
   if not action.edit and not action.command and client:supports_method("codeAction/resolve") then
@@ -1865,7 +1875,7 @@ local function organize_lsp_imports_sync(bufnr)
         if ok_ca and ca_res and type(ca_res.result) == "table" then
           for _, action in ipairs(ca_res.result) do
             if action.kind == "source.addMissingImports.ts" or action.kind == "source.addMissingImports" then
-              if _G.apply_lsp_code_action(client, action, bufnr) then
+              if M.apply_lsp_code_action(client, action, bufnr) then
                 added_missing = true
               end
               break
@@ -1910,7 +1920,7 @@ local function organize_lsp_imports_sync(bufnr)
                 end
               end
               if #import_fixes == 1 then
-                _G.apply_lsp_code_action(client, import_fixes[1], bufnr)
+                M.apply_lsp_code_action(client, import_fixes[1], bufnr)
               end
             end
           end
@@ -1940,7 +1950,7 @@ local function organize_lsp_imports_sync(bufnr)
             if k == "source.organizeImports.ts" or k == "source.organizeImports"
               or k == "source.removeUnusedImports.ts" or k == "source.sortImports.ts"
               or title == "Organize Imports" or title:match("^Remove import from ") then
-              _G.apply_lsp_code_action(client, action, bufnr)
+              M.apply_lsp_code_action(client, action, bufnr)
               break
             end
           end
@@ -1975,7 +1985,7 @@ local function organize_lsp_imports_sync(bufnr)
         for _, action in ipairs(org_res.result) do
           local k = action.kind or ""
           if k == "source.organizeImports" or k == "source.removeUnusedImports" then
-            _G.apply_lsp_code_action(client, action, bufnr)
+            M.apply_lsp_code_action(client, action, bufnr)
             break
           end
         end
@@ -2170,7 +2180,7 @@ organize_lsp_imports_async = function(bufnr, on_done)
   next_client()
 end
 
-_G.format_buffer = function(opts)
+M.format_buffer = function(opts)
   opts = opts or {}
   local bufnr = opts.bufnr or vim.api.nvim_get_current_buf()
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
@@ -2182,11 +2192,11 @@ _G.format_buffer = function(opts)
   local use_async = opts.async ~= false and not opts.sync
   local timeout_ms = tonumber(opts.timeout_ms) or 3000
 
-  ensure_conform()
+  M.ensure_conform()
   local pre_folds = {}
-  if _G.capture_closed_folds then
+  if M.capture_closed_folds then
     for _, w in ipairs(vim.fn.win_findbuf(bufnr)) do
-      pre_folds[w] = _G.capture_closed_folds(w)
+      pre_folds[w] = M.capture_closed_folds(w)
     end
   end
 
@@ -2199,9 +2209,9 @@ _G.format_buffer = function(opts)
       pcall(normalize_blank_lines, bufnr)
     end
     restore_cursor(_fmt_anchor)
-    if _G.refresh_folds_preserving_closed then
+    if M.refresh_folds_preserving_closed then
       for w, closed in pairs(pre_folds) do
-        _G.refresh_folds_preserving_closed(w, closed)
+        M.refresh_folds_preserving_closed(w, closed)
       end
     end
     if formatted and not opts.silent then
@@ -2292,7 +2302,7 @@ end
 -- =============================================================================
 
 -- A. Smart Indentation Auto-Detection (VS Code guess-indent style)
-_G.detect_and_apply_indent = function(bufnr)
+M.detect_and_apply_indent = function(bufnr)
   bufnr = (bufnr and bufnr ~= 0) and bufnr or vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
   local bt = vim.bo[bufnr].buftype
@@ -2349,25 +2359,25 @@ _G.detect_and_apply_indent = function(bufnr)
   end
 end
 
-_G.safe_autocmd("BufReadPost", {
+safe_autocmd("BufReadPost", {
   pattern = "*",
   callback = function(args)
-    if _G.minimal_prefs and _G.minimal_prefs.detectIndentation == false then
+    if prefs.prefs and prefs.prefs.detectIndentation == false then
       local b = args.buf
       if b and vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
-        local ts = tonumber(_G.minimal_prefs.tabSize) or 2
+        local ts = tonumber(prefs.prefs.tabSize) or 2
         vim.bo[b].tabstop = ts
         vim.bo[b].shiftwidth = ts
         vim.bo[b].softtabstop = ts
-        vim.bo[b].expandtab = (_G.minimal_prefs.insertSpaces ~= false)
+        vim.bo[b].expandtab = (prefs.prefs.insertSpaces ~= false)
       end
       return
     end
-    pcall(_G.detect_and_apply_indent, args.buf)
+    pcall(M.detect_and_apply_indent, args.buf)
   end,
 })
 vim.api.nvim_create_user_command("DetectIndent", function()
-  _G.detect_and_apply_indent(0)
+  M.detect_and_apply_indent(0)
   local mode = vim.bo.expandtab and (vim.bo.shiftwidth .. " spaces") or "tabs"
   vim.notify("Indentation: " .. mode, vim.log.levels.INFO)
 end, {})
@@ -2378,7 +2388,7 @@ end, {})
 -- =============================================================================
 
 -- A. Hover Documentation Card (Alt+H / Ctrl+K Ctrl+I)
-_G.show_hover_doc = function()
+M.show_hover_doc = function()
   local bufnr = vim.api.nvim_get_current_buf()
   local cur_win = vim.api.nvim_get_current_win()
   if vim.bo[bufnr].buftype ~= "" or vim.bo[bufnr].filetype == "NvimTree" then return end
@@ -2438,7 +2448,7 @@ _G.show_hover_doc = function()
   })
 
   local aug = vim.api.nvim_create_augroup("HoverDocClose_" .. win, { clear = true })
-  _G.safe_autocmd({ "CursorMoved", "CursorMovedI", "BufLeave", "InsertEnter" }, {
+  safe_autocmd({ "CursorMoved", "CursorMovedI", "BufLeave", "InsertEnter" }, {
     group = aug,
     once = true,
     callback = function()
@@ -2448,10 +2458,10 @@ _G.show_hover_doc = function()
     end,
   })
 end
-vim.api.nvim_create_user_command("HoverDoc", function() _G.show_hover_doc() end, {})
+vim.api.nvim_create_user_command("HoverDoc", function() M.show_hover_doc() end, {})
 
 -- B. Quick-Fix & Code Actions Lightbulb (Alt+Enter / Ctrl+.)
-_G.show_code_actions = function()
+M.show_code_actions = function()
   local bufnr = vim.api.nvim_get_current_buf()
   if vim.bo[bufnr].buftype ~= "" or vim.bo[bufnr].filetype == "NvimTree" then return end
 
@@ -2488,10 +2498,10 @@ _G.show_code_actions = function()
     vim.notify("No code actions available at cursor", vim.log.levels.INFO)
   end
 end
-vim.api.nvim_create_user_command("CodeAction", function() _G.show_code_actions() end, {})
+vim.api.nvim_create_user_command("CodeAction", function() M.show_code_actions() end, {})
 
 -- C. Instant Symbol Rename (F2 / Ctrl+Shift+R)
-_G.rename_symbol = function()
+M.rename_symbol = function()
   local bufnr = vim.api.nvim_get_current_buf()
   if vim.bo[bufnr].buftype ~= "" or vim.bo[bufnr].filetype == "NvimTree" then return end
   local cword = vim.fn.expand("<cword>")
@@ -2527,7 +2537,7 @@ _G.rename_symbol = function()
     title_pos = "center",
     zindex = 55,
   })
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if chrome.style_minimal_float_win then chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   vim.cmd("startinsert!")
 
@@ -2564,13 +2574,13 @@ _G.rename_symbol = function()
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", apply_rename, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_rename, { buffer = buf, nowait = true })
 end
-vim.api.nvim_create_user_command("Rename", function() _G.rename_symbol() end, {})
+vim.api.nvim_create_user_command("Rename", function() M.rename_symbol() end, {})
 
 
-_G.ensure_completion_and_snippets = ensure_completion_and_snippets
-_G.ensure_conform = ensure_conform
-_G.setup_lsp = setup_lsp
-_G.organize_lsp_imports = organize_lsp_imports
+M.ensure_completion_and_snippets = ensure_completion_and_snippets
+M.ensure_conform = ensure_conform
+M.setup_lsp = setup_lsp
+M.organize_lsp_imports = organize_lsp_imports
 
 function M.ensure()
   pcall(ensure_treesitter_configured)

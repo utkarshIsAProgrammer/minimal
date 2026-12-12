@@ -51,6 +51,5 @@ M.get_minimal_statusline = function()
   }
   return table.concat(parts)
 end
-_G.get_minimal_statusline = M.get_minimal_statusline
 
 return M
