@@ -3,6 +3,9 @@
 -- =============================================================================
 local M = {}
 
+local minimal_keys = require("minimal_keys")
+local minimal_prefs = require("minimal_prefs")
+
 -- Focus Mode: hide sidebar, tab bar, status bar
 M.apply_focus_mode = function(enabled)
   if enabled then
@@ -13,7 +16,7 @@ M.apply_focus_mode = function(enabled)
     }
     vim.o.showtabline = 0
     vim.o.laststatus = 0
-    if _G.toggle_tree then pcall(_G.toggle_tree) end -- close sidebar
+    if minimal_keys.toggle_tree then pcall(minimal_keys.toggle_tree) end -- close sidebar
   else
     if M._focus_saved then
       vim.o.showtabline = M._focus_saved.showTopTabBar
@@ -69,7 +72,7 @@ M.restore_sidebar_cursor = function()
   local win = vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_win_get_buf(win)
   if vim.bo[buf].filetype == "NvimTree" then
-    vim.opt_local.guicursor = _G.get_default_guicursor()
+    vim.opt_local.guicursor = minimal_prefs.get_default_guicursor()
   end
 end
 
@@ -123,7 +126,7 @@ M.clear_active_menu = function(close_fn)
 end
 
 M.restore_picker_cursor = function()
-  if _G.set_picker_cursor then pcall(_G.set_picker_cursor, "MenuCursorHidden") end
+  if M.set_picker_cursor then pcall(M.set_picker_cursor, "MenuCursorHidden") end
 end
 
 M.set_picker_cursor = function(name)

@@ -3,6 +3,10 @@
 -- =============================================================================
 local M = {}
 
+local minimal_prefs = require("minimal_prefs")
+local core_utils = require("minimal_core_utils")
+local safe_autocmd = core_utils.safe_autocmd
+
 local _diag_win_metrics = {}
 local _diag_wrap_cache = {}
 local _diag_wrap_count = 0
@@ -17,7 +21,7 @@ local function reset_diagnostic_caches(buf)
   _diag_inline_count = 0
 end
 
-_G.safe_autocmd({ "BufDelete", "BufWipeout" }, {
+safe_autocmd({ "BufDelete", "BufWipeout" }, {
   callback = function(args) reset_diagnostic_caches(args.buf) end,
 })
 
@@ -87,7 +91,7 @@ local function format_inline_diagnostic(diag)
 end
 
 M.apply_config = function()
-  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local p = minimal_prefs.prefs or minimal_prefs.defaults or {}
   local level_map = { all = vim.diagnostic.severity.HINT, warn = vim.diagnostic.severity.WARN, error = vim.diagnostic.severity.ERROR }
   local min_sev = level_map[p.diagnosticLevel] or vim.diagnostic.severity.WARN
 

@@ -3,6 +3,10 @@
 -- =============================================================================
 local M = {}
 
+local minimal_prefs = require("minimal_prefs")
+local core_utils = require("minimal_core_utils")
+local safe_autocmd = core_utils.safe_autocmd
+
 local folds_state_file = vim.fn.stdpath("state") .. "/minimal_folds.json"
 local saved_folds_map = {}
 local folds_dirty = false
@@ -222,7 +226,7 @@ M.sync_window_editor_options = function(w, opts)
     return
   end
 
-  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local p = minimal_prefs.prefs or minimal_prefs.defaults or {}
   local ts = math.max(1, math.min(16, tonumber(p.tabSize) or 2))
   local exp = (p.insertSpaces ~= false)
   vim.wo[w].number = (p.lineNumbers ~= "off")
@@ -336,7 +340,6 @@ M.flush_mc_fold_refresh = function(buf)
     M.refresh_folds_preserving_closed(w)
   end
 end
-_G.flush_mc_fold_refresh = M.flush_mc_fold_refresh
 
 -- Apply fold highlights
 local function apply_fold_highlights()
@@ -344,7 +347,7 @@ local function apply_fold_highlights()
   pcall(vim.api.nvim_set_hl, 0, "FoldColumn", { link = "Comment" })
 end
 
-_G.safe_autocmd("ColorScheme", {
+safe_autocmd("ColorScheme", {
   pattern = "*",
   callback = apply_fold_highlights,
 })

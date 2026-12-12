@@ -26,20 +26,8 @@ vim.opt.showmode = false
 vim.opt.ruler = false
 vim.opt.laststatus = 2
 
--- Safe autocmd wrapper
-_G.safe_autocmd = function(events, opts)
-  local cb = opts.callback
-  opts.callback = function(...)
-    pcall(cb, ...)
-  end
-  if not opts.group and not opts.buffer then
-    local info = debug.getinfo(2, "Sl")
-    local src = (info and info.source or "?"):gsub("[^%w]", "_")
-    local grp_name = "MinimalAuto_" .. src .. "_" .. (info and info.currentline or 0)
-    opts.group = vim.api.nvim_create_augroup(grp_name, { clear = true })
-  end
-  vim.api.nvim_create_autocmd(events, opts)
-end
+local core_utils = require("minimal_core_utils")
+local safe_autocmd = core_utils.safe_autocmd
 
 if not vim.g._minimal_paths_added then
   local is_win_core = (vim.fn.has("win32") == 1)
@@ -216,7 +204,7 @@ local function bootstrap_after_paint()
   if _G.apply_terminal_ansi_colors then pcall(_G.apply_terminal_ansi_colors) end
 
   local is_win = (vim.fn.has("win32") == 1)
-  _G.safe_autocmd({ "UIEnter", "InsertEnter" }, {
+  safe_autocmd({ "UIEnter", "InsertEnter" }, {
     once = true,
     callback = function(ev)
       if vim.v.vim_did_enter == 0 then
@@ -233,7 +221,7 @@ local function bootstrap_after_paint()
   })
 
   -- Lazy Markdown suite
-  _G.safe_autocmd("FileType", {
+  safe_autocmd("FileType", {
     pattern = "markdown",
     callback = function(args)
       local function attach_md()
@@ -246,12 +234,12 @@ local function bootstrap_after_paint()
   })
 
   -- File watcher
-  _G.safe_autocmd(is_win and { "FocusGained", "BufEnter" } or { "FocusGained", "BufEnter", "CursorHold" }, {
+  safe_autocmd(is_win and { "FocusGained", "BufEnter" } or { "FocusGained", "BufEnter", "CursorHold" }, {
     callback = function()
       if vim.fn.getcmdwintype() == "" then vim.cmd("checktime") end
     end,
   })
-  _G.safe_autocmd("FileChangedShell", {
+  safe_autocmd("FileChangedShell", {
     callback = function(args)
       local buf = args.buf
       if vim.bo[buf].modified then
@@ -263,7 +251,7 @@ local function bootstrap_after_paint()
   })
 
   -- Clear stale fold state
-  _G.safe_autocmd({ "BufDelete", "BufWipeout" }, {
+  safe_autocmd({ "BufDelete", "BufWipeout" }, {
     callback = function(args)
       local wins = vim.fn.win_findbuf(args.buf)
       if #wins == 0 then return end
@@ -278,7 +266,7 @@ local function bootstrap_after_paint()
   })
 
   -- closeEmptyTabs
-  _G.safe_autocmd("BufDelete", {
+  safe_autocmd("BufDelete", {
     callback = function(ev)
       local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
       if p.closeEmptyTabs == false then return end
@@ -300,7 +288,7 @@ local function bootstrap_after_paint()
   })
 end
 
-_G.safe_autocmd("UIEnter", { once = true, callback = bootstrap_after_paint })
+safe_autocmd("UIEnter", { once = true, callback = bootstrap_after_paint })
 
 -- One-click update
 local minimal_paths = function()

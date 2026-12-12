@@ -12,10 +12,12 @@ local prefs = require("minimal_prefs")
 local themes = require("minimal_themes")
 local folding = require("minimal_folding")
 local core_utils = require("minimal_core_utils")
+local statusline = require("minimal_statusline")
 
 local find_editor_win = chrome.find_editor_win
 local safe_autocmd = core_utils.safe_autocmd
 local safe_getcwd = core_utils.safe_getcwd
+local is_editable_buffer = core_utils.is_editable_buffer
 
 -- 17. Built-in VS Code-style Bottom Terminal Drawer (bash with Git Profile & Multiple Tabs)
 M.term_instances = {}
@@ -42,7 +44,7 @@ end
 -- split ("editor split instead of a terminal"). Move the buffer back to
 -- the editor window and restore the terminal buffer in the drawer.
 local drawer_redirecting = false
-_G.safe_autocmd("BufEnter", {
+safe_autocmd("BufEnter", {
   callback = function(args)
     if drawer_redirecting then return end
     if not is_valid_win(term_win) then return end
@@ -56,7 +58,7 @@ _G.safe_autocmd("BufEnter", {
     if vim.api.nvim_win_get_config(term_win).relative ~= "" then return end
     drawer_redirecting = true
     local term_buf = nil
-    local inst = _G.term_instances[_G.active_term_idx] or _G.term_instances[1]
+    local inst = M.term_instances[M.active_term_idx] or M.term_instances[1]
     if inst and is_valid_buf(inst.buf) and vim.bo[inst.buf].buftype == "terminal" then
       term_buf = inst.buf
     end
@@ -88,8 +90,8 @@ local function sync_statusline_with_terminal()
     vim.o.laststatus = 0
     for _, w in ipairs(vim.api.nvim_list_wins()) do
       if vim.api.nvim_win_is_valid(w) and w ~= term_win and vim.api.nvim_win_get_config(w).relative == "" then
-        if vim.wo[w].statusline ~= "%!v:lua._G.get_minimal_statusline()" then
-          pcall(function() vim.wo[w].statusline = "%!v:lua._G.get_minimal_statusline()" end)
+        if vim.wo[w].statusline ~= "%!v:lua.statusline.get_minimal_statusline()" then
+          pcall(function() vim.wo[w].statusline = "%!v:lua.statusline.get_minimal_statusline()" end)
         end
       end
     end
@@ -207,10 +209,10 @@ M.move_line_down = function()
   local cur_win = vim.api.nvim_get_current_win()
   local cur_buf = vim.api.nvim_win_get_buf(cur_win)
   if vim.bo[cur_buf].buftype == "terminal" or cur_win == term_win then
-    _G.resize_terminal(-2)
+    M.resize_terminal(-2)
     return
   end
-  if not _G.is_editable_buffer(cur_buf) then return end
+  if not is_editable_buffer(cur_buf) then return end
 
   local m = vim.fn.mode()
   local total = vim.api.nvim_buf_line_count(cur_buf)
@@ -682,7 +684,7 @@ M.rename_terminal_tab = function()
 end
 
 M.autosave_all_modified = function(force)
-  if not force and _G.minimal_autosave_enabled == false then return end
+  if not force and prefs.prefs.autoSave == "off" then return end
   for _, b in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(b)
       and vim.bo[b].modified
@@ -701,7 +703,7 @@ M.autosave_all_modified = function(force)
   end
 end
 
-_G.safe_autocmd({ "TermOpen", "BufWinEnter", "WinEnter" }, {
+safe_autocmd({ "TermOpen", "BufWinEnter", "WinEnter" }, {
   callback = function(args)
     if not is_valid_win(term_win) then return end
     if args.event ~= "TermOpen" then
