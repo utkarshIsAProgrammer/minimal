@@ -537,7 +537,7 @@ end
 for _, name in ipairs({ "new_terminal", "toggle_terminal", "kill_terminal", "rename_terminal", "focus_terminal" }) do
   lazy_global("minimal_terminal", name)
 end
-for _, name in ipairs({ "ensure_ui_chrome", "style_minimal_float_win", "refresh_floating_window_border", "set_picker_cursor", "restore_picker_cursor", "apply_menu_theme_highlights", "register_active_menu", "clear_active_menu" }) do
+for _, name in ipairs({ "ensure_ui_chrome", "style_minimal_float_win", "refresh_floating_window_border", "set_picker_cursor", "restore_picker_cursor", "register_active_menu", "clear_active_menu" }) do
   lazy_global("minimal_chrome", name)
 end
 for _, name in ipairs({ "on_lsp_attach", "setup_diagnostic_highlights", "bootstrap_once" }) do

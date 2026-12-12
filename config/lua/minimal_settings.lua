@@ -11,6 +11,7 @@ local pickers = require("minimal_pickers")
 local ui_state = require("minimal_ui_state")
 local core = require("minimal_core")
 local icons = require("minimal_icons")
+local core_utils = require("minimal_core_utils")
 
 local _minimal_settings_applying = false
 
@@ -1455,16 +1456,16 @@ function M.open(initial_cat)
     end
     closed = true
     active_close_fn = nil
-    if _G.clear_active_menu then _G.clear_active_menu(close_fn) end
-    if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
+    if ui_state.clear_active_menu then ui_state.clear_active_menu(close_fn) end
+    if ui_state.restore_picker_cursor then pcall(ui_state.restore_picker_cursor) end
     if win and vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
     end
     restore_editor_focus(ed)
   end
   active_close_fn = close_fn
-  if _G.register_active_menu then _G.register_active_menu(close_fn, win) end
-  if _G.set_picker_cursor then pcall(_G.set_picker_cursor, "MenuCursorHidden") end
+  if ui_state.register_active_menu then ui_state.register_active_menu(close_fn, win) end
+  if ui_state.set_picker_cursor then pcall(ui_state.set_picker_cursor, "MenuCursorHidden") end
 
   local function close_and_run_picker(fn)
     close_fn()
@@ -1735,16 +1736,16 @@ function M.open(initial_cat)
       pcall(vim.api.nvim_buf_add_highlight, buf, ns, sp[4], sp[1] - 1, sp[2], sp[3])
     end
 
-    if _G.refresh_floating_window_border then
-      pcall(_G.refresh_floating_window_border, win)
+    if chrome.refresh_floating_window_border then
+      pcall(chrome.refresh_floating_window_border, win)
     end
   end
 
-  sb = _G.make_searchbar("", function()
+  sb = core_utils.make_searchbar("", function()
     refilter()
     render()
   end)
-  _G.bind_searchbar_keys(buf, sb)
+  core_utils.bind_searchbar_keys(buf, sb)
 
   local function step_sel(delta)
     if #filtered == 0 then return end

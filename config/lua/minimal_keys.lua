@@ -501,9 +501,6 @@ local function mc_set_fast_ui(active, buf)
     if p.inlayHints == true and vim.lsp and vim.lsp.inlay_hint then
       pcall(vim.lsp.inlay_hint.enable, true)
     end
-    if _G.apply_neovide_instant_settings then
-      pcall(_G.apply_neovide_instant_settings)
-    end
     if minimal_folding.flush_mc_fold_refresh then
       pcall(minimal_folding.flush_mc_fold_refresh, buf)
     end

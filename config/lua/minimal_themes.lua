@@ -8,22 +8,15 @@ local _minimal_themes_loaded = true
 
 local minimal_chrome = require("minimal_chrome")
 local prefs = require("minimal_prefs")
+local core_utils = require("minimal_core_utils")
+local minimal_markdown = require("minimal_markdown")
+local minimal_ui_state = require("minimal_ui_state")
 
--- 18. MINIMAL CODE EDITOR THEMES ENGINE & LIVE PREVIEW SELECTOR (Ctrl+K Ctrl+T)
-M.ThemeEngine = {}
-local ThemeEngine = M.ThemeEngine
-
--- Theme application state (previously _G._minimal_theme_applying, etc.)
-local _minimal_theme_applying = false
-local _minimal_theme_apply_started_at = 0
-local _minimal_theme_applied_at = 0
-local _theme_preview_timer = nil
-
--- Local state previously in _G
-local _sidebar_width = 24
-local _term_height = 24
-local _set_term_height = nil
-local _get_term_win = nil
+local safe_autocmd = core_utils.safe_autocmd
+local make_searchbar = core_utils.make_searchbar
+local bind_searchbar_keys = core_utils.bind_searchbar_keys
+local minimal_tree_sort = core_utils.minimal_tree_sort
+local find_editor_win = core_utils.find_editor_win
 
 ThemeEngine.themes = {
   { id = "cyberaurora", name = "Aurora", desc = "High-contrast Electric Aurora on Deep Midnight", is_light = false, accent = "#00d9ff",
@@ -394,9 +387,6 @@ function ThemeEngine.apply_theme(theme_id, opts)
   vim.api.nvim_set_hl(0, "FolderPickerSelected", { fg = is_light and norm_fg or "#ffffff", bg = vis_bg, bold = true })
   apply_theme_picker_highlights()
 
-  if _G.apply_menu_theme_highlights then
-    _G.apply_menu_theme_highlights()
-  end
   if minimal_chrome.apply_nvimtree_theme_highlights then
     minimal_chrome.apply_nvimtree_theme_highlights()
   end
@@ -406,30 +396,25 @@ function ThemeEngine.apply_theme(theme_id, opts)
   if minimal_chrome.reapply_all_icon_colors then
     minimal_chrome.reapply_all_icon_colors()
   end
-  if _G.apply_markdown_highlights then
-    _G.apply_markdown_highlights()
+  if minimal_markdown.apply_markdown_highlights then
+    minimal_markdown.apply_markdown_highlights()
   end
   if minimal_chrome.apply_rainbow_hls then
     minimal_chrome.apply_rainbow_hls()
   end
-  if _G.apply_breadcrumb_highlights then
-    _G.apply_breadcrumb_highlights()
+  if minimal_chrome.apply_breadcrumb_highlights then
+    minimal_chrome.apply_breadcrumb_highlights()
   end
-  if _G.apply_statusline_capsule_highlights then
-    _G.apply_statusline_capsule_highlights()
+  if minimal_chrome.apply_statusline_capsule_highlights then
+    minimal_chrome.apply_statusline_capsule_highlights()
   end
-  if _G.apply_spell_highlights then
-    _G.apply_spell_highlights()
+  if minimal_chrome.apply_spell_highlights then
+    minimal_chrome.apply_spell_highlights()
   end
 
   -- Re-sync contrast-safe ANSI palette & cursor across light, dark & OLED themes.
-  if _G.apply_terminal_ansi_colors then
-    pcall(_G.apply_terminal_ansi_colors)
-  end
-
-  -- Apply cursor & window animation/blur/opacity settings for Neovide GUI
-  if _G.apply_neovide_instant_settings then
-    _G.apply_neovide_instant_settings()
+  if minimal_chrome.apply_terminal_ansi_colors then
+    pcall(minimal_chrome.apply_terminal_ansi_colors)
   end
 
   if not opts.skip_redraw then
@@ -491,7 +476,7 @@ M.open_theme_picker = function()
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if chrome.style_minimal_float_win then chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local confirmed = false
 
@@ -500,15 +485,15 @@ M.open_theme_picker = function()
       ThemeEngine.apply_theme(prev_theme)
     end
     pcall(vim.api.nvim_win_close, win, true)
-    local ed = _G.find_editor_win()
+    local ed = find_editor_win()
     if ed and vim.api.nvim_win_is_valid(ed) then
       vim.api.nvim_set_current_win(ed)
     end
     vim.cmd("startinsert")
-    _G.clear_active_menu(cancel_selection)
+    ui_state.clear_active_menu(cancel_selection)
   end
 
-  _G.register_active_menu(cancel_selection, win)
+  ui_state.register_active_menu(cancel_selection, win)
 
   apply_theme_picker_highlights()
 
@@ -632,12 +617,12 @@ M.open_theme_picker = function()
     end
   end
 
-  sb = _G.make_searchbar("", function()
+  sb = make_searchbar("", function()
     active_sel = 1
     render(true)
   end)
 
-  _G.bind_searchbar_keys(buf, sb)
+  bind_searchbar_keys(buf, sb)
 
   render(false)
 
@@ -651,12 +636,12 @@ M.open_theme_picker = function()
       ThemeEngine.apply_theme(prev_theme)
     end
     pcall(vim.api.nvim_win_close, win, true)
-    local ed = _G.find_editor_win()
+    local ed = find_editor_win()
     if ed and vim.api.nvim_win_is_valid(ed) then
       vim.api.nvim_set_current_win(ed)
     end
     vim.cmd("startinsert")
-    _G.clear_active_menu(cancel_selection)
+    ui_state.clear_active_menu(cancel_selection)
   end
 
   local function move_up()
@@ -673,7 +658,7 @@ M.open_theme_picker = function()
     render(true)
   end
 
-  _G.safe_autocmd("WinLeave", {
+  safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = cancel_selection,
@@ -1100,7 +1085,7 @@ function FontEngine.apply_config(cfg, opts)
         local ok_nt_cfg, nt_cfg = pcall(require, "nvim-tree.config")
         local prev_u = (ok_nt_cfg and nt_cfg.u_clone and nt_cfg.u_clone()) or {}
         tree_loaded.setup(vim.tbl_deep_extend("force", prev_u, {
-          sort = _G.minimal_tree_sort,
+          sort = minimal_tree_sort,
           git = {
             enable = true,
             ignore = false,
