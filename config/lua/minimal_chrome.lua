@@ -6,6 +6,7 @@ if _G._minimal_chrome_loaded then return M end
 _G._minimal_chrome_loaded = true
 
 local core_utils = require("minimal_core_utils")
+local minimal_prefs = require("minimal_prefs")
 local packadd_safe = core_utils.packadd_safe
 local find_editor_win = core_utils.find_editor_win
 local get_listed_editor_bufs = core_utils.get_listed_editor_bufs
@@ -17,7 +18,7 @@ local safe_getcwd = core_utils.safe_getcwd
 -- 5. Colorful Rainbow Indentations & Rainbow Delimiters (7-color indent blocks)
 local function apply_rainbow_hls()
   local is_light = (vim.o.background == "light")
-  local use_blocks = (_G.minimal_prefs == nil or _G.minimal_prefs.rainbowIndentBlocks ~= false)
+  local use_blocks = (minimal_prefs.prefs == nil or minimal_prefs.prefs.rainbowIndentBlocks ~= false)
   if use_blocks then
     if is_light then
       vim.api.nvim_set_hl(0, "RainbowRed", { fg = "#d1152c", bg = "#fcedee" })
@@ -91,7 +92,7 @@ vim.defer_fn(function()
     }
 
     ibl.setup({
-      enabled = _G.minimal_prefs.indent_guides ~= false,
+      enabled = minimal_prefs.prefs.indent_guides ~= false,
       debounce = 150,
       viewport_buffer = {
         min = 20,
@@ -125,7 +126,7 @@ vim.defer_fn(function()
   if ok_rd then
     rd.setup({
       condition = function(bufnr)
-        if _G.minimal_prefs and _G.minimal_prefs.rainbowBrackets == false then
+        if minimal_prefs.prefs and minimal_prefs.prefs.rainbowBrackets == false then
           return false
         end
         if bufnr and vim.api.nvim_buf_is_valid(bufnr) and vim.b[bufnr].minimal_large_file then
@@ -176,7 +177,7 @@ M.ensure_gitsigns = function()
       word_diff = false,
       watch_gitdir = { interval = 1000, follow_files = true },
       attach_to_untracked = true,
-      current_line_blame = ((_G.minimal_prefs or {}).gitBlameInline == true),
+      current_line_blame = ((minimal_prefs.prefs or {}).gitBlameInline == true),
       current_line_blame_opts = {
         delay = 100,
         virt_text = true,
@@ -236,7 +237,7 @@ _G.safe_autocmd({"BufReadPost", "BufNewFile"}, {
 M.ensure_dap = function()
   if M.dap_available then return M.dap end
   if M._dap_loading then return M.dap end
-  if _G.minimal_prefs and _G.minimal_prefs.debugAdapter == false then return nil end
+  if minimal_prefs.prefs and minimal_prefs.prefs.debugAdapter == false then return nil end
   M._dap_loading = true
   packadd_safe("nvim-dap")
   packadd_safe("nvim-nio")
@@ -808,7 +809,7 @@ M.ensure_ui_chrome = function()
   local ok_icons, minimal_icons = pcall(require, "minimal_icons")
   if ok_icons then
     minimal_icons.setup_devicons()
-    local saved_theme = (_G.minimal_prefs or {}).iconTheme or "signature"
+    local saved_theme = (minimal_prefs.prefs or {}).iconTheme or "signature"
     minimal_icons.set_theme(saved_theme)
   end
   local ok_tree, tree = pcall(require, "nvim-tree")
@@ -904,7 +905,7 @@ M.ensure_ui_chrome = function()
     end
     if node.type == "directory" then
       api.node.open.edit()
-    elseif _G.minimal_prefs and _G.minimal_prefs.explorerOpenOnSingleClick then
+    elseif minimal_prefs.prefs and minimal_prefs.prefs.explorerOpenOnSingleClick then
       sidebar_open_item()
     end
   end
@@ -1107,8 +1108,8 @@ M.ensure_ui_chrome = function()
         padding = sb_cfg.icon_padding or " ",
         symlink_arrow = " 󰁔 ",
         show = {
-          file = ((_G.minimal_prefs or {}).showFileIcons ~= false),
-          folder = ((_G.minimal_prefs or {}).showFolderIcons ~= false),
+          file = ((minimal_prefs.prefs or {}).showFileIcons ~= false),
+          folder = ((minimal_prefs.prefs or {}).showFolderIcons ~= false),
           folder_arrow = (chev.id ~= "hidden"),
           git = git_opt.show,
           modified = true,
@@ -1134,7 +1135,7 @@ M.ensure_ui_chrome = function()
       },
     },
     filters = {
-      dotfiles = not (_G.minimal_prefs.explorerShowHidden ~= false),
+      dotfiles = not (minimal_prefs.prefs.explorerShowHidden ~= false),
       custom = { "^\\.git$", "^node_modules$", "^\\.venv$", "^__pycache__$", "^\\.cache$" },
     },
     actions = {
@@ -1685,7 +1686,7 @@ if ok_bufferline then
     bufferline.setup({
       options = {
         mode = "buffers",
-        style_preset = (((_G.minimal_prefs or {}).tabBarStyle == "slim") and bufferline.style_preset.minimal or bufferline.style_preset.default),
+        style_preset = (((minimal_prefs.prefs or {}).tabBarStyle == "slim") and bufferline.style_preset.minimal or bufferline.style_preset.default),
         themable = true,
         numbers = "none",
         close_command = function(bufnr) _G.close_buffer(bufnr) end,
@@ -1741,12 +1742,12 @@ if ok_bufferline then
           local icon, hl = d.get_icon(fname, ext, { default = true })
           return icon, hl or "DevIconDefault"
         end,
-        show_buffer_icons = ((_G.minimal_prefs or {}).showFileIcons ~= false),
-        show_buffer_close_icons = ((_G.minimal_prefs or {}).tabBarStyle ~= "slim"),
+        show_buffer_icons = ((minimal_prefs.prefs or {}).showFileIcons ~= false),
+        show_buffer_close_icons = ((minimal_prefs.prefs or {}).tabBarStyle ~= "slim"),
         show_close_icon = false,
-        show_tab_indicators = ((_G.minimal_prefs or {}).tabBarStyle ~= "slim"),
+        show_tab_indicators = ((minimal_prefs.prefs or {}).tabBarStyle ~= "slim"),
         persist_buffer_sort = true,
-        separator_style = (((_G.minimal_prefs or {}).tabBarStyle == "slim") and "thin" or "none"),
+        separator_style = (((minimal_prefs.prefs or {}).tabBarStyle == "slim") and "thin" or "none"),
         enforce_regular_tabs = false,
         always_show_bufferline = true,
         auto_toggle_bufferline = false,
@@ -2102,7 +2103,7 @@ M.apply_focus_mode = function(enabled)
 end
 
 M.toggle_focus_mode = function()
-  local p = _G.minimal_prefs or {}
+  local p = minimal_prefs.prefs or {}
   p.focusMode = not (p.focusMode == true)
   if _G.save_minimal_prefs then _G.save_minimal_prefs() end
   if _G.apply_minimal_prefs then pcall(_G.apply_minimal_prefs) end
