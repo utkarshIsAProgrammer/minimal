@@ -8,7 +8,6 @@ _G._minimal_chrome_loaded = true
 local core_utils = require("minimal_core_utils")
 local minimal_prefs = require("minimal_prefs")
 local minimal_homescreen = require("minimal_homescreen")
-local minimal_pickers = require("minimal_pickers")
 local minimal_ui_state = require("minimal_ui_state")
 local minimal_themes = require("minimal_themes")
 local minimal_core = require("minimal_core")
@@ -24,6 +23,11 @@ local safe_autocmd = core_utils.safe_autocmd
 local minimal_natural_name_less = core_utils.minimal_natural_name_less
 local minimal_tree_sort = core_utils.minimal_tree_sort
 local resolve_input_path = core_utils.resolve_input_path
+
+-- Lazy require for minimal_pickers to avoid circular dependency
+local function get_pickers()
+  return require("minimal_pickers")
+end
 
 -- 5. Colorful Rainbow Indentations & Rainbow Delimiters (7-color indent blocks)
 local function apply_rainbow_hls()
@@ -727,14 +731,14 @@ M.recover_from_deleted_workspace = function(deleted_dir)
       },
       default_idx = 1,
     }, function(idx)
-      if idx == 1 and minimal_pickers.open_folder_picker then
-        minimal_pickers.open_folder_picker()
+      if idx == 1 and get_pickers().open_folder_picker then
+        get_pickers().open_folder_picker()
       elseif idx == 2 then
         local ok_mk = pcall(vim.fn.mkdir, target, "p")
         if ok_mk and vim.fn.isdirectory(target) == 1 then
           M._handled_deleted_workspace = nil
-          if minimal_pickers.open_workspace_folder then
-            minimal_pickers.open_workspace_folder(target)
+          if get_pickers().open_workspace_folder then
+            get_pickers().open_workspace_folder(target)
           end
         else
           vim.notify("Could not recreate folder: " .. target, vim.log.levels.WARN)

@@ -51,22 +51,31 @@ if _G._minimal_pickers_loaded then return M end
 _G._minimal_pickers_loaded = true
 local _minimal_pickers_loaded = true
 
-local chrome = require("minimal_chrome")
+local core_utils = require("minimal_core_utils")
 local ui_state = require("minimal_ui_state")
 local prefs = require("minimal_prefs")
 local panels = require("minimal_panels")
 local terminal = require("minimal_terminal")
 local lsp = require("minimal_lsp")
 local folding = require("minimal_folding")
+local session = require("minimal_session")
 local homescreen = require("minimal_homescreen")
-local core_utils = require("minimal_core_utils")
+local markdown = require("minimal_markdown")
+local keys = require("minimal_keys")
+local themes = require("minimal_themes")
 
-local packadd_safe = chrome.packadd_safe
-local find_editor_win = chrome.find_editor_win
-local get_listed_editor_bufs = chrome.get_listed_editor_bufs
-local normalize_dir_path = core_utils.normalize_dir_path
-local find_nearest_existing_dir = core_utils.find_nearest_existing_dir
+local packadd_safe = core_utils.packadd_safe
+local find_editor_win = core_utils.find_editor_win
+local get_listed_editor_bufs = core_utils.get_listed_editor_bufs
+local safe_autocmd = core_utils.safe_autocmd
+local ensure_valid_cwd = core_utils.ensure_valid_cwd
+local safe_getcwd = core_utils.safe_getcwd
 local resolve_input_path = core_utils.resolve_input_path
+
+-- Lazy require for minimal_chrome to avoid circular dependency
+local function get_chrome()
+  return require("minimal_chrome")
+end
 
 -- =============================================================================
 -- INTERACTIVE SEARCHBAR ENGINE & CURSOR NAVIGATION
@@ -370,7 +379,7 @@ M.relative_jump = function(direction)
     sb.set_text(tostring(math.max(1, n - 1)))
   end, { buffer = buf, nowait = true })
 
-  chrome.safe_autocmd("WinLeave", {
+  safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_popup,
@@ -471,7 +480,7 @@ M.goto_line = function()
 
   bind_searchbar_keys(buf, sb)
 
-  chrome.safe_autocmd("WinLeave", {
+  safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_popup,
@@ -748,7 +757,7 @@ for _, wk in ipairs({ "<C-w>w", "<C-w>h", "<C-w>j", "<C-w>k", "<C-w>l", "<C-w><U
   vim.keymap.set({ "n", "i", "s", "v" }, wk, "<nop>", { buffer = buf, nowait = true })
 end
 
-chrome.safe_autocmd("WinLeave", {
+safe_autocmd("WinLeave", {
   buffer = buf,
   once = true,
   callback = close_popup,
@@ -964,7 +973,7 @@ M.open_keybindings_panel = function()
   vim.wo[win].wrap = false
   vim.wo[win].mouse = "a"
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if chrome.style_minimal_float_win then chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_panel()
     pcall(vim.api.nvim_win_close, win, true)
@@ -1057,7 +1066,7 @@ M.open_keybindings_panel = function()
     vim.api.nvim_win_set_cursor(win, { target, 1 })
   end
 
-  chrome.safe_autocmd("WinLeave", {
+  safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_panel,
@@ -1194,8 +1203,8 @@ M.open_workspace_folder = function(target_dir)
 end
 
 M.open_folder_picker = function()
-  if chrome.ensure_valid_cwd then chrome.ensure_valid_cwd() end
-  local current_dir = (chrome.safe_getcwd and chrome.safe_getcwd()) or vim.fn.getcwd()
+  if ensure_valid_cwd then ensure_valid_cwd() end
+  local current_dir = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
   local show_hidden = false
   local search_active = true
   local selected_idx = 1
@@ -1234,7 +1243,7 @@ M.open_folder_picker = function()
   vim.wo[win].scrolloff = 0
   vim.wo[win].sidescrolloff = 0
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if chrome.style_minimal_float_win then chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_picker()
     pcall(vim.api.nvim_win_close, win, true)
@@ -1914,7 +1923,7 @@ end
     on_confirm()
   end, { buffer = buf, nowait = true })
 
-  chrome.safe_autocmd("WinLeave", {
+  safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = close_picker,
@@ -1937,7 +1946,7 @@ M.create_new_folder = function()
         local trimmed = vim.trim(input)
         local full_path = trimmed
         if not full_path:match("^/") and not full_path:match("^~") and not full_path:match("^[A-Za-z]:[/\\]") and not full_path:match("^[/\\][/\\]") then
-          full_path = ((chrome.safe_getcwd and chrome.safe_getcwd()) or vim.fn.getcwd()) .. "/" .. full_path
+          full_path = ((safe_getcwd and safe_getcwd()) or vim.fn.getcwd()) .. "/" .. full_path
         end
         local expanded = vim.fn.expand(full_path)
         local ok, err = pcall(vim.fn.mkdir, expanded, "p")

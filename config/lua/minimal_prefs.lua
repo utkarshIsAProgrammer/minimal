@@ -4,7 +4,6 @@
 local M = {}
 
 local prefs_file = vim.fn.stdpath("state") .. "/editor_prefs.json"
-local core = require("minimal_core")
 
 M.open_settings_json = function()
   vim.cmd("edit " .. vim.fn.fnameescape(prefs_file))
@@ -145,6 +144,7 @@ M.reset = function(key)
   end
   _G.minimal_prefs = M.prefs
   M.save()
+  local core = require("minimal_core")
   if core.apply_minimal_prefs then
     core.apply_minimal_prefs({ apply_indent_open = true })
   end
@@ -182,10 +182,13 @@ M.start_hot_reload = function()
                 M.prefs.lineNumbers = decoded.relativenumber and "relative" or "on"
               end
               M.prefs.relativenumber = (M.prefs.lineNumbers == "relative")
-              if changed and core.apply_minimal_prefs then
-                _G.minimal_prefs = M.prefs
-                core.apply_minimal_prefs({ apply_indent_open = true })
-                vim.notify("Preferences hot-reloaded", vim.log.levels.INFO, { title = "Minimal" })
+              if changed then
+                local core = require("minimal_core")
+                if core.apply_minimal_prefs then
+                  _G.minimal_prefs = M.prefs
+                  core.apply_minimal_prefs({ apply_indent_open = true })
+                  vim.notify("Preferences hot-reloaded", vim.log.levels.INFO, { title = "Minimal" })
+                end
               end
             end
           end

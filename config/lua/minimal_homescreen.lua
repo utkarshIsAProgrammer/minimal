@@ -6,16 +6,18 @@ if _G._minimal_homescreen_loaded then return M end
 _G._minimal_homescreen_loaded = true
 
 local core_utils = require("minimal_core_utils")
-local minimal_pickers = require("minimal_pickers")
-local minimal_chrome = require("minimal_chrome")
 local minimal_terminal = require("minimal_terminal")
 local minimal_themes = require("minimal_themes")
-local minimal_keys = require("minimal_keys")
 local minimal_panels = require("minimal_panels")
 local minimal_prefs = require("minimal_prefs")
 
 local find_editor_win = core_utils.find_editor_win
 local safe_autocmd = core_utils.safe_autocmd
+
+-- Lazy requires to avoid circular dependency (core → chrome → homescreen → pickers/keys → chrome)
+local function get_pickers() return require("minimal_pickers") end
+local function get_chrome() return require("minimal_chrome") end
+local function get_keys() return require("minimal_keys") end
 
 M.Homescreen = {}
 local Homescreen = M.Homescreen
@@ -37,16 +39,16 @@ local banner_lines = {
 
 local home_actions = {
   { key = "n", label = "New File", hint = "Ctrl+N", action = function() M.homescreen_new_file() end },
-  { key = "e", label = "Open File / Path", hint = "Ctrl+O", action = function() minimal_pickers.open_file_finder("~", { title = " Open File (Browser) " }) end },
-  { key = "p", label = "Command Palette", hint = "Ctrl+Shift+P", action = function() minimal_pickers.open_file_finder() end },
-  { key = "o", label = "Open Folder", hint = "Ctrl+K Ctrl+O", action = function() minimal_pickers.open_folder_picker() end },
+  { key = "e", label = "Open File / Path", hint = "Ctrl+O", action = function() get_pickers().open_file_finder("~", { title = " Open File (Browser) " }) end },
+  { key = "p", label = "Command Palette", hint = "Ctrl+Shift+P", action = function() get_pickers().open_file_finder() end },
+  { key = "o", label = "Open Folder", hint = "Ctrl+K Ctrl+O", action = function() get_pickers().open_folder_picker() end },
   { key = "s", label = "Search Project", hint = "Ctrl+Shift+F", action = function() minimal_panels.open_project_search() end },
-  { key = "b", label = "Toggle Explorer", hint = "Ctrl+B", action = function() minimal_chrome.toggle_tree() end },
+  { key = "b", label = "Toggle Explorer", hint = "Ctrl+B", action = function() get_chrome().toggle_tree() end },
   { key = "j", label = "Toggle Terminal", hint = "Ctrl+`", action = function() minimal_terminal.toggle_terminal() end },
   { key = "t", label = "Themes & Display", hint = "Ctrl+K Ctrl+T", action = function() minimal_themes.open_theme_picker() end },
-  { key = "k", label = "Keyboard Shortcuts", hint = "Ctrl+P", action = function() if minimal_pickers.open_keybindings_panel then minimal_pickers.open_keybindings_panel() end end },
+  { key = "k", label = "Keyboard Shortcuts", hint = "Ctrl+P", action = function() if get_pickers().open_keybindings_panel then get_pickers().open_keybindings_panel() end end },
   { key = ",", label = "Settings", hint = "Ctrl+,", action = function() minimal_prefs.open() end },
-  { key = "q", label = "Quit Editor", hint = "Ctrl+Q", action = function() minimal_keys.quit_minimal() end },
+  { key = "q", label = "Quit Editor", hint = "Ctrl+Q", action = function() get_keys().quit_minimal() end },
 }
 
 M.homescreen_new_file = function(initial_char)
@@ -380,17 +382,17 @@ function Homescreen.setup_keymaps(buf)
 
   -- Action hotkeys
   vim.keymap.set({ "n", "i", "s", "v" }, "n", function() M.homescreen_new_file() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "e", function() minimal_pickers.open_file_finder("~", { title = " Open File (Browser) " }) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "o", function() minimal_pickers.open_folder_picker() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "p", function() minimal_pickers.open_file_finder() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "e", function() get_pickers().open_file_finder("~", { title = " Open File (Browser) " }) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "o", function() get_pickers().open_folder_picker() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "p", function() get_pickers().open_file_finder() end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "s", function() minimal_panels.open_project_search() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "b", function() minimal_chrome.toggle_tree() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "b", function() get_chrome().toggle_tree() end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "t", function() minimal_themes.open_theme_picker() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "f", function() minimal_chrome.open_font_picker() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "k", function() if minimal_pickers.open_keybindings_panel then minimal_pickers.open_keybindings_panel() end end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "f", function() get_chrome().open_font_picker() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "k", function() if get_pickers().open_keybindings_panel then get_pickers().open_keybindings_panel() end end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "j", function() minimal_terminal.toggle_terminal() end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, ",", function() minimal_prefs.open() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "q", function() minimal_keys.quit_minimal() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "q", function() get_keys().quit_minimal() end, { buffer = buf, nowait = true })
 
   for i = 1, 5 do
     vim.keymap.set({ "n", "i", "s", "v" }, tostring(i), function()
