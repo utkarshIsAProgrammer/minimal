@@ -6,7 +6,6 @@ if _G._minimal_themes_loaded then return M end
 _G._minimal_themes_loaded = true
 local _minimal_themes_loaded = true
 
-local minimal_chrome = require("minimal_chrome")
 local prefs = require("minimal_prefs")
 local core_utils = require("minimal_core_utils")
 local minimal_markdown = require("minimal_markdown")
@@ -17,6 +16,9 @@ local make_searchbar = core_utils.make_searchbar
 local bind_searchbar_keys = core_utils.bind_searchbar_keys
 local minimal_tree_sort = core_utils.minimal_tree_sort
 local find_editor_win = core_utils.find_editor_win
+
+-- Lazy require to avoid circular dependency (chrome -> themes -> chrome)
+local function get_chrome() return require("minimal_chrome") end
 
 ThemeEngine.themes = {
   { id = "cyberaurora", name = "Aurora", desc = "High-contrast Electric Aurora on Deep Midnight", is_light = false, accent = "#00d9ff",
@@ -387,34 +389,34 @@ function ThemeEngine.apply_theme(theme_id, opts)
   vim.api.nvim_set_hl(0, "FolderPickerSelected", { fg = is_light and norm_fg or "#ffffff", bg = vis_bg, bold = true })
   apply_theme_picker_highlights()
 
-  if minimal_chrome.apply_nvimtree_theme_highlights then
-    minimal_chrome.apply_nvimtree_theme_highlights()
+  if get_chrome().apply_nvimtree_theme_highlights then
+    get_chrome().apply_nvimtree_theme_highlights()
   end
-  if minimal_chrome.apply_bufferline_theme_highlights then
-    minimal_chrome.apply_bufferline_theme_highlights()
+  if get_chrome().apply_bufferline_theme_highlights then
+    get_chrome().apply_bufferline_theme_highlights()
   end
-  if minimal_chrome.reapply_all_icon_colors then
-    minimal_chrome.reapply_all_icon_colors()
+  if get_chrome().reapply_all_icon_colors then
+    get_chrome().reapply_all_icon_colors()
   end
   if minimal_markdown.apply_markdown_highlights then
     minimal_markdown.apply_markdown_highlights()
   end
-  if minimal_chrome.apply_rainbow_hls then
-    minimal_chrome.apply_rainbow_hls()
+  if get_chrome().apply_rainbow_hls then
+    get_chrome().apply_rainbow_hls()
   end
-  if minimal_chrome.apply_breadcrumb_highlights then
-    minimal_chrome.apply_breadcrumb_highlights()
+  if get_chrome().apply_breadcrumb_highlights then
+    get_chrome().apply_breadcrumb_highlights()
   end
-  if minimal_chrome.apply_statusline_capsule_highlights then
-    minimal_chrome.apply_statusline_capsule_highlights()
+  if get_chrome().apply_statusline_capsule_highlights then
+    get_chrome().apply_statusline_capsule_highlights()
   end
-  if minimal_chrome.apply_spell_highlights then
-    minimal_chrome.apply_spell_highlights()
+  if get_chrome().apply_spell_highlights then
+    get_chrome().apply_spell_highlights()
   end
 
   -- Re-sync contrast-safe ANSI palette & cursor across light, dark & OLED themes.
-  if minimal_chrome.apply_terminal_ansi_colors then
-    pcall(minimal_chrome.apply_terminal_ansi_colors)
+  if get_chrome().apply_terminal_ansi_colors then
+    pcall(get_chrome().apply_terminal_ansi_colors)
   end
 
   if not opts.skip_redraw then
@@ -1077,8 +1079,8 @@ function FontEngine.apply_config(cfg, opts)
         deleted = "D",
         ignored = "·",
       }
-      local decorators = minimal_chrome.minimal_icon_decorator and {
-        "Git", "Open", "Hidden", "Modified", "Bookmark", "Diagnostics", "Copied", minimal_chrome.minimal_icon_decorator, "Cut"
+      local decorators = get_chrome().minimal_icon_decorator and {
+        "Git", "Open", "Hidden", "Modified", "Bookmark", "Diagnostics", "Copied", get_chrome().minimal_icon_decorator, "Cut"
       } or nil
 
       pcall(function()
