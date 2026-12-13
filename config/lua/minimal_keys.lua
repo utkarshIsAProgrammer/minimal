@@ -2691,8 +2691,8 @@ map({ "i", "n", "v", "s" }, "<PageUp>", M.smart_page_up, { desc = "Smart Page Up
 map({ "i", "n", "v", "s" }, "<PgUp>", M.smart_page_up, { desc = "Smart Page Up" })
 
 -- Resize Sidebar / Terminal: Alt+Left / Alt+Right (and Alt+Up / Alt+Down)
-map({ "n", "i", "s", "t", "v" }, "<M-Left>", get_chrome().handle_alt_left, { desc = "Shrink Sidebar Width" })
-map({ "n", "i", "s", "t", "v" }, "<M-Right>", get_chrome().handle_alt_right, { desc = "Grow Sidebar Width" })
+map({ "n", "i", "s", "t", "v" }, "<M-Left>", function() get_chrome().handle_alt_left() end, { desc = "Shrink Sidebar Width" })
+map({ "n", "i", "s", "t", "v" }, "<M-Right>", function() get_chrome().handle_alt_right() end, { desc = "Grow Sidebar Width" })
 
 vim.api.nvim_create_user_command("SidebarGrow", function() get_terminal().resize_sidebar(2) end, { desc = "Grow Sidebar Width" })
 vim.api.nvim_create_user_command("SidebarShrink", function() get_terminal().resize_sidebar(-2) end, { desc = "Shrink Sidebar Width" })

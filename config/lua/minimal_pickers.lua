@@ -54,15 +54,7 @@ local _minimal_pickers_loaded = true
 local core_utils = require("minimal_core_utils")
 local ui_state = require("minimal_ui_state")
 local prefs = require("minimal_prefs")
-local panels = require("minimal_panels")
-local terminal = require("minimal_terminal")
-local lsp = require("minimal_lsp")
 local folding = require("minimal_folding")
-local session = require("minimal_session")
-local homescreen = require("minimal_homescreen")
-local markdown = require("minimal_markdown")
-local keys = require("minimal_keys")
-local themes = require("minimal_themes")
 
 local packadd_safe = core_utils.packadd_safe
 local find_editor_win = core_utils.find_editor_win
@@ -71,6 +63,16 @@ local safe_autocmd = core_utils.safe_autocmd
 local ensure_valid_cwd = core_utils.ensure_valid_cwd
 local safe_getcwd = core_utils.safe_getcwd
 local resolve_input_path = core_utils.resolve_input_path
+
+-- Lazy requires to avoid circular dependency
+local function get_panels() return require("minimal_panels") end
+local function get_terminal() return require("minimal_terminal") end
+local function get_lsp() return require("minimal_lsp") end
+local function get_session() return require("minimal_session") end
+local function get_homescreen() return require("minimal_homescreen") end
+local function get_markdown() return require("minimal_markdown") end
+local function get_keys() return require("minimal_keys") end
+local function get_themes() return require("minimal_themes") end
 
 -- Lazy require for minimal_chrome to avoid circular dependency
 local function get_chrome()
@@ -658,8 +660,8 @@ local function apply_action(action)
   if not action then return end
 
   if action.kind == "lsp_code_action" then
-    if lsp.apply_lsp_code_action then
-      lsp.apply_lsp_code_action(action.client, action.lsp_action, ed_buf)
+    if get_lsp().apply_lsp_code_action then
+      get_lsp().apply_lsp_code_action(action.client, action.lsp_action, ed_buf)
     end
   elseif action.kind == "replace" then
     local cur_pos = vim.api.nvim_win_get_cursor(ed)
@@ -1094,7 +1096,7 @@ M.open_workspace_folder = function(target_dir)
   end
 
   -- Autosave all modified buffers before switching folder
-  terminal.autosave_all_modified()
+  get_terminal().autosave_all_modified()
   vim.g.explicit_workspace_opened = true
 
   -- Change Neovim working directory
@@ -1165,8 +1167,8 @@ M.open_workspace_folder = function(target_dir)
     vim.cmd("silent! edit " .. vim.fn.fnameescape(file_to_open))
     pcall(vim.cmd, "startinsert")
   else
-    if homescreen.open_homescreen then
-      homescreen.open_homescreen()
+    if get_homescreen().open_homescreen then
+      get_homescreen().open_homescreen()
     else
       vim.cmd("enew")
       pcall(vim.cmd, "startinsert")

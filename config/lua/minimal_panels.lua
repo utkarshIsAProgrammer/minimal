@@ -9,7 +9,6 @@ local M = {}
 local core_utils = require("minimal_core_utils")
 local minimal_themes = require("minimal_themes")
 local minimal_ui_state = require("minimal_ui_state")
-local minimal_pickers = require("minimal_pickers")
 local minimal_keys = require("minimal_keys")
 local minimal_prefs = require("minimal_prefs")
 
@@ -17,8 +16,9 @@ local find_editor_win = core_utils.find_editor_win
 local safe_getcwd = core_utils.safe_getcwd
 local safe_autocmd = core_utils.safe_autocmd
 
--- Lazy requires to avoid circular dependency (chrome -> panels -> chrome)
+-- Lazy requires to avoid circular dependency (chrome <-> panels <-> pickers)
 local function get_chrome() return require("minimal_chrome") end
+local function get_pickers() return require("minimal_pickers") end
 
 -- Incremental buffer-line patching: renders only rewrite the changed slice
 -- instead of the whole buffer (44 full rewrites across pickers/panels).
@@ -364,11 +364,11 @@ function M.open_problems(opts)
     end
   end
 
-  sb = minimal_pickers.make_searchbar("", function(_, cursor_only)
+  sb = get_pickers()make_searchbar("", function(_, cursor_only)
     if not cursor_only then refilter() end
     render()
   end)
-  minimal_pickers.bind_searchbar_keys(f.buf, sb)
+  get_pickers()bind_searchbar_keys(f.buf, sb)
 
   local function accept()
     local target = filtered[selected]
@@ -486,7 +486,7 @@ function M.open_git_panel()
   vim.wo[pwin].wrap = false
   vim.wo[pwin].cursorline = false
   vim.wo[pwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(pwin, { animate = false }) else pcall(function() vim.wo[pwin].winblend = 6 end) end
+  if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(pwin, { animate = false }) else pcall(function() vim.wo[pwin].winblend = 6 end) end
 
   local function close_all()
     if pwin and vim.api.nvim_win_is_valid(pwin) then
@@ -787,7 +787,7 @@ function M.open_project_search(initial_query)
   vim.wo[pwin].wrap = false
   vim.wo[pwin].cursorline = false
   vim.wo[pwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(pwin, { animate = false }) else pcall(function() vim.wo[pwin].winblend = 6 end) end
+  if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(pwin, { animate = false }) else pcall(function() vim.wo[pwin].winblend = 6 end) end
 
   local f = ui_mod.open_float({
     width = list_w,
@@ -1001,10 +1001,10 @@ function M.open_project_search(initial_query)
     end, 75)
   end
 
-  sb = minimal_pickers.make_searchbar(initial_query or "", function(_, cursor_only)
+  sb = get_pickers()make_searchbar(initial_query or "", function(_, cursor_only)
     if cursor_only then render() else run_query() end
   end)
-  minimal_pickers.bind_searchbar_keys(f.buf, sb)
+  get_pickers()bind_searchbar_keys(f.buf, sb)
 
   local function move(delta)
     if #results == 0 then return end
@@ -1151,7 +1151,7 @@ function M.open_font_family_picker()
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local pad_side = 3
   local margin = string.rep(" ", pad_side)
@@ -1324,14 +1324,14 @@ function M.open_font_family_picker()
     render()
   end
 
-  sb = minimal_pickers.make_searchbar("", function(_, cursor_only)
+  sb = get_pickers()make_searchbar("", function(_, cursor_only)
     if not cursor_only then
       refilter()
       apply_preview()
     end
     render()
   end)
-  minimal_pickers.bind_searchbar_keys(buf, sb)
+  get_pickers()bind_searchbar_keys(buf, sb)
 
   local modes = { "n", "i", "s", "v" }
   vim.keymap.set(modes, "<Up>", function() step_sel(-1) end, { buffer = buf, nowait = true })
@@ -1424,7 +1424,7 @@ M.open_todo_panel = function()
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local closed = false
   local items = {}

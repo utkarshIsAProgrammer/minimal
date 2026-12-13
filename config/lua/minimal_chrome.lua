@@ -7,17 +7,25 @@ _G._minimal_chrome_loaded = true
 
 local core_utils = require("minimal_core_utils")
 local minimal_prefs = require("minimal_prefs")
-local minimal_homescreen = require("minimal_homescreen")
-local minimal_ui_state = require("minimal_ui_state")
-local minimal_themes = require("minimal_themes")
-local minimal_core = require("minimal_core")
-local minimal_terminal = require("minimal_terminal")
+
 local packadd_safe = core_utils.packadd_safe
 local find_editor_win = core_utils.find_editor_win
 local get_listed_editor_bufs = core_utils.get_listed_editor_bufs
 local ensure_valid_cwd = core_utils.ensure_valid_cwd
 local find_nearest_existing_dir = core_utils.find_nearest_existing_dir
 local normalize_dir_path = core_utils.normalize_dir_path
+local safe_getcwd = core_utils.safe_getcwd
+local safe_autocmd = core_utils.safe_autocmd
+local minimal_natural_name_less = core_utils.minimal_natural_name_less
+local minimal_tree_sort = core_utils.minimal_tree_sort
+local resolve_input_path = core_utils.resolve_input_path
+
+-- Lazy requires to avoid circular dependency
+local function get_homescreen() return require("minimal_homescreen") end
+local function get_ui_state() return require("minimal_ui_state") end
+local function get_themes() return require("minimal_themes") end
+local function get_core() return require("minimal_core") end
+local function get_terminal() return require("minimal_terminal") end
 local safe_getcwd = core_utils.safe_getcwd
 local safe_autocmd = core_utils.safe_autocmd
 local minimal_natural_name_less = core_utils.minimal_natural_name_less
@@ -391,7 +399,7 @@ M.inline_rename = function()
   vim.wo[float_win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   vim.wo[float_win].sidescrolloff = 0
   vim.wo[float_win].wrap = false
-  if minimal_ui_state.restore_sidebar_cursor then minimal_ui_state.restore_sidebar_cursor() end
+  if get_ui_state().restore_sidebar_cursor then get_ui_state().restore_sidebar_cursor() end
   pcall(vim.api.nvim_win_set_cursor, float_win, { 1, #node.name })
 
   local function commit_rename()
@@ -399,7 +407,7 @@ M.inline_rename = function()
     pcall(vim.api.nvim_win_close, float_win, true)
     if tree_win and vim.api.nvim_win_is_valid(tree_win) then
       vim.api.nvim_set_current_win(tree_win)
-      if minimal_ui_state.hide_sidebar_cursor then minimal_ui_state.hide_sidebar_cursor() end
+      if get_ui_state().hide_sidebar_cursor then get_ui_state().hide_sidebar_cursor() end
     end
     if text == "" or text == node.name then
       return
@@ -447,7 +455,7 @@ M.inline_rename = function()
     pcall(vim.api.nvim_win_close, float_win, true)
     if tree_win and vim.api.nvim_win_is_valid(tree_win) then
       vim.api.nvim_set_current_win(tree_win)
-      if minimal_ui_state.hide_sidebar_cursor then minimal_ui_state.hide_sidebar_cursor() end
+      if get_ui_state().hide_sidebar_cursor then get_ui_state().hide_sidebar_cursor() end
     end
   end
 
@@ -627,11 +635,11 @@ M.wipe_buffer_for_path = function(path, is_dir)
               if other_buf then
                 vim.api.nvim_win_set_buf(w, other_buf)
               else
-                if minimal_homescreen.open_homescreen then
-                  minimal_homescreen.open_homescreen()
+                if get_homescreen().open_homescreen then
+                  get_homescreen().open_homescreen()
                 end
                 if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == b then
-                  local hs = minimal_homescreen.Homescreen
+                  local hs = get_homescreen().Homescreen
                   local fallback_buf = (hs and hs.buf and vim.api.nvim_buf_is_valid(hs.buf))
                     and hs.buf
                     or vim.api.nvim_create_buf(true, false)
@@ -705,7 +713,7 @@ M.recover_from_deleted_workspace = function(deleted_dir)
   end
 
   local mode = vim.fn.mode()
-  if mode == "t" or minimal_ui_state.active_menu_close_fn ~= nil or not M.minimal_confirm then
+  if mode == "t" or get_ui_state().active_menu_close_fn ~= nil or not M.minimal_confirm then
     vim.notify(
       string.format("Folder '%s' removed — workspace moved to %s (Ctrl+K Ctrl+O to open folder)", folder_name, short_fallback),
       vim.log.levels.INFO,
@@ -715,7 +723,7 @@ M.recover_from_deleted_workspace = function(deleted_dir)
   end
 
   vim.schedule(function()
-    if vim.g.minimal_is_quitting or minimal_ui_state.active_menu_close_fn ~= nil then return end
+    if vim.g.minimal_is_quitting or get_ui_state().active_menu_close_fn ~= nil then return end
     M.minimal_confirm({
       title = "Workspace Folder Removed",
       message = string.format(
@@ -743,8 +751,8 @@ M.recover_from_deleted_workspace = function(deleted_dir)
         else
           vim.notify("Could not recreate folder: " .. target, vim.log.levels.WARN)
         end
-      elseif idx == 3 and minimal_homescreen.open_homescreen then
-        minimal_homescreen.open_homescreen()
+      elseif idx == 3 and get_homescreen().open_homescreen then
+        get_homescreen().open_homescreen()
       end
     end)
   end)
@@ -994,8 +1002,8 @@ M.ensure_ui_chrome = function()
     end, { desc = "Clear Filter & Return to Editor", buffer = bufnr, noremap = true, silent = true })
 
     -- Resize Sidebar with Alt+Left / Alt+Right
-    local function shrink_sb() minimal_terminal.resize_sidebar(-2) end
-    local function grow_sb() minimal_terminal.resize_sidebar(2) end
+    local function shrink_sb() get_terminal().resize_sidebar(-2) end
+    local function grow_sb() get_terminal().resize_sidebar(2) end
     for _, k in ipairs({ "<M-Left>", "<A-Left>" }) do
       vim.keymap.set({ "n", "i", "v", "s" }, k, shrink_sb, { desc = "Shrink Sidebar Width", buffer = bufnr, noremap = true, silent = true })
     end
@@ -1004,10 +1012,10 @@ M.ensure_ui_chrome = function()
     end
   end
 
-  local initial_cfg = minimal_themes.FontEngine and minimal_themes.FontEngine.get_config() or {}
+  local initial_cfg = get_themes().FontEngine and get_themes().FontEngine.get_config() or {}
   local sb_cfg = initial_cfg.sidebar or { width = 24, icon_padding = " ", indent_width = 2, chevron_style = 1, git_badge = 1 }
-  local chev = (minimal_themes.FontEngine and minimal_themes.FontEngine.chevron_styles and minimal_themes.FontEngine.chevron_styles[sb_cfg.chevron_style]) or { id = "sleek", closed = "›", open = "⌄" }
-  local git_opt = (minimal_themes.FontEngine and minimal_themes.FontEngine.git_badge_styles and minimal_themes.FontEngine.git_badge_styles[sb_cfg.git_badge]) or { placement = "after", show = true, style = "dot" }
+  local chev = (get_themes().FontEngine and get_themes().FontEngine.chevron_styles and get_themes().FontEngine.chevron_styles[sb_cfg.chevron_style]) or { id = "sleek", closed = "›", open = "⌄" }
+  local git_opt = (get_themes().FontEngine and get_themes().FontEngine.git_badge_styles and get_themes().FontEngine.git_badge_styles[sb_cfg.git_badge]) or { placement = "after", show = true, style = "dot" }
   local git_glyphs = {
     unstaged = (git_opt.style == "dot") and "●" or "M",
     staged = (git_opt.style == "dot") and "●" or "A",
@@ -1433,8 +1441,8 @@ M.ensure_ui_chrome = function()
         if vim.bo.filetype == "" then pcall(vim.cmd, "filetype detect") end
         pcall(vim.cmd, "startinsert")
       else
-        if minimal_homescreen.open_homescreen then
-          minimal_homescreen.open_homescreen()
+        if get_homescreen().open_homescreen then
+          get_homescreen().open_homescreen()
         end
       end
 
@@ -2120,7 +2128,7 @@ M.toggle_focus_mode = function()
   local p = minimal_prefs.prefs or {}
   p.focusMode = not (p.focusMode == true)
   if minimal_prefs.save then minimal_prefs.save() end
-  if minimal_core.apply_minimal_prefs then pcall(minimal_core.apply_minimal_prefs) end
+  if get_core().apply_minimal_prefs then pcall(get_core().apply_minimal_prefs) end
   M.apply_focus_mode(p.focusMode == true)
   vim.notify("Focus Mode: " .. (p.focusMode and "ON" or "OFF"), vim.log.levels.INFO)
 end
