@@ -973,7 +973,7 @@ M.open_keybindings_panel = function()
   vim.cmd("stopinsert")
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
-  vim.wo[win].mouse = "a"
+  vim.o.mouse = "a"  -- mouse is global-only; vim.wo[win].mouse errors E5108 and aborts before render()
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
