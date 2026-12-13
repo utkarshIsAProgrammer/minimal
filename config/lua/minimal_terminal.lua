@@ -6,7 +6,6 @@ if _G._minimal_terminal_loaded then return M end
 _G._minimal_terminal_loaded = true
 local _minimal_terminal_loaded = true
 
-local chrome = require("minimal_chrome")
 local ui_state = require("minimal_ui_state")
 local prefs = require("minimal_prefs")
 local themes = require("minimal_themes")
@@ -14,10 +13,13 @@ local folding = require("minimal_folding")
 local core_utils = require("minimal_core_utils")
 local statusline = require("minimal_statusline")
 
-local find_editor_win = chrome.find_editor_win
+local find_editor_win = core_utils.find_editor_win
 local safe_autocmd = core_utils.safe_autocmd
 local safe_getcwd = core_utils.safe_getcwd
 local is_editable_buffer = core_utils.is_editable_buffer
+
+-- Lazy require to avoid circular dependency (chrome -> terminal -> chrome)
+local function get_chrome() return require("minimal_chrome") end
 
 -- 17. Built-in VS Code-style Bottom Terminal Drawer (bash with Git Profile & Multiple Tabs)
 M.term_instances = {}
@@ -99,10 +101,10 @@ local function sync_statusline_with_terminal()
   else
     vim.o.laststatus = base
     -- Restore winbars when terminal closes
-    if chrome.update_window_winbar then
+    if get_chrome().update_window_winbar then
       for _, win in ipairs(vim.api.nvim_list_wins()) do
         if vim.api.nvim_win_is_valid(win) then
-          pcall(chrome.update_window_winbar, win)
+          pcall(get_chrome().update_window_winbar, win)
         end
       end
     end
@@ -723,8 +725,8 @@ M.new_terminal = function()
     vim.notify("Terminal drawer is disabled (Settings → Show Terminal Bar)", vim.log.levels.WARN)
     return
   end
-  if chrome.ensure_valid_cwd then
-    local ok_cwd, missing_dir, fallback_dir = chrome.ensure_valid_cwd()
+  if get_chrome().ensure_valid_cwd then
+    local ok_cwd, missing_dir, fallback_dir = get_chrome().ensure_valid_cwd()
     if not ok_cwd and missing_dir and missing_dir ~= "" then
       vim.notify("Workspace folder removed — opening terminal in " .. vim.fn.fnamemodify(fallback_dir, ":~"), vim.log.levels.INFO)
     end
@@ -1143,8 +1145,8 @@ M.toggle_terminal = function()
     vim.notify("Terminal drawer is disabled (Settings → Show Terminal Bar)", vim.log.levels.WARN)
     return
   end
-  if chrome.ensure_valid_cwd then
-    local ok_cwd, missing_dir, fallback_dir = chrome.ensure_valid_cwd()
+  if get_chrome().ensure_valid_cwd then
+    local ok_cwd, missing_dir, fallback_dir = get_chrome().ensure_valid_cwd()
     if not ok_cwd and missing_dir and missing_dir ~= "" then
       vim.notify("Workspace folder removed — opening terminal in " .. vim.fn.fnamemodify(fallback_dir, ":~"), vim.log.levels.INFO)
     end
@@ -1174,7 +1176,7 @@ M.toggle_terminal = function()
         pcall(vim.api.nvim_win_hide, closed_win)
       end
       vim.cmd("startinsert")
-      vim.schedule(function() if chrome.enforce_buffer_mode then chrome.enforce_buffer_mode() end end)
+      vim.schedule(function() if get_chrome().enforce_buffer_mode then get_chrome().enforce_buffer_mode() end end)
     else
       vim.api.nvim_set_current_win(term_win)
       vim.cmd("startinsert")

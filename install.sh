@@ -220,7 +220,7 @@ sync_repository() {
     fi
   else
     log_info "Fetching latest Minimal from GitHub..."
-    local repo_url="https://github.com/utkarshIsAProgrammer/minimal.git"
+    local repo_url="git@github.com:utkarshIsAProgrammer/minimal-backup.git"
     if [ -d "$INSTALL_DIR/.git" ]; then
       log_step "Updating existing clone in $INSTALL_DIR..."
       git -C "$INSTALL_DIR" fetch --depth 1 origin main --quiet 2>/dev/null || true

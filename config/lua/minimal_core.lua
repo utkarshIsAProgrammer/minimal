@@ -210,12 +210,15 @@ local function bootstrap_after_paint()
       if vim.v.vim_did_enter == 0 then
         vim.defer_fn(require("minimal_lsp").bootstrap_once, 25)
         vim.defer_fn(function() if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end end, 50)
+        vim.defer_fn(function() if minimal_chrome.init then minimal_chrome.init() end end, 100)
       elseif ev.event == "InsertEnter" or is_win then
         vim.schedule(require("minimal_lsp").bootstrap_once)
         vim.schedule(function() if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end end)
+        vim.schedule(function() if minimal_chrome.init then minimal_chrome.init() end end)
       else
         require("minimal_lsp").bootstrap_once()
         if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end
+        if minimal_chrome.init then minimal_chrome.init() end
       end
     end,
   })
