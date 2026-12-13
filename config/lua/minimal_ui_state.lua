@@ -3,8 +3,10 @@
 -- =============================================================================
 local M = {}
 
-local minimal_keys = require("minimal_keys")
 local minimal_prefs = require("minimal_prefs")
+
+-- Lazy require to avoid circular dependency (keys -> lsp -> ui_state -> keys)
+local function get_keys() return require("minimal_keys") end
 
 -- Focus Mode: hide sidebar, tab bar, status bar
 M.apply_focus_mode = function(enabled)
@@ -16,7 +18,7 @@ M.apply_focus_mode = function(enabled)
     }
     vim.o.showtabline = 0
     vim.o.laststatus = 0
-    if minimal_keys.toggle_tree then pcall(minimal_keys.toggle_tree) end -- close sidebar
+    if get_keys().toggle_tree then pcall(get_keys().toggle_tree) end -- close sidebar
   else
     if M._focus_saved then
       vim.o.showtabline = M._focus_saved.showTopTabBar
