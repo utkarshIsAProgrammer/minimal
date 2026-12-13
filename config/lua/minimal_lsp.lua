@@ -6,7 +6,6 @@ if _G._minimal_lsp_loaded then return M end
 _G._minimal_lsp_loaded = true
 local _minimal_lsp_loaded = true
 
-local chrome = require("minimal_chrome")
 local prefs = require("minimal_prefs")
 local ui_state = require("minimal_ui_state")
 local diagnostics = require("minimal_diagnostics")
@@ -18,6 +17,9 @@ local packadd_safe = core_utils.packadd_safe
 local safe_autocmd = core_utils.safe_autocmd
 local ensure_code_spell = ui_state.ensure_code_spell
 local prose_spell_fts = core_utils._prose_spell_fts or { markdown = true, text = true, gitcommit = true, rst = true, tex = true, plaintex = true, org = true, asciidoc = true }
+
+-- Lazy require to avoid circular dependency (chrome -> lsp -> chrome)
+local function get_chrome() return require("minimal_chrome") end
 
 -- 4. Syntax Highlighting & Full Dev Stack Language Support (syntax deferred after first paint)
 vim.cmd("filetype plugin indent on")
@@ -425,7 +427,7 @@ local _lsp_avail_cache = {}
 local function is_lsp_available(bin, allow_local_node)
   local cwd_key = ""
   if allow_local_node then
-    cwd_key = (chrome.safe_getcwd and chrome.safe_getcwd()) or vim.fn.getcwd()
+    cwd_key = (get_chrome().safe_getcwd and get_chrome().safe_getcwd()) or vim.fn.getcwd()
   end
   local ck = (allow_local_node and "L" or "P") .. "|" .. cwd_key .. "|" .. bin
   local hit = _lsp_avail_cache[ck]
@@ -2537,7 +2539,7 @@ M.rename_symbol = function()
     title_pos = "center",
     zindex = 55,
   })
-  if chrome.style_minimal_float_win then chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   vim.cmd("startinsert!")
 
