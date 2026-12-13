@@ -20,6 +20,7 @@ local find_editor_win = core_utils.find_editor_win
 -- Lazy require to avoid circular dependency (chrome -> themes -> chrome)
 local function get_chrome() return require("minimal_chrome") end
 
+local ThemeEngine = {}
 ThemeEngine.themes = {
   { id = "cyberaurora", name = "Aurora", desc = "High-contrast Electric Aurora on Deep Midnight", is_light = false, accent = "#00d9ff",
     palette = { "#07070f", "#e2ebf5", "#00e5ff", "#bf7af0", "#ff5ea0", "#ffd166", "#38ef7d", "#ff9f43" } },
@@ -1225,6 +1226,6 @@ M.open_font_picker = function()
   require("minimal_panels").open_font_family_picker()
 end
 
-M.ThemeEngine = M.ThemeEngine
-M.FontEngine = M.FontEngine
+M.ThemeEngine = ThemeEngine
+M.FontEngine = FontEngine
 return M
