@@ -132,7 +132,7 @@ local function save_session()
 end
 M.save_session = save_session
 
-_G.sync_tree_hidden_filter = function()
+M.sync_tree_hidden_filter = function()
   if not package.loaded["nvim-tree"] then return end
   local ok_f, nf = pcall(require, "nvim-tree.filters")
   local ok_a, t_api = pcall(require, "nvim-tree.api")
