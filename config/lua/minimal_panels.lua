@@ -7,7 +7,6 @@
 local M = {}
 
 local core_utils = require("minimal_core_utils")
-local minimal_chrome = require("minimal_chrome")
 local minimal_themes = require("minimal_themes")
 local minimal_ui_state = require("minimal_ui_state")
 local minimal_pickers = require("minimal_pickers")
@@ -17,6 +16,9 @@ local minimal_prefs = require("minimal_prefs")
 local find_editor_win = core_utils.find_editor_win
 local safe_getcwd = core_utils.safe_getcwd
 local safe_autocmd = core_utils.safe_autocmd
+
+-- Lazy requires to avoid circular dependency (chrome -> panels -> chrome)
+local function get_chrome() return require("minimal_chrome") end
 
 -- Incremental buffer-line patching: renders only rewrite the changed slice
 -- instead of the whole buffer (44 full rewrites across pickers/panels).
