@@ -1175,7 +1175,8 @@ M.toggle_terminal = function()
       if vim.api.nvim_win_is_valid(closed_win) then
         pcall(vim.api.nvim_win_hide, closed_win)
       end
-      vim.cmd("startinsert")
+      local buf = vim.api.nvim_win_get_buf(ed)
+      if vim.bo[buf].modifiable and not vim.bo[buf].readonly then vim.cmd("startinsert") end
       vim.schedule(function() if get_chrome().enforce_buffer_mode then get_chrome().enforce_buffer_mode() end end)
     else
       vim.api.nvim_set_current_win(term_win)
