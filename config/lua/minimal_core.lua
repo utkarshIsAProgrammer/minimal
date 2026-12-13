@@ -313,7 +313,7 @@ local minimal_paths = function()
   return { is_bundle = is_bundle, repo_dir = repo_dir, cfg_dir = cfg_dir, site_dir = site_dir, assets_dir = assets_dir, luac_dir = luac_dir }
 end
 
-_G.run_minimal_update = function()
+M.run_minimal_update = function()
   if _G._minimal_updating then
     vim.notify("Minimal update already in progress...", vim.log.levels.INFO)
     return

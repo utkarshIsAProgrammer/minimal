@@ -5,11 +5,30 @@
 --   2. Live In-File Find & Replace Bar [Ctrl+F / Ctrl+H]
 --   3. LSP Navigation: Go to Definition [F12], References [Shift+F12], Symbols [Ctrl+Shift+O], Back [Alt+-]
 --   4. Block/Column Selection [Alt+Shift+Arrows], Case Conversion [Alt+U / Alt+L], Sort & Trim
---   5. Split Panes [Ctrl+\], Git Hunk & Diff Actions, and Live Settings Toggles
+--   5. Split Panes [Ctrl+], Git Hunk & Diff Actions, and Live Settings Toggles
 -- =============================================================================
 
 local M = {}
+
+local core_utils = require("minimal_core_utils")
 local minimal_chrome = require("minimal_chrome")
+local minimal_prefs = require("minimal_prefs")
+local minimal_homescreen = require("minimal_homescreen")
+local minimal_ui_state = require("minimal_ui_state")
+local minimal_pickers = require("minimal_pickers")
+local minimal_diagnostics = require("minimal_diagnostics")
+local minimal_keys = require("minimal_keys")
+local minimal_lsp = require("minimal_lsp")
+local minimal_core = require("minimal_core")
+local minimal_panels = require("minimal_panels")
+local minimal_terminal = require("minimal_terminal")
+local minimal_session = require("minimal_session")
+local minimal_markdown = require("minimal_markdown")
+
+local find_editor_win = core_utils.find_editor_win
+local safe_getcwd = core_utils.safe_getcwd
+local get_listed_editor_bufs = core_utils.get_listed_editor_bufs
+local safe_autocmd = core_utils.safe_autocmd
 
 local function is_editable_buf(buf)
   if not buf or not vim.api.nvim_buf_is_valid(buf) then return false end
@@ -25,7 +44,7 @@ local function is_editable_buf(buf)
 end
 
 local function restore_editor_focus(ed)
-  local win = (ed and vim.api.nvim_win_is_valid(ed)) and ed or (_G.find_editor_win and _G.find_editor_win())
+  local win = (ed and vim.api.nvim_win_is_valid(ed)) and ed or (find_editor_win and find_editor_win())
   if win and vim.api.nvim_win_is_valid(win) then
     pcall(vim.api.nvim_set_current_win, win)
     local b = vim.api.nvim_win_get_buf(win)
@@ -53,12 +72,12 @@ local function preferred_editor_win()
       end
     end
   end
-  return _G.find_editor_win and _G.find_editor_win() or nil
+  return find_editor_win and find_editor_win() or nil
 end
 
 local function open_file_in_editor(path, lnum, col0, target_win)
   if not path or path == "" then return end
-  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local p = minimal_prefs.prefs or minimal_prefs.defaults or {}
   local ed = nil
   if target_win and vim.api.nvim_win_is_valid(target_win) and vim.api.nvim_win_get_config(target_win).relative == "" then
     ed = target_win
@@ -95,10 +114,10 @@ local function open_file_in_editor(path, lnum, col0, target_win)
     return
   end
 
-  if _G.Homescreen and _G.Homescreen.buf and vim.api.nvim_buf_is_valid(_G.Homescreen.buf) then
-    if _G.Homescreen.buf ~= vim.api.nvim_get_current_buf() then
-      pcall(vim.api.nvim_buf_delete, _G.Homescreen.buf, { force = true })
-      _G.Homescreen.buf = nil
+  if minimal_homescreen.Homescreen and minimal_homescreen.Homescreen.buf and vim.api.nvim_buf_is_valid(minimal_homescreen.Homescreen.buf) then
+    if minimal_homescreen.Homescreen.buf ~= vim.api.nvim_get_current_buf() then
+      pcall(vim.api.nvim_buf_delete, minimal_homescreen.Homescreen.buf, { force = true })
+      minimal_homescreen.Homescreen.buf = nil
     end
   end
 
@@ -115,18 +134,18 @@ local function open_file_in_editor(path, lnum, col0, target_win)
 end
 
 -- =============================================================================
--- 1. Live Settings Toggles (persisted via _G.minimal_prefs)
+-- 1. Live Settings Toggles (persisted via minimal_prefs.prefs)
 -- =============================================================================
 function M.toggle_pref(key, label, on_apply)
-  _G.minimal_prefs = _G.minimal_prefs or {}
-  _G.minimal_prefs[key] = not _G.minimal_prefs[key]
+  minimal_prefs.prefs = minimal_prefs.prefs or {}
+  minimal_prefs.prefs[key] = not minimal_prefs.prefs[key]
   if key == "relativenumber" then
-    _G.minimal_prefs.lineNumbers = _G.minimal_prefs[key] and "relative" or "on"
+    minimal_prefs.prefs.lineNumbers = minimal_prefs.prefs[key] and "relative" or "on"
   end
-  if _G.save_minimal_prefs then _G.save_minimal_prefs() end
-  if on_apply then pcall(on_apply, _G.minimal_prefs[key]) end
-  if _G.apply_minimal_prefs then pcall(_G.apply_minimal_prefs) end
-  vim.notify(string.format("%s: %s", label, _G.minimal_prefs[key] and "ON" or "OFF"), vim.log.levels.INFO)
+  if minimal_prefs.save then minimal_prefs.save() end
+  if on_apply then pcall(on_apply, minimal_prefs.prefs[key]) end
+  if minimal_core.apply_minimal_prefs then pcall(minimal_core.apply_minimal_prefs) end
+  vim.notify(string.format("%s: %s", label, minimal_prefs.prefs[key] and "ON" or "OFF"), vim.log.levels.INFO)
 end
 
 function M.toggle_spell_check()
@@ -157,10 +176,10 @@ end
 
 function M.toggle_breadcrumbs()
   M.toggle_pref("breadcrumbs", "Breadcrumbs Bar", function()
-    if _G.update_window_winbar then
+    if minimal_chrome.update_window_winbar then
       for _, w in ipairs(vim.api.nvim_list_wins()) do
         if vim.api.nvim_win_is_valid(w) then
-          _G.update_window_winbar(w)
+          minimal_chrome.update_window_winbar(w)
         end
       end
     end
@@ -178,8 +197,8 @@ end
 
 function M.toggle_inline_diagnostics()
   M.toggle_pref("inline_diagnostics", "Inline Diagnostics", function()
-    if _G.apply_minimal_diagnostic_config then
-      _G.apply_minimal_diagnostic_config()
+    if minimal_diagnostics.apply_minimal_diagnostic_config then
+      minimal_diagnostics.apply_minimal_diagnostic_config()
     end
   end)
 end
@@ -191,8 +210,8 @@ function M.cycle_inline_diagnostic_style()
     { value = "inline", label = "Inline (End of Line)" },
     { value = "inline_current", label = "Inline (Current Line)" },
   }
-  _G.minimal_prefs = _G.minimal_prefs or {}
-  local cur = _G.minimal_prefs.inlineDiagnosticStyle or "virtual_lines"
+  minimal_prefs.prefs = minimal_prefs.prefs or {}
+  local cur = minimal_prefs.prefs.inlineDiagnosticStyle or "virtual_lines"
   local next_idx = 1
   for i, item in ipairs(order) do
     if item.value == cur then
@@ -201,11 +220,11 @@ function M.cycle_inline_diagnostic_style()
     end
   end
   local chosen = order[next_idx]
-  _G.minimal_prefs.inlineDiagnosticStyle = chosen.value
-  _G.minimal_prefs.inline_diagnostics = true
-  if _G.save_minimal_prefs then _G.save_minimal_prefs() end
-  if _G.apply_minimal_diagnostic_config then
-    _G.apply_minimal_diagnostic_config()
+  minimal_prefs.prefs.inlineDiagnosticStyle = chosen.value
+  minimal_prefs.prefs.inline_diagnostics = true
+  if minimal_prefs.save then minimal_prefs.save() end
+  if minimal_diagnostics.apply_minimal_diagnostic_config then
+    minimal_diagnostics.apply_minimal_diagnostic_config()
   end
   vim.notify("Inline Diagnostic Style: " .. chosen.label, vim.log.levels.INFO)
 end
@@ -318,7 +337,7 @@ function M.show_location_picker(title, items)
     return
   end
 
-  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
+  local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
   local entries = {}
   for _, it in ipairs(items) do
     local path = it.filename or (it.bufnr and vim.api.nvim_buf_get_name(it.bufnr)) or ""
@@ -337,7 +356,7 @@ function M.show_location_picker(title, items)
     })
   end
 
-  local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+  local ed = find_editor_win and find_editor_win() or vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_create_buf(false, true)
   vim.b[buf].is_picker = true
   vim.bo[buf].buftype = "nofile"
@@ -365,17 +384,17 @@ function M.show_location_picker(title, items)
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_fn()
-    _G.clear_active_menu(close_fn)
-    if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
+    minimal_ui_state.clear_active_menu(close_fn)
+    if minimal_ui_state.restore_picker_cursor then pcall(minimal_ui_state.restore_picker_cursor) end
     if win and vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
     end
     restore_editor_focus(ed)
   end
-  _G.register_active_menu(close_fn, win)
+  minimal_ui_state.register_active_menu(close_fn, win)
 
   local idx = 1
   local max_h = height
@@ -423,7 +442,7 @@ function M.show_location_picker(title, items)
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", accept, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "q", close_fn, { buffer = buf, nowait = true })
-  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 end
 
 function M.find_references()
@@ -449,7 +468,7 @@ function M.find_references()
 end
 
 function M.jump_back()
-  local ed = _G.find_editor_win and _G.find_editor_win() or nil
+  local ed = find_editor_win and find_editor_win() or nil
   if ed and vim.api.nvim_win_is_valid(ed) then
     vim.api.nvim_set_current_win(ed)
   end
@@ -699,7 +718,7 @@ end
 local find_hl_ns = vim.api.nvim_create_namespace("MinimalLiveFind")
 
 function M.open_find_replace(show_replace)
-  local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+  local ed = find_editor_win and find_editor_win() or vim.api.nvim_get_current_win()
   if not ed or not vim.api.nvim_win_is_valid(ed) then return end
   local target_buf = vim.api.nvim_win_get_buf(ed)
   if vim.bo[target_buf].filetype == "NvimTree" or vim.bo[target_buf].buftype == "terminal" or vim.bo[target_buf].filetype == "minimal_home" or vim.b[target_buf].is_picker then
@@ -757,7 +776,7 @@ function M.open_find_replace(show_replace)
   vim.wo[fwin].cursorline = false
   vim.wo[fwin].wrap = false
   vim.wo[fwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(fwin, { animate = false }) else pcall(function() vim.wo[fwin].winblend = 6 end) end
+  if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(fwin, { animate = false }) else pcall(function() vim.wo[fwin].winblend = 6 end) end
 
   local sb_find, sb_repl
 
@@ -769,13 +788,13 @@ function M.open_find_replace(show_replace)
 
   local function close_find()
     clear_highlights()
-    _G.clear_active_menu(close_find)
+    minimal_ui_state.clear_active_menu(close_find)
     if fwin and vim.api.nvim_win_is_valid(fwin) then
       pcall(vim.api.nvim_win_close, fwin, true)
     end
     restore_editor_focus(ed)
   end
-  _G.register_active_menu(close_find, fwin)
+  minimal_ui_state.register_active_menu(close_find, fwin)
 
   local _fr_lower_cache = { tick = -1, lines = nil, lowered = nil }
   local function compute_matches(jump_nearest)
@@ -923,11 +942,11 @@ function M.open_find_replace(show_replace)
     end
   end
 
-  sb_find = _G.make_searchbar(init_query, function(_, cursor_only)
+  sb_find = minimal_pickers.make_searchbar(init_query, function(_, cursor_only)
     if not cursor_only then compute_matches(true) end
     render()
   end)
-  sb_repl = _G.make_searchbar("", function()
+  sb_repl = minimal_pickers.make_searchbar("", function()
     render()
   end)
 
@@ -944,7 +963,7 @@ function M.open_find_replace(show_replace)
       end
     end
   end
-  _G.bind_searchbar_keys(fbuf, sb_proxy)
+  minimal_pickers.bind_searchbar_keys(fbuf, sb_proxy)
 
   local function step_match(delta)
     if #matches == 0 then return end
@@ -1017,7 +1036,7 @@ function M.open_find_replace(show_replace)
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-M-CR>", replace_all, { buffer = fbuf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_find, { buffer = fbuf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_find, { buffer = fbuf, nowait = true })
-  _G.safe_autocmd("WinLeave", { buffer = fbuf, once = true, callback = close_find })
+  safe_autocmd("WinLeave", { buffer = fbuf, once = true, callback = close_find })
 
   compute_matches(true)
   render()
@@ -1038,8 +1057,8 @@ local function scan_workspace_files(cwd)
 
   local cwd_norm = vim.fs.normalize(cwd):gsub("/+$", "")
   -- Prioritize currently open & MRU files
-  if _G.get_listed_editor_bufs then
-    for _, b in ipairs(_G.get_listed_editor_bufs()) do
+  if get_listed_editor_bufs then
+    for _, b in ipairs(get_listed_editor_bufs()) do
       local p = vim.api.nvim_buf_get_name(b)
       if p ~= "" and not seen[p] and vim.fn.filereadable(p) == 1 then
         seen[p] = true
@@ -1109,8 +1128,8 @@ local function scan_workspace_files_async(cwd, cb)
   local files = {}
   local seen = {}
   local cwd_norm = vim.fs.normalize(cwd):gsub("/+$", "")
-  if _G.get_listed_editor_bufs then
-    for _, b in ipairs(_G.get_listed_editor_bufs()) do
+  if get_listed_editor_bufs then
+    for _, b in ipairs(get_listed_editor_bufs()) do
       local path = vim.api.nvim_buf_get_name(b)
       if path ~= "" and not seen[path] and vim.fn.filereadable(path) == 1 then
         seen[path] = true
@@ -1153,73 +1172,73 @@ local function scan_workspace_files_async(cwd, cb)
 end
 
 local function build_command_list()
-  local p = _G.minimal_prefs or {}
+  local p = minimal_prefs.prefs or {}
   local flag = function(v) return v and "[ON]" or "[OFF]" end
   return {
-    { name = "File: New File", hint = "Ctrl+N", run = function() if _G.homescreen_new_file then _G.homescreen_new_file() end end },
-    { name = "File: Open File or Exact Path...", hint = "Ctrl+O", run = function() if _G.open_file_finder then _G.open_file_finder("", { title = " Open File or Exact Path " }) end end },
-    { name = "File: Save File (Auto-Import & Format)", hint = "Ctrl+S", run = function() if _G.save_file then _G.save_file() end end },
-    { name = "File: Save As...", hint = "", run = function() if _G.save_file_as then _G.save_file_as() end end },
+    { name = "File: New File", hint = "Ctrl+N", run = function() if minimal_homescreen.homescreen_new_file then minimal_homescreen.homescreen_new_file() end end },
+    { name = "File: Open File or Exact Path...", hint = "Ctrl+O", run = function() if minimal_keys.open_file_finder then minimal_keys.open_file_finder("", { title = " Open File or Exact Path " }) end end },
+    { name = "File: Save File (Auto-Import & Format)", hint = "Ctrl+S", run = function() if minimal_keys.save_file then minimal_keys.save_file() end end },
+    { name = "File: Save As...", hint = "", run = function() if minimal_keys.save_file_as then minimal_keys.save_file_as() end end },
     { name = "File: Close Tab", hint = "Ctrl+W", run = function() if minimal_chrome.close_buffer then minimal_chrome.close_buffer() end end },
-    { name = "File: Open Workspace Folder", hint = "Ctrl+K Ctrl+O", run = function() if _G.open_folder_picker then _G.open_folder_picker() end end },
-    { name = "File: Recent Files", hint = "Ctrl+E", run = function() if _G.open_recent_files_picker then _G.open_recent_files_picker() end end },
+    { name = "File: Open Workspace Folder", hint = "Ctrl+K Ctrl+O", run = function() if minimal_pickers.open_folder_picker then minimal_pickers.open_folder_picker() end end },
+    { name = "File: Recent Files", hint = "Ctrl+E", run = function() if minimal_session.open_recent_files_picker then minimal_session.open_recent_files_picker() end end },
     { name = "Search: Find in File", hint = "Ctrl+F", run = function() M.open_find_replace(false) end },
     { name = "Search: Find and Replace in File", hint = "Ctrl+H", run = function() M.open_find_replace(true) end },
-    { name = "Search: Search in Project", hint = "Ctrl+Shift+F", run = function() if _G.open_project_search then _G.open_project_search() end end },
-    { name = "Navigation: Go to Line", hint = "Ctrl+G", run = function() if _G.goto_line then _G.goto_line() end end },
+    { name = "Search: Search in Project", hint = "Ctrl+Shift+F", run = function() if minimal_panels.open_project_search then minimal_panels.open_project_search() end end },
+    { name = "Navigation: Go to Line", hint = "Ctrl+G", run = function() if minimal_pickers.goto_line then minimal_pickers.goto_line() end end },
     { name = "Navigation: Go to Symbol in File", hint = "Ctrl+Shift+O", run = function() M.open_palette("@") end },
     { name = "Navigation: Go to Definition", hint = "F12", run = function() M.goto_definition() end },
-    { name = "Editor: Keybindings Editor", hint = "", run = function() if _G.open_keybindings_editor then _G.open_keybindings_editor() end end },
-    { name = "Editor: Run Nearest Test", hint = "Leader+tn", run = function() if _G.run_nearest_test then _G.run_nearest_test() end end },
-    { name = "Editor: Run Nearest Test (inline)", hint = "Leader+tN", run = function() if _G.run_nearest_test_inline then _G.run_nearest_test_inline() end end },
-    { name = "Editor: Keybindings Editor", hint = "Leader+kk", run = function() if _G.open_keybindings_editor then _G.open_keybindings_editor() end end },
-    { name = "Snippet: New", hint = "Leader+sn", run = function() if _G.snippet_new then _G.snippet_new() end end },
-    { name = "Snippet: Picker", hint = "Leader+sp", run = function() if _G.snippet_picker then _G.snippet_picker() end end },
-    { name = "Snippet: Edit", hint = "Leader+se", run = function() if _G.snippet_edit then _G.snippet_edit() end end },
-    { name = "Onboarding: Tooling Detection", hint = "Leader+on", run = function() if _G.minimal_onboard then _G.minimal_onboard() end end },
-    { name = "Minimal: Update Config & Plugins", hint = ":MinimalUpdate", run = function() if _G.run_minimal_update then _G.run_minimal_update() end end },
+    { name = "Editor: Keybindings Editor", hint = "", run = function() if minimal_keys.open_keybindings_editor then minimal_keys.open_keybindings_editor() end end },
+    { name = "Editor: Run Nearest Test", hint = "Leader+tn", run = function() if minimal_keys.run_nearest_test then minimal_keys.run_nearest_test() end end },
+    { name = "Editor: Run Nearest Test (inline)", hint = "Leader+tN", run = function() if minimal_keys.run_nearest_test_inline then minimal_keys.run_nearest_test_inline() end end },
+    { name = "Editor: Keybindings Editor", hint = "Leader+kk", run = function() if minimal_keys.open_keybindings_editor then minimal_keys.open_keybindings_editor() end end },
+    { name = "Snippet: New", hint = "Leader+sn", run = function() if minimal_keys.snippet_new then minimal_keys.snippet_new() end end },
+    { name = "Snippet: Picker", hint = "Leader+sp", run = function() if minimal_keys.snippet_picker then minimal_keys.snippet_picker() end end },
+    { name = "Snippet: Edit", hint = "Leader+se", run = function() if minimal_keys.snippet_edit then minimal_keys.snippet_edit() end end },
+    { name = "Onboarding: Tooling Detection", hint = "Leader+on", run = function() if minimal_keys.minimal_onboard then minimal_keys.minimal_onboard() end end },
+    { name = "Minimal: Update Config & Plugins", hint = ":MinimalUpdate", run = function() if minimal_core.run_minimal_update then minimal_core.run_minimal_update() end end },
     { name = "Minimal: Check Health", hint = ":MinimalCheck", run = function() if _G.run_minimal_check then _G.run_minimal_check() end end },
-    { name = "Workspace: Add Folder", hint = "Leader+wa", run = function() if _G.workspace_add then _G.workspace_add() end end },
-    { name = "Workspace: Switch Root", hint = "Leader+ws", run = function() if _G.workspace_switch then _G.workspace_switch() end end },
-    { name = "Workspace: List Folders", hint = "Leader+wl", run = function() if _G.workspace_list then _G.workspace_list() end end },
-    { name = "Keybindings: Export", hint = "Leader+ek", run = function() if _G.export_keybindings then _G.export_keybindings() end end },
-    { name = "Keybindings: Import", hint = "Leader+ik", run = function() if _G.import_keybindings then _G.import_keybindings() end end },
-    { name = "Alt Shortcuts (sacrificed keys + fallbacks)", hint = ":AltShortcuts", run = function() if _G.list_alt_shortcuts then _G.list_alt_shortcuts() end end },
-    { name = "Settings: Open Settings JSON", hint = ":OpenSettingsJson", run = function() if _G.open_settings_json then _G.open_settings_json() end end },
+    { name = "Workspace: Add Folder", hint = "Leader+wa", run = function() if minimal_keys.workspace_add then minimal_keys.workspace_add() end end },
+    { name = "Workspace: Switch Root", hint = "Leader+ws", run = function() if minimal_keys.workspace_switch then minimal_keys.workspace_switch() end end },
+    { name = "Workspace: List Folders", hint = "Leader+wl", run = function() if minimal_keys.workspace_list then minimal_keys.workspace_list() end end },
+    { name = "Keybindings: Export", hint = "Leader+ek", run = function() if minimal_keys.export_keybindings then minimal_keys.export_keybindings() end end },
+    { name = "Keybindings: Import", hint = "Leader+ik", run = function() if minimal_keys.import_keybindings then minimal_keys.import_keybindings() end end },
+    { name = "Alt Shortcuts (sacrificed keys + fallbacks)", hint = ":AltShortcuts", run = function() if minimal_keys.list_alt_shortcuts then minimal_keys.list_alt_shortcuts() end end },
+    { name = "Settings: Open Settings JSON", hint = ":OpenSettingsJson", run = function() if minimal_prefs.open_settings_json then minimal_prefs.open_settings_json() end end },
     { name = "Debug: Status", hint = "", run = function() vim.cmd("DapStatus") end },
     { name = "Debug: Toggle UI", hint = "Leader+du", run = function() if _G.dapui then _G.dapui.toggle() end end },
-    { name = "Git: Preview Hunk", hint = "gp", run = function() if _G.git_preview_hunk then _G.git_preview_hunk() end end },
-    { name = "Git: Stage Hunk", hint = "gs", run = function() if _G.git_stage_hunk then _G.git_stage_hunk() end end },
-    { name = "Git: Reset Hunk", hint = "gr", run = function() if _G.git_reset_hunk then _G.git_reset_hunk() end end },
-    { name = "Git: Diff This", hint = "", run = function() if _G.git_diff_this then _G.git_diff_this() end end },
-    { name = "Git: Blame Line", hint = "", run = function() if _G.git_blame_line then _G.git_blame_line() end end },
-    { name = "Git: Next Hunk", hint = "]h", run = function() if _G.git_next_hunk then _G.git_next_hunk() end end },
-    { name = "Git: Prev Hunk", hint = "[h", run = function() if _G.git_prev_hunk then _G.git_prev_hunk() end end },
-    { name = "Editor: Toggle Vim Mode", hint = "Alt+;", run = function() if _G.toggle_vim_mode then _G.toggle_vim_mode() end end },
+    { name = "Git: Preview Hunk", hint = "gp", run = function() if minimal_keys.git_preview_hunk then minimal_keys.git_preview_hunk() end end },
+    { name = "Git: Stage Hunk", hint = "gs", run = function() if minimal_keys.git_stage_hunk then minimal_keys.git_stage_hunk() end end },
+    { name = "Git: Reset Hunk", hint = "gr", run = function() if minimal_keys.git_reset_hunk then minimal_keys.git_reset_hunk() end end },
+    { name = "Git: Diff This", hint = "", run = function() if minimal_keys.git_diff_this then minimal_keys.git_diff_this() end end },
+    { name = "Git: Blame Line", hint = "", run = function() if minimal_keys.git_blame_line then minimal_keys.git_blame_line() end end },
+    { name = "Git: Next Hunk", hint = "]h", run = function() if minimal_keys.git_next_hunk then minimal_keys.git_next_hunk() end end },
+    { name = "Git: Prev Hunk", hint = "[h", run = function() if minimal_keys.git_prev_hunk then minimal_keys.git_prev_hunk() end end },
+    { name = "Editor: Toggle Vim Mode", hint = "Alt+;", run = function() if minimal_ui_state.toggle_vim_mode then minimal_ui_state.toggle_vim_mode() end end },
     { name = "Navigation: Find All References", hint = "Shift+F12", run = function() M.find_references() end },
     { name = "Navigation: Jump Back", hint = "Alt+-", run = function() M.jump_back() end },
-    { name = "Code: Format Document", hint = "Shift+Alt+F", run = function() if _G.format_buffer then _G.format_buffer() end end },
-    { name = "Code: Quick Fix & Auto-Import", hint = "Ctrl+.", run = function() if _G.open_quick_fix_spell then _G.open_quick_fix_spell() end end },
-    { name = "Code: LSP Code Actions", hint = "Alt+Enter", run = function() if _G.show_code_actions then _G.show_code_actions() end end },
-    { name = "Code: Rename Symbol", hint = "F2", run = function() if _G.rename_symbol then _G.rename_symbol() end end },
-    { name = "Code: Hover Documentation", hint = "Alt+H", run = function() if _G.show_hover_doc then _G.show_hover_doc() end end },
+    { name = "Code: Format Document", hint = "Shift+Alt+F", run = function() if minimal_lsp.format_buffer then minimal_lsp.format_buffer() end end },
+    { name = "Code: Quick Fix & Auto-Import", hint = "Ctrl+.", run = function() if minimal_pickers.open_quick_fix_spell then minimal_pickers.open_quick_fix_spell() end end },
+    { name = "Code: LSP Code Actions", hint = "Alt+Enter", run = function() if minimal_lsp.show_code_actions then minimal_lsp.show_code_actions() end end },
+    { name = "Code: Rename Symbol", hint = "F2", run = function() if minimal_lsp.rename_symbol then minimal_lsp.rename_symbol() end end },
+    { name = "Code: Hover Documentation", hint = "Alt+H", run = function() if minimal_lsp.show_hover_doc then minimal_lsp.show_hover_doc() end end },
     { name = "Edit: Transform to Uppercase", hint = "F7", run = function() M.convert_case(true) end },
     { name = "Edit: Transform to Lowercase", hint = "F8", run = function() M.convert_case(false) end },
     { name = "Edit: Sort Lines", hint = "", run = function() M.sort_lines() end },
     { name = "Edit: Trim Trailing Whitespace", hint = "", run = function() M.trim_trailing_whitespace() end },
-    { name = "Edit: Select All Occurrences", hint = "Ctrl+Shift+L", run = function() if _G.multicursor_select_all then _G.multicursor_select_all() end end },
-    { name = "View: Problems Panel", hint = "Ctrl+Shift+M", run = function() if _G.open_problems_panel then _G.open_problems_panel() end end },
-    { name = "View: Todo Panel", hint = "Ctrl+Shift+T", run = function() if _G.open_todo_panel then _G.open_todo_panel() end end },
-    { name = "Git: Open Git Changes Panel", hint = "Ctrl+Shift+G", run = function() if _G.open_git_panel then _G.open_git_panel() end end },
+    { name = "Edit: Select All Occurrences", hint = "Ctrl+Shift+L", run = function() if minimal_keys.multicursor_select_all then minimal_keys.multicursor_select_all() end end },
+    { name = "View: Problems Panel", hint = "Ctrl+Shift+M", run = function() if minimal_panels.open_problems_panel then minimal_panels.open_problems_panel() end end },
+    { name = "View: Todo Panel", hint = "Ctrl+Shift+T", run = function() if minimal_panels.open_todo_panel then minimal_panels.open_todo_panel() end end },
+    { name = "Git: Open Git Changes Panel", hint = "Ctrl+Shift+G", run = function() if minimal_panels.open_git_panel then minimal_panels.open_git_panel() end end },
     { name = "Edit: Redo", hint = "Ctrl+Shift+Z", run = function() pcall(vim.cmd, "silent! redo") end },
-    { name = "View: Toggle Sidebar Explorer", hint = "Ctrl+B", run = function() if _G.toggle_tree then _G.toggle_tree() end end },
-    { name = "View: Toggle Terminal Drawer", hint = "Ctrl+`", run = function() if _G.toggle_terminal then _G.toggle_terminal() end end },
-    { name = "View: New Terminal Tab", hint = "Alt+N T", run = function() if _G.new_terminal then _G.new_terminal() end end },
+    { name = "View: Toggle Sidebar Explorer", hint = "Ctrl+B", run = function() if minimal_chrome.toggle_tree then minimal_chrome.toggle_tree() end end },
+    { name = "View: Toggle Terminal Drawer", hint = "Ctrl+`", run = function() if minimal_terminal.toggle_terminal then minimal_terminal.toggle_terminal() end end },
+    { name = "View: New Terminal Tab", hint = "Alt+N T", run = function() if minimal_terminal.new_terminal then minimal_terminal.new_terminal() end end },
     { name = "View: Toggle Zen Mode", hint = "F11", run = function() if minimal_chrome.toggle_zen_mode then minimal_chrome.toggle_zen_mode() end end },
-    { name = "View: Markdown Live Preview", hint = "Ctrl+K Ctrl+V", run = function() if _G.toggle_markdown_preview then _G.toggle_markdown_preview() end end },
-    { name = "View: Color Theme Picker", hint = "Ctrl+K Ctrl+T", run = function() if _G.open_theme_picker then _G.open_theme_picker() end end },
-    { name = "View: Font & Display Settings", hint = "Ctrl+Shift+K+T", run = function() if _G.open_font_picker then _G.open_font_picker() end end },
-    { name = "Help: Keyboard Shortcuts Reference", hint = "", run = function() if _G.open_keybindings_panel then _G.open_keybindings_panel() end end },
+    { name = "View: Markdown Live Preview", hint = "Ctrl+K Ctrl+V", run = function() if minimal_markdown.toggle_markdown_preview then minimal_markdown.toggle_markdown_preview() end end },
+    { name = "View: Color Theme Picker", hint = "Ctrl+K Ctrl+T", run = function() if minimal_themes.open_theme_picker then minimal_themes.open_theme_picker() end end },
+    { name = "View: Font & Display Settings", hint = "Ctrl+Shift+K+T", run = function() if minimal_themes.open_font_picker then minimal_themes.open_font_picker() end end },
+    { name = "Help: Keyboard Shortcuts Reference", hint = "", run = function() if minimal_pickers.open_keybindings_panel then minimal_pickers.open_keybindings_panel() end end },
     { name = "Help: Language & LSP Status", hint = "", run = function() pcall(vim.cmd, "MinimalLangStatus") end },
     { name = "Help: Developer Stack Status", hint = "", run = function() pcall(vim.cmd, "MinimalDevStack") end },
     { name = "Git: Preview Hunk Diff", hint = "", run = function() M.git_action("preview") end },
@@ -1229,8 +1248,8 @@ local function build_command_list()
     { name = "Git: Previous Change Hunk", hint = "", run = function() M.git_action("prev") end },
     { name = "Git: Toggle Line Blame", hint = "", run = function() M.git_action("blame") end },
     { name = "Git: Diff Current File vs HEAD", hint = "", run = function() M.git_action("diff") end },
-    { name = "Settings: Open Settings Menu", hint = "Ctrl+,", run = function() if _G.open_settings_menu then _G.open_settings_menu() end end },
-    { name = "Settings: Reset All Settings to Defaults", hint = "", run = function() if _G.reset_all_settings then _G.reset_all_settings() end end },
+    { name = "Settings: Open Settings Menu", hint = "Ctrl+,", run = function() if minimal_settings.open then minimal_settings.open() end end },
+    { name = "Settings: Reset All Settings to Defaults", hint = "", run = function() if minimal_settings.reset_all then minimal_settings.reset_all() end end },
     { name = "Settings: Toggle Spell Check (This File)", hint = "", run = function() M.toggle_spell_check() end },
     { name = "Settings: Toggle Spell Check in Code Comments " .. flag(p.spell_in_code), hint = "", run = function() M.toggle_pref("spell_in_code", "Spell Check in Code Comments") end },
     { name = "Settings: Toggle Relative Line Numbers " .. flag(p.relativenumber), hint = "", run = function() M.toggle_relative_numbers() end },
@@ -1245,9 +1264,9 @@ local function build_command_list()
       inline_current = "Inline (Current Line)",
     })[p.inlineDiagnosticStyle or "virtual_lines"] or "Arrows & Multiline") .. ")", hint = "", run = function() M.cycle_inline_diagnostic_style() end },
     { name = "Settings: Toggle Word Wrap " .. flag(p.wrap ~= false), hint = "", run = function() M.toggle_word_wrap() end },
-    { name = "Settings: Toggle Auto-Save " .. flag(_G.minimal_autosave_enabled ~= false), hint = "", run = function() pcall(vim.cmd, "AutoSaveToggle") end },
-    { name = "App: Minimal Homescreen", hint = "Ctrl+Alt+H", run = function() if _G.open_homescreen then _G.open_homescreen() end end },
-    { name = "App: Quit Minimal", hint = "Ctrl+Q", run = function() if _G.quit_minimal then _G.quit_minimal() end end },
+    { name = "Settings: Toggle Auto-Save " .. flag(minimal_prefs.prefs.autoSave ~= "off"), hint = "", run = function() pcall(vim.cmd, "AutoSaveToggle") end },
+    { name = "App: Minimal Homescreen", hint = "Ctrl+Alt+H", run = function() if minimal_homescreen.open_homescreen then minimal_homescreen.open_homescreen() end end },
+    { name = "App: Quit Minimal", hint = "Ctrl+Q", run = function() if minimal_keys.quit_minimal then minimal_keys.quit_minimal() end end },
   }
 end
 
@@ -1266,7 +1285,7 @@ local function resolve_exact_path_matches(raw, ok_icons, devicons)
     or q:find("\\", 1, true) ~= nil
   if not is_path_like then return results end
 
-  local resolved = _G.resolve_input_path and _G.resolve_input_path(q) or vim.fn.fnamemodify(q, ":p")
+  local resolved = core_utils.resolve_input_path and core_utils.resolve_input_path(q) or vim.fn.fnamemodify(q, ":p")
   if not resolved or resolved == "" then return results end
 
   local function icon_for_name(fname)
@@ -1362,7 +1381,7 @@ end
 function M.open_palette(initial_text, opts)
   local ed = preferred_editor_win() or vim.api.nvim_get_current_win()
   local ed_buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed) or vim.api.nvim_get_current_buf()
-  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
+  local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
   local prefix = initial_text or ""
   local custom_title = opts and opts.title or nil
 
@@ -1397,16 +1416,16 @@ function M.open_palette(initial_text, opts)
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_palette()
-    _G.clear_active_menu(close_palette)
+    minimal_ui_state.clear_active_menu(close_palette)
     if win and vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
     end
     restore_editor_focus(ed)
   end
-  _G.register_active_menu(close_palette, win)
+  minimal_ui_state.register_active_menu(close_palette, win)
 
   local items = {}
   local selected_idx = 1
@@ -1587,11 +1606,11 @@ function M.open_palette(initial_text, opts)
     end
   end
 
-  sb = _G.make_searchbar(prefix, function(_, cursor_only)
+  sb = minimal_pickers.make_searchbar(prefix, function(_, cursor_only)
     if not cursor_only then filter_items() end
     render()
   end)
-  _G.bind_searchbar_keys(buf, sb)
+  minimal_pickers.bind_searchbar_keys(buf, sb)
 
   local function accept()
     local target = items[selected_idx]
@@ -1608,8 +1627,8 @@ function M.open_palette(initial_text, opts)
       open_file_in_editor(target.path, nil, nil, ed)
     elseif target.mode == "dir" and target.path then
       close_palette()
-      if _G.open_workspace_folder then
-        vim.schedule(function() _G.open_workspace_folder(target.path) end)
+      if minimal_pickers.open_workspace_folder then
+        vim.schedule(function() minimal_pickers.open_workspace_folder(target.path) end)
       end
     elseif target.mode == "cmd" and target.run then
       close_palette()
@@ -1664,7 +1683,7 @@ function M.open_palette(initial_text, opts)
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", accept, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_palette, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_palette, { buffer = buf, nowait = true })
-  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_palette })
+  safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_palette })
 end
 
 -- =============================================================================
@@ -1673,9 +1692,9 @@ end
 function M.prompt_save_as(bufnr)
   bufnr = (bufnr and bufnr ~= 0) and bufnr or vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
-  local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+  local ed = find_editor_win and find_editor_win() or vim.api.nvim_get_current_win()
   local cur_name = vim.api.nvim_buf_get_name(bufnr)
-  local default_path = (cur_name ~= "" and cur_name) or (((_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()) .. "/")
+  local default_path = (cur_name ~= "" and cur_name) or (((safe_getcwd and safe_getcwd()) or vim.fn.getcwd()) .. "/")
 
   local buf = vim.api.nvim_create_buf(false, true)
   vim.b[buf].is_picker = true
@@ -1702,14 +1721,14 @@ function M.prompt_save_as(bufnr)
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
 
   local function close_fn()
-    _G.clear_active_menu(close_fn)
-    if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
+    minimal_ui_state.clear_active_menu(close_fn)
+    if minimal_ui_state.restore_picker_cursor then pcall(minimal_ui_state.restore_picker_cursor) end
     if win and vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
     end
     restore_editor_focus(ed)
   end
-  _G.register_active_menu(close_fn, win)
+  minimal_ui_state.register_active_menu(close_fn, win)
 
   local sb
   local function render()
@@ -1720,8 +1739,8 @@ function M.prompt_save_as(bufnr)
     vim.bo[buf].modifiable = false
   end
 
-  sb = _G.make_searchbar(default_path, render)
-  _G.bind_searchbar_keys(buf, sb)
+  sb = minimal_pickers.make_searchbar(default_path, render)
+  minimal_pickers.bind_searchbar_keys(buf, sb)
   render()
 
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", function()
@@ -1742,14 +1761,14 @@ function M.prompt_save_as(bufnr)
       vim.api.nvim_buf_call(bufnr, function()
         pcall(vim.cmd, "filetype detect")
       end)
-      if _G.save_file then
-        _G.save_file({ bufnr = bufnr })
+      if minimal_keys.save_file then
+        minimal_keys.save_file({ bufnr = bufnr })
       end
     end
   end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_fn, { buffer = buf, nowait = true })
-  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 end
 
 return M
