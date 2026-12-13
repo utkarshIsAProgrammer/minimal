@@ -5,6 +5,19 @@
 -- 3. Upgraded Project Search + Live Preview & Modal Replace (Ctrl+Shift+F)
 -- =============================================================================
 local M = {}
+
+local core_utils = require("minimal_core_utils")
+local minimal_chrome = require("minimal_chrome")
+local minimal_themes = require("minimal_themes")
+local minimal_ui_state = require("minimal_ui_state")
+local minimal_pickers = require("minimal_pickers")
+local minimal_keys = require("minimal_keys")
+local minimal_prefs = require("minimal_prefs")
+
+local find_editor_win = core_utils.find_editor_win
+local safe_getcwd = core_utils.safe_getcwd
+local safe_autocmd = core_utils.safe_autocmd
+
 -- Incremental buffer-line patching: renders only rewrite the changed slice
 -- instead of the whole buffer (44 full rewrites across pickers/panels).
 local _sld_cache = {}
@@ -134,9 +147,9 @@ end
 function M.open_problems(opts)
   opts = opts or {}
   local ui_mod = require("minimal_ui")
-  local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+  local ed = find_editor_win and find_editor_win() or vim.api.nvim_get_current_win()
   local cur_buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed) or vim.api.nvim_get_current_buf()
-  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
+  local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
   local f = ui_mod.open_float({
@@ -349,11 +362,11 @@ function M.open_problems(opts)
     end
   end
 
-  sb = _G.make_searchbar("", function(_, cursor_only)
+  sb = minimal_pickers.make_searchbar("", function(_, cursor_only)
     if not cursor_only then refilter() end
     render()
   end)
-  _G.bind_searchbar_keys(f.buf, sb)
+  minimal_pickers.bind_searchbar_keys(f.buf, sb)
 
   local function accept()
     local target = filtered[selected]
@@ -423,7 +436,7 @@ end
 -- =============================================================================
 function M.open_git_panel()
   local ui_mod = require("minimal_ui")
-  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
+  local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
   local root_res = vim.fn.systemlist({ "git", "-C", cwd, "rev-parse", "--show-toplevel" })
   if vim.v.shell_error ~= 0 or not root_res or not root_res[1] or root_res[1] == "" then
     vim.notify("Not inside a Git repository", vim.log.levels.INFO)
@@ -471,7 +484,7 @@ function M.open_git_panel()
   vim.wo[pwin].wrap = false
   vim.wo[pwin].cursorline = false
   vim.wo[pwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(pwin, { animate = false }) else pcall(function() vim.wo[pwin].winblend = 6 end) end
+  if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(pwin, { animate = false }) else pcall(function() vim.wo[pwin].winblend = 6 end) end
 
   local function close_all()
     if pwin and vim.api.nvim_win_is_valid(pwin) then
@@ -736,7 +749,7 @@ end
 -- =============================================================================
 function M.open_project_search(initial_query)
   local ui_mod = require("minimal_ui")
-  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
+  local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
   local total_w = math.min(94, math.max(60, math.floor(ui.width * 0.74)))
   local total_h = math.min(18, math.max(10, math.floor(ui.height * 0.56)))
@@ -772,7 +785,7 @@ function M.open_project_search(initial_query)
   vim.wo[pwin].wrap = false
   vim.wo[pwin].cursorline = false
   vim.wo[pwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(pwin, { animate = false }) else pcall(function() vim.wo[pwin].winblend = 6 end) end
+  if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(pwin, { animate = false }) else pcall(function() vim.wo[pwin].winblend = 6 end) end
 
   local f = ui_mod.open_float({
     width = list_w,
@@ -986,10 +999,10 @@ function M.open_project_search(initial_query)
     end, 75)
   end
 
-  sb = _G.make_searchbar(initial_query or "", function(_, cursor_only)
+  sb = minimal_pickers.make_searchbar(initial_query or "", function(_, cursor_only)
     if cursor_only then render() else run_query() end
   end)
-  _G.bind_searchbar_keys(f.buf, sb)
+  minimal_pickers.bind_searchbar_keys(f.buf, sb)
 
   local function move(delta)
     if #results == 0 then return end
@@ -1098,8 +1111,8 @@ function M.open_font_family_picker()
   local ui_mod = require("minimal_ui")
   -- Installed fonts come from FontEngine's in-memory/file cache (no forced
   -- fc-list spawn + cache-file deletion on every open).
-  local all_fonts = _G.FontEngine and _G.FontEngine.get_installed_fonts() or { "CaskaydiaCove Nerd Font" }
-  local cfg = _G.FontEngine and _G.FontEngine.get_config() or { editor = { family = "CaskaydiaCove Nerd Font" } }
+  local all_fonts = minimal_themes.FontEngine and minimal_themes.FontEngine.get_installed_fonts() or { "CaskaydiaCove Nerd Font" }
+  local cfg = minimal_themes.FontEngine and minimal_themes.FontEngine.get_config() or { editor = { family = "CaskaydiaCove Nerd Font" } }
   local cur_fam = cfg.editor and cfg.editor.family or "CaskaydiaCove Nerd Font"
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
@@ -1136,7 +1149,7 @@ function M.open_font_family_picker()
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local pad_side = 3
   local margin = string.rep(" ", pad_side)
@@ -1151,32 +1164,32 @@ function M.open_font_family_picker()
   local sb = nil
 
   local prev_font = nil
-  if _G.FontEngine then
-    local pc = _G.FontEngine.get_config()
+  if minimal_themes.FontEngine then
+    local pc = minimal_themes.FontEngine.get_config()
     prev_font = vim.deepcopy(pc)
   end
 
   local function close_fn()
     if closed then return end
     closed = true
-    if not confirmed and prev_font and _G.FontEngine then
-      pcall(_G.FontEngine.save_config, prev_font)
-      pcall(_G.FontEngine.apply_config, prev_font)
+    if not confirmed and prev_font and minimal_themes.FontEngine then
+      pcall(minimal_themes.FontEngine.save_config, prev_font)
+      pcall(minimal_themes.FontEngine.apply_config, prev_font)
     end
-    if _G.clear_active_menu then _G.clear_active_menu(close_fn) end
-    if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
+    if minimal_ui_state.clear_active_menu then minimal_ui_state.clear_active_menu(close_fn) end
+    if minimal_ui_state.restore_picker_cursor then pcall(minimal_ui_state.restore_picker_cursor) end
     if win and vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
     end
-    local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+    local ed = find_editor_win and find_editor_win() or vim.api.nvim_get_current_win()
     if ed and vim.api.nvim_win_is_valid(ed) then
       pcall(vim.api.nvim_set_current_win, ed)
     end
   end
 
-  if _G.register_active_menu then _G.register_active_menu(close_fn, win) end
-  if _G.set_picker_cursor then pcall(_G.set_picker_cursor, "MenuCursorHidden") end
-  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  if minimal_ui_state.register_active_menu then minimal_ui_state.register_active_menu(close_fn, win) end
+  if minimal_ui_state.set_picker_cursor then pcall(minimal_ui_state.set_picker_cursor, "MenuCursorHidden") end
+  safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 
   local function refilter()
     local q = (sb and sb.text:lower() or "")
@@ -1291,12 +1304,12 @@ function M.open_font_family_picker()
   local function apply_current()
     local fam = filtered[selected]
     if not fam or fam == "" then return end
-    if _G.FontEngine then
-      local c = _G.FontEngine.get_config()
+    if minimal_themes.FontEngine then
+      local c = minimal_themes.FontEngine.get_config()
       c.editor.family = fam
       c.family = fam
-      _G.FontEngine.save_config(c)
-      _G.FontEngine.apply_config(c)
+      minimal_themes.FontEngine.save_config(c)
+      minimal_themes.FontEngine.apply_config(c)
       pcall(vim.cmd, "redraw")
     end
     render()
@@ -1309,14 +1322,14 @@ function M.open_font_family_picker()
     render()
   end
 
-  sb = _G.make_searchbar("", function(_, cursor_only)
+  sb = minimal_pickers.make_searchbar("", function(_, cursor_only)
     if not cursor_only then
       refilter()
       apply_preview()
     end
     render()
   end)
-  _G.bind_searchbar_keys(buf, sb)
+  minimal_pickers.bind_searchbar_keys(buf, sb)
 
   local modes = { "n", "i", "s", "v" }
   vim.keymap.set(modes, "<Up>", function() step_sel(-1) end, { buffer = buf, nowait = true })
@@ -1341,7 +1354,7 @@ function M.open_font_family_picker()
     apply_current()
     close_fn()
     local fam = filtered[selected]
-    if fam and _G.FontEngine then
+    if fam and minimal_themes.FontEngine then
       vim.notify("Font set to " .. fam, vim.log.levels.INFO)
     end
   end, { buffer = buf, nowait = true })
@@ -1350,15 +1363,15 @@ function M.open_font_family_picker()
     apply_current()
     close_fn()
     local fam = filtered[selected]
-    if fam and _G.FontEngine then
+    if fam and minimal_themes.FontEngine then
       vim.notify("Font set to " .. fam, vim.log.levels.INFO)
     end
   end, { buffer = buf, nowait = true })
 
   local function cancel_picker()
-    if prev_font and _G.FontEngine then
-      pcall(_G.FontEngine.save_config, prev_font)
-      pcall(_G.FontEngine.apply_config, prev_font)
+    if prev_font and minimal_themes.FontEngine then
+      pcall(minimal_themes.FontEngine.save_config, prev_font)
+      pcall(minimal_themes.FontEngine.apply_config, prev_font)
     end
     close_fn()
   end
@@ -1409,7 +1422,7 @@ M.open_todo_panel = function()
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local closed = false
   local items = {}
@@ -1420,20 +1433,20 @@ M.open_todo_panel = function()
   local function close_fn()
     if closed then return end
     closed = true
-    if _G.clear_active_menu then _G.clear_active_menu(close_fn) end
-    if _G.restore_picker_cursor then pcall(_G.restore_picker_cursor) end
+    if minimal_ui_state.clear_active_menu then minimal_ui_state.clear_active_menu(close_fn) end
+    if minimal_ui_state.restore_picker_cursor then pcall(minimal_ui_state.restore_picker_cursor) end
     if win and vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
     end
-    local ed = _G.find_editor_win and _G.find_editor_win() or vim.api.nvim_get_current_win()
+    local ed = find_editor_win and find_editor_win() or vim.api.nvim_get_current_win()
     if ed and vim.api.nvim_win_is_valid(ed) then
       pcall(vim.api.nvim_set_current_win, ed)
     end
   end
 
-  if _G.register_active_menu then _G.register_active_menu(close_fn, win) end
-  if _G.set_picker_cursor then pcall(_G.set_picker_cursor, "MenuCursorHidden") end
-  _G.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  if minimal_ui_state.register_active_menu then minimal_ui_state.register_active_menu(close_fn, win) end
+  if minimal_ui_state.set_picker_cursor then pcall(minimal_ui_state.set_picker_cursor, "MenuCursorHidden") end
+  safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 
   local TODO_PATTERNS = M.TODO_PATTERNS
 
