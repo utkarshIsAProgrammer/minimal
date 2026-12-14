@@ -1,6 +1,6 @@
-<p align="center">
+<!-- <p align="center">
   <img src="assets/readme/hero-banner.svg" alt="Minimal — the fluent, modeless code editor" width="100%" />
-</p>
+</p> -->
 
 <p align="center">
   <img src="assets/minimal_m_alt.svg" alt="Minimal app icon" width="120" />
