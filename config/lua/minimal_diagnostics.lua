@@ -49,12 +49,31 @@ local function get_diag_win_metrics(bufnr)
   return m
 end
 
+local function clean_diag_message(msg)
+  msg = tostring(msg or ""):gsub("\r?\n", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  -- Drop leading non-text symbols (no emoji in messages)
+  msg = msg:gsub("^[^%w%s%p]+%s*", "")
+  -- Drop leading file:line:col or file:line prefixes (linter output noise).
+  msg = msg:gsub("^[^%s]+:%d+:%d+:%d+%s*[:;]?%s*", "")
+  msg = msg:gsub("^[^%s:]+:%d+:%d+:%s*", "")
+  msg = msg:gsub("^[^%s:]+:%d+:%s*", "")
+  -- Drop leading "line N:" / "col N:" noise.
+  msg = msg:gsub("^line%s+%d+%s*:?%s*", "")
+  msg = msg:gsub("^col%a*%s+%d+%s*:?%s*", "")
+  -- Trim repeated separators.
+  msg = msg:gsub("^[;:,%-]+%s*", "")
+  msg = msg:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  if msg == "" then msg = "Issue" end
+  return msg
+end
+
 local function wrap_diagnostic_lines(diag)
   local buf = diag.bufnr
   local m = get_diag_win_metrics(buf)
   local avail = m.width - m.num_width - m.signcolumn - 4
   if avail < 10 then avail = 10 end
   local msg = diag.message or ""
+  msg = clean_diag_message(msg)
   local lines = {}
   local cur = ""
   for word in msg:gmatch("%S+") do
@@ -76,7 +95,8 @@ local function format_inline_diagnostic(diag)
   local sev = diag.severity or vim.diagnostic.severity.WARN
   local sev_char = ({ [1] = "E", [2] = "W", [3] = "I", [4] = "H" })[sev] or "?"
   local hl = ({ [1] = "DiagnosticError", [2] = "DiagnosticWarn", [3] = "DiagnosticInfo", [4] = "DiagnosticHint" })[sev] or "DiagnosticWarn"
-  local wrapped = wrap_diagnostic_lines(diag)
+  local d = diag
+  local wrapped = wrap_diagnostic_lines(d)
   if #wrapped == 1 then
     return { { " " .. sev_char .. " " .. wrapped[1], hl } }
   else
@@ -90,33 +110,71 @@ local function format_inline_diagnostic(diag)
   end
 end
 
+-- Main-bundle parity (signs/underline severity filtering, wrapped virtual
+-- lines, float source). BK's segment-returning format fn is retained.
 M.apply_config = function()
   local p = minimal_prefs.prefs or minimal_prefs.defaults or {}
-  local level_map = { all = vim.diagnostic.severity.HINT, warn = vim.diagnostic.severity.WARN, error = vim.diagnostic.severity.ERROR }
-  local min_sev = level_map[p.diagnosticLevel] or vim.diagnostic.severity.WARN
-
-  local inline_style = p.inlineDiagnosticStyle or "virtual_lines"
-  local virtual_text = false
-  local virtual_lines = false
-  if inline_style == "inline" or inline_style == "inline_current" then
-    virtual_text = {
-      prefix = "",
-      format = function(diag) return format_inline_diagnostic(diag) end,
-      severity = { min = min_sev },
-    }
-  elseif inline_style == "virtual_lines" or inline_style == "current_line" then
-    virtual_lines = { severity = { min = min_sev }, current_line = (inline_style == "current_line") }
+  local sev = vim.diagnostic.severity.WARN
+  if p.diagnosticLevel == "error" then
+    sev = vim.diagnostic.severity.ERROR
+  elseif p.diagnosticLevel == "all" then
+    sev = vim.diagnostic.severity.HINT
   end
 
-  vim.diagnostic.config({
-    virtual_text = virtual_text,
-    virtual_lines = virtual_lines,
-    underline = true,
-    signs = true,
-    update_in_insert = (p.diagnosticsInInsert ~= false),
+  local enabled = (p.inline_diagnostics ~= false)
+  local style = p.inlineDiagnosticStyle or "virtual_lines"
+  local virt_lines = false
+  local virt_text = false
+  if enabled then
+    if style == "inline" or style == "inline_current" then
+      virt_text = {
+        prefix = " · ",
+        spacing = 3,
+        severity = { min = sev },
+        current_line = (style == "inline_current") and true or nil,
+        format = format_inline_diagnostic,
+      }
+    else
+      virt_lines = {
+        severity = { min = sev },
+        current_line = (style == "current_line") and true or nil,
+        format = function(diag) return table.concat(wrap_diagnostic_lines(diag), "\n") end,
+      }
+    end
+  end
+
+  pcall(vim.diagnostic.config, {
+    virtual_lines = virt_lines,
+    virtual_text = virt_text,
+    signs = {
+      severity = { min = sev },
+      text = {
+        [vim.diagnostic.severity.ERROR] = "●",
+        [vim.diagnostic.severity.WARN] = "●",
+        [vim.diagnostic.severity.INFO] = "·",
+        [vim.diagnostic.severity.HINT] = "·",
+      },
+    },
+    underline = { severity = { min = sev } },
+    update_in_insert = (p.diagnosticsInInsert == true),
     severity_sort = true,
-    float = { border = "rounded", source = "if_many", focusable = false },
+    float = {
+      border = "rounded",
+      source = false,
+      header = "",
+      prefix = "",
+      format = function(d)
+        return clean_diag_message(d.message)
+      end,
+    },
   })
 end
+
+-- Legacy name used by minimal_fresh toggles / minimal_core callers.
+M.apply_minimal_diagnostic_config = M.apply_config
+
+
+-- Main parity: exposed for DiagnosticChanged cache invalidation from minimal_core
+M.reset_caches = reset_diagnostic_caches
 
 return M

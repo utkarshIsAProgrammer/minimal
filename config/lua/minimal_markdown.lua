@@ -334,6 +334,7 @@ safe_autocmd({ "BufWipeout", "BufDelete" }, {
 M.render_markdown_visuals = function(buf, force_full)
   buf = (buf and buf ~= 0) and buf or vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].filetype ~= "markdown" then return end
+  if vim.b[buf].minimal_notes_buf then return end
 
   local line_count = vim.api.nvim_buf_line_count(buf)
   if line_count > 4000 then
@@ -711,7 +712,7 @@ M.md_align_tables = function()
   if changed then
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
     M.render_markdown_visuals(buf)
-    vim.notify("Markdown tables aligned", vim.log.levels.INFO)
+    vim.notify("Table aligned", vim.log.levels.INFO)
   end
 end
 
@@ -719,7 +720,7 @@ M.open_markdown_outline = function()
   local src_buf = vim.api.nvim_get_current_buf()
   local src_win = vim.api.nvim_get_current_win()
   if vim.bo[src_buf].filetype ~= "markdown" then
-    vim.notify("Outline is available for Markdown (.md) files", vim.log.levels.INFO)
+    vim.notify("Outline ready", vim.log.levels.INFO)
     return
   end
 
@@ -853,11 +854,12 @@ M.open_markdown_outline = function()
     update_hl()
   end
 
-  sb = core_utils.make_searchbar("", function()
+  local pickers_md = require("minimal_pickers")
+  sb = pickers_md.make_searchbar("", function()
     selected_idx = 1
     render()
   end)
-  core_utils.bind_searchbar_keys(buf, sb)
+  pickers_md.bind_searchbar_keys(buf, sb)
 
   local function jump_selected()
     local item = filtered[selected_idx]
@@ -1050,7 +1052,7 @@ M.preview_markdown = function()
     else
       vim.fn.jobstart({ "xdg-open", out_path }, { detach = true })
     end
-    vim.notify("Opened Markdown preview in browser", vim.log.levels.INFO)
+    vim.notify("Preview opened", vim.log.levels.INFO)
   end
 end
 
@@ -1063,6 +1065,7 @@ M.apply_markdown_highlights()
 
 M.setup_markdown_buffer = function(b)
   if not b or not vim.api.nvim_buf_is_valid(b) or vim.bo[b].filetype ~= "markdown" then return end
+  if vim.b[b].minimal_notes_buf then return end
   vim.bo[b].tabstop = 2
   vim.bo[b].shiftwidth = 2
   vim.bo[b].expandtab = true
@@ -1079,7 +1082,14 @@ M.setup_markdown_buffer = function(b)
 
   if not vim.b[b].minimal_md_keys_set then
     vim.b[b].minimal_md_keys_set = true
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-x>", M.md_toggle_checkbox, { buffer = b, silent = true, desc = "Toggle Checkbox" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-x>", function()
+      local okc, chrome = pcall(require, "minimal_chrome")
+      if okc and chrome and chrome._focus_state and chrome._focus_state.active and chrome.complete_focus_task then
+        chrome.complete_focus_task()
+      else
+        M.md_toggle_checkbox()
+      end
+    end, { buffer = b, silent = true, desc = "Focus: Task Done / Toggle Checkbox" })
     vim.keymap.set({ "i", "n", "v", "s" }, "<M-b>", function() M.md_wrap_text("**", "**") end, { buffer = b, silent = true, desc = "Bold Markdown" })
     vim.keymap.set({ "i", "n", "v", "s" }, "<M-i>", function() M.md_wrap_text("*", "*") end, { buffer = b, silent = true, desc = "Italic Markdown" })
     vim.keymap.set({ "i", "n", "v", "s" }, "<M-e>", function() M.md_wrap_text("`", "`") end, { buffer = b, silent = true, desc = "Inline Code Markdown" })
@@ -1196,7 +1206,7 @@ M.toggle_markdown_preview = function()
 
   local cur_buf = vim.api.nvim_get_current_buf()
   if vim.bo[cur_buf].filetype ~= "markdown" then
-    vim.notify("Markdown Preview is available for Markdown (.md) files", vim.log.levels.INFO)
+    vim.notify("Markdown preview ready", vim.log.levels.INFO)
     return
   end
 
@@ -1259,4 +1269,5 @@ end
 
 
 M.loaded = true
+_G.setup_markdown_buffer = M.setup_markdown_buffer
 return M

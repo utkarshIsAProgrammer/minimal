@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install tools (ripgrep only; Neovim downloaded below)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ripgrep
+
+      - name: Download modern Neovim
+        run: |
+          mkdir -p "$RUNNER_TEMP/nvim"
+          curl -fsSL "https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/nvim" --strip-components=1
+          echo "$RUNNER_TEMP/nvim/bin" >> "$GITHUB_PATH"
+          nvim --version | head -2
+
+      - name: Validate plugins.json
+        run: python3 -m json.tool config/plugins.json > /dev/null && echo JSON_OK
+
+      - name: Shell syntax check
+        run: |
+          bash -n install.sh
+          bash -n uninstall.sh
+          for f in packaging/*.sh; do bash -n "$f"; done
+          echo SH_OK
+
+      - name: Lua syntax check (via Neovim LuaJIT)
+        run: nvim --headless -u NONE -c "luafile ci/check_syntax.lua" -c "qa!" 2>&1 | tee /tmp/syntax.txt; grep -q "^SYNTAX_PASS" /tmp/syntax.txt
+
+      - name: Verify app icons
+        run: |
+          python3 - <<'PYEOF'
+          import struct
+          d = open('assets/minimal.icns','rb').read()
+          assert d[:4] == b'icns' and struct.unpack('>I', d[4:8])[0] == len(d), 'bad icns header'
+          off = 8
+          count = 0
+          while off < len(d):
+              ln = struct.unpack('>I', d[off+4:off+8])[0]
+              assert 8 <= ln and off+ln <= len(d), 'bad icns entry'
+              count += 1
+              off += ln
+          assert off == len(d) and count >= 1, 'icns truncated'
+          e = open('assets/minimal.ico','rb').read()
+          assert e[:4] == b'\x00\x00\x01\x00', 'bad ico header'
+          n = struct.unpack('<H', e[4:6])[0]
+          assert n >= 1, 'ico has no images'
+          for i in range(n):
+              ent = e[6+i*16:22+i*16]
+              sz = struct.unpack('<I', ent[8:12])[0]
+              ofs = struct.unpack('<I', ent[12:16])[0]
+              assert sz >= 8 and ofs+sz <= len(e), 'bad ico entry'
+          p = open('assets/minimal.png','rb').read()
+          assert p[:8] == b'\x89PNG\r\n\x1a\n', 'bad png header'
+          w, h = struct.unpack('>II', p[16:24])
+          assert w > 0 and h > 0, 'bad png size'
+          print('ICONS_OK icns_entries=%d ico_images=%d png=%dx%d' % (count, n, w, h))
+          PYEOF
+
+      - name: Headless smoke probe
+        run: |
+          mkdir -p /tmp/mintest/config /tmp/mintest/data /tmp/mintest/state /tmp/mintest/cache
+          XDG_CONFIG_HOME=/tmp/mintest/config \
+          XDG_DATA_HOME=/tmp/mintest/data \
+          XDG_STATE_HOME=/tmp/mintest/state \
+          XDG_CACHE_HOME=/tmp/mintest/cache \
+          NVIM_APPNAME=minimal \
+          MINIMAL_APPNAME=minimal \
+          MINIMAL_ROOT=$GITHUB_WORKSPACE \
+          SMOKE_OUT=/tmp/mintest/smoke.txt \
+          timeout 90 nvim --headless -u "$GITHUB_WORKSPACE/config/init.lua" \
+            -c "luafile $GITHUB_WORKSPACE/ci/smoke_probe.lua" || true
+          echo "--- smoke.txt ---"
+          cat /tmp/mintest/smoke.txt || echo "no smoke.txt produced"
+          grep -q "^SMOKE_PASS$" /tmp/mintest/smoke.txt
+
+      - name: install.sh --check (informational only)
+        continue-on-error: true
+        run: bash install.sh --check || true
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate plugins.json
+        run: python3 -m json.tool config/plugins.json > /dev/null && echo JSON_OK
+      - name: Shell syntax check
+        run: |
+          bash -n install.sh
+          bash -n uninstall.sh
+          for f in packaging/*.sh; do bash -n "$f"; done
+          echo SH_OK
+      - name: Verify app icons
+        run: |
+          python3 - <<'PYEOF'
+          import struct
+          d = open('assets/minimal.icns','rb').read()
+          assert d[:4] == b'icns' and struct.unpack('>I', d[4:8])[0] == len(d), 'bad icns header'
+          off = 8
+          count = 0
+          while off < len(d):
+              ln = struct.unpack('>I', d[off+4:off+8])[0]
+              assert 8 <= ln and off+ln <= len(d), 'bad icns entry'
+              count += 1
+              off += ln
+          assert off == len(d) and count >= 1, 'icns truncated'
+          print('ICONS_OK icns_entries=%d' % count)
+          PYEOF
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate plugins.json
+        shell: pwsh
+        run: python -m json.tool config/plugins.json | Out-Null; if ($LASTEXITCODE -ne 0) { exit 1 }; "JSON_OK"
+      - name: Parse install.ps1 (syntax only, do not run installer)
+        shell: pwsh
+        run: |
+          $tokens = $null; $errs = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path install.ps1), [ref]$tokens, [ref]$errs) | Out-Null
+          if ($errs -and $errs.Count -gt 0) { $errs | ForEach-Object { $_.Message }; exit 1 }
+          "PS1_PARSE_OK"

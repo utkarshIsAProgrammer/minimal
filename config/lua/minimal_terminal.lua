@@ -25,10 +25,36 @@ local function get_chrome() return require("minimal_chrome") end
 M.term_instances = {}
 M.active_term_idx = 1
 local term_win = nil
-M.get_term_win = function() return term_win end
-M.set_term_height = function(h) term_height = tonumber(h) or 24; M.term_height = term_height end
 local term_height = 24
+local _setting_height = nil
+M.get_term_win = function() return term_win end
+M.set_term_height = function(h)
+  local nh = math.max(4, tonumber(h) or 24)
+  _setting_height = nh
+  term_height = nh
+  M.term_height = nh
+end
+_G.set_term_height = M.set_term_height
+_G.minimal_set_term_height = M.set_term_height
 M.term_height = 24
+local function _load_term_height_from_settings()
+  local ok, themes = pcall(require, "minimal_themes")
+  if not ok or not themes or not themes.FontEngine or not themes.FontEngine.get_config then return nil end
+  local ok2, cfg = pcall(themes.FontEngine.get_config)
+  if not ok2 or type(cfg) ~= "table" or type(cfg.terminal) ~= "table" then return nil end
+  local h = tonumber(cfg.terminal.height)
+  if h and h >= 4 and h <= 80 then return h end
+  return nil
+end
+local function _apply_height()
+  local h = _load_term_height_from_settings() or _setting_height or term_height
+  -- Clamp to screen: leave room for the editor above the drawer.
+  local maxh = math.max(6, (vim.o.lines or 40) - 6)
+  if h > maxh then h = maxh end
+  term_height = h
+  M.term_height = h
+  return h
+end
 M.sidebar_width = M.sidebar_width or 24
 
 local function is_valid_win(w) return w and vim.api.nvim_win_is_valid(w) end
@@ -85,22 +111,30 @@ safe_autocmd("BufEnter", {
 
 local function sync_statusline_with_terminal()
   local p = prefs.prefs or {}
-  local base = (p.showStatusBar == false) and 0 or 2
+  -- Clean rule in all modes: when the terminal drawer is open, hide the
+  -- status bar. The line above the terminal is then a clean separator.
+  -- The Focus timer and the stopwatch pause in the editor. They do not show
+  -- over or in the terminal. The editor bar returns when the drawer closes.
   if is_valid_win(term_win) then
-    -- Always drop the status bar while the terminal drawer is open; upper windows
-    -- render a clean straight separator line instead of buffer/status text.
     vim.o.laststatus = 0
+    vim.opt_global.laststatus = 0
     for _, w in ipairs(vim.api.nvim_list_wins()) do
       if vim.api.nvim_win_is_valid(w) and w ~= term_win and vim.api.nvim_win_get_config(w).relative == "" then
-        if vim.wo[w].statusline ~= "%!v:lua.statusline.get_minimal_statusline()" then
-          pcall(function() vim.wo[w].statusline = "%!v:lua.statusline.get_minimal_statusline()" end)
+        if vim.wo[w].statusline ~= "%!v:lua._G.get_minimal_statusline()" then
+          pcall(function() vim.wo[w].statusline = "%!v:lua._G.get_minimal_statusline()" end)
         end
+        pcall(function() vim.wo[w].laststatus = 0 end)
       end
     end
+    pcall(function() vim.wo[term_win].laststatus = 0 end)
+    pcall(function() vim.wo[term_win].statusline = "" end)
     pcall(function() vim.wo[term_win].winhighlight = "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal,WinBar:Normal,WinBarNC:Normal" end)
   else
+    local focus_on = ((_G._minimal_focus and _G._minimal_focus.active == true) or p.focusMode == true)
+    local sw_running = (_G._minimal_stopwatch and _G._minimal_stopwatch.running == true)
+    local base = (focus_on or sw_running) and 2 or ((p.showStatusBar == false) and 0 or 2)
     vim.o.laststatus = base
-    -- Restore winbars when terminal closes
+    vim.opt_global.laststatus = base
     if get_chrome().update_window_winbar then
       for _, win in ipairs(vim.api.nvim_list_wins()) do
         if vim.api.nvim_win_is_valid(win) then
@@ -722,11 +756,11 @@ safe_autocmd({ "TermOpen", "BufWinEnter", "WinEnter" }, {
 M.new_terminal = function()
   local _prefs = prefs.prefs or prefs.defaults or {}
   if _prefs.showTerminalBar == false then
-    vim.notify("Terminal drawer is disabled (Settings → Show Terminal Bar)", vim.log.levels.WARN)
+    vim.notify("Terminal is off in Settings", vim.log.levels.WARN)
     return
   end
-  if get_chrome().ensure_valid_cwd then
-    local ok_cwd, missing_dir, fallback_dir = get_chrome().ensure_valid_cwd()
+  if core_utils.ensure_valid_cwd then
+    local ok_cwd, missing_dir, fallback_dir = core_utils.ensure_valid_cwd()
     if not ok_cwd and missing_dir and missing_dir ~= "" then
       vim.notify("Workspace folder removed — opening terminal in " .. vim.fn.fnamemodify(fallback_dir, ":~"), vim.log.levels.INFO)
     end
@@ -743,9 +777,10 @@ M.new_terminal = function()
   vim.b[new_buf].is_picker = true
   if not is_valid_win(term_win) then
     if ed then vim.api.nvim_set_current_win(ed) end
-    vim.cmd("botright " .. term_height .. "split")
+    vim.cmd("botright " .. _apply_height() .. "split")
     term_win = vim.api.nvim_get_current_win()
     tag_term_win()
+    vim.wo[term_win].winfixheight = true
   else
     vim.api.nvim_set_current_win(term_win)
   end
@@ -801,6 +836,7 @@ M.new_terminal = function()
       table.insert(rc_candidates, mr .. "/config/terminal_rc.sh")
     end
     table.insert(rc_candidates, vim.fn.stdpath("config") .. "/terminal_rc.sh")
+    table.insert(rc_candidates, vim.fn.stdpath("data") .. "/repo/config/terminal_rc.sh")
     table.insert(rc_candidates, vim.fn.expand("~/.local/share/minimal/repo/config/terminal_rc.sh"))
     table.insert(rc_candidates, vim.fn.expand("~/.config/nvim/terminal_rc.sh"))
     local rc_file = rc_candidates[1]
@@ -849,9 +885,7 @@ M.new_terminal = function()
       })
     end
   end
-  if themes.apply_terminal_ansi_colors then
-    pcall(themes.apply_terminal_ansi_colors)
-  end
+  if _G.apply_terminal_ansi_colors then pcall(_G.apply_terminal_ansi_colors) end
   local term_cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
   if term_cwd and term_cwd ~= "" and vim.fn.isdirectory(term_cwd) == 1 then
     term_opts.cwd = term_cwd
@@ -1041,8 +1075,8 @@ end
 safe_autocmd({ "TermOpen", "TermEnter", "BufEnter" }, {
   callback = function(args)
     if args.buf and vim.api.nvim_buf_is_valid(args.buf) and vim.bo[args.buf].buftype == "terminal" then
-      if args.event == "TermOpen" and themes.apply_terminal_ansi_colors then
-        pcall(themes.apply_terminal_ansi_colors)
+      if args.event == "TermOpen" and _G.apply_terminal_ansi_colors then
+        pcall(_G.apply_terminal_ansi_colors)
       end
       if ui_state.restore_sidebar_cursor then ui_state.restore_sidebar_cursor() end
       pcall(function()
@@ -1142,11 +1176,11 @@ end
 M.toggle_terminal = function()
   local _prefs = prefs.prefs or prefs.defaults or {}
   if _prefs.showTerminalBar == false then
-    vim.notify("Terminal drawer is disabled (Settings → Show Terminal Bar)", vim.log.levels.WARN)
+    vim.notify("Terminal is off in Settings", vim.log.levels.WARN)
     return
   end
-  if get_chrome().ensure_valid_cwd then
-    local ok_cwd, missing_dir, fallback_dir = get_chrome().ensure_valid_cwd()
+  if core_utils.ensure_valid_cwd then
+    local ok_cwd, missing_dir, fallback_dir = core_utils.ensure_valid_cwd()
     if not ok_cwd and missing_dir and missing_dir ~= "" then
       vim.notify("Workspace folder removed — opening terminal in " .. vim.fn.fnamemodify(fallback_dir, ":~"), vim.log.levels.INFO)
     end
@@ -1175,9 +1209,16 @@ M.toggle_terminal = function()
       if vim.api.nvim_win_is_valid(closed_win) then
         pcall(vim.api.nvim_win_hide, closed_win)
       end
-      local buf = vim.api.nvim_win_get_buf(ed)
-      if vim.bo[buf].modifiable and not vim.bo[buf].readonly then vim.cmd("startinsert") end
-      vim.schedule(function() if get_chrome().enforce_buffer_mode then get_chrome().enforce_buffer_mode() end end)
+      -- Only re-enter insert when the focused buffer is actually editable;
+      -- startinsert on NvimTree/homescreen raises E21 (main parity). Merged
+      -- with upstream b550b04's modifiable/readonly guard on the editor buf.
+      do
+        local cb_now = vim.api.nvim_get_current_buf()
+        if cb_now and vim.api.nvim_buf_is_valid(cb_now) and vim.bo[cb_now].buftype == "" and vim.bo[cb_now].modifiable and not vim.bo[cb_now].readonly and vim.bo[cb_now].filetype ~= "NvimTree" and vim.bo[cb_now].filetype ~= "minimal_home" and not vim.b[cb_now].is_homescreen then
+          pcall(vim.cmd, "startinsert")
+        end
+      end
+      vim.schedule(function() if _G.enforce_buffer_mode then pcall(_G.enforce_buffer_mode) end end)
     else
       vim.api.nvim_set_current_win(term_win)
       vim.cmd("startinsert")
@@ -1197,11 +1238,12 @@ M.toggle_terminal = function()
     local ed = find_editor_win()
     if ed then vim.api.nvim_set_current_win(ed) end
 
-    vim.cmd("botright " .. term_height .. "split")
+    vim.cmd("botright " .. _apply_height() .. "split")
     term_win = vim.api.nvim_get_current_win()
     tag_term_win()
     vim.api.nvim_win_set_buf(term_win, inst.buf)
     sync_statusline_with_terminal()
+    vim.wo[term_win].winfixheight = true
     vim.wo[term_win].number = false
     vim.wo[term_win].relativenumber = false
     vim.wo[term_win].signcolumn = "no"
@@ -1222,8 +1264,9 @@ M.open_file_from_terminal = function(file_path)
   vim.schedule(function()
     -- If target is a directory, switch full workspace cleanly
     if vim.fn.isdirectory(file_path) == 1 then
-      if core_utils.open_workspace_folder then
-        core_utils.open_workspace_folder(file_path)
+      local _pickers = require("minimal_pickers")
+      if _pickers.open_workspace_folder then
+        _pickers.open_workspace_folder(file_path)
       else
         pcall(vim.cmd.cd, file_path)
       end
@@ -1298,5 +1341,7 @@ M.toggle = M.toggle_terminal
 _G.click_select_terminal = M.click_select_terminal
 _G.click_close_terminal = M.click_close_terminal
 _G.terminal_winbar = M.terminal_winbar
+
+_G.get_term_win = M.get_term_win
 
 return M

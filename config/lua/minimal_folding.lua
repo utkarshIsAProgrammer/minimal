@@ -353,4 +353,9 @@ safe_autocmd("ColorScheme", {
 })
 apply_fold_highlights()
 
+-- Global aliases: options reference these via v:lua._G.*() strings
+-- (foldexpr/statuscolumn). Without them every redraw/fold eval errors.
+_G.minimal_statuscolumn = M.minimal_statuscolumn
+_G.minimal_indent_foldexpr = M.minimal_indent_foldexpr
+
 return M

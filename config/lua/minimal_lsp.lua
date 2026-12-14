@@ -16,7 +16,8 @@ local core_utils = require("minimal_core_utils")
 local packadd_safe = core_utils.packadd_safe
 local safe_autocmd = core_utils.safe_autocmd
 local ensure_code_spell = ui_state.ensure_code_spell
-local prose_spell_fts = core_utils._prose_spell_fts or { markdown = true, text = true, gitcommit = true, rst = true, tex = true, plaintex = true, org = true, asciidoc = true }
+local prose_spell_fts = {}
+for _, _f in ipairs(_G._prose_spell_fts or core_utils._prose_spell_fts or { "markdown", "text", "gitcommit", "rst", "tex", "plaintex", "org", "asciidoc" }) do prose_spell_fts[_f] = true end
 
 -- Lazy require to avoid circular dependency (chrome -> lsp -> chrome)
 local function get_chrome() return require("minimal_chrome") end
@@ -145,7 +146,16 @@ local function ensure_treesitter_configured()
   local ok_ts, ts = pcall(require, "nvim-treesitter")
   if not ok_ts then return false end
   ts_configured = true
-  local minimal_site = vim.fn.expand("~/.local/share/minimal/site")
+  local minimal_site = vim.fn.stdpath("data") .. "/site"
+  if vim.fn.isdirectory(minimal_site) ~= 1 then
+    local mr = vim.env.MINIMAL_ROOT
+    if mr and mr ~= "" and vim.fn.isdirectory(mr .. "/site") == 1 then
+      minimal_site = mr .. "/site"
+    else
+      local legacy = vim.fn.expand("~/.local/share/minimal/site")
+      if vim.fn.isdirectory(legacy) == 1 then minimal_site = legacy end
+    end
+  end
   if vim.fn.isdirectory(minimal_site) == 1 then
     pcall(ts.setup, { install_dir = minimal_site })
   else
@@ -216,7 +226,7 @@ safe_autocmd("FileType", {
     if ensure_treesitter_configured() then
       local started = pcall(vim.treesitter.start, b)
       if started then
-        if themes.apply_spell_highlights then themes.apply_spell_highlights() end
+        if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
       else
         maybe_install_treesitter_parser(ft)
       end
@@ -236,11 +246,11 @@ vim.api.nvim_create_user_command("TSInstallLang", function(opts)
     return
   end
   if vim.fn.executable("tree-sitter") ~= 1 then
-    vim.notify("tree-sitter CLI is required to compile parsers", vim.log.levels.WARN)
+    vim.notify("Need tree-sitter CLI", vim.log.levels.WARN)
     return
   end
   if not has_c_toolchain() then
-    vim.notify("A C compiler (zig, clang or gcc) is required to build Tree-sitter parsers (e.g. winget install zig.zig)", vim.log.levels.WARN)
+    vim.notify("Need a C compiler for Tree-sitter", vim.log.levels.WARN)
     return
   end
   local ok_ts, ts = pcall(require, "nvim-treesitter")
@@ -427,7 +437,7 @@ local _lsp_avail_cache = {}
 local function is_lsp_available(bin, allow_local_node)
   local cwd_key = ""
   if allow_local_node then
-    cwd_key = (get_chrome().safe_getcwd and get_chrome().safe_getcwd()) or vim.fn.getcwd()
+    cwd_key = (core_utils.safe_getcwd and core_utils.safe_getcwd()) or vim.fn.getcwd()
   end
   local ck = (allow_local_node and "L" or "P") .. "|" .. cwd_key .. "|" .. bin
   local hit = _lsp_avail_cache[ck]
@@ -533,8 +543,13 @@ local function setup_lsp()
     "/usr/local/lib/node_modules/typescript/lib/tsserver.js",
     home_ts .. "/.npm-global/lib/node_modules/typescript/lib/tsserver.js",
     home_ts .. "/.local/lib/node_modules/typescript/lib/tsserver.js",
+    vim.fn.stdpath("data") .. "/lsp/node_modules/typescript/lib/tsserver.js",
     home_ts .. "/.local/share/minimal/lsp/node_modules/typescript/lib/tsserver.js",
   }
+  local mr_ts = vim.env.MINIMAL_ROOT
+  if mr_ts and mr_ts ~= "" then
+    table.insert(ts_cands, 1, mr_ts .. "/lsp/node_modules/typescript/lib/tsserver.js")
+  end
   if vim.fn.has("win32") == 1 then
     local appdata = vim.env.APPDATA
     if appdata and appdata ~= "" then
@@ -1378,7 +1393,7 @@ local function ensure_completion_and_snippets()
       })
     end)
     if not ok_setup then
-      vim.notify("Minimal nvim-cmp setup failed: " .. tostring(err_setup), vim.log.levels.ERROR)
+      vim.notify("Cmp setup failed: " .. tostring(err_setup), vim.log.levels.ERROR)
     end
 
     -- Neovim 0.12 installs a default Insert-mode <Tab> mapping after init.
@@ -1392,6 +1407,8 @@ local function ensure_completion_and_snippets()
         cmp.select_next_item()
       elseif ok_luasnip and luasnip.expand_or_jumpable() then
         luasnip.expand_or_jump()
+      elseif (function() local okf, f = pcall(require, "minimal_features"); return okf and f and f.try_expand_snippet and f.try_expand_snippet() end)() then
+        return
       elseif try_emmet_expand() then
         return
       else
@@ -2535,7 +2552,7 @@ M.rename_symbol = function()
     height = 1,
     style = "minimal",
     border = "rounded",
-    title = " Rename ",
+    title = " Change name ",
     title_pos = "center",
     zindex = 55,
   })

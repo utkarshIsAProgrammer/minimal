@@ -167,6 +167,10 @@ PLUGINS=(
   "mfussenegger/nvim-lint"
   "folke/ts-comments.nvim"
   "windwp/nvim-ts-autotag"
+  "mfussenegger/nvim-dap"
+  "rcarriga/nvim-dap-ui"
+  "nvim-neotest/nvim-nio"
+  "mfussenegger/nvim-jdtls"
 )
 
 for repo in "${PLUGINS[@]}"; do
@@ -326,10 +330,71 @@ rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/minimal/luac"
 ln -sf "$INSTALL_DIR/minimal" "$BIN_DIR/minimal"
 ok "Launcher: $BIN_DIR/minimal"
 
+# --- Create Minimal.app with the Minimal icon (macOS app identity) ---
+step "Creating Minimal.app"
+APP_BUNDLE="$APP_DIR/Minimal.app"
+rm -rf "$APP_BUNDLE"
+mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+cat > "$APP_BUNDLE/Contents/MacOS/Minimal" <<APPLAUNCHER
+#!/usr/bin/env bash
+exec "$INSTALL_DIR/minimal" "\$@"
+APPLAUNCHER
+chmod +x "$APP_BUNDLE/Contents/MacOS/Minimal"
+cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Minimal</string>
+  <key>CFBundleDisplayName</key><string>Minimal</string>
+  <key>CFBundleIdentifier</key><string>com.indiedev.minimal</string>
+  <key>CFBundleVersion</key><string>1.0.0</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleExecutable</key><string>Minimal</string>
+  <key>CFBundleIconFile</key><string>minimal</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleDocumentTypes</key>
+  <array><dict>
+    <key>CFBundleTypeName</key><string>All Files</string>
+    <key>CFBundleTypeRole</key><string>Editor</string>
+    <key>LSHandlerRank</key><string>Default</string>
+    <key>LSItemContentTypes</key><array><string>public.data</string></array>
+  </dict></array>
+</dict>
+</plist>
+PLIST
+# Icon: prefer the shipped .icns. Fallback: build one from minimal.png
+# with iconutil/sips (built into macOS), so the app can never silently
+# lose its Minimal icon.
+if [ -f "$INSTALL_DIR/assets/minimal.icns" ]; then
+  cp -f "$INSTALL_DIR/assets/minimal.icns" "$APP_BUNDLE/Contents/Resources/minimal.icns"
+  ok "App icon: $APP_BUNDLE/Contents/Resources/minimal.icns"
+elif [ -f "$INSTALL_DIR/assets/minimal.png" ] && command -v iconutil >/dev/null 2>&1 && command -v sips >/dev/null 2>&1; then
+  ICONSET="$TMP/minimal.iconset"; mkdir -p "$ICONSET"
+  for sz in 16 32 64 128 256 512; do
+    sips -z $sz $sz "$INSTALL_DIR/assets/minimal.png" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null 2>&1 || true
+  done
+  for sz in 32 64 128 256 512; do
+    sips -z $sz $sz "$INSTALL_DIR/assets/minimal.png" --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null 2>&1 || true
+  done
+  sips -z 512 512 "$INSTALL_DIR/assets/minimal.png" --out "$ICONSET/icon_512x512@2x.png" >/dev/null 2>&1 || true
+  if iconutil -c icns "$ICONSET" -o "$APP_BUNDLE/Contents/Resources/minimal.icns" 2>/dev/null; then
+    ok "App icon built from minimal.png"
+  else
+    warn "Could not build app icon with iconutil."
+  fi
+else
+  warn "No app icon found (assets/minimal.icns or minimal.png). App will use a generic icon."
+fi
+touch "$APP_BUNDLE"
+ok "App: $APP_BUNDLE"
+
 echo ""
 echo -e "${GREEN}${BOLD}  ✅ Installation complete!${RESET}"
 echo ""
-echo -e "  ${BOLD}Run:${RESET} ${CYAN}minimal${RESET}"
+echo -e "  ${BOLD}Run:${RESET} ${CYAN}minimal${RESET} or open ${CYAN}~/Applications/Minimal.app${RESET}"
 echo -e "  ${DIM}(GUI via Neovide, or terminal fallback)${RESET}"
 echo -e "  ${DIM}Ensure ~/.local/bin is on your PATH.${RESET}"
 echo ""

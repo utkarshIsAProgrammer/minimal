@@ -44,29 +44,21 @@ Terminal=true
 EOF
 cp "$APPDIR/usr/share/applications/minimal.desktop" "$APPDIR/minimal.desktop"
 
-# Icon placeholder (text-based; replace with real png for polish)
-# AppImage requires an icon; use a generated one if none provided
-if [ -f "assets/icon.png" ]; then
-  cp assets/icon.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/minimal.png"
-  cp assets/icon.png "$APPDIR/minimal.png"
+# Icon: use the real Minimal icon. Fallback chain: assets/minimal.png,
+# then assets/icon.png (legacy name), then fail with a clear message.
+# (The old code looked for assets/icon.png only and generated a 1x1
+# placeholder PNG when it was absent.)
+ICON_SRC=""
+if [ -f "assets/minimal.png" ]; then
+  ICON_SRC="assets/minimal.png"
+elif [ -f "assets/icon.png" ]; then
+  ICON_SRC="assets/icon.png"
 else
-  # create a minimal 1x1 png placeholder via python
-  python3 - <<'PY'
-import struct,zlib
-def png(w,h):
-    raw=b''
-    for y in range(h):
-        raw+=b'\x00'+b'\x1e\x1e\x2e'*w
-    def chunk(t,d):
-        return struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(t+d)&0xffffffff)
-    ihdr=struct.pack(">IIBBBBB",w,h,8,2,0,0,0)
-    return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',ihdr)+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b'')
-open("placeholder.png","wb").write(png(256,256))
-PY
-  cp placeholder.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/minimal.png"
-  cp placeholder.png "$APPDIR/minimal.png"
-  rm -f placeholder.png
+  echo "error: no app icon found (looked for assets/minimal.png, assets/icon.png)" >&2
+  exit 1
 fi
+cp "$ICON_SRC" "$APPDIR/usr/share/icons/hicolor/256x256/apps/minimal.png"
+cp "$ICON_SRC" "$APPDIR/minimal.png"
 
 OUTDIR="${OUTDIR:-$(pwd)/dist}"
 mkdir -p "$OUTDIR"

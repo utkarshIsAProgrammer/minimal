@@ -40,7 +40,7 @@ local function restore_editor_focus(ed)
         return
       end
     end
-    local fallback = chrome.find_editor_win and chrome.find_editor_win()
+    local fallback = core_utils.find_editor_win and core_utils.find_editor_win()
     if fallback and vim.api.nvim_win_is_valid(fallback) then
       pcall(vim.api.nvim_set_current_win, fallback)
       local fb = vim.api.nvim_win_get_buf(fallback)
@@ -69,14 +69,15 @@ local function pref_item(spec)
     max = spec.max,
     step = spec.step,
     unit = spec.unit,
-    get = function()
+    get = spec.get or function()
       local p = prefs.prefs or prefs.defaults or {}
       return p[key]
     end,
-    set = function(val)
+    set = spec.set or function(val)
       if is_num and spec.round then
         val = spec.round(val)
       end
+      if prefs.prefs == nil then prefs.prefs = vim.deepcopy(prefs.defaults or {}) end
       prefs.prefs[key] = val
       if key == "lineNumbers" then
         prefs.prefs.relativenumber = (val == "relative")
@@ -87,7 +88,7 @@ local function pref_item(spec)
       if type(val) == "boolean" then msg_val = val and "ON" or "OFF" end
       vim.notify(string.format("%s: %s", spec.label or key, tostring(msg_val)), vim.log.levels.INFO)
     end,
-    is_modified = function()
+    is_modified = spec.is_modified or function()
       local defs = prefs.defaults or {}
       local cur = (prefs.prefs or defs)[key]
       local def_v = defs[key]
@@ -97,7 +98,7 @@ local function pref_item(spec)
       end
       return cur ~= def_v
     end,
-    reset = function()
+    reset = spec.reset or function()
       prefs.reset(key)
     end,
   }
@@ -683,6 +684,7 @@ local function build_schema()
       desc = "Display dotfiles such as .env and .gitignore in the sidebar.",
       kind = "bool",
       pref_key = "explorerShowHidden",
+      apply_opts = { apply_explorer = true },
       on_desc = "Shows dotfiles (.env, .gitignore, etc.) in the sidebar explorer.",
       off_desc = "Hides dotfiles in the sidebar explorer (toggle anytime with H).",
     }),
@@ -700,11 +702,11 @@ local function build_schema()
       id = "workbench.showStatusBar",
       category = "Explorer",
       label = "Show Status Bar",
-      desc = "Display bottom status bar with line/col, encoding, file size, and git branch.",
+      desc = "Display bottom status bar: mode, file name, and stopwatch icon.",
       kind = "bool",
       pref_key = "showStatusBar",
-      on_desc = "Displays the bottom status bar (mode, cursor position, encoding, git branch).",
-      off_desc = "Hides the bottom status bar for maximum vertical code space.",
+      on_desc = "Displays the bottom status bar (mode, file name, stopwatch time). The bar also shows while the stopwatch runs or Focus Mode is on.",
+      off_desc = "Hides the bottom status bar for maximum vertical space. The bar shows again while the stopwatch runs or Focus Mode is on.",
     }),
     pref_item({
       id = "explorer.compactIcons",
@@ -713,7 +715,7 @@ local function build_schema()
       desc = "Use compact Nerd Font Mono icons instead of oversized proportional glyphs.",
       kind = "bool",
       pref_key = "compactIcons",
-      apply_opts = { apply_font = true },
+      apply_opts = { apply_font = true, apply_explorer = true },
       on_desc = "Forces Nerd Font Mono icon sizing so icons align cleanly without clipping.",
       off_desc = "Uses proportional Nerd Font icon glyphs.",
     }),
@@ -745,6 +747,7 @@ local function build_schema()
       desc = "Display file type icons in explorer and tabs.",
       kind = "bool",
       pref_key = "showFileIcons",
+      apply_opts = { apply_explorer = true },
       on_desc = "Shows file-type icons next to files in the sidebar and top tabs.",
       off_desc = "Hides file icons in the sidebar and top tabs.",
     }),
@@ -755,9 +758,106 @@ local function build_schema()
       desc = "Display folder icons in explorer.",
       kind = "bool",
       pref_key = "showFolderIcons",
+      apply_opts = { apply_explorer = true },
       on_desc = "Shows folder icons next to directories in the sidebar.",
       off_desc = "Hides folder icons (only folder names and chevrons are shown).",
     }),
+    pref_item({
+      id = "explorer.groupEmptyFolders",
+      category = "Explorer",
+      label = "Compact Empty Folders",
+      desc = "Join a chain of single folders into one line. Example: src > lib > ui",
+      kind = "bool",
+      pref_key = "explorerGroupEmpty",
+      apply_opts = { apply_explorer = true },
+      on_desc = "Shows folder chains as one compact line (src > lib > ui).",
+      off_desc = "Shows each folder on its own line.",
+    }),
+    {
+      id = "explorer.sidebarArrows",
+      category = "Explorer",
+      label = "Sidebar Arrows (Chevrons)",
+      desc = "Style of the open/close arrows on folders in the sidebar.",
+      kind = "enum",
+      options = function()
+        local out = {}
+        local list = (themes.FontEngine and themes.FontEngine.chevron_styles) or {}
+        for i, c in ipairs(list) do table.insert(out, { value = tostring(i), label = c.name or c.id, desc = c.name or "" }) end
+        return out
+      end,
+      get = function() return tostring(tonumber(font_cfg().sidebar.chevron_style) or 1) end,
+      set = function(val) local c = font_cfg(); c.sidebar.chevron_style = tonumber(val) or 1; save_font_cfg(c) end,
+      is_modified = function() return (tonumber(font_cfg().sidebar.chevron_style) or 1) ~= 1 end,
+      reset = function() local c = font_cfg(); c.sidebar.chevron_style = 1; save_font_cfg(c) end,
+    },
+    {
+      id = "explorer.sidebarIndentSpace",
+      category = "Explorer",
+      label = "Sidebar Indent Space",
+      desc = "Spaces of indent for each level in the sidebar tree.",
+      kind = "enum",
+      options = function()
+        local out = {}
+        local list = (themes.FontEngine and themes.FontEngine.indent_widths) or {}
+        for _, it in ipairs(list) do table.insert(out, { value = tostring(it.val), label = it.name, desc = it.name }) end
+        return out
+      end,
+      get = function() return tostring(tonumber(font_cfg().sidebar.indent_width) or 2) end,
+      set = function(val) local c = font_cfg(); c.sidebar.indent_width = tonumber(val) or 2; save_font_cfg(c) end,
+      is_modified = function() return (tonumber(font_cfg().sidebar.indent_width) or 2) ~= 2 end,
+      reset = function() local c = font_cfg(); c.sidebar.indent_width = 2; save_font_cfg(c) end,
+    },
+    {
+      id = "explorer.sidebarIconPadding",
+      category = "Explorer",
+      label = "Sidebar Icon Padding",
+      desc = "Spaces between arrow and icon in the sidebar.",
+      kind = "enum",
+      options = function()
+        local out = {}
+        local list = (themes.FontEngine and themes.FontEngine.icon_paddings) or {}
+        for _, it in ipairs(list) do table.insert(out, { value = it.val, label = it.name, desc = it.name }) end
+        return out
+      end,
+      get = function() return font_cfg().sidebar.icon_padding or " " end,
+      set = function(val) local c = font_cfg(); c.sidebar.icon_padding = tostring(val or " "); save_font_cfg(c) end,
+      is_modified = function() return (font_cfg().sidebar.icon_padding or " ") ~= " " end,
+      reset = function() local c = font_cfg(); c.sidebar.icon_padding = " "; save_font_cfg(c) end,
+    },
+    {
+      id = "explorer.sidebarWidth",
+      category = "Explorer",
+      label = "Sidebar Width",
+      desc = "Columns wide for the file sidebar.",
+      kind = "enum",
+      options = function()
+        local out = {}
+        local list = (themes.FontEngine and themes.FontEngine.sidebar_widths) or {}
+        for _, it in ipairs(list) do table.insert(out, { value = tostring(it.val), label = it.name, desc = it.name }) end
+        return out
+      end,
+      get = function() return tostring(tonumber(font_cfg().sidebar.width) or 24) end,
+      set = function(val) local c = font_cfg(); c.sidebar.width = tonumber(val) or 24; save_font_cfg(c) end,
+      is_modified = function() return (tonumber(font_cfg().sidebar.width) or 24) ~= 24 end,
+      reset = function() local c = font_cfg(); c.sidebar.width = 24; save_font_cfg(c) end,
+    },
+    {
+      id = "explorer.sidebarGitBadges",
+      category = "Explorer",
+      label = "Sidebar Git Badges",
+      desc = "Style of git change marks in the sidebar.",
+      kind = "enum",
+      options = function()
+        local out = {}
+        local list = (themes.FontEngine and themes.FontEngine.git_badge_styles) or {}
+        for i, c in ipairs(list) do table.insert(out, { value = tostring(i), label = c.name or c.id, desc = c.name or "" }) end
+        return out
+      end,
+      get = function() return tostring(tonumber(font_cfg().sidebar.git_badge) or 1) end,
+      set = function(val) local c = font_cfg(); c.sidebar.git_badge = tonumber(val) or 1; save_font_cfg(c) end,
+      is_modified = function() return (tonumber(font_cfg().sidebar.git_badge) or 1) ~= 1 end,
+      reset = function() local c = font_cfg(); c.sidebar.git_badge = 1; save_font_cfg(c) end,
+    },
     pref_item({
       id = "explorer.gitBlameInline",
       category = "Explorer",
@@ -1055,6 +1155,7 @@ local function build_schema()
         return p.iconTheme or "signature"
       end,
       set = function(val)
+        if prefs.prefs == nil then prefs.prefs = vim.deepcopy(prefs.defaults or {}) end
         prefs.prefs.iconTheme = val
         prefs.save()
         if themes.FontEngine and themes.FontEngine.apply_config then
@@ -1071,6 +1172,7 @@ local function build_schema()
         return (p.iconTheme or "signature") ~= "signature"
       end,
       reset = function()
+        if prefs.prefs == nil then prefs.prefs = vim.deepcopy(prefs.defaults or {}) end
         prefs.prefs.iconTheme = "signature"
         prefs.save()
         if chrome.minimal_icons_set_theme then
@@ -1092,11 +1194,67 @@ local function build_schema()
       id = "workbench.focusMode",
       category = "Appearance",
       label = "Focus Mode",
-      desc = "Hide sidebar, tabs, and terminal for a focused writing view.",
+      desc = "Task + Pomodoro timer + quiet view. Hides the sidebar and the tab bar.",
       kind = "bool",
       pref_key = "focusMode",
-      on_desc = "Hides sidebar, tab bar, and terminal so only your active code is visible.",
-      off_desc = "Shows normal layout (sidebar, tabs, and bars per your settings).",
+      on_desc = "Hides the sidebar and tab bar. Shows mode, FOCUS, task, tomato timer, and stopwatch in the bar. Alt+T task, Alt+Shift+T start/pause tomato, Alt+X done, Alt+Shift+X delete task, Alt+Shift+C reset tomato. Left-click tomato or timer icon toggles. Right-click resets.",
+      off_desc = "Turns off task, timer, and quiet view. Shows the sidebar and tabs again.",
+    }),
+    pref_item({
+      id = "workbench.focusPomodoro",
+      category = "Appearance",
+      label = "Focus Timer (minutes)",
+      desc = "Work round length for the Focus Mode timer.",
+      kind = "number",
+      min = 1,
+      max = 120,
+      step = 5,
+      pref_key = "focusPomodoroMinutes",
+      value_desc = function(v)
+        return "Work round is " .. tostring(math.floor(tonumber(v) or 25)) .. " minutes."
+      end,
+    }),
+    pref_item({
+      id = "workbench.focusBreak",
+      category = "Appearance",
+      label = "Focus Break (minutes)",
+      desc = "Short break after each work round. It starts on its own.",
+      kind = "number",
+      min = 1,
+      max = 60,
+      step = 1,
+      pref_key = "focusBreakMinutes",
+      value_desc = function(v)
+        return "Short break is " .. tostring(math.floor(tonumber(v) or 5)) .. " minutes."
+      end,
+    }),
+    pref_item({
+      id = "workbench.focusLongBreak",
+      category = "Appearance",
+      label = "Focus Long Break (minutes)",
+      desc = "Long break after a set number of work sessions.",
+      kind = "number",
+      min = 1,
+      max = 60,
+      step = 5,
+      pref_key = "focusLongBreakMinutes",
+      value_desc = function(v)
+        return "Long break is " .. tostring(math.floor(tonumber(v) or 15)) .. " minutes."
+      end,
+    }),
+    pref_item({
+      id = "workbench.focusLongBreakEvery",
+      category = "Appearance",
+      label = "Focus Long Break Every (sessions)",
+      desc = "Number of finished work sessions before a long break.",
+      kind = "number",
+      min = 1,
+      max = 12,
+      step = 1,
+      pref_key = "focusLongBreakEvery",
+      value_desc = function(v)
+        return "Long break after " .. tostring(math.floor(tonumber(v) or 4)) .. " finished work sessions."
+      end,
     }),
     pref_item({
       id = "workbench.zenDim",
@@ -1254,11 +1412,11 @@ local function build_schema()
       id = "appearance.statusBarItems",
       category = "Appearance",
       label = "Status Bar Items",
-      desc = "Show all or minimal status items.",
+      desc = "All shows mode, file name, and stopwatch. Minimal shows file name only, plus Focus timer and a running stopwatch.",
       kind = "enum",
       options = {
-        { value = "all", label = "All", desc = "Shows all status bar items (branch, diagnostics, cursor, encoding, file size)." },
-        { value = "minimal", label = "Minimal", desc = "Shows a stripped-down minimal status bar." },
+        { value = "all", label = "All", desc = "Mode, file name, file type, problem count, stopwatch, and line/column." },
+        { value = "minimal", label = "Minimal", desc = "File name only. Focus timer stays; stopwatch shows only when running or paused with a time." },
       },
       pref_key = "statusBarItems",
     }),
@@ -1322,24 +1480,39 @@ local function describe_current_option(item)
   return val_label, string.format("Currently set to %s.", val_label)
 end
 
+local adjust_item_inner
 local function adjust_item(item, dir, close_and_run_picker)
   if not item then return end
+  local _ok, _err = pcall(function() adjust_item_inner(item, dir, close_and_run_picker) end)
+  if not _ok then
+    vim.notify("Could not apply '" .. tostring(item.label or item.id) .. "': " .. tostring(_err), vim.log.levels.WARN)
+  end
+end
+
+adjust_item_inner = function(item, dir, close_and_run_picker)
+  -- dir: -1 = Left, +1 = Right, 0 = Enter/Space (confirm/select)
   if item.kind == "bool" then
-    item.set(dir == 0 and (not item.get()) or (dir > 0))
+    if dir == 0 then
+      -- Enter confirms current value (no accidental change).
+      return
+    end
+    item.set(dir > 0)
   elseif item.kind == "number" then
+    if dir == 0 then
+      -- Enter confirms current value (no accidental +step).
+      return
+    end
     local step = item.step or 1
     local cur = tonumber(item.get()) or item.min or 0
     local delta = (dir < 0) and -step or step
-    local nxt = cur + delta
-    if dir == 0 and nxt > item.max then
-      nxt = item.min
-    else
-      nxt = math.max(item.min, math.min(item.max, nxt))
-    end
+    local nxt = math.max(item.min or -math.huge, math.min(item.max or math.huge, cur + delta))
     item.set(nxt)
   elseif item.kind == "enum" or item.kind == "theme" then
-    if dir == 0 and item.open_picker then
-      close_and_run_picker(item.open_picker)
+    if dir == 0 then
+      if item.open_picker then
+        close_and_run_picker(item.open_picker)
+      end
+      -- No picker: Enter confirms current choice (no change).
       return
     end
     local opts = type(item.options) == "function" and item.options() or (item.options or {})
@@ -1388,7 +1561,7 @@ function M.open(initial_cat)
     return
   end
 
-  local ed = chrome.find_editor_win and chrome.find_editor_win() or vim.api.nvim_get_current_win()
+  local ed = core_utils.find_editor_win and core_utils.find_editor_win() or vim.api.nvim_get_current_win()
   local schema = build_schema()
   local cat_idx = 1
   if type(initial_cat) == "string" and initial_cat ~= "" then
@@ -1436,7 +1609,7 @@ function M.open(initial_cat)
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if chrome.style_minimal_float_win then chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local closed = false
   local function close_fn(opts)
@@ -1736,16 +1909,19 @@ function M.open(initial_cat)
       pcall(vim.api.nvim_buf_add_highlight, buf, ns, sp[4], sp[1] - 1, sp[2], sp[3])
     end
 
-    if chrome.refresh_floating_window_border then
-      pcall(chrome.refresh_floating_window_border, win)
+    if _G.refresh_floating_window_border then
+      pcall(_G.refresh_floating_window_border, win)
+    elseif chrome.style_minimal_float_win then
+      pcall(chrome.style_minimal_float_win, win)
     end
   end
 
-  sb = core_utils.make_searchbar("", function()
+  local pickers = require("minimal_pickers")
+  sb = pickers.make_searchbar("", function()
     refilter()
     render()
   end)
-  core_utils.bind_searchbar_keys(buf, sb)
+  pickers.bind_searchbar_keys(buf, sb)
 
   local function step_sel(delta)
     if #filtered == 0 then return end
@@ -1852,6 +2028,10 @@ function M.open(initial_cat)
         local item = filtered[selected]
         if item and (item.kind == "number" or item.kind == "enum" or item.kind == "theme") and col0 < info.val_col + 4 then
           modify_sel(-1)
+        elseif item and item.kind == "bool" then
+          -- Mouse click toggles bool (direct action).
+          item.set(not item.get())
+          render()
         else
           modify_sel(0)
         end

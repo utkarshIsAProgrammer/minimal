@@ -7,6 +7,7 @@ _G._minimal_homescreen_loaded = true
 
 local core_utils = require("minimal_core_utils")
 local minimal_terminal = require("minimal_terminal")
+local ui_state = require("minimal_ui_state")
 local minimal_themes = require("minimal_themes")
 local minimal_panels = require("minimal_panels")
 local minimal_prefs = require("minimal_prefs")
@@ -39,15 +40,11 @@ local banner_lines = {
 
 local home_actions = {
   { key = "n", label = "New File", hint = "Ctrl+N", action = function() M.homescreen_new_file() end },
-  { key = "e", label = "Open File / Path", hint = "Ctrl+O", action = function() get_pickers().open_file_finder("~", { title = " Open File (Browser) " }) end },
-  { key = "p", label = "Command Palette", hint = "Ctrl+Shift+P", action = function() get_pickers().open_file_finder() end },
+  { key = "F", label = "Fast Open", hint = "Ctrl+Shift+N", action = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.open_fast_open then f.open_fast_open() end end },
   { key = "o", label = "Open Folder", hint = "Ctrl+K Ctrl+O", action = function() get_pickers().open_folder_picker() end },
   { key = "s", label = "Search Project", hint = "Ctrl+Shift+F", action = function() minimal_panels.open_project_search() end },
-  { key = "b", label = "Toggle Explorer", hint = "Ctrl+B", action = function() get_chrome().toggle_tree() end },
-  { key = "j", label = "Toggle Terminal", hint = "Ctrl+`", action = function() minimal_terminal.toggle_terminal() end },
   { key = "t", label = "Themes & Display", hint = "Ctrl+K Ctrl+T", action = function() minimal_themes.open_theme_picker() end },
-  { key = "k", label = "Keyboard Shortcuts", hint = "Ctrl+P", action = function() if get_pickers().open_keybindings_panel then get_pickers().open_keybindings_panel() end end },
-  { key = ",", label = "Settings", hint = "Ctrl+,", action = function() minimal_prefs.open() end },
+  { key = ",", label = "Settings", hint = "Ctrl+,", action = function() require('minimal_settings').open() end },
   { key = "q", label = "Quit Editor", hint = "Ctrl+Q", action = function() get_keys().quit_minimal() end },
 }
 
@@ -66,7 +63,7 @@ M.homescreen_new_file = function(initial_char)
     vim.api.nvim_set_current_line(initial_char)
     vim.api.nvim_win_set_cursor(0, { 1, #initial_char })
   end
-  vim.cmd("startinsert")
+  if vim.bo[vim.api.nvim_get_current_buf()].modifiable then pcall(vim.cmd, "startinsert") end
 end
 
 local _recent_cache = nil
@@ -84,7 +81,7 @@ function Homescreen.get_recent_files()
   local recent = {}
   local seen = {}
   for _, f in ipairs(vim.v.oldfiles or {}) do
-    if #recent >= 5 then break end
+    if #recent >= 3 then break end
     if f and f ~= "" and uv_h.fs_stat(f) and not seen[f] then
       if not f:match("COMMIT_EDITMSG") and not f:match("^/tmp") and not f:match("%.git/") then
         seen[f] = true
@@ -111,7 +108,7 @@ function Homescreen.activate_selection()
         pcall(vim.api.nvim_buf_delete, old_hbuf, { force = true })
         Homescreen.buf = nil
       end
-      vim.cmd("startinsert")
+      if vim.bo[vim.api.nvim_get_current_buf()].modifiable then pcall(vim.cmd, "startinsert") end
     end
   end
 end
@@ -135,7 +132,7 @@ function Homescreen.on_click()
         pcall(vim.api.nvim_buf_delete, old_hbuf, { force = true })
         Homescreen.buf = nil
       end
-      vim.cmd("startinsert")
+      if vim.bo[vim.api.nvim_get_current_buf()].modifiable then pcall(vim.cmd, "startinsert") end
       return true
     end
   end
@@ -162,6 +159,18 @@ end
 
 function Homescreen.render()
   local ed = find_editor_win()
+  -- find_editor_win() skips the homescreen window itself, so once the
+  -- homescreen is displayed it returns nil and render silently no-ops,
+  -- leaving a blank dashboard. Fall back to the window showing our buf
+  -- (mirrors main bundle, whose _G.find_editor_win is satisfied by the
+  -- pre-homescreen editor window).
+  if not ed or not vim.api.nvim_win_is_valid(ed) then
+    if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) then
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
+        if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then ed = w break end
+      end
+    end
+  end
   if not ed or not vim.api.nvim_win_is_valid(ed) then return end
   if not Homescreen.buf or not vim.api.nvim_buf_is_valid(Homescreen.buf) then return end
 
@@ -196,8 +205,16 @@ function Homescreen.render()
   end
 
   -- Fit recent files cleanly inside available height so homescreen never overflows
+  local work_line = nil
+  do
+    local ok_wf, feat = pcall(require, "minimal_features")
+    if ok_wf and feat and feat.daily_total_str then
+      local txt = feat.daily_total_str()
+      if txt and txt ~= "" then work_line = "Work today: " .. txt end
+    end
+  end
   local shown_recent = {}
-  local remaining_for_recent = win_h - (#content_lines + #home_actions)
+  local remaining_for_recent = win_h - (#content_lines + #home_actions + (work_line and 2 or 0))
   if #all_recent > 0 and remaining_for_recent >= 3 then
     local max_recent = math.min(#all_recent, remaining_for_recent - 2)
     for i = 1, max_recent do
@@ -238,6 +255,14 @@ function Homescreen.render()
     if hint_part ~= "" then
       table.insert(hl_spans, { l_idx, cur_col + #label_part, #row_str, "MinimalHomeHint" })
     end
+  end
+
+  -- Work time line (Calm Timer daily total), above Recent Files. No row action.
+  if work_line then
+    table.insert(content_lines, "")
+    local wt = box_pad_str .. "  " .. work_line
+    table.insert(content_lines, wt)
+    table.insert(hl_spans, { #content_lines, box_pad + 2, #wt, "MinimalHomeHeader" })
   end
 
   -- Recent Files block
@@ -380,21 +405,40 @@ function Homescreen.setup_keymaps(buf)
   end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "v" }, "<Esc>", "<nop>", { buffer = buf, nowait = true })
 
-  -- Action hotkeys
-  vim.keymap.set({ "n", "i", "s", "v" }, "n", function() M.homescreen_new_file() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "e", function() get_pickers().open_file_finder("~", { title = " Open File (Browser) " }) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "o", function() get_pickers().open_folder_picker() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "p", function() get_pickers().open_file_finder() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "s", function() minimal_panels.open_project_search() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "b", function() get_chrome().toggle_tree() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "t", function() minimal_themes.open_theme_picker() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "f", function() get_chrome().open_font_picker() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "k", function() if get_pickers().open_keybindings_panel then get_pickers().open_keybindings_panel() end end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "j", function() minimal_terminal.toggle_terminal() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, ",", function() minimal_prefs.open() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "q", function() get_keys().quit_minimal() end, { buffer = buf, nowait = true })
+  -- Leaving the dashboard must always be possible by keyboard:
+  -- Ctrl+W (close file) / Ctrl+B (sidebar) / Ctrl+` (terminal) / Ctrl+P
+  -- (shortcuts) are global maps in minimal_keys, but here the homescreen
+  -- is in a window where find_editor_win() returns the homescreen window
+  -- itself, so close_buffer() no-ops ("homescreen -> return") and nothing
+  -- happens. Forward them explicitly in this buffer.
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-w>", function() M.homescreen_new_file() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-b>", function()
+    -- From the dashboard, Ctrl+B must land in the editor with the sidebar
+    -- toggled (not focus the editor first and then miss the toggle).
+    local ed = find_editor_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then vim.api.nvim_set_current_win(ed) end
+    local k = get_keys()
+    if k.toggle_tree then k.toggle_tree() end
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-`>", function()
+    local ed = find_editor_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then vim.api.nvim_set_current_win(ed) end
+    minimal_terminal.toggle_terminal()
+  end, { buffer = buf, nowait = true })
 
-  for i = 1, 5 do
+  -- Action hotkeys (only the actions shown on screen)
+  vim.keymap.set({ "n", "i", "s", "v" }, "n", function() M.homescreen_new_file() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "o", function() get_pickers().open_folder_picker() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "s", function() minimal_panels.open_project_search() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "t", function() minimal_themes.open_theme_picker() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, ",", function() require('minimal_settings').open() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "q", function() get_keys().quit_minimal() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "F", function()
+    local ok, feat = pcall(require, "minimal_features")
+    if ok and feat and feat.open_fast_open then feat.open_fast_open() end
+  end, { buffer = buf, nowait = true })
+
+  for i = 1, 3 do
     vim.keymap.set({ "n", "i", "s", "v" }, tostring(i), function()
       local rf = Homescreen.recent_files and Homescreen.recent_files[i]
       if rf and vim.fn.filereadable(rf) == 1 then
@@ -404,20 +448,59 @@ function Homescreen.setup_keymaps(buf)
           pcall(vim.api.nvim_buf_delete, old_hbuf, { force = true })
           Homescreen.buf = nil
         end
-        vim.cmd("startinsert")
+        if vim.bo[vim.api.nvim_get_current_buf()].modifiable then pcall(vim.cmd, "startinsert") end
       end
     end, { buffer = buf, nowait = true })
   end
 
-  -- Fallback: any other printable key starts editing in a new file
+  -- Any other printable key does nothing on the home screen.
+  -- Only the action keys above, arrows, and mouse clicks act.
+  -- A new file opens only with `n`, Ctrl+W, or Enter on "New File".
   for c = 32, 126 do
     local ch = string.char(c)
-    if not ch:match("[nopstfkjqe12345,]") then
-      vim.keymap.set({ "n", "i", "s", "v" }, ch, function()
-        M.homescreen_new_file(ch)
-      end, { buffer = buf, nowait = true })
+    if not ch:match("[nostqF,123]") then
+      vim.keymap.set({ "n", "i", "s", "v" }, ch, "<nop>", { buffer = buf, nowait = true, silent = true })
     end
   end
+  -- Letters with no action (a, c, d, ...) also do nothing.
+  for _, ch in ipairs({ "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "p", "r", "u", "v", "w", "x", "y", "z",
+    "A", "B", "C", "D", "E", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z" }) do
+    vim.keymap.set({ "n", "i", "s", "v" }, ch, "<nop>", { buffer = buf, nowait = true, silent = true })
+  end
+end
+
+local _home_refresh_timer = nil
+local function _stop_home_refresh()
+  if _home_refresh_timer then
+    pcall(function() _home_refresh_timer:stop() end)
+    pcall(function() _home_refresh_timer:close() end)
+    _home_refresh_timer = nil
+  end
+end
+local function _start_home_refresh()
+  _stop_home_refresh()
+  local uv = vim.uv or vim.loop
+  if not uv then return end
+  _home_refresh_timer = uv.new_timer()
+  _home_refresh_timer:start(30000, 30000, vim.schedule_wrap(function()
+    local buf = Homescreen.buf
+    if not buf or not vim.api.nvim_buf_is_valid(buf) then
+      _stop_home_refresh()
+      return
+    end
+    local visible = false
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == buf then
+        visible = true
+        break
+      end
+    end
+    if visible then
+      pcall(Homescreen.render)
+    else
+      _stop_home_refresh()
+    end
+  end))
 end
 
 M.open_homescreen = function()
@@ -440,6 +523,13 @@ M.open_homescreen = function()
   end
 
   local ed = find_editor_win()
+  if not ed or not vim.api.nvim_win_is_valid(ed) then
+    if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) then
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
+        if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then ed = w break end
+      end
+    end
+  end
   if not ed or not vim.api.nvim_win_is_valid(ed) then
     vim.cmd("aboveleft split")
     ed = vim.api.nvim_get_current_win()
@@ -476,7 +566,7 @@ M.open_homescreen = function()
   vim.wo[ed].relativenumber = false
   vim.wo[ed].cursorline = false
   vim.wo[ed].signcolumn = "no"
-  vim.wo[ed].statuscolumn = "%!v:lua.require('minimal_homescreen').minimal_homescreen_statuscolumn()"
+  vim.wo[ed].statuscolumn = "%!v:lua.require('minimal_folding').minimal_homescreen_statuscolumn()"
   vim.wo[ed].wrap = false
   vim.wo[ed].spell = false
   vim.wo[ed].list = false
@@ -489,6 +579,7 @@ M.open_homescreen = function()
   vim.cmd("stopinsert")
   if ui_state.set_picker_cursor then ui_state.set_picker_cursor("HomescreenCursorHidden") end
   Homescreen.render()
+  _start_home_refresh()
 end
 
 vim.api.nvim_create_user_command("Minimal", function() M.open_homescreen() end, {})
@@ -536,8 +627,9 @@ safe_autocmd("BufEnter", {
     elseif bt == "" and ft ~= "NvimTree" and ft ~= "color-picker" and not vim.b[buf].is_picker then
       local win = vim.api.nvim_get_current_win()
       if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_config(win).relative == "" then
-        if chrome.sync_window_editor_options then
-          chrome.sync_window_editor_options(win)
+        local ch = get_chrome()
+        if ch and ch.sync_window_editor_options then
+          ch.sync_window_editor_options(win)
         else
           local p = minimal_prefs.prefs or minimal_prefs.defaults or {}
           vim.wo[win].number = (p.lineNumbers ~= "off")

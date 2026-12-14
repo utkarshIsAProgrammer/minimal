@@ -3,13 +3,67 @@
 -- Crafted by indiedev
 -- =============================================================================
 
--- ERROR SUPPRESSION LAYER (user never sees any vim error)
+-- ERROR SUPPRESSION LAYER (narrow: only known noisy classes are hidden;
+-- every hidden message is kept in :MinimalLogs, see below)
+local _minimal_suppressed = {}
+_G._minimal_suppressed = _minimal_suppressed
+local function _minimal_log_suppressed(msg, level)
+  _minimal_suppressed[#_minimal_suppressed + 1] = {
+    msg = tostring(msg),
+    level = level or vim.log.levels.WARN,
+    at = os.date("%H:%M:%S"),
+  }
+  if #_minimal_suppressed > 200 then
+    table.remove(_minimal_suppressed, 1)
+  end
+end
+local function _is_noisy_suppressed(msg)
+  if type(msg) ~= "string" then return false end
+  -- E486: "Pattern not found" (search with no match in silent maps)
+  if msg:match("E486") then return true end
+  -- E21: "Cannot make changes, 'modifiable' is off" (read-only UI buffers)
+  if msg:match("E21") and msg:find("modifiable", 1, true) then return true end
+  if msg:find("ID already taken", 1, true) then return true end
+  return false
+end
 local _orig_notify = vim.notify
 vim.notify = function(msg, level, opts)
-  if type(msg) == "string" and (msg:match("E%d+") or msg:match("Vim:E") or msg:match("ID already taken")) then
+  if _is_noisy_suppressed(msg) then
+    _minimal_log_suppressed(msg, level)
     return
   end
   return _orig_notify(msg, level, opts)
+end
+-- :MinimalLogs - view suppressed messages (bug reports, support)
+if vim.api.nvim_create_user_command then
+  pcall(vim.api.nvim_create_user_command, "MinimalLogs", function()
+    local lines = { "Minimal suppressed messages (hidden from normal view)", "" }
+    if #_minimal_suppressed == 0 then
+      table.insert(lines, "(none)")
+    else
+      for i, e in ipairs(_minimal_suppressed) do
+        lines[#lines + 1] = string.format("%d. [%s] %s", i, e.at or "", e.msg)
+      end
+    end
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    vim.bo[buf].modifiable = false
+    vim.bo[buf].buftype = "nofile"
+    vim.bo[buf].filetype = "text"
+    local w = vim.api.nvim_open_win(buf, true, {
+      relative = "editor",
+      width = math.min(90, math.max(40, (vim.o.columns or 120) - 8)),
+      height = math.min(30, math.max(8, (vim.o.lines or 40) - 8)),
+      row = 2, col = 2, style = "minimal", border = "rounded",
+      title = " Minimal Logs ", title_pos = "center",
+    })
+    vim.keymap.set("n", "q", function()
+      if vim.api.nvim_win_is_valid(w) then pcall(vim.api.nvim_win_close, w, true) end
+    end, { buffer = buf, nowait = true })
+    vim.keymap.set("n", "<Esc>", function()
+      if vim.api.nvim_win_is_valid(w) then pcall(vim.api.nvim_win_close, w, true) end
+    end, { buffer = buf, nowait = true })
+  end, { desc = "Show suppressed messages" })
 end
 
 vim.opt.errorbells = false
@@ -25,6 +79,81 @@ vim.opt.cmdheight = 0
 vim.opt.showmode = false
 vim.opt.ruler = false
 vim.opt.laststatus = 2
+vim.opt.termguicolors = true             -- True color support (main parity; missing set caused '&termguicolors must be set' and 256-color hl)
+
+-- Base editor options (main-bundle parity: clipboard/fillchars/latency opts were never set in modular split)
+vim.opt.clipboard = "unnamedplus"
+vim.opt.numberwidth = 3
+vim.opt.breakindent = true
+vim.opt.breakindentopt = "shift:2,min:40"
+vim.opt.linebreak = true
+vim.opt.showbreak = "↳ "
+vim.opt.equalalways = false
+vim.opt.splitright = true
+vim.opt.splitbelow = true
+vim.opt.undofile = true
+vim.opt.ignorecase = true
+vim.opt.smartcase = true
+vim.opt.hidden = true
+vim.opt.confirm = true
+vim.opt.cursorline = true
+vim.opt.sidescrolloff = 8
+vim.opt.swapfile = false
+vim.opt.backup = false
+vim.opt.autowrite = false
+vim.opt.autowriteall = false
+vim.opt.mousehide = false
+-- mousemoveevent off: every mouse move woke a full redraw in each split.
+vim.opt.mousemoveevent = false
+vim.opt.mousescroll = "ver:1,hor:3"
+vim.opt.lazyredraw = false
+pcall(function() vim.opt.completeopt = { "menu", "menuone", "noselect" } end)
+vim.opt.showcmd = false
+vim.opt.updatetime = 350
+vim.opt.ttimeoutlen = 50
+vim.opt.timeoutlen = 1000
+vim.opt.redrawtime = 1500
+vim.opt.synmaxcol = 300
+vim.opt.virtualedit = "onemore"
+vim.opt.fillchars = {
+  vert = "│", vertleft = "│", vertright = "│", verthoriz = "│",
+  horiz = "─", horizup = "┴", horizdown = "┬", stl = "─", stlnc = "─",
+  eob = " ", foldopen = "▼", foldclose = "▶", foldsep = " ",
+}
+vim.g.python_recommended_style = 0
+vim.g.rust_recommended_style = 0
+vim.g.markdown_recommended_style = 0
+vim.g.minimal_semantic_tokens = vim.g.minimal_semantic_tokens
+-- Shell: main forces /bin/bash on non-Windows ("instead of parent terminal shell e.g. Zsh")
+if vim.fn.has("win32") == 0 then
+  vim.opt.shell = "/bin/bash"
+end
+
+-- Pre-paint saved theme (main bundle parity): backup never set
+-- _G._minimal_boot_theme_applied, so the runtime fallback re-applied late
+-- (colors_name stayed nil at boot; theme looked unpersisted).
+do
+  local theme_state_file = vim.fn.stdpath("state") .. "/active_theme.txt"
+  local active_id = "cyberaurora"
+  local tf = io.open(theme_state_file, "r")
+  if tf then
+    local raw = tf:read("*l")
+    tf:close()
+    if raw and raw:match("%S") then active_id = vim.trim(raw) end
+  end
+  local ok_themes_pre, themes_pre = pcall(require, "minimal_themes")
+  if ok_themes_pre and themes_pre.ThemeEngine then
+    pcall(themes_pre.ThemeEngine.apply_theme, active_id, { skip_redraw = true })
+    if themes_pre.FontEngine then
+      pcall(themes_pre.FontEngine.apply_config, themes_pre.FontEngine.get_config(), { skip_redraw = true })
+    end
+    _G._minimal_boot_theme_applied = true
+  else
+    local light_themes = { daylight = true, warm_latte = true, mint_breeze = true, noctis_lux = true, noctis_hibernus = true, noctis_lilac = true }
+    vim.o.background = light_themes[active_id] and "light" or "dark"
+    pcall(vim.cmd, "colorscheme " .. active_id)
+  end
+end
 
 local core_utils = require("minimal_core_utils")
 local safe_autocmd = core_utils.safe_autocmd
@@ -55,8 +184,48 @@ require("minimal_terminal_colors")
 require("minimal_ui_state")
 require("minimal_statusline")
 
+-- Reload app (Ctrl+Shift+R) + :MinimalReload. Registered here, before
+-- VimEnter boot, because minimal_runtime (and minimal_keys) load only
+-- on VimEnter; registering in core makes the key live at once. True
+-- restart via :restart (session saved/restored by Neovim). Timer state
+-- is saved first so Focus/stopwatch survive the restart.
+if not _G._minimal_reload_registered then
+  _G._minimal_reload_registered = true
+  local function _minimal_reload_app()
+    local ok_ch, ch = pcall(require, "minimal_chrome")
+    if ok_ch and ch.save_focus_state then pcall(ch.save_focus_state) end
+    if ok_ch and ch.save_stopwatch_state then pcall(ch.save_stopwatch_state) end
+    if vim.fn.exists(":restart") == 2 then
+      vim.cmd("restart")
+    else
+      vim.cmd("qall")
+    end
+  end
+  _G._minimal_reload_app = _minimal_reload_app
+  vim.keymap.set({ "n", "i", "v", "s", "t" }, "<C-S-r>", _minimal_reload_app, { desc = "Reload App" })
+  vim.api.nvim_create_user_command("MinimalReload", _minimal_reload_app, { desc = "Reload App" })
+end
+
 -- Initialize UI chrome (loads nvim-tree, bufferline, gitsigns, etc.)
 pcall(minimal_chrome.ensure_ui_chrome)
+pcall(function() if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end end)
+pcall(function() if _G.apply_neovide_instant_settings then _G.apply_neovide_instant_settings() end end)
+pcall(function() if vim.g.neovide then vim.g.neovide_padding_top = 8; vim.g.neovide_padding_bottom = 2; vim.g.neovide_padding_left = 10; vim.g.neovide_padding_right = 10; vim.g.neovide_remember_window_size = true end end)
+
+-- Natural screen-line navigation across wrapped lines in normal & visual mode
+-- (main-bundle parity: without these, j/k/Arrows jump logical lines when wrapped)
+vim.keymap.set({ "n", "x" }, "<Up>", function()
+  return vim.v.count == 0 and "g<Up>" or "<Up>"
+end, { expr = true, silent = true, desc = "Visual Line Up" })
+vim.keymap.set({ "n", "x" }, "<Down>", function()
+  return vim.v.count == 0 and "g<Down>" or "<Down>"
+end, { expr = true, silent = true, desc = "Visual Line Down" })
+vim.keymap.set({ "n", "x" }, "k", function()
+  return vim.v.count == 0 and "gk" or "k"
+end, { expr = true, silent = true, desc = "Relative Line Up" })
+vim.keymap.set({ "n", "x" }, "j", function()
+  return vim.v.count == 0 and "gj" or "j"
+end, { expr = true, silent = true, desc = "Relative Line Down" })
 
 -- Prose spell filetypes
 local prose_spell_fts = {
@@ -65,7 +234,391 @@ local prose_spell_fts = {
 }
 _G._prose_spell_fts = prose_spell_fts
 _G.ensure_code_spell = require("minimal_ui_state").ensure_code_spell or function() end
-_G.enforce_buffer_mode = require("minimal_ui_state").enforce_buffer_mode or function() end
+
+-- Highlight appliers (main-bundle parity; were only referenced via _G and
+-- via chrome/themes which never defined them in the modular split).
+_G.apply_spell_highlights = function()
+  local is_light = (vim.o.background == "light")
+  pcall(vim.api.nvim_set_hl, 0, "SpellBad", { undercurl = true, sp = is_light and "#c93048" or "#f38ba8" })
+  pcall(vim.api.nvim_set_hl, 0, "SpellCap", { undercurl = true, sp = is_light and "#b06d09" or "#fab387" })
+  pcall(vim.api.nvim_set_hl, 0, "SpellLocal", { undercurl = true, sp = is_light and "#2468c8" or "#61afef" })
+  pcall(vim.api.nvim_set_hl, 0, "SpellRare", { undercurl = true, sp = is_light and "#7c47c2" or "#cba6f7" })
+end
+local function _apply_breadcrumb_highlights()
+  local is_light = (vim.o.background == "light")
+  local function hex_of(name, fallback)
+    local h = vim.api.nvim_get_hl(0, { name = name, link = false })
+    return (h and h.fg) and string.format("#%06x", h.fg) or fallback
+  end
+  local dir_fg = hex_of("Comment", is_light and "#5f6672" or "#5c6370")
+  local sep_fg = hex_of("FloatBorder", is_light and "#9a948a" or "#3e4451")
+  local file_fg = hex_of("Normal", is_light and "#2c313c" or "#abb2bf")
+  local sym_fg = hex_of("Function", is_light and "#2468c8" or "#61afef")
+  local mod_fg = hex_of("WarningMsg", is_light and "#b06d09" or "#fab387")
+  pcall(vim.api.nvim_set_hl, 0, "BreadcrumbDir", { fg = dir_fg })
+  pcall(vim.api.nvim_set_hl, 0, "BreadcrumbSep", { fg = sep_fg })
+  pcall(vim.api.nvim_set_hl, 0, "BreadcrumbFile", { fg = file_fg, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "BreadcrumbModified", { fg = mod_fg, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "BreadcrumbSymbol", { fg = sym_fg, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "WinBar", { fg = file_fg, bg = "NONE" })
+  pcall(vim.api.nvim_set_hl, 0, "WinBarNC", { fg = dir_fg, bg = "NONE" })
+end
+_G.apply_breadcrumb_highlights = _apply_breadcrumb_highlights
+_G.apply_statusline_capsule_highlights = function()
+  local is_light = (vim.o.background == "light")
+  local sl = vim.api.nvim_get_hl(0, { name = "StatusLine", link = false })
+  local fg_bar = (sl and sl.fg) and string.format("#%06x", sl.fg) or (is_light and "#2c313c" or "#abb2bf")
+  local cm = vim.api.nvim_get_hl(0, { name = "Comment", link = false })
+  local muted_fg = (cm and cm.fg) and string.format("#%06x", cm.fg) or (is_light and "#5f6672" or "#5c6370")
+  pcall(vim.api.nvim_set_hl, 0, "StatusLine", { bg = "NONE", fg = fg_bar })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineNC", { bg = "NONE", fg = muted_fg })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineTerm", { bg = "NONE", fg = fg_bar })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineTermNC", { bg = "NONE", fg = muted_fg })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineSep", { fg = muted_fg, bg = "NONE" })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineAccent", { fg = fg_bar, bg = "NONE", bold = true })
+  -- Logo colours survive capsule transparent pass: cyan Insert, blue Normal,
+  -- bright file name, purple language. Set AFTER the plain groups so they win.
+  local _sl_dark = not is_light
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineModeInsert", { fg = _sl_dark and "#00d9ff" or "#0090b8", bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineModeNormal", { fg = _sl_dark and "#61afef" or "#1e5bb8", bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineFileName", { fg = fg_bar, bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineLang", { fg = _sl_dark and "#c792ea" or "#7c47c2", bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineFocus", { fg = fg_bar, bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineMuted", { fg = muted_fg, bg = "NONE" })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineGit", { fg = "#e5c07b", bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineModified", { fg = "#fab387", bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineFocus", { fg = fg_bar, bg = "NONE", bold = true })
+  -- Focus timer colours (backup): green = plenty, amber = half, red = last minutes.
+  local dark = not is_light
+  pcall(vim.api.nvim_set_hl, 0, "FocusTimerGood", { fg = dark and "#98c379" or "#3d7a1f", bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "FocusTimerMid", { fg = dark and "#e5c07b" or "#9a6b00", bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "FocusTimerLow", { fg = dark and "#e06c75" or "#b52a35", bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "FocusTimerBreak", { fg = "#61afef", bg = "NONE", bold = true })
+  _apply_breadcrumb_highlights()
+end
+-- Apply immediately (main parity: monolith calls it right after defining it).
+-- The pre-paint theme apply above runs before this definition exists, so
+-- without this the theme-picker bg-filled StatusLine* groups (bg=sl_bg)
+-- stay final and the bar renders as a gray band instead of transparent.
+_G.apply_statusline_capsule_highlights()
+_G.apply_terminal_ansi_colors = function() pcall(require("minimal_terminal_colors").apply) end
+_G.update_window_winbar = function(win)
+  if not win or not vim.api.nvim_win_is_valid(win) then return end
+  pcall(function() vim.wo[win].winbar = "" end)
+end
+-- _G.enforce_buffer_mode published below after the real local def (ui_state stub only toggles modifiable)
+_G.hide_sidebar_cursor = require("minimal_ui_state").hide_sidebar_cursor
+_G.restore_sidebar_cursor = require("minimal_ui_state").restore_sidebar_cursor
+
+-- Main-bundle parity: menu theme highlights + Neovide instant settings (ported, strength->cursor_smooth)
+local _parity_is_win = (vim.fn.has("win32") == 1)
+_G.apply_menu_theme_highlights = function()
+  local is_light = (vim.o.background == "light")
+  local norm_hl = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+  local float_hl = vim.api.nvim_get_hl(0, { name = "NormalFloat", link = false })
+  local border_hl = vim.api.nvim_get_hl(0, { name = "FloatBorder", link = false })
+  local comm_hl = vim.api.nvim_get_hl(0, { name = "Comment", link = false })
+  local fn_hl = vim.api.nvim_get_hl(0, { name = "Function", link = false })
+  local kw_hl = vim.api.nvim_get_hl(0, { name = "Keyword", link = false })
+  local vis_hl = vim.api.nvim_get_hl(0, { name = "Visual", link = false })
+  local pmenu_hl = vim.api.nvim_get_hl(0, { name = "Pmenu", link = false })
+
+  local hex = function(h, key, fallback)
+    return (h and h[key]) and string.format("#%06x", h[key]) or fallback
+  end
+
+  local norm_fg = hex(norm_hl, "fg", is_light and "#16191f" or "#abb2bf")
+  local float_bg = hex(float_hl, "bg", is_light and "#f3f5fa" or "#1e222a")
+  local border_fg = hex(border_hl, "fg", is_light and "#a8b3c8" or "#3e4451")
+  local comm_fg = hex(comm_hl, "fg", is_light and "#3f4754" or "#5c6370")
+  local fn_fg = hex(fn_hl, "fg", is_light and "#0052cc" or "#61afef")
+  local kw_fg = hex(kw_hl, "fg", is_light and "#944a00" or "#e5c07b")
+  local vis_bg = hex(vis_hl, "bg", is_light and "#d6e6ff" or "#2d3545")
+  local pmenu_bg = hex(pmenu_hl, "bg", float_bg)
+  local pill_bg = is_light and "#e6ebf4" or "#21252b"
+  local active_pill_bg = is_light and fn_fg or "#2b5278"
+  local inactive_fg = is_light and "#3f4754" or "#9da5b4"
+
+  vim.api.nvim_set_hl(0, "PmenuBorder", { bg = pmenu_bg, fg = border_fg })
+  vim.api.nvim_set_hl(0, "QuickFixSep", { fg = border_fg })
+  -- Light themes need a clearly dark backdrop, else dim is invisible.
+  vim.api.nvim_set_hl(0, "SpotlightBackdrop", { bg = is_light and "#7d8aa0" or "#000000" })
+  vim.api.nvim_set_hl(0, "MenuCursorHidden", { blend = 100, fg = float_bg, bg = float_bg })
+  vim.api.nvim_set_hl(0, "FolderCursorHidden", { blend = 100, fg = vis_bg, bg = vis_bg })
+
+  vim.api.nvim_set_hl(0, "FontTargetActive", { fg = "#ffffff", bg = active_pill_bg, bold = true })
+  vim.api.nvim_set_hl(0, "FontTargetInactive", { fg = comm_fg, bg = pill_bg })
+  vim.api.nvim_set_hl(0, "FontSubtabActive", { fg = fn_fg, bold = true, underline = true })
+  vim.api.nvim_set_hl(0, "FontSubtabInactive", { fg = norm_fg })
+  vim.api.nvim_set_hl(0, "FontItemArrow", { fg = fn_fg, bold = true })
+  vim.api.nvim_set_hl(0, "FontItemActive", { fg = is_light and norm_fg or "#ffffff", bold = true })
+  vim.api.nvim_set_hl(0, "FontItemInactive", { fg = inactive_fg })
+  vim.api.nvim_set_hl(0, "FontDivider", { fg = border_fg })
+  vim.api.nvim_set_hl(0, "FontSearchPrompt", { fg = fn_fg, bold = true })
+  vim.api.nvim_set_hl(0, "FontSearchPlaceholder", { fg = comm_fg, italic = true })
+
+  vim.api.nvim_set_hl(0, "KeybindCatHeader", { fg = fn_fg, bold = true })
+  vim.api.nvim_set_hl(0, "KeybindKey", { fg = kw_fg, bold = true })
+  vim.api.nvim_set_hl(0, "KeybindDesc", { fg = norm_fg })
+  vim.api.nvim_set_hl(0, "KeybindSep", { fg = border_fg })
+
+  vim.api.nvim_set_hl(0, "FolderPickerSelected", { fg = is_light and norm_fg or "#ffffff", bg = vis_bg, bold = true })
+  vim.api.nvim_set_hl(0, "FolderPickerAction", { fg = fn_fg, bold = true })
+  vim.api.nvim_set_hl(0, "FolderPickerDir", { fg = kw_fg })
+  vim.api.nvim_set_hl(0, "FolderPickerMuted", { fg = comm_fg, italic = true })
+  vim.api.nvim_set_hl(0, "FolderPickerSearch", { fg = fn_fg, bold = true })
+  vim.api.nvim_set_hl(0, "FolderPickerSep", { fg = border_fg })
+end
+
+
+_G.spotlight_dimmer_enabled = false
+
+local spotlight_dim_win = nil
+local spotlight_dim_buf = nil
+local function show_spotlight_dimmer(current_win)
+  if not _G.spotlight_dimmer_enabled then
+    if spotlight_dim_win and vim.api.nvim_win_is_valid(spotlight_dim_win) then
+      pcall(vim.api.nvim_win_close, spotlight_dim_win, true)
+      spotlight_dim_win = nil
+    end
+    return
+  end
+  if spotlight_dim_win and vim.api.nvim_win_is_valid(spotlight_dim_win) then
+    pcall(vim.api.nvim_win_close, spotlight_dim_win, true)
+    spotlight_dim_win = nil
+  end
+  if not spotlight_dim_buf or not vim.api.nvim_buf_is_valid(spotlight_dim_buf) then
+    spotlight_dim_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[spotlight_dim_buf].buftype = "nofile"
+    vim.bo[spotlight_dim_buf].bufhidden = "hide"
+    vim.b[spotlight_dim_buf].is_spotlight_dimmer = true
+  end
+
+  local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
+  local h = math.max(40, ui.height or 40)
+  local w = math.max(120, ui.width or 120)
+  local blank_lines = {}
+  local row_str = string.rep(" ", w)
+  for _ = 1, h do table.insert(blank_lines, row_str) end
+  vim.bo[spotlight_dim_buf].modifiable = true
+  vim.api.nvim_buf_set_lines(spotlight_dim_buf, 0, -1, false, blank_lines)
+  vim.bo[spotlight_dim_buf].modifiable = false
+
+  local ok_w, dwin = pcall(vim.api.nvim_open_win, spotlight_dim_buf, false, {
+    relative = "editor",
+    row = 0,
+    col = 0,
+    width = w,
+    height = h,
+    style = "minimal",
+    focusable = false,
+    zindex = 45,
+  })
+  if ok_w and dwin and vim.api.nvim_win_is_valid(dwin) then
+    spotlight_dim_win = dwin
+    vim.wo[dwin].winhighlight = "Normal:SpotlightBackdrop,EndOfBuffer:SpotlightBackdrop"
+    -- winblend 40 = 60% backdrop shows through; too weak on light themes.
+    pcall(function() vim.wo[dwin].winblend = 10 end)
+  end
+end
+
+local function hide_spotlight_dimmer()
+  if spotlight_dim_win and vim.api.nvim_win_is_valid(spotlight_dim_win) then
+    pcall(vim.api.nvim_win_close, spotlight_dim_win, true)
+    spotlight_dim_win = nil
+  end
+end
+
+_G.set_picker_cursor = function(hl_group)
+  pcall(function()
+    local hl = hl_group or "MenuCursorHidden"
+    local is_light = (vim.o.background == "light")
+    local norm_hl = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+    local norm_bg = (norm_hl and norm_hl.bg) and string.format("#%06x", norm_hl.bg) or (is_light and "#f6f4ef" or "#1e222a")
+    local float_hl = vim.api.nvim_get_hl(0, { name = "NormalFloat", link = false })
+    local float_bg = (float_hl and float_hl.bg) and string.format("#%06x", float_hl.bg) or (is_light and "#f0ede6" or "#1e222a")
+    local vis_hl = vim.api.nvim_get_hl(0, { name = "Visual", link = false })
+    local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg) or (is_light and "#dce4f0" or "#2d3545")
+    local accent = is_light and "#0052cc" or "#61afef"
+    -- Finder/search bars draw a fake ▏ glyph in the text. Hide the real
+    -- cursor so only that one shows. blend=100 alone still showed a block
+    -- in Neovide, so fg/bg must match the float/homescreen bg too.
+    if hl == "FolderCursorHidden" then
+      vim.api.nvim_set_hl(0, "FolderCursorHidden", { blend = 100, nocombine = true, fg = float_bg, bg = float_bg })
+    elseif hl == "HomescreenCursorHidden" then
+      vim.api.nvim_set_hl(0, "HomescreenCursorHidden", { blend = 100, nocombine = true, fg = norm_bg, bg = norm_bg })
+    else
+      vim.api.nvim_set_hl(0, "MenuCursorHidden", { blend = 100, nocombine = true, fg = float_bg, bg = float_bg })
+    end
+    vim.opt.guicursor = "n-v-c-sm-i-ci-ve-r-cr-o:hor1-blinkoff0-" .. hl
+  end)
+end
+
+_G.restore_picker_cursor = function()
+  if _G.active_menu_close_fn ~= nil then return end
+  local cb = vim.api.nvim_get_current_buf()
+  if cb and vim.api.nvim_buf_is_valid(cb) then
+    local ft = vim.bo[cb].filetype
+    if ft == "minimal_home" or vim.b[cb].is_homescreen then
+      _G.set_picker_cursor("HomescreenCursorHidden")
+      return
+    elseif ft == "NvimTree" and _G.hide_sidebar_cursor then
+      _G.hide_sidebar_cursor()
+      return
+    end
+  end
+  pcall(function()
+    vim.opt.guicursor = _G.get_default_guicursor()
+  end)
+end
+
+_G.register_active_menu = function(close_fn, current_win)
+  if _G.active_menu_close_fn then
+    local prev = _G.active_menu_close_fn
+    _G.active_menu_close_fn = nil
+    pcall(prev)
+  end
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(w) and w ~= current_win and w ~= spotlight_dim_win then
+      local cfg = vim.api.nvim_win_get_config(w)
+      if cfg.relative ~= "" then
+        local b = vim.api.nvim_win_get_buf(w)
+        if vim.b[b].is_picker or vim.bo[b].buftype == "nofile" then
+          pcall(vim.api.nvim_win_close, w, true)
+        end
+      end
+    end
+  end
+  _G.active_menu_close_fn = close_fn
+  _G.set_picker_cursor()
+  show_spotlight_dimmer(current_win)
+end
+
+_G.clear_active_menu = function(caller_fn)
+  if caller_fn and _G.active_menu_close_fn and _G.active_menu_close_fn ~= caller_fn then
+    return
+  end
+  _G.active_menu_close_fn = nil
+  _G.restore_picker_cursor()
+  hide_spotlight_dimmer()
+end
+
+local is_win = _parity_is_win
+local strength = (_G.minimal_prefs and _G.minimal_prefs.cursorSmoothness) or nil
+_G.apply_neovide_instant_settings = function()
+  if not vim.g.neovide then return end
+  local p = _G.minimal_prefs or {}
+  local cursor_smooth = p.cursorSmoothness or "flowing"
+  -- Split lag fix: cursor glide/trail animate on every key and mouse move.
+  -- With 2+ editor panes that cost multiplies. Turn them off in splits,
+  -- restore the saved setting when back to one pane.
+  do
+    local nw = 0
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(w) then
+        local cfg = vim.api.nvim_win_get_config(w)
+        local b = vim.api.nvim_win_get_buf(w)
+        if cfg.relative == "" and b and vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" and vim.bo[b].filetype ~= "NvimTree" and vim.bo[b].filetype ~= "minimal_home" then
+          nw = nw + 1
+        end
+      end
+    end
+    if nw > 1 then
+      vim.g.neovide_cursor_trail_size = 0
+      vim.g.neovide_cursor_animation_length = 0
+      vim.g.neovide_cursor_short_animation_length = 0
+      vim.g.neovide_cursor_animate_in_insert_mode = false
+      vim.g.neovide_cursor_animate_command_line = false
+      vim.g.neovide_position_animation_length = 0
+      return
+    end
+  end
+
+  local op = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 1.0))
+  if not is_win or op < 0.999 then
+    vim.g.neovide_opacity = op
+  end
+  vim.g.neovide_window_blurred = (op < 0.999)
+  vim.g.neovide_floating_blur_amount_x = 0.0
+  vim.g.neovide_floating_blur_amount_y = 0.0
+  vim.g.neovide_floating_shadow = false
+  vim.g.neovide_floating_z_height = 10
+  vim.g.neovide_light_angle_degrees = 45
+  vim.g.neovide_light_radius = 5
+
+  -- Reduced motion / instant mode: disable all cursor animation and VFX
+  if cursor_smooth == "instant" then
+    vim.g.neovide_cursor_animation_length = 0
+    vim.g.neovide_cursor_short_animation_length = 0
+    vim.g.neovide_cursor_trail_size = 0
+    vim.g.neovide_cursor_vfx_mode = ""
+    vim.g.neovide_cursor_animate_in_insert_mode = false
+    vim.g.neovide_cursor_animate_command_line = false
+    vim.g.neovide_position_animation_length = 0
+    vim.g.neovide_hide_mouse_when_typing = false
+  else
+    -- Snappy, low-latency GPU-interpolated cursor glide without rubber-band typing lag.
+    local c_subtle = (cursor_smooth == "subtle")
+    vim.g.neovide_cursor_animation_length = c_subtle and 0.075 or 0.13
+    vim.g.neovide_cursor_short_animation_length = c_subtle and 0.02 or 0.04
+    -- Trail size stretches the cursor into a flowing tail on fast moves
+    -- (longer/faster move = longer tail). GPU-composited by Neovide;
+    -- no measurable CPU/input cost at these values.
+    vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.35 or 0.85)
+    vim.g.neovide_cursor_animate_in_insert_mode = true
+    vim.g.neovide_cursor_animate_command_line = true
+    vim.g.neovide_cursor_vfx_mode = (p.cursorTrail == false) and "" or (p.cursorVfxMode or "")
+    vim.g.neovide_cursor_antialiasing = true
+    vim.g.neovide_cursor_smooth_blink = true
+
+    -- Viewport position animation (scroll glide)
+    vim.g.neovide_position_animation_length = is_win and 0 or (c_subtle and 0.04 or 0.06)
+    vim.g.neovide_hide_mouse_when_typing = false
+  end
+
+  -- Scroll animation is input decoupling, not cosmetic motion: with length 0
+  -- every wheel tick forces a full nvim redraw before the next tick is even
+  -- read, so touchpad floods queue up hundreds of ms behind (heavy, laggy
+  -- scrolling). Keep a short glide at every strength; only Reduced Motion /
+  -- Smooth Motion off may zero it. far_lines huge at instant so flings
+  -- always take the animated (decoupled) path instead of far-jump redraws.
+  if p.reducedMotion == true or p.smoothMotion == false then
+    vim.g.neovide_scroll_animation_length = 0
+    vim.g.neovide_scroll_animation_far_lines = 0
+  elseif cursor_smooth == "instant" then
+    vim.g.neovide_scroll_animation_length = 0.045
+    vim.g.neovide_scroll_animation_far_lines = 100000
+  elseif cursor_smooth == "subtle" then
+    vim.g.neovide_scroll_animation_length = 0.055
+    vim.g.neovide_scroll_animation_far_lines = 30
+  else
+    vim.g.neovide_scroll_animation_length = 0.085
+    vim.g.neovide_scroll_animation_far_lines = is_win and 30 or 120
+  end
+end
+
+if vim.g.neovide then
+  safe_autocmd({ "WinEnter", "WinClosed", "BufWinEnter" }, {
+    callback = function() pcall(_G.apply_neovide_instant_settings) end,
+  })
+  _G.apply_neovide_instant_settings()
+  vim.g.neovide_padding_top = 8
+  vim.g.neovide_padding_bottom = 2
+  vim.g.neovide_padding_left = 10
+  vim.g.neovide_padding_right = 10
+
+  -- Remember window position
+  vim.g.neovide_remember_window_size = true
+
+  -- Windows: keep the GUI responsive. Long cursor/position animations and
+  -- blur/transparency are markedly more expensive on Win32/D3D than on Wayland.
+  if is_win then
+    vim.g.neovide_cursor_animation_length = math.min(tonumber(vim.g.neovide_cursor_animation_length) or 0.12, 0.12)
+    vim.g.neovide_scroll_animation_far_lines = math.min(tonumber(vim.g.neovide_scroll_animation_far_lines) or 30, 30)
+  end
+end
+
+pcall(_G.apply_minimal_prefs)
 
 -- Vim mode
 _G.vim_mode_active = false
@@ -82,6 +635,9 @@ local function _unblock_ctrl_keys()
 end
 _G.set_vim_mode = require("minimal_ui_state").set_vim_mode
 _G.toggle_vim_mode = require("minimal_ui_state").toggle_vim_mode
+-- Load homescreen at boot so :Home/:Minimal and its maps exist immediately
+-- (main parity; previously only registered after first homescreen show).
+pcall(require, "minimal_homescreen")
 
 local M = {}
 -- Apply prefs (delegates to prefs module)
@@ -97,10 +653,12 @@ M.apply_minimal_prefs = function(opts)
 
   local ts = math.max(1, math.min(16, tonumber(p.tabSize) or 2))
   local exp = (p.insertSpaces ~= false)
-  vim.opt_global.tabstop = ts
-  vim.opt_global.shiftwidth = ts
-  vim.opt_global.softtabstop = ts
-  vim.opt_global.expandtab = exp
+  -- vim.opt (global + current buffer) like main: opt_global alone leaves
+  -- existing buffers stuck at their creation-time local tabstop (8).
+  vim.opt.tabstop = ts
+  vim.opt.shiftwidth = ts
+  vim.opt.softtabstop = ts
+  vim.opt.expandtab = exp
   vim.opt_global.wrap = (p.wrap ~= false)
   vim.opt_global.number = (p.lineNumbers ~= "off")
   vim.opt_global.relativenumber = (p.lineNumbers == "relative")
@@ -120,6 +678,8 @@ M.apply_minimal_prefs = function(opts)
   end
   local ls = (p.showStatusBar == false) and 0 or 2
   if term_open then ls = 0 end
+  if p.focusMode == true and not term_open then ls = 2 end
+  if _G._minimal_stopwatch and _G._minimal_stopwatch.running == true and not term_open then ls = 2 end
   vim.opt_global.laststatus = ls
   vim.opt.laststatus = ls
   vim.opt_global.showtabline = (p.showTopTabBar == false) and 0 or 2
@@ -139,6 +699,9 @@ M.apply_minimal_prefs = function(opts)
 
   _G.minimal_autosave_enabled = (p.autoSave ~= "off")
   _G.spotlight_dimmer_enabled = (p.dimMenuBackdrop == true)
+  -- Set the backdrop color here too: apply_menu_theme_highlights may not
+  -- run again after boot, leaving SpotlightBackdrop undefined (= no dim).
+  pcall(vim.api.nvim_set_hl, 0, "SpotlightBackdrop", { bg = (vim.o.background == "light") and "#7d8aa0" or "#000000" })
   if _G.minimal_last_oled ~= nil then
     if (_G.minimal_last_oled ~= (p.oledBlack == true)) then
       if _G.ThemeEngine and _G.ThemeEngine.apply_theme then
@@ -162,6 +725,20 @@ M.apply_minimal_prefs = function(opts)
   vim.opt_global.smartindent = (p.smartIndent ~= false)
   vim.opt_global.smoothscroll = (p.smoothScroll ~= false)
   _G.minimal_autosave_enabled = (p.autoSave ~= "off")
+
+  -- Neovide font ligatures preference (main parity; was dead in backup)
+  if vim.g.neovide then
+    pcall(function()
+      if p.fontLigatures == false then
+        vim.g.neovide_font_features = {}
+      else
+        vim.g.neovide_font_features = { "liga", "calt" }
+      end
+    end)
+    if _G.apply_neovide_instant_settings then
+      pcall(_G.apply_neovide_instant_settings)
+    end
+  end
 
   -- Apply window & buffer local options cleanly per window
   for _, w in ipairs(vim.api.nvim_list_wins()) do
@@ -192,9 +769,29 @@ M.apply_minimal_prefs = function(opts)
     end
   end
   if _G.apply_terminal_ansi_colors then pcall(_G.apply_terminal_ansi_colors) end
+  if opts.apply_font then
+    local _okf, _ft = pcall(require, "minimal_themes")
+    if _okf and _ft.FontEngine and _ft.FontEngine.apply_config then
+      _ft.FontEngine.apply_config(_ft.FontEngine.get_config())
+    end
+  elseif opts.apply_explorer then
+    pcall(function()
+      local _okc, _chi = pcall(require, "minimal_chrome")
+      if _okc and _chi.apply_explorer_prefs then _chi.apply_explorer_prefs() end
+    end)
+  end
   if _G.apply_focus_mode then pcall(_G.apply_focus_mode, p.focusMode) end
+  do
+    local ok_ch, ch = pcall(require, "minimal_chrome")
+    if ok_ch and ch.restore_stopwatch_state then pcall(ch.restore_stopwatch_state) end
+  end
   if _G.apply_zen_dim then pcall(_G.apply_zen_dim, p.zenDim) end
   if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
+  -- LIVE spell (spell_in_code/prose) + cursorStyle/terminal blink + statusline in place
+  pcall(function() local _u = require("minimal_ui_state"); if _u and _u.apply_spell_windows then _u.apply_spell_windows() end end)
+  pcall(function() local _pr = require("minimal_prefs"); if _pr and _pr.get_default_guicursor then vim.opt.guicursor = _pr.get_default_guicursor() end end)
+  pcall(vim.cmd, "redrawstatus")
+  pcall(vim.cmd, "redrawtabline")
 end
 
 -- Boot after paint (load LSP, chrome, etc.)
@@ -219,36 +816,6 @@ local function bootstrap_after_paint()
         require("minimal_lsp").bootstrap_once()
         if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end
         if minimal_chrome.init then minimal_chrome.init() end
-      end
-    end,
-  })
-
-  -- Lazy Markdown suite
-  safe_autocmd("FileType", {
-    pattern = "markdown",
-    callback = function(args)
-      local function attach_md()
-        if not args.buf or not vim.api.nvim_buf_is_valid(args.buf) then return end
-        pcall(require, "minimal_markdown")
-        if _G.setup_markdown_buffer then pcall(_G.setup_markdown_buffer, args.buf) end
-      end
-      if vim.v.vim_did_enter == 0 then vim.schedule(attach_md) else attach_md() end
-    end,
-  })
-
-  -- File watcher
-  safe_autocmd(is_win and { "FocusGained", "BufEnter" } or { "FocusGained", "BufEnter", "CursorHold" }, {
-    callback = function()
-      if vim.fn.getcmdwintype() == "" then vim.cmd("checktime") end
-    end,
-  })
-  safe_autocmd("FileChangedShell", {
-    callback = function(args)
-      local buf = args.buf
-      if vim.bo[buf].modified then
-        vim.notify("File changed on disk. Use :e! to reload or :w to overwrite.", vim.log.levels.WARN)
-      else
-        vim.cmd("edit!")
       end
     end,
   })
@@ -291,6 +858,40 @@ local function bootstrap_after_paint()
   })
 end
 
+-- Lazy Markdown suite + file watcher: register at load time (main parity).
+-- They lived inside bootstrap_after_paint (UIEnter-gated), so the Markdown
+-- hook could miss the first file opened before UIEnter and headless/server
+-- instances never got CursorHold/FileChangedShell handling at all.
+safe_autocmd("FileType", {
+  pattern = "markdown",
+  callback = function(args)
+    local function attach_md()
+      if not args.buf or not vim.api.nvim_buf_is_valid(args.buf) then return end
+      pcall(require, "minimal_markdown")
+      if _G.setup_markdown_buffer then pcall(_G.setup_markdown_buffer, args.buf) end
+    end
+    if vim.v.vim_did_enter == 0 then vim.schedule(attach_md) else attach_md() end
+  end,
+})
+do
+  local is_win_fw = (vim.fn.has("win32") == 1)
+  safe_autocmd(is_win_fw and { "FocusGained", "BufEnter" } or { "FocusGained", "BufEnter", "CursorHold" }, {
+    callback = function()
+      if vim.fn.getcmdwintype() == "" then vim.cmd("checktime") end
+    end,
+  })
+end
+safe_autocmd("FileChangedShell", {
+  callback = function(args)
+    local buf = args.buf
+    if vim.bo[buf].modified then
+      vim.notify("File changed on disk", vim.log.levels.WARN)
+    else
+      vim.cmd("edit!")
+    end
+  end,
+})
+
 safe_autocmd("UIEnter", { once = true, callback = bootstrap_after_paint })
 
 -- One-click update
@@ -298,19 +899,30 @@ local minimal_paths = function()
   local is_win = (vim.fn.has("win32") == 1)
   local mr = vim.env.MINIMAL_ROOT
   local repo_dir, cfg_dir, site_dir, assets_dir, luac_dir, is_bundle
+  local appname = (vim.env.NVIM_APPNAME and vim.env.NVIM_APPNAME ~= "") and vim.env.NVIM_APPNAME or "minimal"
   if mr and mr ~= "" and vim.fn.isdirectory(mr .. "/.git") == 1 then
     repo_dir = mr
     cfg_dir = mr .. "/config"
-    site_dir = mr .. "/site"
+    if vim.fn.isdirectory(mr .. "/site") == 1 then
+      site_dir = mr .. "/site"
+    else
+      site_dir = vim.fn.stdpath("data") .. "/site"
+    end
     assets_dir = mr .. "/assets"
-    luac_dir = mr .. "/luac"
+    luac_dir = vim.fn.stdpath("cache") .. "/luac"
     is_bundle = false
   else
     repo_dir = ""
-    cfg_dir = is_win and (vim.fn.stdpath("config") .. "\\minimal") or vim.fn.expand("~/.config/minimal")
-    site_dir = is_win and (vim.fn.stdpath("data") .. "\\site") or vim.fn.expand("~/.local/share/minimal/site")
-    assets_dir = is_win and (vim.fn.stdpath("data") .. "\\minimal-assets") or vim.fn.expand("~/.local/share/minimal/assets")
-    luac_dir = is_win and (vim.fn.stdpath("cache") .. "\\minimal-luac") or vim.fn.expand("~/.cache/minimal/luac")
+    if is_win then
+      cfg_dir = vim.fn.stdpath("config") .. "\\" .. appname
+      site_dir = vim.fn.stdpath("data") .. "\\site"
+      assets_dir = vim.fn.stdpath("data") .. "\\minimal-assets"
+    else
+      cfg_dir = vim.fn.stdpath("config")
+      site_dir = vim.fn.stdpath("data") .. "/site"
+      assets_dir = vim.fn.stdpath("data") .. "/minimal-assets"
+    end
+    luac_dir = is_win and (vim.fn.stdpath("cache") .. "\\" .. appname .. "-luac") or (vim.fn.stdpath("cache") .. "/luac")
     is_bundle = true
   end
   return { is_bundle = is_bundle, repo_dir = repo_dir, cfg_dir = cfg_dir, site_dir = site_dir, assets_dir = assets_dir, luac_dir = luac_dir }
@@ -318,14 +930,14 @@ end
 
 M.run_minimal_update = function()
   if _G._minimal_updating then
-    vim.notify("Minimal update already in progress...", vim.log.levels.INFO)
+    vim.notify("Update already running", vim.log.levels.INFO)
     return
   end
   local paths = minimal_paths()
   local is_win = (vim.fn.has("win32") == 1)
   if is_win then
     if vim.fn.executable("pwsh") == 0 and vim.fn.executable("powershell") == 0 then
-      vim.notify("PowerShell is required for MinimalUpdate on Windows.", vim.log.levels.ERROR)
+      vim.notify("Need PowerShell to update", vim.log.levels.ERROR)
       return
     end
   else
@@ -453,7 +1065,125 @@ fi
     end,
   })
 end
+_G.run_minimal_update = M.run_minimal_update
 vim.api.nvim_create_user_command("MinimalUpdate", function() _G.run_minimal_update() end, { desc = "Update Minimal config and plugins from GitHub" })
+
+-- Health check (parity with main bundle: :MinimalCheck / :MinimalDoctor)
+_G.run_minimal_check = function()
+  local paths = minimal_paths()
+  local start_dir = paths.site_dir .. "/pack/plugins/start"
+  local opt_dir = paths.site_dir .. "/pack/plugins/opt"
+  local expected = {
+    "bufferline.nvim", "nvim-tree.lua", "nvim-web-devicons", "cmp-buffer", "cmp_luasnip",
+    "cmp-nvim-lsp", "cmp-nvim-lua", "cmp-path", "color-picker.nvim", "conform.nvim",
+    "emmet-vim", "friendly-snippets", "indent-blankline.nvim", "LuaSnip",
+    "multiple-cursors.nvim", "nvim-autopairs", "nvim-cmp", "nvim-colorizer.lua",
+    "nvim-lspconfig", "nvim-treesitter", "gitsigns.nvim", "rainbow-delimiters.nvim",
+    "lazydev.nvim", "nvim-lint", "ts-comments.nvim", "nvim-ts-autotag",
+    "nvim-dap", "nvim-dap-ui", "nvim-nio", "nvim-jdtls",
+  }
+  local missing = {}
+  for _, pname in ipairs(expected) do
+    if vim.fn.isdirectory(start_dir .. "/" .. pname) == 0 and vim.fn.isdirectory(opt_dir .. "/" .. pname) == 0 then
+      table.insert(missing, "plugin: " .. pname)
+    end
+  end
+  local lsps = { "pyright-langserver", "typescript-language-server", "lua-language-server", "gopls", "rust-analyzer", "vscode-json-language-server", "yaml-language-server", "vscode-html-language-server", "vscode-css-language-server" }
+  for _, l in ipairs(lsps) do
+    if vim.fn.executable(l) == 0 then table.insert(missing, "lsp: " .. l) end
+  end
+  local fmts = { "prettier", "stylua", "shfmt", "goimports" }
+  for _, f in ipairs(fmts) do
+    if vim.fn.executable(f) == 0 then table.insert(missing, "formatter: " .. f) end
+  end
+  if #missing == 0 then
+    vim.notify("Minimal Check: all components present", vim.log.levels.INFO)
+  else
+    vim.notify("Minimal Check: " .. #missing .. " missing:\n" .. table.concat(missing, "\n"), vim.log.levels.WARN)
+  end
+end
+vim.api.nvim_create_user_command("MinimalCheck", function() _G.run_minimal_check() end, {})
+vim.api.nvim_create_user_command("MinimalDoctor", function() _G.run_minimal_check() end, {})
+
+-- Ripgrep-backed project grep -> quickfix (parity with main: :Grep)
+_G.run_project_grep = _G.run_project_grep or function(q)
+  local pickers = require("minimal_pickers")
+  if pickers.run_project_grep then return pickers.run_project_grep(q) end
+  q = q or vim.fn.input("Grep: ")
+  if q == "" then return end
+  vim.fn.setqflist({}, " ")
+  vim.fn.jobstart({ "rg", "--vimgrep", "--smart-case", q }, {
+    stdout_buffered = true,
+    on_stdout = function(_, data)
+      if not data then return end
+      local items = {}
+      for _, line in ipairs(data) do
+        local f, l, c, text = line:match("^(.+):(%d+):(%d+):(.*)$")
+        if f then table.insert(items, { filename = f, lnum = tonumber(l), col = tonumber(c), text = text }) end
+      end
+      if #items > 0 then vim.fn.setqflist(items, "a") end
+    end,
+    on_exit = function() vim.schedule(function() pcall(vim.cmd, "copen") end) end,
+  })
+end
+vim.api.nvim_create_user_command("Grep", function(opts) _G.run_project_grep(opts.args) end, { nargs = "?" })
+
+-- Keymap reference UI + cold-start profile (parity with main bundle)
+_G.show_keymaps = function()
+  local lines = { "Minimal Keymaps (read-only)", "" }
+  for _, m in ipairs(vim.api.nvim_get_keymap("n")) do
+    table.insert(lines, string.format("%-12s %s", m.lhs or "", m.desc or m.rhs or ""))
+  end
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].buftype = "nofile"
+  local w = vim.api.nvim_open_win(buf, true, { relative = "editor", width = math.min(80, vim.o.columns - 4), height = math.min(30, vim.o.lines - 4), row = 2, col = 2, style = "minimal", border = "rounded" })
+  vim.keymap.set("n", "q", function() vim.api.nvim_win_close(w, true) end, { buffer = buf, nowait = true })
+end
+vim.api.nvim_create_user_command("Keymaps", function() _G.show_keymaps() end, {})
+
+_G.run_minimal_profile = function()
+  local paths = minimal_paths()
+  local log = vim.fn.stdpath("cache") .. "/minimal-startup.log"
+  pcall(vim.fn.delete, log)
+  local nvim_bin = (vim.v.progpath and vim.v.progpath ~= "" and vim.fn.executable(vim.v.progpath) == 1)
+    and vim.v.progpath or vim.fn.exepath("nvim")
+  if (not nvim_bin or nvim_bin == "") and paths.repo_dir and paths.repo_dir ~= "" then
+    local cand = paths.repo_dir .. "/bin/nvim"
+    if vim.fn.executable(cand) == 1 then nvim_bin = cand end
+  end
+  if not nvim_bin or nvim_bin == "" then
+    vim.notify("Profile failed: nvim executable not found", vim.log.levels.ERROR)
+    return
+  end
+  local cmd = { nvim_bin, "--headless" }
+  local init_lua = paths.cfg_dir .. "/init.lua"
+  if vim.fn.filereadable(init_lua) == 1 then table.insert(cmd, "-u"); table.insert(cmd, init_lua) end
+  table.insert(cmd, "--startuptime"); table.insert(cmd, log)
+  table.insert(cmd, "-c"); table.insert(cmd, "qall!")
+  local env = { NVIM_APPNAME = (vim.env.NVIM_APPNAME and vim.env.NVIM_APPNAME ~= "") and vim.env.NVIM_APPNAME or "minimal" }
+  if paths.repo_dir and paths.repo_dir ~= "" then env.MINIMAL_ROOT = paths.repo_dir end
+  if vim.env.VIMRUNTIME and vim.env.VIMRUNTIME ~= "" then env.VIMRUNTIME = vim.env.VIMRUNTIME end
+  vim.fn.jobstart(cmd, {
+    env = env,
+    on_exit = function(_, code)
+      vim.schedule(function()
+        local f = io.open(log, "r")
+        if not f then vim.notify("Profile failed (exit " .. tostring(code) .. ")", vim.log.levels.WARN); return end
+        local total = "?"
+        for line in f:lines() do if line:match("NVIM STARTED") then total = line:match("(%d+%.%d+)") or total end end
+        f:close()
+        vim.notify("Cold start: " .. total .. " ms (see " .. log .. ")", vim.log.levels.INFO)
+      end)
+    end,
+  })
+end
+vim.api.nvim_create_user_command("MinimalProfile", function() _G.run_minimal_profile() end, {})
+
+-- Bookmarks commands (parity with main bundle)
+vim.api.nvim_create_user_command("Bookmark", function() _G.toggle_bookmark() end, {})
+vim.api.nvim_create_user_command("Bookmarks", function() _G.open_bookmarks_picker() end, {})
 
 -- Bookmarks
 _G.minimal_bookmarks = _G.minimal_bookmarks or {}
@@ -505,7 +1235,9 @@ local function lazy_global(mod_name, gname, mod_key)
   local wrapper
   wrapper = function(...)
     local mod = require(mod_name)
-    local real = (mod_key and type(mod) == "table" and mod[mod_key]) or rawget(_G, gname)
+    local real = (mod_key and type(mod) == "table" and mod[mod_key])
+      or (type(mod) == "table" and mod[gname])
+      or rawget(_G, gname)
     if type(real) == "function" and real ~= wrapper then
       return real(...)
     end
@@ -539,7 +1271,708 @@ end
 for _, name in ipairs({ "copy_line_up", "copy_line_down", "autosave_all_modified", "mc_force_reset" }) do
   lazy_global("minimal_keys", name)
 end
+for _, name in ipairs({ "toggle_tree", "toggle_sidebar_focus", "multicursor_add_next", "multicursor_select_all" }) do lazy_global("minimal_keys", name) end
+for _, name in ipairs({ "make_searchbar", "bind_searchbar_keys" }) do lazy_global("minimal_pickers", name) end
 lazy_global("minimal_markdown", "toggle_markdown_preview")
 lazy_global("minimal_markdown", "open_markdown_outline")
 
-return {}
+-- Real float styling (main bundle defines this in core; backup only had a
+-- lazy_global wrapper pointing at chrome, which has no such export, so
+-- every floating window/picker fell back to unstyled.)
+_G.style_minimal_float_win = function(win, opts)
+  if not win or not vim.api.nvim_win_is_valid(win) then return end
+  opts = opts or {}
+  local wb = (opts.winblend ~= nil) and opts.winblend or 6
+  pcall(function() vim.wo[win].winblend = wb end)
+end
+if type(minimal_chrome) == "table" then
+  minimal_chrome.style_minimal_float_win = _G.style_minimal_float_win
+end
+
+-- Expose prefs application globally (main bundle does; many modules call
+-- _G.apply_minimal_prefs). Backup defined it only as M.apply_minimal_prefs.
+_G.apply_minimal_prefs = M.apply_minimal_prefs
+-- Boot-apply now that the global is published (the pcall at the top of this
+-- file ran before publication and silently no-opped; bootstrap_after_paint
+-- re-applies idempotently at UIEnter).
+pcall(_G.apply_minimal_prefs)
+
+-- Main parity: publish the real module implementations as _G.* globals.
+-- Main's monolith defined these as globals; the modular split kept them
+-- module-local (M.*) while callers still invoke the bare globals, so every
+-- such call silently no-opped/errored. Wrappers dispatch to the real owner.
+for _, name in ipairs({ "format_buffer", "apply_lsp_code_action", "ensure_conform", "ensure_completion_and_snippets", "detect_and_apply_indent" }) do lazy_global("minimal_lsp", name) end
+for _, name in ipairs({ "close_buffer", "apply_todo_highlights", "clear_todo_highlights", "apply_bufferline_theme_highlights", "apply_nvimtree_theme_highlights", "apply_focus_mode", "apply_zen_dim", "ensure_dap", "ensure_gitsigns", "invalidate_git_header_cache", "inline_rename" }) do lazy_global("minimal_chrome", name) end
+for _, name in ipairs({ "ensure_valid_cwd", "safe_getcwd", "find_nearest_existing_dir", "get_valid_cwd" }) do lazy_global("minimal_core_utils", name) end
+for _, name in ipairs({ "get_default_guicursor", "get_input_cursor_glyph" }) do lazy_global("minimal_prefs", name) end
+for _, name in ipairs({ "apply_markdown_highlights" }) do lazy_global("minimal_markdown", name) end
+for _, name in ipairs({ "duplicate_line_or_selection", "delete_line", "indent_line_or_selection", "git_blame_line", "git_next_hunk", "git_prev_hunk", "git_stage_hunk", "git_preview_hunk", "git_reset_hunk", "git_diff_this", "markdown_toggle_bold", "markdown_toggle_italic", "markdown_toggle_checkbox", "markdown_wrap_code", "markdown_wrap_link", "markdown_open_link", "export_keybindings", "apply_keybind_overrides", "list_alt_shortcuts", "fold_action", "handle_escape", "dismiss_active_popups" }) do lazy_global("minimal_keys", name) end
+for _, name in ipairs({ "close_terminal_by_index", "close_terminal_drawer", "kill_active_terminal", "focus_editor_from_terminal", "handle_alt_up", "handle_alt_down" }) do lazy_global("minimal_terminal", name) end
+for _, name in ipairs({ "create_new_folder" }) do lazy_global("minimal_pickers", name) end
+
+-- Main-bundle _G parity: main's monolith defined these as bare globals and
+-- external callers still invoke them that way (launcher/terminal_rc
+-- remote-send: open_file_from_terminal, sync_buffers_with_disk,
+-- focus_editor_from_terminal; user keybind overrides; :MinimalUpdate).
+-- Publish module exports under the same _G names.
+for _, name in ipairs({ "_fallback_autopairs_setup", "_mc_undo_redo", "_minimal_fallback_autopairs_setup", "_minimal_keymap", "delete_word_backward_str", "minimal_onboard", "move_word_left", "move_word_right", "open_keybindings_editor", "quit_minimal", "run_nearest_test", "run_nearest_test_inline", "save_file", "select_word_left", "select_word_right", "set_autopairs_enabled", "smart_escape", "smart_page_down", "smart_page_up", "snippet_edit", "snippet_file_for_ft", "snippet_new", "snippet_picker", "snippets_list", "surround_with", "toggle_block_comment", "workspace_add", "workspace_list", "workspace_remove", "workspace_switch" }) do lazy_global("minimal_keys", name) end
+for _, name in ipairs({ "handle_alt_left", "handle_alt_right", "move_line_down", "move_line_up", "open_file_from_terminal", "persist_terminal_height", "rename_terminal_tab", "resize_sidebar", "resize_terminal", "set_term_height", "term_next", "term_prev" }) do lazy_global("minimal_terminal", name) end
+for _, name in ipairs({ "is_unnamed_unsaved", "minimal_icons_set_theme", "move_tab_left", "move_tab_right", "move_tab_to", "notify_lsp_file_deleted", "notify_lsp_watched_file", "reapply_all_icon_colors", "recover_from_deleted_workspace", "refresh_sidebar_header", "setup_bufferline_with_header", "sidebar_delete_node", "sidebar_header_text", "sync_buffers_with_disk", "tab_next", "tab_prev", "toggle_focus_mode", "set_focus_task", "toggle_focus_timer", "reset_focus_timer", "complete_focus_task", "clear_focus_task", "focus_status_segment", "focus_timer_click", "start_stopwatch", "pause_stopwatch", "toggle_stopwatch", "reset_stopwatch", "stopwatch_status_segment", "stopwatch_click", "toggle_zen_mode", "wipe_buffer_for_path" }) do lazy_global("minimal_chrome", name) end
+for _, name in ipairs({ "flush_mc_fold_refresh", "minimal_fold_click", "minimal_homescreen_statuscolumn", "refresh_folds_preserving_closed" }) do lazy_global("minimal_folding", name) end
+lazy_global("minimal_folding", "_minimal_save_fold_view", "save_fold_view")
+for _, name in ipairs({ "clear_crash_flag", "minimal_crash_flag_exists", "open_recent_files_picker", "save_session", "sync_tree_hidden_filter", "transparent_auto_save" }) do lazy_global("minimal_session", name) end
+for _, name in ipairs({ "organize_lsp_imports", "rename_symbol", "setup_lsp", "show_code_actions", "show_hover_doc" }) do lazy_global("minimal_lsp", name) end
+for _, name in ipairs({ "open_folder_picker", "open_keybindings_panel", "open_workspace_folder", "relative_jump" }) do lazy_global("minimal_pickers", name) end
+lazy_global("minimal_prefs", "save_minimal_prefs", "save")
+lazy_global("minimal_prefs", "reset_minimal_prefs", "reset")
+
+-- Second boot-apply now that lazy _G wrappers (focus/zen/etc.) exist; the
+-- first call right after _G.apply_minimal_prefs publication ran before
+-- those wrappers were installed, silently skipping focus/zen at boot.
+pcall(_G.apply_minimal_prefs)
+
+-- Diagnostic config global (main bundle name; delegates to minimal_diagnostics).
+_G.apply_minimal_diagnostic_config = function()
+  local ok, d = pcall(require, "minimal_diagnostics")
+  if ok and d.apply_config then return d.apply_config() end
+end
+-- Expose on chrome module too (settings/fresh previously probed chrome.*).
+pcall(function()
+  local ch = require("minimal_chrome")
+  ch.apply_minimal_diagnostic_config = _G.apply_minimal_diagnostic_config
+  ch.apply_spell_highlights = _G.apply_spell_highlights
+  ch.apply_breadcrumb_highlights = _G.apply_breadcrumb_highlights
+  ch.apply_statusline_capsule_highlights = _G.apply_statusline_capsule_highlights
+  ch.apply_terminal_ansi_colors = _G.apply_terminal_ansi_colors
+  ch.update_window_winbar = _G.update_window_winbar
+end)
+
+-- Post-paint runtime boot: fires in both GUI/TUI and --headless cleanly
+-- after VimEnter. Mirrors the working main bundle: this is what loads
+-- minimal_keys (all keybinds), runs chrome.init/session restore
+-- synchronously before first paint, and installs the floating
+-- vim.ui.input/select overrides (minimal_ui.install_vim_ui).
+safe_autocmd("VimEnter", {
+  once = true,
+  callback = function()
+    -- Synchronous: chrome/session layout must settle before first paint,
+    -- otherwise the sidebar appearing shifts the editor horizontally.
+    pcall(function() require("minimal_runtime").boot_after_paint() end)
+    -- Immediately color TODO/FIXME/HACK etc. in editor (capitalized only, no menu needed)
+    vim.schedule(function()
+      local todo_pats = core_utils.TODO_PATTERNS
+
+      for _, tp in ipairs(todo_pats) do
+        pcall(vim.api.nvim_set_hl, 0, tp.hl, { fg = tp.fg, bg = tp.bg, bold = true })
+      end
+      local _todo_win_ids = {}
+      local _todo_win_buf = {}
+      local function clear_todo_win(win)
+        local ids = _todo_win_ids[win]
+        if ids and vim.api.nvim_win_is_valid(win) then
+          vim.api.nvim_win_call(win, function()
+            for _, id in ipairs(ids) do pcall(vim.matchdelete, id) end
+          end)
+        end
+        _todo_win_ids[win] = nil
+        _todo_win_buf[win] = nil
+      end
+      local function apply_todos_win(win, force)
+        if not win or not vim.api.nvim_win_is_valid(win) then return end
+        local buf = vim.api.nvim_win_get_buf(win)
+        if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then return end
+        if not force and _todo_win_ids[win] and _todo_win_buf[win] == buf then return end
+        clear_todo_win(win)
+        local ids = {}
+        vim.api.nvim_win_call(win, function()
+          for _, tp in ipairs(todo_pats) do
+            local mid = vim.fn.matchadd(tp.hl, tp.pat)
+            table.insert(ids, mid)
+          end
+        end)
+        _todo_win_ids[win] = ids
+        _todo_win_buf[win] = buf
+      end
+      local function apply_todos()
+        for _, win in ipairs(vim.api.nvim_list_wins()) do
+          apply_todos_win(win, true)
+        end
+      end
+      apply_todos()
+      safe_autocmd({ "BufEnter", "WinEnter", "BufWinEnter", "WinClosed", "BufReadPost" }, {
+        callback = function(ev)
+          if ev.event == "WinClosed" and ev.win then
+            _todo_win_ids[ev.win] = nil
+            _todo_win_buf[ev.win] = nil
+            return
+          end
+          if ev.win and vim.api.nvim_win_is_valid(ev.win) then
+            apply_todos_win(ev.win, false)
+          elseif ev.buf then
+            for _, w in ipairs(vim.fn.win_findbuf(ev.buf)) do
+              apply_todos_win(w, false)
+            end
+          end
+        end,
+      })
+    end)
+  end,
+})
+
+
+
+-- Main parity globals: expose ThemeEngine table (main sets _G.ThemeEngine; backup kept it module-local)
+pcall(function()
+  local th = require("minimal_themes")
+  if th and th.ThemeEngine then _G.ThemeEngine = th.ThemeEngine end
+end)
+local _fold_expr_cache = {}
+
+
+-- ===== Main-bundle parity block (breadcrumbs/winbar/diff/mode-snap/large-file) =====
+local breadcrumb_sym_cache = {}
+local breadcrumb_path_cache = {}
+local _sticky_scope_cache = {}
+local function get_treesitter_enclosing_symbol(buf, row, col)
+  local line_count = vim.api.nvim_buf_line_count(buf)
+  if line_count > 3000 then return nil end
+
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  local sc = breadcrumb_sym_cache[buf]
+  if sc and sc.tick == tick and sc.row == row then
+    return sc.sym
+  end
+
+  local ok, parser = pcall(vim.treesitter.get_parser, buf)
+  if not ok or not parser then
+    breadcrumb_sym_cache[buf] = { tick = tick, row = row, sym = nil }
+    return nil
+  end
+
+  local trees = parser:trees()
+  local tree = trees and trees[1]
+  if not tree and line_count <= 1500 then
+    local parsed = parser:parse()
+    tree = parsed and parsed[1]
+  end
+  if not tree then
+    breadcrumb_sym_cache[buf] = { tick = tick, row = row, sym = nil }
+    return nil
+  end
+
+  local sym = nil
+  local root = tree:root()
+  local node = root:named_descendant_for_range(row, col, row, col)
+  while node do
+    local t = node:type()
+    if t:find("function") or t:find("method") or t:find("class") or t == "arrow_function" then
+      local name_node = node:field("name")[1]
+      if not name_node then
+        for child in node:iter_children() do
+          local ct = child:type()
+          if ct == "identifier" or ct == "name" or ct == "property_identifier" or ct == "field_identifier" then
+            name_node = child
+            break
+          end
+        end
+      end
+      if name_node then
+        local text = vim.treesitter.get_node_text(name_node, buf)
+        if text and text ~= "" then
+          local icon = (t:find("class") and "󰌗 " or "󰊕 ")
+          local suffix = (t:find("class") and "" or "()")
+          sym = icon .. text .. suffix
+          break
+        end
+      end
+    end
+    node = node:parent()
+  end
+
+  breadcrumb_sym_cache[buf] = { tick = tick, row = row, sym = sym }
+  return sym
+end
+
+_G.breadcrumb_click = function(minwid, clicks, button, col)
+  local ok_t, t_api = pcall(require, "nvim-tree.api")
+  if ok_t and t_api.tree then
+    pcall(t_api.tree.find_file, { open = true, focus = false })
+  end
+end
+
+_G.get_minimal_breadcrumbs = function()
+  local win = (vim.g.statusline_winid and vim.g.statusline_winid ~= 0) and vim.g.statusline_winid or vim.api.nvim_get_current_win()
+  if not win or not vim.api.nvim_win_is_valid(win) then return "" end
+  local buf = vim.api.nvim_win_get_buf(win)
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then return "" end
+  local bt = vim.bo[buf].buftype
+  local ft = vim.bo[buf].filetype
+  local name = vim.api.nvim_buf_get_name(buf)
+  if bt ~= "" or ft == "NvimTree" or name:match("NvimTree") or ft == "minimal_home" or vim.b[buf].is_homescreen or vim.b[buf].is_picker then
+    return ""
+  end
+
+  if name == "" then return "" end
+
+  local cwd = (_G.safe_getcwd and _G.safe_getcwd()) or vim.fn.getcwd()
+  local pc = breadcrumb_path_cache[buf]
+  local prefix_str
+  if pc and pc.path == name and pc.cwd == cwd then
+    prefix_str = pc.prefix_str
+  else
+    local rel = vim.fn.fnamemodify(name, ":.")
+    local parts = {}
+    for p in string.gmatch(rel, "[^/]+") do
+      table.insert(parts, p)
+    end
+    if #parts == 0 then return "" end
+
+    local filename = parts[#parts]
+    table.remove(parts)
+
+    local dev_ok, dev = pcall(require, "nvim-web-devicons")
+    local icon = ""
+    local ext = vim.fn.fnamemodify(filename, ":e")
+    if dev_ok then
+      local ic = dev.get_icon(filename, ext, { default = true })
+      if ic then icon = ic end
+    end
+
+    local parts_str = ""
+    for _, part in ipairs(parts) do
+      parts_str = parts_str .. "%#BreadcrumbDir#" .. part .. " %#BreadcrumbSep#❯ "
+    end
+
+    prefix_str = " %#BreadcrumbSep# " .. parts_str .. "%#BreadcrumbFile#" .. icon .. " " .. filename
+    breadcrumb_path_cache[buf] = { path = name, cwd = cwd, prefix_str = prefix_str }
+  end
+
+  local mod_str = vim.bo[buf].modified and " %#BreadcrumbModified#●" or ""
+  local res = prefix_str .. mod_str
+
+  local cur_pos = vim.api.nvim_win_get_cursor(win)
+  local sym = get_treesitter_enclosing_symbol(buf, cur_pos[1] - 1, cur_pos[2])
+  if sym then
+    res = res .. " %#BreadcrumbSep#❯ %#BreadcrumbSymbol#" .. sym
+  end
+
+  return res
+end
+
+_G.get_sticky_scope_chain = function(buf, row, col)
+  local line_count = vim.api.nvim_buf_line_count(buf)
+  if line_count > 5000 then return {} end
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  local sc = _sticky_scope_cache[buf]
+  if sc and sc.tick == tick and sc.row == row then
+    return sc.chain
+  end
+  local chain = {}
+  local ok, parser = pcall(vim.treesitter.get_parser, buf)
+  if not ok or not parser then
+    _sticky_scope_cache[buf] = { tick = tick, row = row, chain = chain }
+    return chain
+  end
+  local trees = parser:trees()
+  local tree = trees and trees[1]
+  if not tree and line_count <= 1500 then
+    local parsed = parser:parse()
+    tree = parsed and parsed[1]
+  end
+  if not tree then
+    _sticky_scope_cache[buf] = { tick = tick, row = row, chain = chain }
+    return chain
+  end
+  local root = tree:root()
+  local node = root:named_descendant_for_range(row, col, row, col)
+  local rev = {}
+  while node do
+    local t = node:type()
+    if t:find("function") or t:find("method") or t:find("class") or t == "arrow_function" or t:find("module") then
+      local name_node = node:field("name")[1]
+      if not name_node then
+        for child in node:iter_children() do
+          local ct = child:type()
+          if ct == "identifier" or ct == "name" or ct == "property_identifier" or ct == "field_identifier" then
+            name_node = child
+            break
+          end
+        end
+      end
+      if name_node then
+        local text = vim.treesitter.get_node_text(name_node, buf)
+        if text and text ~= "" then
+          local icon = (t:find("class") and "󰌗 " or "󰊕 ")
+          local suffix = (t:find("class") and "" or "()")
+          rev[#rev + 1] = icon .. text .. suffix
+        end
+      end
+    end
+    node = node:parent()
+  end
+  for i = #rev, 1, -1 do
+    chain[#chain + 1] = rev[i]
+  end
+  _sticky_scope_cache[buf] = { tick = tick, row = row, chain = chain }
+  return chain
+end
+
+_G.get_sticky_scope_bar = function()
+  local win = (vim.g.statusline_winid and vim.g.statusline_winid ~= 0) and vim.g.statusline_winid or vim.api.nvim_get_current_win()
+  if not win or not vim.api.nvim_win_is_valid(win) then return "" end
+  local buf = vim.api.nvim_win_get_buf(win)
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then return "" end
+  local bt = vim.bo[buf].buftype
+  local ft = vim.bo[buf].filetype
+  if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or vim.b[buf].is_homescreen or vim.b[buf].is_picker then
+    return ""
+  end
+  local cur_pos = vim.api.nvim_win_get_cursor(win)
+  local row = cur_pos[1] - 1
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  local sc = _sticky_scope_cache[buf]
+  if sc and sc.tick == tick and sc.row == row and sc.bar ~= nil then
+    return sc.bar
+  end
+  local chain = _G.get_sticky_scope_chain(buf, row, cur_pos[2])
+  local bar = (chain and #chain > 0)
+    and ("  %#BreadcrumbSep#│ %#BreadcrumbSymbol#" .. table.concat(chain, " %#BreadcrumbSep#❯ %#BreadcrumbSymbol#"))
+    or ""
+  if _sticky_scope_cache[buf] then
+    _sticky_scope_cache[buf].bar = bar
+  end
+  return bar
+end
+
+vim.o.winbar = ""
+
+local function set_winbar_if_changed(win, val)
+  local ok, cur = pcall(function() return vim.wo[win].winbar end)
+  if ok and cur ~= val then
+    pcall(function() vim.wo[win].winbar = val end)
+  end
+end
+
+local function update_window_winbar(win)
+  if not win or not vim.api.nvim_win_is_valid(win) then return end
+  local buf = vim.api.nvim_win_get_buf(win)
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
+  local bt = vim.bo[buf].buftype
+  local ft = vim.bo[buf].filetype
+  local name = vim.api.nvim_buf_get_name(buf)
+
+  -- Leave terminal drawer winbar managed by minimal_terminal.lua
+  local term_win = _G.get_term_win and _G.get_term_win()
+  if bt == "terminal" or (term_win and win == term_win) then
+    return
+  end
+
+  if ft == "NvimTree" or name:match("NvimTree") or vim.wo[win].diff then
+    set_winbar_if_changed(win, "")
+  elseif bt == "" and ft ~= "minimal_home" and not vim.b[buf].is_homescreen and not vim.b[buf].is_picker then
+    set_winbar_if_changed(win, "")
+  else
+    set_winbar_if_changed(win, "")
+  end
+end
+
+_G.update_window_winbar = update_window_winbar
+
+-- Ensure sidebar (NvimTree) and homescreen windows never have a winbar header
+_G.safe_autocmd({ "BufWinEnter", "BufEnter", "FileType" }, {
+  callback = function(args)
+    local win = vim.fn.bufwinid(args.buf)
+    if win and win ~= -1 and vim.api.nvim_win_is_valid(win) then
+      update_window_winbar(win)
+    end
+  end,
+})
+
+local function apply_diff_window_polish()
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(w) and vim.wo[w].diff then
+      vim.wo[w].wrap = false
+      vim.wo[w].spell = false
+      local b = vim.api.nvim_win_get_buf(w)
+      if b and vim.api.nvim_buf_is_valid(b) then
+        vim.b[b].ibl_disable = true
+      end
+      if _G.update_window_winbar then pcall(_G.update_window_winbar, w) end
+    end
+  end
+end
+
+_G.safe_autocmd({ "OptionSet" }, {
+  pattern = "diff",
+  callback = function() vim.schedule(apply_diff_window_polish) end,
+})
+_G.safe_autocmd("DiffUpdated", {
+  callback = function() vim.schedule(apply_diff_window_polish) end,
+})
+
+local function is_typeahead_or_snippet_busy()
+  if vim.g.minimal_mc_active then return true end
+  local ok_gc, ch = pcall(vim.fn.getchar, 1)
+  if ok_gc and ch ~= 0 and ch ~= "" then return true end
+  if package.loaded["cmp"] then
+    local ok_fk, fk = pcall(require, "cmp.utils.feedkeys")
+    if ok_fk and fk and fk.call and type(fk.call.callbacks) == "table" and next(fk.call.callbacks) ~= nil then
+      return true
+    end
+  end
+  if package.loaded["luasnip"] then
+    local ok_ls, ls_fk = pcall(require, "luasnip.util.feedkeys")
+    if ok_ls and ls_fk and ls_fk.last_state then
+      local ok_st, st = pcall(ls_fk.last_state)
+      if ok_st and type(st) == "table" and st.mode and st.mode ~= "n" then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function enforce_buffer_mode()
+  if _G.vim_mode_active then return end
+  if vim.g.minimal_is_quitting or _G.active_menu_close_fn ~= nil then return end
+  if vim.fn.getcmdwintype() ~= "" then return end
+  local cur_mode = vim.fn.mode()
+  -- Never interrupt active Visual or Select text selection (editor or terminal)
+  if cur_mode:match("[vVsS\22\19]") or _G._minimal_term_selecting then
+    return
+  end
+  local cur_win = vim.api.nvim_get_current_win()
+  if not vim.api.nvim_win_is_valid(cur_win) then return end
+  local win_cfg = vim.api.nvim_win_get_config(cur_win)
+  if win_cfg.relative ~= "" then
+    -- Floating window! Keep in Normal mode so sliders, pickers, and popups operate seamlessly
+    return
+  end
+  local cur_buf = vim.api.nvim_win_get_buf(cur_win)
+  if vim.b[cur_buf].is_renaming or vim.b[cur_buf].is_picker then
+    return
+  end
+  local cur_ft = vim.bo[cur_buf].filetype
+  if cur_ft == "color-picker" then
+    return
+  end
+  local cur_bt = vim.bo[cur_buf].buftype
+  local name = vim.api.nvim_buf_get_name(cur_buf)
+
+  if cur_ft == "NvimTree" or name:match("NvimTree") ~= nil then
+    _G.hide_sidebar_cursor()
+    if not vim.g.minimal_ignore_tree_stopinsert then
+      vim.cmd("stopinsert")
+    end
+  elseif cur_ft == "minimal_home" or vim.b[cur_buf].is_homescreen then
+    sidebar_cursor_hidden = false
+    if _G.set_picker_cursor then
+      _G.set_picker_cursor("HomescreenCursorHidden")
+    end
+    if not vim.g.minimal_ignore_tree_stopinsert then
+      vim.cmd("stopinsert")
+    end
+  elseif cur_bt == "terminal" then
+    _G.restore_sidebar_cursor()
+    if _G.restore_picker_cursor then _G.restore_picker_cursor() end
+    if vim.fn.mode() ~= "t" then
+      vim.cmd("startinsert")
+    end
+  elseif cur_bt == "" and cur_ft ~= "NvimTree" and not name:match("NvimTree") and cur_ft ~= "minimal_home" and not vim.b[cur_buf].is_homescreen then
+    _G.restore_sidebar_cursor()
+    if _G.restore_picker_cursor then _G.restore_picker_cursor() end
+    ensure_code_spell(cur_buf, cur_win)
+    if name ~= "" then
+      vim.bo[cur_buf].buflisted = true
+    end
+    if not vim.bo[cur_buf].modifiable or vim.bo[cur_buf].readonly then
+      return
+    end
+    if vim.wo[cur_win].diff then
+      vim.wo[cur_win].wrap = false
+      vim.wo[cur_win].spell = false
+      vim.b[cur_buf].ibl_disable = true
+      return
+    end
+    if vim.g.minimal_mc_active and vim.fn.mode():match("^[vVxXn\22]") then
+      return
+    end
+    if is_typeahead_or_snippet_busy() then
+      return
+    end
+    if vim.fn.mode() ~= "i" and vim.fn.mode() ~= "s" then
+      pcall(vim.cmd, "startinsert")
+    end
+  end
+end
+
+_G.safe_autocmd({ "BufEnter", "BufWinEnter", "WinEnter", "FocusGained", "VimEnter" }, {
+  pattern = "*",
+  callback = enforce_buffer_mode,
+})
+_G.enforce_buffer_mode = enforce_buffer_mode
+
+local function apply_diff_window_polish()
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(w) and vim.wo[w].diff then
+      vim.wo[w].wrap = false
+      vim.wo[w].spell = false
+      local b = vim.api.nvim_win_get_buf(w)
+      if b and vim.api.nvim_buf_is_valid(b) then
+        vim.b[b].ibl_disable = true
+      end
+      if _G.update_window_winbar then pcall(_G.update_window_winbar, w) end
+    end
+  end
+end
+
+_G.safe_autocmd({ "OptionSet" }, {
+  pattern = "diff",
+  callback = function() vim.schedule(apply_diff_window_polish) end,
+})
+_G.safe_autocmd("DiffUpdated", {
+  callback = function() vim.schedule(apply_diff_window_polish) end,
+})
+
+local _mode_snap_timer = nil
+local function schedule_normal_mode_snap(retries)
+  if _mode_snap_timer then
+    pcall(function() _mode_snap_timer:stop(); _mode_snap_timer:close() end)
+    _mode_snap_timer = nil
+  end
+  _mode_snap_timer = vim.defer_fn(function()
+    _mode_snap_timer = nil
+    if vim.g.minimal_is_quitting or _G.active_menu_close_fn ~= nil or _G.vim_mode_active then return end
+    if vim.fn.mode() ~= "n" then return end
+    local cur_buf = vim.api.nvim_get_current_buf()
+    if vim.api.nvim_buf_is_valid(cur_buf) and vim.bo[cur_buf].buftype == "terminal" then return end
+    if is_typeahead_or_snippet_busy() then
+      if (retries or 0) < 8 then
+        schedule_normal_mode_snap((retries or 0) + 1)
+      end
+      return
+    end
+    enforce_buffer_mode()
+  end, 35)
+end
+
+_G.safe_autocmd("ModeChanged", {
+  pattern = "*:n",
+  callback = function()
+    if vim.g.minimal_is_quitting or _G.active_menu_close_fn ~= nil or _G.vim_mode_active then return end
+    local cur_buf = vim.api.nvim_get_current_buf()
+    -- Do not snap terminal buffers back into terminal-insert on ModeChanged:
+    -- preserves mouse drag selection, scrollback browsing, and Ctrl+\ Ctrl+N.
+    if vim.api.nvim_buf_is_valid(cur_buf) and vim.bo[cur_buf].buftype == "terminal" then
+      return
+    end
+    schedule_normal_mode_snap(0)
+  end,
+})
+
+_G.safe_autocmd("BufReadPre", {
+  callback = function(args)
+    local name = args.file or vim.api.nvim_buf_get_name(args.buf)
+    if not name or name == "" then return end
+    local mb = math.max(0.25, tonumber((_G.minimal_prefs and _G.minimal_prefs.largeFileLimitMB) or 1.5) or 1.5)
+    local limit_bytes = math.floor(mb * 1024 * 1024)
+    local st = (vim.uv or vim.loop).fs_stat(name)
+    if st and st.size > limit_bytes then
+      vim.b[args.buf].minimal_large_file = true
+      vim.bo[args.buf].undofile = false
+      vim.bo[args.buf].swapfile = false
+      vim.b[args.buf].gitsigns_disable = true
+      vim.b[args.buf].ibl_disable = true
+      vim.schedule(function()
+        if vim.api.nvim_buf_is_valid(args.buf) then
+          pcall(vim.cmd, "syntax off")
+          for _, w in ipairs(vim.fn.win_findbuf(args.buf)) do
+            if vim.api.nvim_win_is_valid(w) then
+              vim.wo[w].spell = false
+              vim.wo[w].wrap = false
+              vim.wo[w].foldmethod = "manual"
+            end
+          end
+        end
+      end)
+    end
+  end,
+})
+
+-- Spell Checker: enabled cleanly on prose files only by default; code files keep 'noplainbuffer' so identifiers are never underlined
+vim.opt.spellcapcheck = ""
+vim.opt.spelllang = { "en_us" }
+pcall(function() vim.opt.spelloptions:append("camel") end)
+vim.opt.spellfile = vim.fn.stdpath("config") .. "/spell/en.utf-8.add"
+
+
+-- Fold-view persistence (main: BufWinLeave/BufWritePost/VimLeavePre -> save_fold_view)
+pcall(function()
+  local folding = require("minimal_folding")
+  _G.save_fold_view = folding.save_fold_view
+  _G.capture_closed_folds = folding.capture_closed_folds
+  _G.sync_window_editor_options = folding.sync_window_editor_options
+end)
+safe_autocmd("BufWinLeave", { pattern = "*", callback = function(args) if _G.save_fold_view then pcall(_G.save_fold_view, args.buf) end end })
+safe_autocmd("BufWritePost", { pattern = "*", callback = function(args) if _G.save_fold_view then pcall(_G.save_fold_view, args.buf) end end })
+safe_autocmd("VimLeavePre", { callback = function() for _, b in ipairs(vim.api.nvim_list_bufs()) do if _G.save_fold_view then pcall(_G.save_fold_view, b) end end end })
+
+-- WinNew: sync editor options into new windows (main parity)
+safe_autocmd("WinNew", { pattern = "*", callback = function() if _G.sync_window_editor_options then pcall(_G.sync_window_editor_options, vim.api.nvim_get_current_win()) end end })
+
+-- OptionSet fold cache invalidation (main parity)
+safe_autocmd("OptionSet", { pattern = { "shiftwidth", "tabstop", "foldnestmax" }, callback = function()
+  local w = vim.api.nvim_get_current_win()
+  if w and vim.api.nvim_win_is_valid(w) then
+    local b = vim.api.nvim_win_get_buf(w)
+    if b and _G._minimal_fold_expr_cache then _G._minimal_fold_expr_cache[b] = nil end
+  end
+end })
+
+-- DiagnosticChanged -> drop cached inline-diagnostic wrap (main parity; diagnostics module owns caches)
+safe_autocmd("DiagnosticChanged", { pattern = "*", callback = function(args)
+  if args and args.buf then
+    local ok, dmod = pcall(require, "minimal_diagnostics")
+    if ok and dmod.reset_caches then pcall(dmod.reset_caches, args.buf) end
+  end
+end })
+
+-- LSP bootstrap once (main parity): first real buffer/insert triggers minimal_lsp.ensure()
+local _lsp_bootstrapped = false
+local function _bootstrap_lsp_once()
+  if _lsp_bootstrapped then return end
+  _lsp_bootstrapped = true
+  pcall(function() require("minimal_lsp").ensure() end)
+end
+safe_autocmd({ "BufReadPre", "BufNewFile", "InsertEnter" }, { callback = function(ev)
+  if _lsp_bootstrapped then return end
+  if ev.event == "InsertEnter" then
+    local b = ev.buf
+    if b and vim.api.nvim_buf_is_valid(b) then
+      local ft = vim.bo[b].filetype
+      local bt = vim.bo[b].buftype
+      if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or vim.b[b].is_picker then return end
+    end
+  end
+  if vim.v.vim_did_enter == 0 then
+    vim.defer_fn(_bootstrap_lsp_once, 25)
+  elseif ev.event == "InsertEnter" or _parity_is_win then
+    vim.schedule(_bootstrap_lsp_once)
+  else
+    _bootstrap_lsp_once()
+  end
+end })
+
+
+-- Main parity: DAP state globals mirror minimal_chrome's M.dap* fields.
+pcall(function()
+  local ch = require("minimal_chrome")
+  _G.dap_available = ch.dap_available
+  _G.dap = ch.dap
+  _G.dapui = ch.dapui
+end)
+
+-- Return the real module table: settings UI and the prefs hot-reload call
+-- require("minimal_core").apply_minimal_prefs (guarded), which was nil
+-- while this returned {}, so live setting changes never applied.
+return M

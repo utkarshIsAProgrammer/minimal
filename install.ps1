@@ -249,7 +249,11 @@ $Plugins = @(
   "ziontee113/color-picker.nvim",
   "brenton-leighton/multiple-cursors.nvim",
   "neovim/nvim-lspconfig",
-  "nvim-treesitter/nvim-treesitter"
+  "nvim-treesitter/nvim-treesitter",
+  "mfussenegger/nvim-dap",
+  "rcarriga/nvim-dap-ui",
+  "nvim-neotest/nvim-nio",
+  "mfussenegger/nvim-jdtls"
 )
 
 $prevEapPlugins = $ErrorActionPreference
@@ -351,7 +355,7 @@ if (-not $NoShortcuts) {
       $Shortcut.Arguments  = "--gui"
       $Shortcut.WindowStyle = 7
       $Shortcut.Description = "Minimal - The Fluent, Modeless Code Editor"
-      if (Test-Path $IconPath) { $Shortcut.IconLocation = $IconPath }
+      if (Test-Path $IconPath) {       $Shortcut.IconLocation = "$IconPath,0" }
       $Shortcut.Save()
     }
   }

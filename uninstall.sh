@@ -13,9 +13,9 @@ YELLOW="\033[1;33m"
 CYAN="\033[1;36m"
 RESET="\033[0m"
 
-# Linux OS check
-if [ "$(uname -s)" != "Linux" ]; then
-  echo -e "${RED}✖ Error: Minimal uninstaller is for Linux OS only.${RESET}"
+# Linux OS check (macOS is also allowed so Minimal.app can be removed)
+if [ "$(uname -s)" != "Linux" ] && [ "$(uname -s)" != "Darwin" ]; then
+  echo -e "${RED}✖ Error: Minimal uninstaller is for Linux and macOS only.${RESET}"
   exit 1
 fi
 
@@ -97,6 +97,12 @@ rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.svg"
 rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/minimal.svg"
 rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps/minimal.png"
 echo -e "  ${GREEN}✔${RESET} Removed application icons"
+
+# 4b. Remove the macOS app bundle (only present on macOS installs)
+if [ -d "$HOME/Applications/Minimal.app" ]; then
+  rm -rf "$HOME/Applications/Minimal.app"
+  echo -e "  ${GREEN}✔${RESET} Removed macOS app bundle: ~/Applications/Minimal.app"
+fi
 
 if command -v update-desktop-database &>/dev/null; then
   update-desktop-database "$APP_DIR" 2>/dev/null || true

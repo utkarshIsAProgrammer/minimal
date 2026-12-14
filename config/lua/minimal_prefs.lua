@@ -8,6 +8,7 @@ local prefs_file = vim.fn.stdpath("state") .. "/editor_prefs.json"
 M.open_settings_json = function()
   vim.cmd("edit " .. vim.fn.fnameescape(prefs_file))
 end
+_G.open_settings_json = M.open_settings_json
 
 M.defaults = {
   -- Editor
@@ -65,6 +66,7 @@ M.defaults = {
   explorerShowHidden = true,
   showStatusBar = true,
   explorerOpenOnSingleClick = false,
+  explorerGroupEmpty = false,
   compactIcons = true,
   showTopTabBar = true,
   showFileIcons = true,
@@ -84,15 +86,40 @@ M.defaults = {
   tabBarStyle = "full",
   statusBarItems = "all",
   cursorVfxMode = "",
+  iconTheme = "signature",
+  smoothMotion = true,
+  smoothMotionStrength = "flowing",
+  reducedMotion = false,
+  screenReaderMode = false,
+  oledBlack = false,
+  instantPickerScroll = false,
+  disableAltShortcuts = false,
   -- Productivity
   focusMode = false,
+  focusTask = "",
+  focusPomodoroMinutes = 25,
+  focusBreakMinutes = 5,
+  focusLongBreakMinutes = 15,
+  focusLongBreakEvery = 4,
+  focusTimerPhase = "idle",
+  focusTimerRunning = false,
+  focusTimerEndsAt = 0,
+  focusTimerRemaining = 0,
+  focusTimerTotal = 0,
+  focusCompleted = 0,
+  focusCodedSec = 0,
+  stopwatchRunning = false,
+  stopwatchAccumulated = 0,
   zenDim = false,
   -- Editing QoL
   formatOnType = false,
   formatOnPaste = false,
 }
 
+_G.minimal_default_prefs = M.defaults
+
 M.prefs = vim.deepcopy(M.defaults)
+_G.minimal_prefs = M.prefs
 
 -- Load persisted prefs
 local function load()
@@ -187,7 +214,7 @@ M.start_hot_reload = function()
                 if core.apply_minimal_prefs then
                   _G.minimal_prefs = M.prefs
                   core.apply_minimal_prefs({ apply_indent_open = true })
-                  vim.notify("Preferences hot-reloaded", vim.log.levels.INFO, { title = "Minimal" })
+                  vim.notify("Settings reloaded", vim.log.levels.INFO, { title = "Minimal" })
                 end
               end
             end
@@ -220,8 +247,10 @@ M.get_default_guicursor = function()
   local style = p.cursorStyle or "line"
   local shape = "ver25"
   if style == "block" then shape = "block" elseif style == "underline" then shape = "hor25" end
-  local blink = "blinkon500-blinkoff500"
-  return string.format("n-v-c-sm:%s-%s,i-ci-ve:%s-%s,r-cr-o:hor20,t:%s-%s", shape, blink, shape, blink, shape, blink)
+  -- No blink in guicursor: Neovide smooth-blink already blinks the real
+  -- cursor, and double blink read as two cursors in search bars.
+  local tblink = "-blinkoff0"
+  return string.format("n-v-c-sm:%s-blinkoff0,i-ci-ve:%s-blinkoff0,r-cr-o:hor20,t:%s-blinkoff0", shape, shape, shape)
 end
 
 -- Start hot-reload automatically

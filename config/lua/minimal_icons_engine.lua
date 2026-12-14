@@ -362,6 +362,18 @@ local function build(opts)
     MinimalFolderWhite = P.white,
   }
 
+  -- Mono reads as plain folders; others keep hollow->filled pair but vivid uses filled->open filled.
+  local _folder_glyph_patch = nil
+  if opts.theme_name == "mono" then
+    _folder_glyph_patch = function(spec_closed, spec_open)
+      return "\239\132\148", "\239\132\149"
+    end
+  elseif opts.theme_name == "vivid" then
+    _folder_glyph_patch = function(spec_closed, spec_open)
+      return "\239\132\145", "\239\132\149"
+    end
+  end
+
   local LIGHT_PALETTE_MAP = {}
   for slot, hex in pairs(opts.light or {}) do
     local base_hex = P[slot]
@@ -568,13 +580,18 @@ local function build(opts)
     end
     local icon, hl
     if spec then
-      icon, hl = (is_open and spec.open or spec.closed), spec.hl
-    elseif is_open then
-      icon, hl = "", "MinimalFolderWhite"
-    elseif is_empty then
-      icon, hl = "", "MinimalFolderWhite"
+      if _folder_glyph_patch then
+        local fc, fo = _folder_glyph_patch(spec.closed, spec.open)
+        icon, hl = (is_open and fo or fc), spec.hl
+      else
+        icon, hl = (is_open and spec.open or spec.closed), spec.hl
+      end
     else
-      icon, hl = "", "MinimalFolderWhite"
+      local gc, go = "", ""
+      if _folder_glyph_patch then gc, go = _folder_glyph_patch(gc, go) end
+      if is_open then icon, hl = go, "MinimalFolderWhite"
+      elseif is_empty then icon, hl = gc, "MinimalFolderWhite"
+      else icon, hl = gc, "MinimalFolderWhite" end
     end
     if not M._icon_cache then M._icon_cache = {} end
     M._icon_cache[cache_key] = { icon = icon, hl = hl }

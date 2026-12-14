@@ -22,6 +22,15 @@ log_warn()    { echo -e "${YELLOW}▲${RESET} $1"; }
 log_step()    { echo -e "${MAGENTA}→${RESET} $1"; }
 log_error()   { echo -e "${RED}✖${RESET} ${BOLD}$1${RESET}"; }
 
+# Isolated instance name (default preserves single-instance behaviour).
+# Whitelisted so a stray MINIMAL_APPNAME cannot redirect paths arbitrarily.
+APP_NAME="${MINIMAL_APPNAME:-minimal}"
+case "$APP_NAME" in
+  minimal|minimal-backup) ;;
+  *) echo "Error: unsupported MINIMAL_APPNAME '$APP_NAME' (expected: minimal or minimal-backup)" >&2; exit 1 ;;
+esac
+BIN_NAME="$APP_NAME"
+
 print_banner() {
   echo -e "${CYAN}"
   echo "  ███╗   ███╗██╗███╗   ██╗██╗███╗   ███╗ █████╗ ██╗     "
@@ -71,7 +80,7 @@ for arg in "$@"; do
       echo "Options:"
       echo "  --clean, -c   Clean install (removes existing Minimal cache and config)"
       echo "  --doctor, -D  Self-heal: report and attempt to repair missing components"
-      echo "  --check       Verify all 26 plugins + LSPs + formatters; report missing (no install)"
+      echo "  --check       Verify all 30 plugins + LSPs + formatters; report missing (no install)"
       echo "  --help, -h    Display this help message"
       exit 0
       ;;
@@ -186,20 +195,22 @@ ensure_dependencies() {
 # 3. Setup Target Directories
 setup_paths() {
   INSTALL_DIR="${HOME}/.local/share/minimal/repo"
-  CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/minimal"
+  CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/${APP_NAME}"
   BIN_DIR="${HOME}/.local/bin"
-  DATA_DIR="${HOME}/.local/share/minimal"
+  DATA_DIR="${HOME}/.local/share/${APP_NAME}"
   PLUGINS_DIR="${DATA_DIR}/site/pack/plugins/start"
   OPT_PLUGINS_DIR="${DATA_DIR}/site/pack/plugins/opt"
-  CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/minimal"
-  STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/minimal"
+  CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/${APP_NAME}"
+  STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/${APP_NAME}"
 
   mkdir -p "$BIN_DIR" "$DATA_DIR" "$PLUGINS_DIR" "$OPT_PLUGINS_DIR" "$CACHE_DIR" "$STATE_DIR"
   mkdir -p "$(dirname "$CONFIG_DIR")"
 
   if [ "$CLEAN_INSTALL" = true ]; then
     log_warn "Clean install requested: Wiping old Minimal config and cache..."
-    rm -rf "$CONFIG_DIR" "$INSTALL_DIR" "$CACHE_DIR" "$STATE_DIR"
+    rm -rf "$CONFIG_DIR" "$CACHE_DIR" "$STATE_DIR"
+    # INSTALL_DIR is the shared main repo copy; only wipe it for the default instance
+    if [ "$APP_NAME" = "minimal" ]; then rm -rf "$INSTALL_DIR"; fi
     mkdir -p "$DATA_DIR" "$PLUGINS_DIR" "$OPT_PLUGINS_DIR" "$CACHE_DIR" "$STATE_DIR"
   fi
 }
@@ -220,7 +231,7 @@ sync_repository() {
     fi
   else
     log_info "Fetching latest Minimal from GitHub..."
-    local repo_url="git@github.com:utkarshIsAProgrammer/minimal-backup.git"
+    local repo_url="git@github.com:utkarshIsAProgrammer/minimal.git"
     if [ -d "$INSTALL_DIR/.git" ]; then
       log_step "Updating existing clone in $INSTALL_DIR..."
       git -C "$INSTALL_DIR" fetch --depth 1 origin main --quiet 2>/dev/null || true
@@ -298,6 +309,10 @@ provision_plugins() {
       "mfussenegger/nvim-lint"
       "folke/ts-comments.nvim"
       "windwp/nvim-ts-autotag"
+      "mfussenegger/nvim-dap"
+      "rcarriga/nvim-dap-ui"
+      "nvim-neotest/nvim-nio"
+      "mfussenegger/nvim-jdtls"
     )
   fi
 
@@ -385,9 +400,21 @@ provision_language_tools() {
     local missing_npm_lsp=()
     command -v yaml-language-server &>/dev/null || missing_npm_lsp+=("yaml-language-server")
     command -v tailwindcss-language-server &>/dev/null || missing_npm_lsp+=("@tailwindcss/language-server")
+    command -v typescript-language-server &>/dev/null || missing_npm_lsp+=("typescript-language-server")
+    command -v vscode-json-languageserver &>/dev/null || missing_npm_lsp+=("vscode-json-languageserver")
+    command -v vscode-html-language-server &>/dev/null || missing_npm_lsp+=("vscode-langservers-extracted")
     if [ ${#missing_npm_lsp[@]} -gt 0 ]; then
       log_step "Installing ${missing_npm_lsp[*]} via npm..."
       npm install -g --prefix "$HOME/.local" "${missing_npm_lsp[@]}" --quiet 2>/dev/null || true
+    fi
+  fi
+
+  if ! command -v rust-analyzer &>/dev/null; then
+    if command -v rustup &>/dev/null; then
+      log_step "Installing rust-analyzer via rustup..."
+      rustup component add rust-analyzer 2>/dev/null || true
+    else
+      log_warn "rust-analyzer missing and rustup not found. Install Rust via rustup, then run: rustup component add rust-analyzer"
     fi
   fi
 
@@ -406,7 +433,7 @@ provision_language_tools() {
 
   if command -v tree-sitter &>/dev/null; then
     log_step "Pre-installing core Tree-sitter language parsers..."
-    NVIM_APPNAME=minimal nvim --headless \
+    NVIM_APPNAME="${APP_NAME}" nvim --headless \
       -c "lua vim.opt.runtimepath:prepend('$OPT_PLUGINS_DIR/nvim-treesitter'); local ok, ts = pcall(require, 'nvim-treesitter'); if ok then ts.setup({ install_dir = '$DATA_DIR/site' }); local t = ts.install({ 'java', 'javadoc', 'python', 'javascript', 'typescript', 'tsx', 'c', 'cpp', 'go', 'gomod', 'gosum', 'gowork', 'gotmpl', 'helm', 'rust', 'lua', 'bash', 'html', 'css', 'json', 'yaml', 'toml', 'sql', 'properties', 'requirements', 'erlang', 'ruby', 'php', 'c_sharp', 'kotlin', 'swift', 'dart', 'zig', 'scala', 'haskell', 'elixir', 'markdown', 'markdown_inline', 'dockerfile', 'xml', 'vue', 'svelte' }); if t and t.pwait then pcall(function() t:pwait(180000) end) end end" \
       -c "qall!" 2>/dev/null || true
   fi
@@ -444,12 +471,15 @@ provision_formatters() {
 
 # 8. Install CLI Launcher
 install_launcher() {
-  log_info "Installing 'minimal' command launcher..."
+  log_info "Installing '$BIN_NAME' command launcher..."
   chmod +x "$INSTALL_DIR/bin/minimal"
   chmod +x "$CONFIG_DIR/terminal_rc.sh" 2>/dev/null || true
-  ln -sf "$INSTALL_DIR/bin/minimal" "$BIN_DIR/minimal"
-  chmod +x "$BIN_DIR/minimal"
-  log_success "Created launcher link: $BIN_DIR/minimal"
+  ln -sf "$INSTALL_DIR/bin/minimal" "$BIN_DIR/$BIN_NAME"
+  # Backup instance: also expose an argv0-named minimal-backup launcher
+  # (basename dispatch in bin/minimal selects the isolated instance).
+  if [ "$APP_NAME" = "minimal-backup" ]; then ln -sf "$INSTALL_DIR/bin/minimal" "$BIN_DIR/minimal-backup"; fi
+  chmod +x "$BIN_DIR/$BIN_NAME"
+  log_success "Created launcher link: $BIN_DIR/$BIN_NAME"
 
   # Ensure $BIN_DIR is in PATH
   if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
@@ -484,10 +514,13 @@ install_desktop_integration() {
   fi
 
   if [ -f "$INSTALL_DIR/desktop/minimal.desktop" ]; then
-    cp -f "$INSTALL_DIR/desktop/minimal.desktop" "$app_dir/minimal.desktop"
+    # Use an absolute Exec path. The desktop session PATH may not contain
+    # ~/.local/bin, so a bare "minimal" name can fail to start.
+    mkdir -p "$app_dir"
+    sed "s|^Exec=.*|Exec=$BIN_DIR/$BIN_NAME --gui %F|" "$INSTALL_DIR/desktop/minimal.desktop" > "$app_dir/minimal.desktop"
     chmod +x "$app_dir/minimal.desktop"
     if [ -d "$HOME/Desktop" ]; then
-      cp -f "$INSTALL_DIR/desktop/minimal.desktop" "$HOME/Desktop/minimal.desktop"
+      cp -f "$app_dir/minimal.desktop" "$HOME/Desktop/minimal.desktop"
       chmod +x "$HOME/Desktop/minimal.desktop" 2>/dev/null || true
     fi
     log_success "Installed desktop launcher entry ($app_dir/minimal.desktop)"
@@ -506,14 +539,14 @@ install_desktop_integration() {
 preheat_cache() {
   log_info "Pre-warming runtime and verifying configuration..."
   rm -rf "$CACHE_DIR/luac"
-  NVIM_APPNAME=minimal nvim --headless -c "qall!" 2>/dev/null || true
+  NVIM_APPNAME="${APP_NAME}" nvim --headless -c "qall!" 2>/dev/null || true
   log_success "Cold startup verified."
 }
 
 # Doctor: read-only health report of installed components
 run_doctor() {
   log_info "Minimal Doctor — component health report"
-  local data_dir="${HOME}/.local/share/minimal"
+  local data_dir="${HOME}/.local/share/${APP_NAME}"
   local opt_dir="${data_dir}/site/pack/plugins/opt"
   local start_dir="${data_dir}/site/pack/plugins/start"
   local bin_dir="${HOME}/.local/bin"
@@ -529,7 +562,7 @@ run_doctor() {
   [ -d "$start_dir" ] && start_count=$(find "$start_dir" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')
   log_info "Plugins: ${start_count} start, ${opt_count} opt"
 
-  local lsps="pyright-langserver typescript-language-server lua-language-server gopls rust-analyzer vscode-json-language-server yaml-language-server vscode-html-language-server vscode-css-language-server"
+  local lsps="pyright-langserver typescript-language-server lua-language-server gopls rust-analyzer vscode-json-languageserver yaml-language-server vscode-html-language-server css-language-server"
   local missing_lsp=()
   for l in $lsps; do command -v "$l" &>/dev/null || missing_lsp+=("$l"); done
   if [ ${#missing_lsp[@]} -eq 0 ]; then
@@ -547,10 +580,10 @@ run_doctor() {
     log_warn "Missing formatters: ${missing_fmt[*]}"
   fi
 
-  if [ -x "$bin_dir/minimal" ] || [ -L "$bin_dir/minimal" ]; then
-    log_success "Launcher: $bin_dir/minimal"
+  if [ -x "$bin_dir/${BIN_NAME:-minimal}" ] || [ -L "$bin_dir/${BIN_NAME:-minimal}" ]; then
+    log_success "Launcher: $bin_dir/${BIN_NAME:-minimal}"
   else
-    log_warn "Launcher not found at $bin_dir/minimal"
+    log_warn "Launcher not found at $bin_dir/${BIN_NAME:-minimal}"
   fi
   if command -v neovide &>/dev/null; then log_success "Neovide GUI available"; else log_step "Neovide not installed (terminal mode only)"; fi
 }
@@ -586,10 +619,10 @@ finish() {
   fi
 }
 
-# Check: read-only verification of all 26 plugins + LSPs + formatters
+# Check: read-only verification of all 30 plugins + LSPs + formatters
 run_check() {
   log_info "Minimal Check — verifying all components"
-  local data_dir="${HOME}/.local/share/minimal"
+  local data_dir="${HOME}/.local/share/${APP_NAME}"
   local opt_dir="${data_dir}/site/pack/plugins/opt"
   local start_dir="${data_dir}/site/pack/plugins/start"
   local missing=0
@@ -601,7 +634,7 @@ run_check() {
     "indent-blankline.nvim" "LuaSnip" "multiple-cursors.nvim" "nvim-autopairs"
     "nvim-cmp" "nvim-colorizer.lua" "nvim-lspconfig" "nvim-treesitter"
     "gitsigns.nvim" "rainbow-delimiters.nvim" "lazydev.nvim" "nvim-lint"
-    "ts-comments.nvim" "nvim-ts-autotag"
+    "ts-comments.nvim" "nvim-ts-autotag" "nvim-dap" "nvim-dap-ui" "nvim-nio" "nvim-jdtls"
   )
   for pname in "${expected_plugins[@]}"; do
     if [ -d "$start_dir/$pname" ] || [ -d "$opt_dir/$pname" ]; then
@@ -612,7 +645,7 @@ run_check() {
     fi
   done
 
-  local lsps="pyright-langserver typescript-language-server lua-language-server gopls rust-analyzer vscode-json-language-server yaml-language-server vscode-html-language-server vscode-css-language-server"
+  local lsps="pyright-langserver typescript-language-server lua-language-server gopls rust-analyzer vscode-json-languageserver yaml-language-server vscode-html-language-server css-language-server"
   for l in $lsps; do
     if ! command -v "$l" &>/dev/null; then log_warn "Missing LSP: $l"; missing=$((missing+1)); fi
   done

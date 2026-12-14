@@ -4,9 +4,39 @@
 -- =============================================================================
 local M = {}
 
-local chrome = require("minimal_chrome")
-local ui_state = require("minimal_ui_state")
-local pickers = require("minimal_pickers")
+-- Lazy: chrome/pickers require this module during their load (via panels/
+-- pickers helpers), so eager requires here abort with
+-- "loop or previous error loading module 'minimal_ui'" and all floating
+-- dialogs/pickers break. Resolve only inside functions.
+local function get_chrome() return require("minimal_chrome") end
+local function get_ui_state() return require("minimal_ui_state") end
+local function get_pickers() return require("minimal_pickers") end
+
+local function shorten_msg(text)
+  text = tostring(text or "")
+  -- one line
+  text = text:gsub("\r\n?", "\n"):gsub("\n", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  -- drop leading non-text symbols (no emoji in messages)
+  text = text:gsub("^[^%w%s%p]+%s*", "")
+  -- drop leading file:line:col noise (linter style): gopal:0:1:31; expected ;
+  text = text:gsub("^[^%s]+:%d+:%d+:%d+%s*[:;]?%s*", "")
+  text = text:gsub("^[^%s:]+:%d+:%d+:%s*", "")
+  text = text:gsub("^[^%s:]+:%d+:%s*", "")
+  text = text:gsub("^line%s+%d+%s*:?%s*", "")
+  text = text:gsub("^col%a*%s+%d+%s*:?%s*", "")
+  text = text:gsub("^[;:,%-]+%s*", "")
+  -- common long tails
+  text = text:gsub("%s*[%[%(].*[%])]%s*$", "")
+  -- if still very long, keep first sentence-ish part
+  if #text > 72 then
+    local cut = text:sub(1, 72)
+    local last_space = cut:match("^(.*)%s[^%s]*$")
+    if last_space and #last_space >= 40 then text = last_space else text = cut:gsub("%s+$", "") end
+  end
+  text = text:gsub("%s+$", ""):gsub("[;:,]+$", "")
+  return text
+end
+
 
 -- Install E486 "No matches found" filter at module-load time.
 if not vim.g._minimal_e486_filter_installed then
@@ -16,6 +46,7 @@ if not vim.g._minimal_e486_filter_installed then
     if type(msg) == "string" and msg:match("No matches found with pattern") then
       return
     end
+    if type(msg) == "string" then msg = shorten_msg(msg) end
     return orig_err(msg)
   end
   local orig_echo = vim.api.nvim_echo
@@ -52,7 +83,7 @@ function M.restore_editor_focus(ed)
         return
       end
     end
-    local fallback = chrome.find_editor_win and chrome.find_editor_win()
+    local fallback = get_chrome().find_editor_win and get_chrome().find_editor_win()
     if fallback and vim.api.nvim_win_is_valid(fallback) then
       pcall(vim.api.nvim_set_current_win, fallback)
       local fb = vim.api.nvim_win_get_buf(fallback)
@@ -65,7 +96,10 @@ end
 
 function M.open_float(opts)
   opts = opts or {}
-  local ed = opts.editor_win or (chrome.find_editor_win and chrome.find_editor_win()) or vim.api.nvim_get_current_win()
+  local chrome = get_chrome()
+  local ui_state = get_ui_state()
+  local core_utils = require("minimal_core_utils")
+  local ed = opts.editor_win or core_utils.find_editor_win() or vim.api.nvim_get_current_win()
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
   local width = math.min(opts.max_w or 88, math.max(opts.min_w or 36, math.floor(ui.width * (opts.w_ratio or 0.62))))
   if opts.width then width = math.min(opts.width, math.max(24, ui.width - 4)) end
@@ -107,8 +141,9 @@ function M.open_float(opts)
   vim.wo[win].list = false
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if chrome.style_minimal_float_win then
-    chrome.style_minimal_float_win(win, { winblend = opts.winblend, animate = opts.animate })
+  local style_fn = chrome.style_minimal_float_win or _G.style_minimal_float_win
+  if style_fn then
+    style_fn(win, { winblend = opts.winblend, animate = opts.animate })
   else
     pcall(function() vim.wo[win].winblend = opts.winblend ~= nil and opts.winblend or 6 end)
   end
@@ -118,6 +153,7 @@ function M.open_float(opts)
     if closed then return end
     closed = true
     if opts.on_close then pcall(opts.on_close) end
+    local ui_state = get_ui_state()
     if ui_state.clear_active_menu then ui_state.clear_active_menu(close_fn) end
     if ui_state.restore_picker_cursor then pcall(ui_state.restore_picker_cursor) end
     if win and vim.api.nvim_win_is_valid(win) then
@@ -128,11 +164,12 @@ function M.open_float(opts)
     end
   end
 
+  local ui_state = get_ui_state()
   if ui_state.register_active_menu then ui_state.register_active_menu(close_fn, win) end
   if not opts.show_cursor and ui_state.set_picker_cursor then
     pcall(ui_state.set_picker_cursor, "MenuCursorHidden")
   end
-  chrome.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  core_utils.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 
   return {
     buf = buf,
@@ -320,8 +357,8 @@ function M.ui_input(opts, on_confirm)
     pcall(vim.api.nvim_buf_add_highlight, f.buf, ns, "FolderPickerSearch", 0, 0, 5)
   end
 
-  sb = pickers.make_searchbar(tostring(opts.default or ""), render)
-  pickers.bind_searchbar_keys(f.buf, sb)
+  sb = get_pickers().make_searchbar(tostring(opts.default or ""), render)
+  get_pickers().bind_searchbar_keys(f.buf, sb)
 
   local modes = { "n", "i", "s", "v" }
   vim.keymap.set(modes, "<CR>", function() submit(sb.get_text()) end, { buffer = f.buf, nowait = true })
@@ -453,11 +490,11 @@ function M.ui_select(items, opts, on_choice)
     end
   end
 
-  sb = pickers.make_searchbar("", function()
+  sb = get_pickers().make_searchbar("", function()
     refilter()
     render()
   end)
-  pickers.bind_searchbar_keys(f.buf, sb)
+  get_pickers().bind_searchbar_keys(f.buf, sb)
 
   local modes = { "n", "i", "s", "v" }
   vim.keymap.set(modes, "<Up>", function()
@@ -509,42 +546,90 @@ local function close_toast()
   toast_buf = nil
 end
 
+-- Split one toast message into short lines that fit the box.
+-- Each line is at most max_w - 4 display columns (icon + spaces included).
+local function toast_wrap(text, max_w)
+  local clean = tostring(text or ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  if clean == "" then return { "" } end
+  local limit = math.max(12, max_w - 4)
+  local lines = {}
+  local cur = ""
+  for w0 in clean:gmatch("%S+") do
+    local word = w0
+    local w = vim.fn.strdisplaywidth(word)
+    if w > limit then
+      if cur ~= "" then
+        lines[#lines + 1] = cur
+        cur = ""
+      end
+      while vim.fn.strdisplaywidth(word) > limit do
+        local part = vim.fn.strcharpart(word, 0, limit)
+        lines[#lines + 1] = part
+        word = vim.fn.strcharpart(word, vim.fn.strchars(part))
+      end
+      cur = word
+    elseif cur == "" then
+      cur = word
+    elseif vim.fn.strdisplaywidth(cur) + 1 + w <= limit then
+      cur = cur .. " " .. word
+    else
+      lines[#lines + 1] = cur
+      cur = word
+    end
+  end
+  if cur ~= "" then lines[#lines + 1] = cur end
+  if #lines == 0 then lines = { clean } end
+  return lines
+end
+
 function M.notify(msg, level, _opts)
-  local text = tostring(msg or ""):gsub("\r\n", "\n")
+  local text = shorten_msg(msg)
   if text == "" then return end
-  local first_line = vim.split(text, "\n", { plain = true })[1] or text
   local uis = vim.api.nvim_list_uis()
   if not uis or #uis == 0 then return end
 
   local ui = uis[1]
   local lv = level or vim.log.levels.INFO
-  local icon = "󰄬 "
+  local icon = ""
   local icon_hl = "DiagnosticOk"
-  local timeout_ms = 2000
+  local timeout_ms = 2600
   if lv == vim.log.levels.ERROR then
-    icon = "✖ "
+    icon = "x "
     icon_hl = "DiagnosticError"
-    timeout_ms = 3400
+    timeout_ms = 4200
   elseif lv == vim.log.levels.WARN then
-    icon = "▲ "
+    icon = "! "
     icon_hl = "DiagnosticWarn"
-    timeout_ms = 2800
-  elseif lv == vim.log.levels.INFO then
-    icon = "󰄬 "
-    icon_hl = "DiagnosticOk"
+    timeout_ms = 3400
   end
   if type(_opts) == "table" and tonumber(_opts.timeout) then
     timeout_ms = math.max(400, tonumber(_opts.timeout))
   end
 
-  local display = " " .. icon .. " " .. first_line .. " "
-  local max_w = math.max(24, math.min(64, (ui.width or 100) - 6))
-  if vim.fn.strdisplaywidth(display) > max_w then
-    display = vim.fn.strcharpart(display, 0, max_w - 3) .. "... "
+  -- Box width: wide enough for short lines, never wider than the screen.
+  -- Message lines wrap into this width. Nothing is cut with "...".
+  local screen_w = ui.width or 100
+  local max_w = math.max(24, math.min(56, screen_w - 6))
+  local wrapped = toast_wrap(text, max_w)
+  local display_lines = {}
+  local content_w = 0
+  for i, line in ipairs(wrapped) do
+    local disp
+    if i == 1 then
+      disp = " " .. icon .. line .. " "
+    else
+      disp = " " .. string.rep(" ", #icon) .. line .. " "
+    end
+    display_lines[#display_lines + 1] = disp
+    content_w = math.max(content_w, vim.fn.strdisplaywidth(disp))
   end
-  local width = math.max(18, vim.fn.strdisplaywidth(display))
-  local row = math.max(1, (ui.height or 30) - 3)
-  local col = math.max(1, (ui.width or 100) - width - 3)
+  -- Longer text gets a little more time so it can be read.
+  if #display_lines > 2 then timeout_ms = math.max(timeout_ms, 1200 + #display_lines * 900) end
+
+  local width = math.max(18, math.min(max_w, content_w + 2))
+  local height = math.max(1, #display_lines)
+  local row = math.max(1, (ui.height or 30) - height - 2)
+  local col = math.max(1, screen_w - width - 2)
 
   vim.schedule(function()
     if vim.g.minimal_is_quitting then return end
@@ -557,7 +642,7 @@ function M.notify(msg, level, _opts)
       vim.b[toast_buf].is_toast = true
     end
     vim.bo[toast_buf].modifiable = true
-    pcall(vim.api.nvim_buf_set_lines, toast_buf, 0, -1, false, { display })
+    pcall(vim.api.nvim_buf_set_lines, toast_buf, 0, -1, false, display_lines)
     vim.bo[toast_buf].modifiable = false
 
     vim.api.nvim_buf_clear_namespace(toast_buf, toast_ns, 0, -1)
@@ -568,7 +653,7 @@ function M.notify(msg, level, _opts)
       row = row,
       col = col,
       width = width,
-      height = 1,
+      height = height,
       style = "minimal",
       border = "rounded",
       focusable = false,
@@ -581,8 +666,11 @@ function M.notify(msg, level, _opts)
       if ok_w and w and vim.api.nvim_win_is_valid(w) then
         toast_win = w
         vim.wo[w].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-        if chrome.style_minimal_float_win then
-          chrome.style_minimal_float_win(w, { winblend = 8 })
+        pcall(function() vim.wo[w].wrap = true end)
+        local chrome = get_chrome()
+        local style_fn = chrome.style_minimal_float_win or _G.style_minimal_float_win
+        if style_fn then
+          style_fn(w, { winblend = 8 })
         else
           pcall(function() vim.wo[w].winblend = 8 end)
         end
@@ -608,6 +696,7 @@ function M.install_vim_ui()
     if type(msg) == "string" and msg:match("No matches found with pattern") then
       return  -- swallow
     end
+    if type(msg) == "string" then msg = shorten_msg(msg) end
     return orig_err_writeln(msg)
   end
 

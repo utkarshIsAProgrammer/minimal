@@ -5,7 +5,11 @@
 -- =============================================================================
 local M = {}
 local core_utils = require("minimal_core_utils")
-local minimal_chrome = require("minimal_chrome")
+-- Lazy: minimal_chrome requires this module at load time (for autocmd
+-- ordering), so requiring chrome here makes Neovim abort with
+-- "loop or previous error loading module 'minimal_session'" and the
+-- whole startup/restore path never runs. Resolve chrome only when used.
+local function get_chrome() return require("minimal_chrome") end
 
 local find_editor_win = core_utils.find_editor_win
 local get_listed_editor_bufs = core_utils.get_listed_editor_bufs
@@ -37,7 +41,10 @@ local is_quitting = false
 local last_active_file = nil
 
 local function autosave_all_modified()
-  M.autosave_all_modified()
+  -- Real implementation lives in minimal_terminal; delegate lazily
+  -- (recursing into M.autosave_all_modified here stacked overflow).
+  local ok_t, term = pcall(require, "minimal_terminal")
+  if ok_t and term.autosave_all_modified then term.autosave_all_modified() end
 end
 
 local function save_session()
@@ -133,6 +140,7 @@ end
 M.save_session = save_session
 
 M.sync_tree_hidden_filter = function()
+  local p = (require("minimal_prefs").prefs or {})
   if not package.loaded["nvim-tree"] then return end
   local ok_f, nf = pcall(require, "nvim-tree.filters")
   local ok_a, t_api = pcall(require, "nvim-tree.api")
@@ -146,14 +154,19 @@ end
 
 local function restore_session()
   if session_restored then return end
-  if vim.fn.argc() > 0 then
+  -- :restart adds "-p" to argv with no file; Neovim names that buffer
+  -- "minimal" (argv0). Treat it as no files so the session restores.
+  local _argc = 0
+  for _, a in ipairs(vim.fn.argv()) do if a ~= "-p" then _argc = _argc + 1 end end
+  if _argc > 0 then
     session_restored = true
     return
   end
   if crash_flag_exists() then
     vim.notify("Crash recovery: restoring previous session", vim.log.levels.INFO)
   end
-  if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end
+  local chrome = get_chrome()
+  if chrome.ensure_ui_chrome then chrome.ensure_ui_chrome() end
 
   if ensure_valid_cwd then ensure_valid_cwd() end
   local home_dir = vim.fn.expand("~")
@@ -172,7 +185,7 @@ local function restore_session()
         pcall(t_api.tree.open, { focus = false })
         local tw = t_api.tree.winid()
         if tw and vim.api.nvim_win_is_valid(tw) then
-          if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (minimal_chrome.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, minimal_chrome.sidebar_width or 24) end
+          if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (chrome.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, chrome.sidebar_width or 24) end
         end
         local ed = find_editor_win()
         if ed and vim.api.nvim_win_is_valid(ed) then
@@ -310,7 +323,7 @@ local function restore_session()
     end
     local tw = t_api.tree.winid()
     if tw and vim.api.nvim_win_is_valid(tw) then
-      if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (minimal_chrome.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, minimal_chrome.sidebar_width or 24) end
+      if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (get_chrome().sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, get_chrome().sidebar_width or 24) end
     end
   end
 
@@ -322,8 +335,9 @@ local function restore_session()
       vim.api.nvim_set_current_win(ed)
       pcall(vim.cmd, "startinsert")
     end
-    if minimal_chrome.reapply_all_icon_colors then
-      pcall(minimal_chrome.reapply_all_icon_colors)
+    local chrome = get_chrome()
+    if chrome.reapply_all_icon_colors then
+      pcall(chrome.reapply_all_icon_colors)
     end
   else
     -- Workspace folder opened with no open files -> show Homescreen!
@@ -419,14 +433,16 @@ safe_autocmd("VimEnter", {
   callback = function()
     vim.g.startup_done = true
     set_crash_flag()
-    if vim.fn.argc() == 0 then
+    local _argc2 = 0
+    for _, a in ipairs(vim.fn.argv()) do if a ~= "-p" then _argc2 = _argc2 + 1 end end
+    if _argc2 == 0 then
       restore_session()
       -- First-run onboarding: show tooling detection if no prior session
       vim.schedule(function()
         local session_file = vim.fn.stdpath("state") .. "/last_session.json"
         if vim.fn.filereadable(session_file) ~= 1 then
-          local core = require("minimal_core")
-          if core.minimal_onboard then pcall(core.minimal_onboard) end
+          local keys_mod = require("minimal_keys")
+          if keys_mod.minimal_onboard then pcall(keys_mod.minimal_onboard) end
         end
       end)
     else

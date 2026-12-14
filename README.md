@@ -51,10 +51,10 @@ Minimal fits developers who:
 | Capability | Electron / VS Code | Raw Neovim | **Minimal** |
 | --- | --- | --- | --- |
 | **Editing Model** | Modeless only | Modal Vim by default | **Insert-first by default + `Alt+;` Modal Vim toggle** |
-| **Cold Startup** | `1,200–2,500+ ms` | Fast if manually tuned | **`~26.4 ms` measured** (`vim.loader` + 26 `opt/` lazy plugins) |
+| **Cold Startup** | `1,200–2,500+ ms` | Fast if manually tuned | **`~26.4 ms` measured** (`vim.loader` + 30 `opt/` lazy plugins) |
 | **Files, Drives &amp; Exact Paths** | Heavy file dialogs | `:e` + manual cwd tweaks | **`Ctrl+O` / `:OpenPath` exact paths + `Ctrl+K Ctrl+O` multi-drive (`C:`, `D:`, `/`) switcher** |
 | **Navigation &amp; Project Search** | Built-in | Requires telescope/fzf setup | **Command Palette (`Ctrl+Shift+P`), Symbols (`Ctrl+Shift+O`), Project Search (`Ctrl+Shift+F`)** |
-| **Debugging &amp; Tests** | Built-in GUI | Manual `nvim-dap` Lua config | **Built-in DAP UI + `.vscode/launch.json` + `:RunNearestTest` + `:Onboard`** |
+| **Debugging &amp; Tests** | Built-in GUI | Manual `nvim-dap` Lua config | **Built-in DAP + DAP UI adapters (lazy `opt/`) + `.vscode/launch.json` load + `:RunNearestTest` / `:RunFile` / `:Onboard`** |
 | **Git, Problems &amp; Terminal** | Built-in UI | Plugin-by-plugin wiring | **Quick Git (`Ctrl+Shift+G`), Problems (`Ctrl+Shift+M`), TODOs, Terminal Tabs (`Ctrl+&#96;`)** |
 | **Settings &amp; Keybindings** | Visual JSON/UI | Edit Lua files | **Searchable `Ctrl+,` UI (86 options) + Keybindings Editor (`\kk` / `:KeybindingsEditor`)** |
 | **Themes, Icons &amp; Markdown** | Rich extensions | DIY statusline/preview | **13 themes, 8 icon packs, `:MdPreview`, `:MdOutline`, 2+ line indent &amp; TS folding** |
@@ -65,7 +65,7 @@ Minimal fits developers who:
 
 ## Measured Speed
 
-Real measured `--startuptime` on Linux (`nvim --headless --startuptime` with `minimal_core` + `minimal_terminal` + all 26 plugins staged in `opt/`): **`26.394 ms` (`~26.4 ms`)** total startup. Heavy components (`nvim-lspconfig`, `nvim-treesitter`, `nvim-cmp`, `conform.nvim`, `gitsigns.nvim`, `nvim-dap`) stay dormant in `opt/` until triggered, so opening files externally or switching projects stays snappy.
+Real measured `--startuptime` on Linux (`nvim --headless --startuptime` with `minimal_core` + `minimal_terminal` + all 30 plugins staged in `opt/` (26 core set measured before DAP plugins were added; DAP stays dormant in `opt/` until triggered)): **`26.394 ms` (`~26.4 ms`)** total startup. Heavy components (`nvim-lspconfig`, `nvim-treesitter`, `nvim-cmp`, `conform.nvim`, `gitsigns.nvim`, `nvim-dap`) stay dormant in `opt/` until triggered, so opening files externally or switching projects stays snappy.
 
 <p align="center">
   <img src="assets/readme/speed-meter.svg" alt="Minimal Measured Cold Startup vs Electron IDEs" width="100%" />
@@ -101,7 +101,7 @@ Real measured `--startuptime` on Linux (`nvim --headless --startuptime` with `mi
     <td width="50%" valign="top">
       <p align="center"><strong>One-Command Install &amp; 26.4ms Boot</strong></p>
       <img src="assets/readme/demo-install-cli.gif" alt="One-Command Install and Instant Boot Demo" width="100%" />
-      <p>Zero manual Neovim config: provisions bundled Neovim + Neovide GUI, icons, desktop integration, and all 26 <code>opt/</code> plugins in seconds.</p>
+      <p>Zero manual Neovim config: provisions bundled Neovim + Neovide GUI, icons, desktop integration, and all 30 <code>opt/</code> plugins in seconds.</p>
     </td>
   </tr>
 </table>
@@ -230,14 +230,17 @@ irm https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/uninstal
 | **Command Palette &amp; Quick Open** | `Ctrl+Shift+P` / `Ctrl+P` | `Ctrl+Shift+P` for Palette (`>` cmds, `@` symbols, `:` line); `Ctrl+P` for Shortcuts Panel |
 | **Open Exact Path / Multi-Drive Folder** | `Ctrl+O` / `Ctrl+K Ctrl+O` | Paste or browse any exact path (`/path`, `~/`, `D:\...`, `file://`) or switch PC drives (`C:`, `D:`, `E:`) |
 | **Sidebar Explorer &amp; Focus** | `Ctrl+B` / `Ctrl+Shift+E` | Toggle sidebar explorer (`Ctrl+B`) or switch focus between Editor and Sidebar (`Ctrl+Shift+E`) |
-| **Project Search &amp; Replace** | `Ctrl+Shift+F` | Ripgrep search with live file preview &amp; modal replace |
-| **Problems / Quick Git** | `Ctrl+Shift+M` / `Ctrl+Shift+G` | Workspace diagnostics &amp; git status/hunk actions |
+| **Project Search &amp; Replace** | `Ctrl+Shift+F` | Ripgrep search with live file preview, split-open (`Ctrl+Shift+Enter`), replace one (`Alt+R`) and replace all (`Ctrl+R`) |
+| **Problems / Quick Git** | `Ctrl+Shift+M` / `Ctrl+Shift+G` | Workspace diagnostics &amp; git stage, stage all (`A`), commit and discard |
 | **Terminal Drawer &amp; Tabs** | <code>Ctrl+&#96;</code> / `Ctrl+J` / `Alt+N T` | Toggle terminal drawer, open new tab (`Ctrl+PgUp`/`PgDn` to switch), `minimal file` forwarding |
 | **Multi-Cursor &amp; Column Select** | `Ctrl+D` / `Alt+Click` / `Ctrl+Shift+B` | Add occurrences (`Ctrl+Shift+L` for all), click-add cursors, or rectangular block selection |
 | **Smart Folding** | `Ctrl+Shift+[` / `]` or `za` / `zM` / `zR` | 2+ line indent &amp; Treesitter folds across all modes |
 | **LSP, Debug &amp; Tests** | `Ctrl+Click` / `F12` / `F2` | Cross-language Go-to-def (incl. stdlib), multiline diagnostics (`:CycleInlineDiagnosticStyle`), rename, `Ctrl+.`, DAP |
 | **Markdown Studio** | `Ctrl+K Ctrl+V` / `:MdPreview` | Live Markdown preview, outline (`Alt+M`), checkbox toggle (`Alt+X`) &amp; table alignment |
 | **Settings, Themes &amp; Keybinds** | `Ctrl+,` / `Ctrl+K Ctrl+T` / `\kk` | Searchable Settings UI, 13 Color Themes, live Keybindings Editor (`:KeybindingsEditor`) |
+| **Split View** | `Leader+vs` / `Leader+hs` / `Leader+vc` / `Leader+vo` / `Leader+ve` | Split right or below, close a split, only this split, equalize splits. Native `Ctrl+W` window keys work in Normal mode |
+| **Next / Previous Problem** | `]d` / `[d` | Jump to the next or previous diagnostic |
+| **Close File** | `Leader+bd` / `Ctrl+W` (Insert, Visual, Select) | Close the active file or tab |
 | **Toggle Modal Vim** | `Alt+;` | Switch smoothly between Insert-first &amp; Modal Vim anytime |
 
 > Tip: Some desktop environments reserve specific `Alt` chords — run `:AltShortcuts` or toggle **Disable Alt Shortcuts** in `Ctrl+,`.

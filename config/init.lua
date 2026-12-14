@@ -69,13 +69,14 @@ do
   local is_win = (vim.fn.has("win32") == 1)
   local path_sep = is_win and ";" or ":"
   local home = vim.fn.expand("~")
+  local appname = (vim.env.NVIM_APPNAME and vim.env.NVIM_APPNAME ~= "") and vim.env.NVIM_APPNAME or "minimal"
   local extra_bins
   if is_win then
     local localapp = vim.env.LOCALAPPDATA or (home .. "\\AppData\\Local")
     local appdata = vim.env.APPDATA or (home .. "\\AppData\\Roaming")
     extra_bins = {
-      localapp .. "\\minimal-bin",
-      localapp .. "\\minimal-data\\lsp\\jdtls\\bin",
+      localapp .. "\\" .. appname .. "-bin",
+      localapp .. "\\" .. appname .. "-data\\lsp\\jdtls\\bin",
       appdata .. "\\npm",
       home .. "\\go\\bin",
       home .. "\\.cargo\\bin",
@@ -83,9 +84,11 @@ do
       localapp .. "\\nvim-data\\mason\\bin",
     }
   else
+    local data_home = vim.fn.stdpath("data")
     extra_bins = {
       home .. "/.local/bin",
-      home .. "/.local/share/minimal/lsp/jdtls/bin",
+      data_home .. "/lsp/jdtls/bin",
+      (vim.env.MINIMAL_ROOT and (vim.env.MINIMAL_ROOT .. "/lsp/jdtls/bin")) or (home .. "/.local/share/minimal/lsp/jdtls/bin"),
       home .. "/go/bin",
       home .. "/.cargo/bin",
       home .. "/.dotnet/tools",
@@ -129,10 +132,14 @@ local is_win_boot = (vim.fn.has("win32") == 1)
 local minimal_site
 do
   local mr = vim.env.MINIMAL_ROOT
+  local data_site = vim.fn.stdpath("data") .. "/site"
+  local legacy_site = is_win_boot and data_site or vim.fn.expand("~/.local/share/minimal/site")
   if mr and mr ~= "" and is_dir_fast(mr .. "/site") then
     minimal_site = mr .. "/site"
+  elseif is_dir_fast(data_site) then
+    minimal_site = data_site
   else
-    minimal_site = is_win_boot and (vim.fn.stdpath("data") .. "/site") or vim.fn.expand("~/.local/share/minimal/site")
+    minimal_site = legacy_site
   end
 end
 local minimal_cfg = vim.fn.stdpath("config")
@@ -208,11 +215,16 @@ if not has_minimal_plugins then
 end
 
 -- Silence deprecation warning for vim.tbl_flatten across all plugins
-if vim.iter then
-  vim.tbl_flatten = function(t)
-    return vim.iter(t):flatten(math.huge):totable()
+-- Guarded: with a wrong/missing VIMRUNTIME, accessing vim.iter raises
+-- (module 'vim.iter' not found) instead of returning nil, which would
+-- abort the whole config before minimal_core loads. Never let this die.
+pcall(function()
+  if vim.iter then
+    vim.tbl_flatten = function(t)
+      return vim.iter(t):flatten(math.huge):totable()
+    end
   end
-end
+end)
 
 -- Ensure Treesitter queries runtime is always available in runtimepath
 local ts_queries_dir = minimal_site .. "/pack/plugins/opt/nvim-treesitter/runtime"

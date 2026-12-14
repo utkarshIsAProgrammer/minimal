@@ -76,7 +76,9 @@ for repo in \
   "brenton-leighton/multiple-cursors.nvim" "neovim/nvim-lspconfig" \
   "nvim-treesitter/nvim-treesitter" "lewis6991/gitsigns.nvim" \
   "HiPhish/rainbow-delimiters.nvim" "folke/lazydev.nvim" \
-  "mfussenegger/nvim-lint" "folke/ts-comments.nvim" "windwp/nvim-ts-autotag"; do
+  "mfussenegger/nvim-lint" "folke/ts-comments.nvim" "windwp/nvim-ts-autotag" \
+  "mfussenegger/nvim-dap" "rcarriga/nvim-dap-ui" \
+  "nvim-neotest/nvim-nio" "mfussenegger/nvim-jdtls"; do
   git clone --depth 1 "https://github.com/$repo.git" "$OPT_DIR/${repo##*/}" --quiet 2>/dev/null &
 done
 wait

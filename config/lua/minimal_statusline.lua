@@ -1,55 +1,191 @@
 -- =============================================================================
 -- MINIMAL STATUSLINE MODULE - Statusline, Statuscolumn
+-- Port of installed-main core statusline (1909-2017): uses
+-- vim.g.statusline_winid, StatusLine* groups, and
+-- installs the global statusline opt (backup's old 69-line impl used
+-- current buffer + undefined MinimalStatus* groups and never installed
+-- itself, so Neovim's default statusline showed).
 -- =============================================================================
 local M = {}
 
-local _sl_mode_map = {
-  n = "NORMAL", i = "INSERT", v = "VISUAL", V = "V-LINE", ["\22"] = "V-BLOCK",
-  c = "COMMAND", t = "TERMINAL", R = "REPLACE", s = "SELECT"
-}
-local _sl_diag_cache = {}
-local _sl_lsp_cache = {}
+local _sl_mode_map = { n = "NORMAL", i = "INSERT", v = "VISUAL", V = "V-LINE", ["\22"] = "V-BLOCK", c = "COMMAND", t = "TERMINAL", R = "REPLACE", s = "SELECT" }
+_G.get_minimal_statusline = function()
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local win = (vim.g.statusline_winid and vim.g.statusline_winid ~= 0) and vim.g.statusline_winid or vim.api.nvim_get_current_win()
+  if not win or not vim.api.nvim_win_is_valid(win) then return "%#WinSeparator#%=" end
+  local buf = vim.api.nvim_win_get_buf(win)
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then return "%#WinSeparator#%=" end
+  local tw = _G.get_term_win and _G.get_term_win()
+  local focus_on = (_G._minimal_focus and _G._minimal_focus.active == true)
+  local sw = _G._minimal_stopwatch
+  local sw_running = (type(sw) == "table" and sw.running == true)
+  local minimal_items = (p.statusBarItems == "minimal")
+  local sw_elapsed = 0
+  if type(sw) == "table" then
+    if type(sw.elapsed) == "function" then
+      local ok_e, e = pcall(sw.elapsed)
+      if ok_e then sw_elapsed = tonumber(e) or 0 end
+    else
+      sw_elapsed = tonumber(sw.accumulated) or 0
+    end
+  end
+  if vim.o.laststatus == 0 and not focus_on and not sw_running then
+    return "%#WinSeparator#%="
+  end
+  if tw and vim.api.nvim_win_is_valid(tw) then
+    return "%#WinSeparator#%="
+  end
+  local bo = vim.bo[buf]
+  local ft = bo.filetype
+  local bt = bo.buftype
+  -- Never show terminal buffer text or the word TERMINAL in the bar.
+  if bt == "terminal" then
+    return "%#WinSeparator#%="
+  end
+  if not focus_on and (ft == "NvimTree" or ft == "minimal_home" or bt == "nofile") then
+    -- Keep side panes clean. Stopwatch shows in the editor window only.
+    if sw_running and (win == vim.api.nvim_get_current_win()) and _G.minimal_stopwatch_status_segment then
+      local ok_sw, sw_seg = pcall(_G.minimal_stopwatch_status_segment)
+      if ok_sw and type(sw_seg) == "string" and sw_seg ~= "" then
+        return "%#StatusLine#  " .. sw_seg .. " "
+      end
+    end
+    return "%#StatusLine#  %="
+  end
 
-M.get_minimal_statusline = function()
+  -- Split identity: active split shows mode word + dot.
+  -- Inactive split shows file name only, muted. Cheap window count.
+  local is_active_win = (win == vim.api.nvim_get_current_win())
+  local multi_win = vim.fn.winnr("$") > 1
+  local active_dot = (multi_win and is_active_win) and ("%#StatusLineAccent# " .. "\u{25CF}" .. " ") or ""
+  local fname_hl = (multi_win and not is_active_win) and "StatusLineNC" or "StatusLine"
+
+  local sep = " %#StatusLineSep#│%#StatusLine# "
+  -- Mode word follows the Modal Vim Mode setting, not the raw editor
+  -- mode: modeless use always reads Insert Mode; Vim mode reads
+  -- Normal Mode while active (and follows the editor in visual etc.).
   local mode = vim.api.nvim_get_mode().mode
-  local mode_str = _sl_mode_map[mode] or mode:upper()
-  local buf = vim.api.nvim_get_current_buf()
-  local ft = vim.bo[buf].filetype
-  local bt = vim.bo[buf].buftype
+  local mode_str
+  local vim_now = false
+  do
+    local ok_vs, vs = pcall(require, "minimal_ui_state")
+    if ok_vs and vs.vim_mode_activeNow then
+      local okNow, v = pcall(vs.vim_mode_activeNow)
+      vim_now = okNow and v == true
+    elseif ok_vs then
+      vim_now = vs._vim_mode_was_active == true or vs.vim_mode_active == true
+    end
+    vim_now = vim_now or _G.vim_mode_active == true
+  end
+  if p.modalVimMode ~= true then
+    mode_str = "INSERT"
+  elseif vim_now then
+    mode_str = _sl_mode_map[mode] or mode:upper()
+    if mode_str == "INSERT" or mode_str == "TERMINAL" then mode_str = "NORMAL" end
+  else
+    mode_str = "INSERT"
+  end
+  if mode_str == "TERMINAL" then mode_str = "" end
 
-  if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or vim.b[buf].is_homescreen then
-    return "%#StatusLine#" .. mode_str .. " %="
+  -- File name only.
+  local fname = vim.api.nvim_buf_get_name(buf)
+  fname = (fname ~= "" and vim.fn.fnamemodify(fname, ":t")) or "[No Name]"
+  fname = fname:gsub("%%", "%%%%")
+  local modified = bo.modified and "%#StatusLineModified# ●" or ""
+
+  local sw_seg = ""
+  -- Stopwatch: current editor window only. With laststatus=2 every
+  -- window draws a bar, so showing it everywhere duplicates it.
+  local sw_should_show = (win == vim.api.nvim_get_current_win())
+    and (not minimal_items or sw_running or sw_elapsed > 0)
+  if sw_should_show and _G.minimal_stopwatch_status_segment then
+    local ok_sw, s2 = pcall(_G.minimal_stopwatch_status_segment)
+    if ok_sw and type(s2) == "string" and s2 ~= "" then sw_seg = s2 end
   end
 
-  local diagnostics = vim.diagnostic.get(buf)
-  local errs = 0
-  local warns = 0
-  for _, d in ipairs(diagnostics) do
-    if d.severity == vim.diagnostic.severity.ERROR then errs = errs + 1
-    elseif d.severity == vim.diagnostic.severity.WARN then warns = warns + 1 end
+  if focus_on then
+    -- Focus mode: mode + FOCUS/task/pomodoro + stopwatch. Nothing else.
+    local focus_seg = ""
+    if _G.minimal_focus_status_segment then
+      local ok_f, seg = pcall(_G.minimal_focus_status_segment)
+      if ok_f and type(seg) == "string" and seg ~= "" then focus_seg = seg end
+    end
+    local out
+    if minimal_items then
+      out = "%#StatusLineFocus# " .. focus_seg
+    else
+      local mode_hl = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
+      out = "%#" .. mode_hl .. "# " .. mode_str .. " " .. sep .. "%#StatusLineFocus#" .. focus_seg
+    end
+    if sw_seg ~= "" then out = out .. sep .. "%#StatusLine# " .. sw_seg end
+    return out .. " "
   end
 
-  local git_branch = ""
-  local ok_gitsigns, gs = pcall(require, "gitsigns")
-  if ok_gitsigns and gs.get_buf_data then
-    local data = gs.get_buf_data(buf)
-    if data and data.head then git_branch = "  " .. data.head end
+  -- Normal bar, All: mode | file name | file type | problems | stopwatch,
+  -- with Ln/Col at the right end.
+  -- Normal bar, Minimal: file name only; stopwatch only when it runs
+  -- or has a time. No wide empty gap before the stopwatch.
+  local left
+  if minimal_items then
+    left = active_dot .. "%#" .. fname_hl .. "# " .. fname .. modified
+  elseif multi_win and not is_active_win then
+    left = "%#" .. fname_hl .. "# " .. fname .. modified
+  else
+    -- Mode colour from the logo: cyan = Insert, blue = Normal.
+    local mode_hl = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
+    left = active_dot .. "%#" .. mode_hl .. "# " .. mode_str .. " " .. sep .. "%#StatusLineFileName# " .. fname .. "%#StatusLine#" .. modified
   end
-
-  local filename = vim.fn.expand("%:~:.")
-  if filename == "" then filename = "[No Name]" end
-  local modified = vim.bo[buf].modified and " ●" or ""
-  local readonly = vim.bo[buf].readonly and " 🔒" or ""
-
-  local parts = {
-    "%#MinimalStatusMode# " .. mode_str .. " ",
-    "%#MinimalStatusFile# " .. filename .. modified .. readonly .. " ",
-    "%=",
-    "%#MinimalStatusDiag#" .. (errs > 0 and (" %#DiagnosticError#E" .. errs) or "") .. (warns > 0 and (" %#DiagnosticWarn#W" .. warns) or "") .. " ",
-    "%#MinimalStatusGit#" .. git_branch .. " ",
-    "%#MinimalStatusPos# Ln %l, Col %c ",
-  }
-  return table.concat(parts)
+  if minimal_items then
+    -- Minimal preset: only mode word + stopwatch. No file name, no language.
+    local mode_hl = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
+    local m_left = "%#" .. mode_hl .. "# " .. mode_str
+    if sw_seg ~= "" then
+      return m_left .. sep .. "%#StatusLine# " .. sw_seg .. " "
+    end
+    return m_left .. " "
+  end
+  -- All only: file type and problem count (only when problems exist),
+  -- then stopwatch. Line/column sits at the right end.
+  local ft_label = ""
+  if ft ~= "" and ft ~= "NvimTree" then
+    local pretty = ft:gsub("^%l", string.upper)
+    ft_label = sep .. "%#StatusLineLang# " .. pretty:gsub("%%", "%%%%")
+  end
+  local diag_seg = ""
+  local ok_diag, diags = pcall(vim.diagnostic.count, buf)
+  if ok_diag and type(diags) == "table" then
+    local total = 0
+    for _, n in pairs(diags) do total = total + (tonumber(n) or 0) end
+    if total > 0 then
+      diag_seg = sep .. "%#StatusLineMuted# \u{26a0} " .. total
+    end
+  end
+  local pos_seg = ""
+  local cur = vim.api.nvim_win_get_cursor(win)
+  if cur and cur[1] then
+    pos_seg = "%#StatusLineMuted# Ln " .. cur[1] .. ", Col " .. (cur[2] + 1) .. " "
+  end
+  local out = left .. ft_label .. diag_seg
+  if sw_seg ~= "" then out = out .. sep .. "%#StatusLine# " .. sw_seg end
+  if pos_seg ~= "" then out = out .. "%=" .. pos_seg else out = out .. " " end
+  return out
 end
+
+vim.opt_global.statusline = "%!v:lua._G.get_minimal_statusline()"
+vim.opt.statusline = "%!v:lua._G.get_minimal_statusline()"
+
+-- Refresh statusline on mode / buffer / resize changes only (main parity).
+-- No WinEnter redraw: each window bar is evaluated per window, and the
+-- active-split dot moves with focus by itself. A global redrawstatus on
+-- every split switch caused visible lag with 2+ splits.
+if _G.safe_autocmd then
+  _G.safe_autocmd({ "BufEnter", "BufWritePost", "ModeChanged", "VimResized" }, {
+    callback = function()
+      pcall(vim.cmd, "redrawstatus")
+    end,
+  })
+end
+
+M.get_minimal_statusline = _G.get_minimal_statusline
 
 return M

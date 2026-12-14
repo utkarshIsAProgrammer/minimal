@@ -1,42 +1,49 @@
 # Minimal — Product Analysis, Roadmap & Migration Notes
 
+Snapshot: 2026-12-14. This file is a working note, not a full spec.
+Check the code and README before you treat any item as final.
+
 ## What Minimal already does well (real strengths)
 
 - **VS Code-like muscle memory on a Neovim core** — modeless insert, Ctrl/Alt shortcuts, multi-cursor, quick open, command palette, LSP, formatting, rename, hover, go-to-def, terminal, sidebar, themes.
-- **Low resource / fast startup** — single Lua config, no Electron, Neovim backend.
-- **Customization depth** — many settings, themes, icon sets, modal Vim toggle.
-- **Integrated terminal tabs**, color picker, markdown preview, git quick panel.
+- **Low resource / fast startup** — Neovim backend, lazy `opt/` plugins, bytecode cache (`vim.loader`).
+- **Customization depth** — settings UI, themes, icon sets, modal Vim toggle.
+- **Integrated terminal tabs**, color picker, Markdown preview, quick Git panel.
+- **Session restore** — session save/restore and crash-flag recovery code exist.
+- **Settings and keybind tools** — `:Settings` (`Ctrl+,`) and `:KeybindingsEditor` (`Space+kk`) exist.
+- **Onboarding** — `:Onboard` / `:MinimalOnboard` shows tooling checks.
+- **Snippets** — snippet commands exist (`:Snippets`, `:SnippetNew`, `:SnippetEdit`) and Tab can expand snippets.
+- **Debugging (DAP, built-in adapters)** — DAP + DAP UI load on demand (`opt/`), with adapter configs for Python/Go/C/C++/Rust/Node/TypeScript/PHP and Java (`jdtls` attach). `.vscode/launch.json` load is present in code. Full GUI flow still needs real install checks per platform.
+- **Test/run commands** — `:RunNearestTest`, `:RunNearestTestInline`, `:RunTests`, and `:RunFile` exist (terminal/output based).
+- **File watcher** — external file change check (`checktime` / `FileChangedShell`) exists.
+- **Auto save** — auto-save settings exist (`off` / `afterDelay` / `onFocusChange`) with delay control.
+- **Recent files** — homescreen shows recent files.
 
 ## High-impact features to add (prioritized)
 
 ### Quick wins (days–weeks)
 
-- **Snippet manager UI** (create/edit snippets, not just LSP snippets) + snippet tab-stops.
-- **Auto-save** (after delay / on focus change) + dirty indicator polish.
-- **Bracket/quote auto-close & surround** (already partly there; make it robust and configurable).
-- **Sticky scroll** (show enclosing function at top) — you have sticky scope header; extend to nested scopes.
+- **Debugger polish** — test real debug flows per language; make errors clear when adapters/tools are missing.
+- **Test UX polish** — clearer pass/fail output and better failure jump.
+- **Git diff/merge view** — side-by-side hunk view and accept/reject actions.
+- **Sticky scroll depth** — extend sticky scope to nested scopes where useful.
+- **Breadcrumb click navigation** — make breadcrumbs interactive.
+- **Recent projects / workspaces** on homescreen.
 - **Minimap / code overview** (optional).
-- **Breadcrumbs click-to-navigate** (you have breadcrumbs; make them interactive).
-- **File watcher** (reload on external change) with conflict prompt.
-- **Recent files / workspaces** on homescreen.
-- **Keybindings editor** (search + rebind without editing Lua).
 
 ### Medium (weeks)
 
-- **Debug Adapter Protocol (DAP) UI**: breakpoints, step, variables, call stack — biggest gap vs VS Code.
-- **Git diff/merge editor** (side-by-side, accept/reject hunks) — currently only quick git panel.
-- **Test runner integration** (run nearest test, inline results, coverage) — huge for devs.
 - **Remote development** (SSH/containers) — major migration blocker.
-- **Settings sync** (GitHub/Google) — people expect cross-device.
-- **Extension/plugin marketplace** (even a curated Lua plugin loader) — ecosystem is the moat.
-- **Notebook support** (Jupyter-like) — data/ML users.
-- **Task runner** (tasks.json equivalent) with problem matchers.
+- **Settings sync** (GitHub/other) — cross-device need.
+- **Extension/plugin system** (curated first) — ecosystem is hard to build.
+- **Notebook support** (Jupyter-like).
+- **Task runner** (`tasks` config) with problem matchers.
 
 ### Big bets (months)
 
 - **Web version** (Neovim in WASM / browser) for zero-install trial.
 - **Collaborative editing** (Live Share equivalent).
-- **AI assistant panel** (chat, inline edits, code review) — many users migrate for this.
+- **AI assistant panel** (chat, inline edits, code review).
 - **Language-specific packs** (preconfigured LSP/formatters per language).
 
 ## What VS Code / others do better (gaps you should close)
@@ -44,33 +51,33 @@
 | Area          | VS Code / Cursor / Zed                 | Minimal                            |
 | ------------- | -------------------------------------- | ---------------------------------- |
 | Extensions    | Massive marketplace, one-click install | Lua config only; no marketplace    |
-| Debugging     | Full DAP UI, launch configs            | Not present                        |
-| Git           | Diff/merge editor, blame, PR review    | Quick panel only                   |
+| Debugging     | Full DAP UI, launch configs            | Built-in DAP/DAP-UI adapters (lazy). Needs more end-to-end polish and platform checks |
+| Git           | Diff/merge editor, blame, PR review    | Quick Git panel; no full merge editor |
 | Remote        | SSH, containers, WSL                   | Local only                         |
 | Settings sync | Built-in                               | Not present                        |
 | Notebooks     | Jupyter native                         | Not present                        |
-| Test runner   | Inline test UI                         | Not present                        |
-| Keybindings   | Visual editor + export                 | Edit Lua                           |
-| Onboarding    | Zero config, web trial                 | Install script + Neovim dependency |
+| Test runner   | Inline test UI                         | Terminal/run commands (`:RunNearestTest`, `:RunTests`, `:RunFile`); no rich inline test UI |
+| Keybindings   | Visual editor + export                 | `:KeybindingsEditor` exists; export/import still limited |
+| Onboarding    | Zero config, web trial                 | Install script + `:Onboard` tooling checks; still install friction |
 | AI            | Copilot/Cursor built-in                | Not present                        |
-| Performance   | Good but heavier                       | Better (Neovim)                    |
+| Performance   | Good but heavier                       | Better in normal local use (Neovim) |
 
 ## Major flaws / minus points (be honest)
 
-1. **Neovim dependency & install friction** — users must install Neovim + your config; not “download and run.”
-2. **Insert-mode enforcement can surprise** — forcing insert everywhere fights Vim muscle memory; the new Modal Vim toggle (Alt+;) helps and is now stable.
-3. **Keybind conflicts with OS/window managers** — Alt+U/L intercepted; you already hit this and fell back to F7/F8.
-4. **No extension ecosystem** — hardest moat to build; without it, power users leave.
-5. **No debugger** — blocks many professional workflows.
+1. **Neovim dependency & install friction** — users must install Neovim or a Minimal bundle; not a single web click.
+2. **Insert-mode first can surprise** — it fights Vim muscle memory; Modal Vim toggle (`Alt+;`) exists.
+3. **Keybind conflicts with OS/window managers** — some shortcuts can be taken by the OS.
+4. **No extension ecosystem** — hardest moat to build; power users may miss it.
+5. **Debug flow is not fully proven** — DAP code exists, but adapter/tool install and real GUI runs still need platform checks.
 6. **No remote dev** — blocks cloud/SSH workflows.
-7. **Settings in JSON + Lua** — less discoverable than VS Code’s settings UI; you have a settings menu but it’s still limited.
-8. **Terminal tab management** — recently fixed but still fragile vs VS Code’s terminal.
-9. **Rename/quick-fix polish** — cosmetic polish was reverted; UX matters for migration.
-10. **No crash recovery / session restore** — VS Code restores windows/tabs after crash.
+7. **Settings still need polish** — settings UI exists, but discoverability and edge cases need work.
+8. **Terminal flow still needs stress tests** — tabs exist, but focus/shell edge cases can still break.
+9. **Rename/quick-fix polish** — UX still needs careful pass.
+10. **Recovery needs more real tests** — session restore and crash flag exist, but crash cases still need manual tests.
 11. **No multi-root workspaces** — single folder focus.
-12. **Accessibility** — screen reader support, high-contrast themes, reduced motion are weak.
-13. **No web/remote trial** — people can’t try without installing.
-14. **Documentation** — needs a polished docs site + migration guide from VS Code.
+12. **Accessibility** — screen reader support, high contrast, and reduced motion need work.
+13. **No web/remote trial** — people cannot try without install.
+14. **Documentation** — docs need regular updates to match real behavior.
 
 ## What would make users actually migrate (the “hook”)
 

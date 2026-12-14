@@ -1,186 +1,119 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# MINIMAL CLI Launcher (Linux OS Only)
-# The Fluent, Modeless Code Editor
-# Crafted by indiedev
-# ==============================================================================
+# Minimal (backup-aware) launcher. One script, two isolated apps:
+#   minimal         -> main instance   (gui bundle under ~/.local/share/minimal-gui)
+#   minimal-backup  -> backup instance (this repo, NVIM_APPNAME=minimal-backup)
+# Dispatch is by argv[0] basename; MINIMAL_APPNAME overrides when invoked as `minimal`.
+# Unlike the old generic launcher this NEVER falls back to a system `nvim`
+# (which lacks the bundled runtime -> config dies at startup) and never
+# launches Neovide without --neovim-bin/-u pointing at the bundled binaries.
+set -euo pipefail
 
-set -eo pipefail
-
-# Strict Linux OS validation
-if [ "$(uname -s)" != "Linux" ]; then
-  echo "Error: Minimal is designed and packaged for Linux OS only." >&2
-  exit 1
-fi
-
-# Set isolated application namespace
-export NVIM_APPNAME="minimal"
-
-# Add standard local bin directory to PATH
+APP_NAME="${MINIMAL_APPNAME:-}"
+case "$(basename "${BASH_SOURCE[0]}")" in
+  minimal-backup) APP_NAME="minimal-backup" ;;
+esac
+[ -n "$APP_NAME" ] || APP_NAME="minimal"
+case "$APP_NAME" in
+  minimal|minimal-backup) ;;
+  *) echo "Error: unsupported MINIMAL_APPNAME '$APP_NAME' (expected: minimal or minimal-backup)" >&2; exit 1 ;;
+esac
+export NVIM_APPNAME="$APP_NAME"
+export MINIMAL_APPNAME="$APP_NAME"
 export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
 
-# Version flag
-if [ "$1" = "--version" ] || [ "$1" = "-v" ]; then
-  echo "Minimal Code Editor (Linux OS) - crafted by indiedev"
-  if command -v nvim >/dev/null 2>&1; then
-    nvim --version | head -n1
+# Root: this repo when the launcher was installed from it (main or backup);
+# otherwise the installed main repo, then the gui bundle.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GUI_ROOT="${MINIMAL_GUI_ROOT:-$HOME/.local/share/minimal-gui}"
+if [ "$APP_NAME" = "minimal-backup" ]; then
+  ROOT_DIR="${MINIMAL_BACKUP_ROOT:-}"
+  if [ -z "$ROOT_DIR" ] && [ -f "$SCRIPT_DIR/../config/init.lua" ]; then
+    ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
   fi
+  [ -z "$ROOT_DIR" ] && ROOT_DIR="$HOME/Projects/minimal-backup"
+else
+  if [ -f "$SCRIPT_DIR/../config/init.lua" ]; then
+    ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+  elif [ -f "$HOME/.local/share/minimal/repo/config/init.lua" ]; then
+    ROOT_DIR="$HOME/.local/share/minimal/repo"
+  else
+    ROOT_DIR="$GUI_ROOT"
+  fi
+fi
+export MINIMAL_ROOT="$ROOT_DIR"
+
+detect_libc() {
+  if [ -f /lib/ld-musl-x86_64.so.1 ] || [ -f /lib/ld-musl-aarch64.so.1 ]; then echo musl; return; fi
+  if command -v ldd >/dev/null 2>&1 && ldd --version 2>&1 | grep -qi musl; then echo musl; return; fi
+  echo glibc
+}
+LIBC="$(detect_libc)"
+for cand in "$GUI_ROOT/bin/$LIBC/share/nvim/runtime" "$GUI_ROOT/bin/glibc/share/nvim/runtime"; do
+  if [ -d "$cand" ]; then export VIMRUNTIME="$cand"; break; fi
+done
+
+NVIM_BIN=""
+for cand in "$GUI_ROOT/bin/$LIBC/nvim" "$GUI_ROOT/bin/glibc/nvim" "$GUI_ROOT/bin/nvim"; do
+  if [ -x "$cand" ]; then NVIM_BIN="$cand"; break; fi
+done
+[ -z "$NVIM_BIN" ] && { echo "Error: bundled Neovim not found under $GUI_ROOT/bin (system nvim is not supported)." >&2; exit 1; }
+[ -n "${VIMRUNTIME:-}" ] || { echo "Error: VIMRUNTIME not set (bundled runtime missing under $GUI_ROOT/bin)." >&2; exit 1; }
+
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-v" ]; then
+  echo "Minimal ($APP_NAME) - bundled Neovim"
+  "$NVIM_BIN" --version | head -n1
+  exit 0
+fi
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+  echo "Usage: $APP_NAME [--gui|--tui] [file|directory...]"
+  echo "  (no flag)  Neovide GUI   --tui  terminal mode   --gui  force GUI"
   exit 0
 fi
 
-# Help flag
-if [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
-  echo "Minimal Code Editor - The Fluent, Modeless Code Editor for Linux"
-  echo "Crafted by indiedev"
-  echo ""
-  echo "Usage:"
-  echo "  minimal                     Launch editor (Homescreen / Current folder)"
-  echo "  minimal <file>              Open or create file (e.g. minimal main.py)"
-  echo "  minimal <directory>         Open directory in editor"
-  echo "  minimal --diff <f1> <f2>    Compare two files side-by-side"
-  echo "  minimal --gui [args...]     Launch in Neovide GUI mode"
-  echo "  minimal --version           Show version information"
-  echo "  minimal --help              Show this help message"
-  echo ""
-  echo "Keybindings & Features:"
-  echo "  • Ctrl+S                    Save file (Auto-Import & Format)"
-  echo "  • Ctrl+N                    New file"
-  echo "  • Ctrl+P                    Quick Open (>Commands, @Symbols, :Line)"
-  echo "  • Ctrl+Shift+P              Command Palette"
-  echo "  • Ctrl+F / Ctrl+H           Find / Find & Replace in file"
-  echo "  • Ctrl+Shift+F              Search & Replace in project"
-  echo "  • Ctrl+B                    Toggle sidebar file explorer"
-  echo "  • Ctrl+\`                   Toggle integrated terminal drawer"
-  echo "  • Ctrl+\\                    Split editor right"
-  echo "  • F12 / Shift+F12           Go to Definition / Find References"
-  echo "  • Ctrl+K Ctrl+T             Open Color Themes menu"
-  echo "  • Ctrl+Shift+K+T            Open Font & Appearance settings"
-  echo "  • Alt+Up / Alt+Down         Move current line up or down"
-  echo "  • Alt+Shift+Up / Down       Copy current line up or down"
-  echo "  • Ctrl+D                    Multi-cursor / multi-selection"
-  echo "  • Shift+Alt+A               Toggle multi-line block comment"
-  echo "  • Ctrl+.                    Quick Fix, Auto-Import & Spell Check"
-  exit 0
-fi
+FORCE_TUI=false
+ARGS=()
+for a in "$@"; do
+  case "$a" in
+    --gui) ;;
+    --tui|--cli) FORCE_TUI=true ;;
+    *) ARGS+=("$a") ;;
+  esac
+done
+set -- "${ARGS[@]+\"${ARGS[@]}\"}"
 
-# Diff mode flag
-DIFF_MODE=false
-if [ "$1" = "--diff" ] || [ "$1" = "-d" ]; then
-  DIFF_MODE=true
-  shift
-fi
-
-# Forward file opens if called inside the integrated terminal drawer
-if [ -n "$NVIM" ]; then
+# Forward file opens if called inside THIS instance's integrated terminal
+if [ -n "${NVIM:-}" ]; then
   if [ "$#" -eq 0 ]; then
-    nvim --server "$NVIM" --remote-send "<Cmd>lua _G.focus_editor_from_terminal()<CR>" 2>/dev/null || true
+    "$NVIM_BIN" --server "$NVIM" --remote-send "<Cmd>lua _G.focus_editor_from_terminal()<CR>" 2>/dev/null || true
     exit 0
   fi
   for target in "$@"; do
-    if [ -n "$target" ] && [ "$target" != "--gui" ]; then
-      if [[ "$target" = /* ]]; then
-        abs_path="$target"
-      else
-        abs_path="$(realpath -m "$target" 2>/dev/null || readlink -m "$target" 2>/dev/null || echo "$PWD/$target")"
-      fi
-      escaped_path="${abs_path//\\/\\\\}"
-      escaped_path="${escaped_path//\'/\\\'}"
-      nvim --server "$NVIM" --remote-send "<Cmd>lua _G.open_file_from_terminal('$escaped_path')<CR>" 2>/dev/null || true
-    fi
+    if [[ "$target" = /* ]]; then abs_path="$target";
+    else abs_path="$(realpath -m "$target" 2>/dev/null || echo "$PWD/$target")"; fi
+    escaped_path="${abs_path//\\/\\\\}"
+    escaped_path="${escaped_path//\'/\\\'}"
+    "$NVIM_BIN" --server "$NVIM" --remote-send "<Cmd>lua _G.open_file_from_terminal('$escaped_path')<CR>" 2>/dev/null || true
   done
   exit 0
 fi
 
-# Check for explicit GUI flag or GUI application launcher context
-LAUNCH_GUI=false
-if [ "$1" = "--gui" ]; then
-  LAUNCH_GUI=true
-  shift
-elif [ ! -t 0 ]; then
-  LAUNCH_GUI=true
+# GUI (Neovide) unless --tui / MINIMAL_TERMINAL=1
+has_gl() {
+  if ldconfig -p 2>/dev/null | grep -qiE 'libGL|libEGL|libvulkan'; then return 0; fi
+  compgen -G '/usr/lib/libGL.so*' >/dev/null && return 0
+  compgen -G '/usr/lib/*/libGL.so*' >/dev/null && return 0
+  compgen -G '/usr/lib64/libGL.so*' >/dev/null && return 0
+  return 1
+}
+if [ "$FORCE_TUI" = false ] && [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -x "$GUI_ROOT/bin/neovide" ] && has_gl; then
+  export NEOVIDE_APP_ID="$APP_NAME"
+  export NEOVIDE_WM_CLASS="$APP_NAME"
+  export NEOVIDE_WM_CLASS_INSTANCE="$APP_NAME"
+  NEOVIDE_ARGS=(--wayland-app-id "$APP_NAME" --x11-wm-class "$APP_NAME" --x11-wm-class-instance "$APP_NAME")
+  ICON_PATH="$ROOT_DIR/assets/minimal.png"
+  [ -f "$ICON_PATH" ] || ICON_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.png"
+  if [ -f "$ICON_PATH" ]; then NEOVIDE_ARGS+=(--icon "$ICON_PATH"); fi
+  exec "$GUI_ROOT/bin/neovide" "${NEOVIDE_ARGS[@]}" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "$@"
 fi
 
-# Single directory or file argument: normalize file:// URIs / ~ and cd cleanly
-NORM_ARGS=()
-for a in "$@"; do
-  if [[ "$a" == file://* ]]; then
-    a="${a#file://localhost}"
-    a="${a#file://}"
-    a="$(printf '%b' "${a//%/\\x}")"
-  fi
-  if [ "$a" = "~" ]; then
-    a="$HOME"
-  elif [[ "$a" == "~/"* ]]; then
-    a="$HOME/${a#\~/}"
-  fi
-  NORM_ARGS+=("$a")
-done
-if [ "${#NORM_ARGS[@]}" -eq 1 ]; then
-  if [ -d "${NORM_ARGS[0]}" ]; then
-    cd "${NORM_ARGS[0]}"
-    set --
-  else
-    PARENT_DIR="$(dirname "${NORM_ARGS[0]}")"
-    while [ -n "$PARENT_DIR" ] && [ "$PARENT_DIR" != "/" ] && [ ! -d "$PARENT_DIR" ]; do
-      PARENT_DIR="$(dirname "$PARENT_DIR")"
-    done
-    [ -d "$PARENT_DIR" ] && cd "$PARENT_DIR"
-    set -- "${NORM_ARGS[0]}"
-  fi
-elif [ "${#NORM_ARGS[@]}" -gt 0 ]; then
-  set -- "${NORM_ARGS[@]}"
-else
-  set --
-fi
-
-# Launch in Neovide GUI if available and requested, otherwise terminal Neovim
-NVIM_EXTRA_ARGS=()
-if [ "$DIFF_MODE" = true ]; then
-  NVIM_EXTRA_ARGS+=(-d)
-fi
-
-if [ "$LAUNCH_GUI" = true ] && command -v neovide >/dev/null 2>&1; then
-  export NEOVIDE_APP_ID="minimal"
-  export NEOVIDE_WM_CLASS="minimal"
-  export NEOVIDE_WM_CLASS_INSTANCE="minimal"
-  NEOVIDE_ARGS=(--wayland-app-id minimal --x11-wm-class minimal --x11-wm-class-instance minimal)
-  ICON_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.png"
-  if [ ! -f "$ICON_PATH" ]; then
-    ICON_PATH="$HOME/.local/share/minimal/repo/assets/minimal.png"
-  fi
-  if [ -f "$ICON_PATH" ]; then
-    NEOVIDE_ARGS+=(--icon "$ICON_PATH")
-  fi
-  if [ "$DIFF_MODE" = true ]; then
-    exec neovide "${NEOVIDE_ARGS[@]}" -- -d "$@"
-  else
-    exec neovide "${NEOVIDE_ARGS[@]}" -- "$@"
-  fi
-fi
-
-# No GUI available (or not requested). If we have no TTY (launched from desktop icon),
-# re-launch inside a terminal emulator so the user actually sees the editor.
-if [ ! -t 0 ] && [ ! -t 1 ]; then
-  TERM_CMD=""
-  for t in x-terminal-emulator kitty alacritty wezterm gnome-terminal konsole xfce4-terminal foot xterm; do
-    if command -v "$t" >/dev/null 2>&1; then TERM_CMD="$t"; break; fi
-  done
-  if [ -n "$TERM_CMD" ]; then
-    case "$TERM_CMD" in
-      gnome-terminal) exec gnome-terminal -- minimal "$@" ;;
-      konsole) exec konsole -e minimal "$@" ;;
-      xfce4-terminal) exec xfce4-terminal -e "minimal $*" ;;
-      wezterm) exec wezterm start -- minimal "$@" ;;
-      foot) exec foot minimal "$@" ;;
-      *) exec "$TERM_CMD" -e minimal "$@" ;;
-    esac
-  fi
-fi
-
-# Ensure nvim exists
-if ! command -v nvim >/dev/null 2>&1; then
-  echo "Error: Neovim (nvim) is not installed. Run the Minimal installer or install neovim." >&2
-  exit 1
-fi
-
-exec nvim "${NVIM_EXTRA_ARGS[@]}" "$@"
+exec "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "$@"

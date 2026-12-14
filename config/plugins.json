@@ -27,6 +27,10 @@
     "folke/lazydev.nvim",
     "mfussenegger/nvim-lint",
     "folke/ts-comments.nvim",
-    "windwp/nvim-ts-autotag"
+    "windwp/nvim-ts-autotag",
+    "mfussenegger/nvim-dap",
+    "rcarriga/nvim-dap-ui",
+    "nvim-neotest/nvim-nio",
+    "mfussenegger/nvim-jdtls"
   ]
 }

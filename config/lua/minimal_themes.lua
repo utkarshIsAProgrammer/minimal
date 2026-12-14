@@ -12,8 +12,6 @@ local minimal_markdown = require("minimal_markdown")
 local minimal_ui_state = require("minimal_ui_state")
 
 local safe_autocmd = core_utils.safe_autocmd
-local make_searchbar = core_utils.make_searchbar
-local bind_searchbar_keys = core_utils.bind_searchbar_keys
 local minimal_tree_sort = core_utils.minimal_tree_sort
 local find_editor_win = core_utils.find_editor_win
 
@@ -64,20 +62,7 @@ ThemeEngine.palette_cache = ThemeEngine.palette_cache or {}
 -- TODO/FIXME marker state lives at module scope so clear_todos() can delete
 -- matches created by previous apply_theme() calls (a function-local table
 -- leaked 12 matchadds per window on every switch).
-local _todo_pats = {
-  { hl = "TodoTodo",   pat = "\\<TODO\\>",   fg = "#61afef", bg = "#1e3a5a" },
-  { hl = "TodoFixme",  pat = "\\<FIXME\\>",  fg = "#e06c75", bg = "#3a1e23" },
-  { hl = "TodoHack",   pat = "\\<HACK\\>",   fg = "#d19a66", bg = "#3a2c1e" },
-  { hl = "TodoXxx",    pat = "\\<XXX\\>",    fg = "#c678dd", bg = "#2e1e3a" },
-  { hl = "TodoBug",    pat = "\\<BUG\\>",    fg = "#c678dd", bg = "#3a1e23" },
-  { hl = "TodoNote",   pat = "\\<NOTE\\>",   fg = "#56b6c2", bg = "#1e3a3a" },
-  { hl = "TodoImportant", pat = "\\<IMPORTANT\\>", fg = "#e5c07b", bg = "#3a321e" },
-  { hl = "TodoReadme", pat = "\\<README\\>", fg = "#98c379", bg = "#1e3a2e" },
-  { hl = "TodoOptimize", pat = "\\<OPTIMIZE\\>", fg = "#c678dd", bg = "#2e1e3a" },
-  { hl = "TodoReview", pat = "\\<REVIEW\\>", fg = "#61afef", bg = "#1e2e3a" },
-  { hl = "TodoSecurity", pat = "\\<SECURITY\\>", fg = "#e06c75", bg = "#3a1e23" },
-  { hl = "TodoWarn",   pat = "\\<WARN\\>",   fg = "#d19a66", bg = "#3a2c1e" },
-}
+local _todo_pats = core_utils.TODO_PATTERNS
 local _todo_win_ids = {}
 function ThemeEngine.clear_todos()
   for win, ids in pairs(_todo_win_ids) do
@@ -118,6 +103,32 @@ function ThemeEngine.get_palette_colors(t)
     return t.palette
   end
   return { t.accent or "#abb2bf" }
+end
+
+function ThemeEngine.get_active_palette()
+  local function hx(group, key, fallback)
+    local ok, h = pcall(vim.api.nvim_get_hl, 0, { name = group, link = false })
+    if ok and h and h[key] then return string.format("#%06x", h[key]) end
+    return fallback
+  end
+  local is_light = (vim.o.background == "light")
+  local bg = hx("Normal", "bg", is_light and "#f6f1e7" or "#1e1e2e")
+  local fg = hx("Normal", "fg", is_light and "#2a2118" or "#cdd6f4")
+  local bg1 = hx("NormalFloat", "bg", bg)
+  local bg2 = hx("CursorLine", "bg", bg1)
+  local comment = hx("Comment", "fg", is_light and "#6a6258" or "#6c7086")
+  local red = hx("DiagnosticError", "fg", is_light and "#b43a4a" or "#f38ba8")
+  local green = hx("String", "fg", is_light and "#3f7a4a" or "#a6e3a1")
+  local yellow = hx("DiagnosticWarn", "fg", is_light and "#8a6a1f" or "#f9e2af")
+  local blue = hx("Function", "fg", is_light and "#2468c8" or "#89b4fa")
+  local magenta = hx("Keyword", "fg", is_light and "#7c47c2" or "#f5c2e7")
+  local cyan = hx("Type", "fg", is_light and "#0f7b7a" or "#94e2d5")
+  return {
+    bg0 = bg, bg = bg, bg1 = bg1, bg2 = bg2,
+    fg0 = fg, fg = fg, grey0 = comment,
+    red = red, green = green, yellow = yellow,
+    blue = blue, magenta = magenta, cyan = cyan,
+  }
 end
 
 function ThemeEngine.get_live_palette(t)
@@ -228,6 +239,10 @@ local function apply_theme_picker_highlights()
     vim.api.nvim_set_hl(0, "StatusLineNC", { fg = muted, bg = float_bg })
     vim.api.nvim_set_hl(0, "StatusLineSep", { fg = muted, bg = float_bg })
     vim.api.nvim_set_hl(0, "StatusLineAccent", { fg = "#1e5bb8", bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineModeInsert", { fg = "#0090b8", bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineModeNormal", { fg = "#1e5bb8", bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineFileName", { fg = norm_fg, bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineLang", { fg = "#7c47c2", bg = float_bg, bold = true })
     vim.api.nvim_set_hl(0, "StatusLineMuted", { fg = "#7a8696", bg = float_bg })
     vim.api.nvim_set_hl(0, "StatusLineGit", { fg = "#e5c07b", bg = float_bg, bold = true })
     vim.api.nvim_set_hl(0, "StatusLineModified", { fg = "#fab387", bg = float_bg, bold = true })
@@ -272,6 +287,11 @@ local function apply_theme_picker_highlights()
   local sl_muted = "#7a8696"
   vim.api.nvim_set_hl(0, "StatusLineSep", { fg = sl_muted, bg = sl_bg })
   vim.api.nvim_set_hl(0, "StatusLineAccent", { fg = "#61afef", bg = sl_bg, bold = true })
+  -- Logo colours: cyan (#00d9ff) for Insert, blue (#2468c8 -> #61afef) for Normal.
+  vim.api.nvim_set_hl(0, "StatusLineModeInsert", { fg = "#00d9ff", bg = sl_bg, bold = true })
+  vim.api.nvim_set_hl(0, "StatusLineModeNormal", { fg = "#61afef", bg = sl_bg, bold = true })
+  vim.api.nvim_set_hl(0, "StatusLineFileName", { fg = "#e2ebf5", bg = sl_bg, bold = true })
+  vim.api.nvim_set_hl(0, "StatusLineLang", { fg = "#c792ea", bg = sl_bg, bold = true })
   vim.api.nvim_set_hl(0, "StatusLineMuted", { fg = sl_muted, bg = sl_bg })
   vim.api.nvim_set_hl(0, "StatusLineGit", { fg = "#e5c07b", bg = sl_bg, bold = true })
   vim.api.nvim_set_hl(0, "StatusLineModified", { fg = "#fab387", bg = sl_bg, bold = true })
@@ -382,7 +402,7 @@ function ThemeEngine.apply_theme(theme_id, opts)
   vim.api.nvim_set_hl(0, "MultipleCursorsCursor", { bg = fn_fg, fg = norm_bg, bold = true })
   vim.api.nvim_set_hl(0, "MultipleCursorsLockedCursor", { bg = kw_fg, fg = norm_bg, bold = true })
   vim.api.nvim_set_hl(0, "MultipleCursorsVisual", { bg = vis_bg })
-      vim.api.nvim_set_hl(0, "MenuCursorHidden", { nocombine = true, fg = float_bg, bg = float_bg })
+      vim.api.nvim_set_hl(0, "MenuCursorHidden", { blend = 100, nocombine = true, fg = float_bg, bg = float_bg })
     -- Softer, lower-contrast UI surfaces
     local subtle_sep = is_light and "#e6e9f0" or "#23262e"
     vim.api.nvim_set_hl(0, "WinSeparator", { fg = subtle_sep, bg = "NONE" })
@@ -405,20 +425,12 @@ function ThemeEngine.apply_theme(theme_id, opts)
   if get_chrome().apply_rainbow_hls then
     get_chrome().apply_rainbow_hls()
   end
-  if get_chrome().apply_breadcrumb_highlights then
-    get_chrome().apply_breadcrumb_highlights()
-  end
-  if get_chrome().apply_statusline_capsule_highlights then
-    get_chrome().apply_statusline_capsule_highlights()
-  end
-  if get_chrome().apply_spell_highlights then
-    get_chrome().apply_spell_highlights()
-  end
+  if _G.apply_breadcrumb_highlights then pcall(_G.apply_breadcrumb_highlights) end
+  if _G.apply_statusline_capsule_highlights then pcall(_G.apply_statusline_capsule_highlights) end
+  if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
 
   -- Re-sync contrast-safe ANSI palette & cursor across light, dark & OLED themes.
-  if get_chrome().apply_terminal_ansi_colors then
-    pcall(get_chrome().apply_terminal_ansi_colors)
-  end
+  if _G.apply_terminal_ansi_colors then pcall(_G.apply_terminal_ansi_colors) end
 
   if not opts.skip_redraw then
     -- Force a full UI repaint so no stale (dark) highlights linger after switching.
@@ -479,11 +491,16 @@ M.open_theme_picker = function()
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if chrome.style_minimal_float_win then chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
+  local chrome = get_chrome()
+  local style_fn = chrome.style_minimal_float_win or _G.style_minimal_float_win
+  if style_fn then style_fn(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local confirmed = false
 
+  local _picker_closed = false
   local function cancel_selection()
+    if _picker_closed then return end
+    _picker_closed = true
     if not confirmed then
       ThemeEngine.apply_theme(prev_theme)
     end
@@ -492,11 +509,14 @@ M.open_theme_picker = function()
     if ed and vim.api.nvim_win_is_valid(ed) then
       vim.api.nvim_set_current_win(ed)
     end
-    vim.cmd("startinsert")
-    ui_state.clear_active_menu(cancel_selection)
+    local _cb = vim.api.nvim_get_current_buf()
+    if _cb and vim.api.nvim_buf_is_valid(_cb) and vim.bo[_cb].buftype == "" and vim.bo[_cb].modifiable and not vim.bo[_cb].readonly and vim.bo[_cb].filetype ~= "minimal_home" and not vim.b[_cb].is_homescreen then
+      pcall(vim.cmd, "startinsert")
+    end
+    minimal_ui_state.clear_active_menu(cancel_selection)
   end
 
-  ui_state.register_active_menu(cancel_selection, win)
+  minimal_ui_state.register_active_menu(cancel_selection, win)
 
   apply_theme_picker_highlights()
 
@@ -620,16 +640,19 @@ M.open_theme_picker = function()
     end
   end
 
-  sb = make_searchbar("", function()
+  local pickers = require("minimal_pickers")
+  sb = pickers.make_searchbar("", function()
     active_sel = 1
     render(true)
   end)
 
-  bind_searchbar_keys(buf, sb)
+  pickers.bind_searchbar_keys(buf, sb)
 
   render(false)
 
   local function confirm_selection()
+    if _picker_closed then return end
+    _picker_closed = true
     confirmed = true
     if #filtered > 0 then
       local sel = filtered[active_sel] or filtered[1]
@@ -643,8 +666,11 @@ M.open_theme_picker = function()
     if ed and vim.api.nvim_win_is_valid(ed) then
       vim.api.nvim_set_current_win(ed)
     end
-    vim.cmd("startinsert")
-    ui_state.clear_active_menu(cancel_selection)
+    local _cb = vim.api.nvim_get_current_buf()
+    if _cb and vim.api.nvim_buf_is_valid(_cb) and vim.bo[_cb].buftype == "" and vim.bo[_cb].modifiable and not vim.bo[_cb].readonly and vim.bo[_cb].filetype ~= "minimal_home" and not vim.b[_cb].is_homescreen then
+      pcall(vim.cmd, "startinsert")
+    end
+    minimal_ui_state.clear_active_menu(cancel_selection)
   end
 
   local function move_up()
@@ -661,10 +687,17 @@ M.open_theme_picker = function()
     render(true)
   end
 
+  local _picker_opened_at = (vim.uv or vim.loop).now()
   safe_autocmd("WinLeave", {
     buffer = buf,
     once = true,
-    callback = cancel_selection,
+    callback = function()
+      -- Ignore the spurious WinLeave fired while the picker is being
+      -- opened/programmatically focused; a real user leave happens later
+      -- (Esc/q/<CR> still cancel/confirm immediately via buffer maps).
+      if (vim.uv or vim.loop).now() - _picker_opened_at < 800 then return end
+      cancel_selection()
+    end,
   })
 
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", confirm_selection, { buffer = buf, nowait = true })
@@ -692,9 +725,26 @@ FontEngine.legacy_file = vim.fn.stdpath("state") .. "/active_font.txt"
 FontEngine.cached_fonts = nil
 
 FontEngine.font_sizes = { "9", "9.5", "10", "10.5", "11", "11.5", "12", "12.5", "13", "14", "15", "16", "18", "20", "24" }
+
+-- Neovide guifont weight suffix. Names like ":medium" are ignored by
+-- fontconfig (falls back to Regular); numeric ":weight=N" selects the real
+-- face: 50=Light, 80=Regular, 100=Medium, 180=SemiBold. Bold keeps ":b".
+-- Fonts without a face (e.g. Hermit has no Medium) fall back to the nearest.
+FontEngine.weight_suffix = function(weight, bold_flag)
+  local w = tostring(weight or "")
+  if bold_flag or w == "bold" then return ":b" end
+  local num = { light = 50, regular = 80, medium = 100, semibold = 180, demibold = 180, normal = 80 }
+  if num[w] then return (w == "regular" or w == "normal") and "" or (":weight=" .. num[w]) end
+  local n = tonumber(w)
+  if n then return (n == 80) and "" or (":weight=" .. math.floor(n)) end
+  return ""
+end
 FontEngine.font_weights = {
-  { id = "regular", name = "Regular", bold = false },
-  { id = "bold", name = "Bold", bold = true },
+  { id = "light", name = "Light", weight_num = 50 },
+  { id = "regular", name = "Regular", weight_num = 80 },
+  { id = "medium", name = "Medium", weight_num = 100 },
+  { id = "semibold", name = "SemiBold", weight_num = 180 },
+  { id = "bold", name = "Bold", bold = true, weight_num = 200 },
 }
 FontEngine.line_spacings = {
   { val = -2, name = "Compact (-2 px)" },
@@ -1018,11 +1068,7 @@ function FontEngine.apply_config(cfg, opts)
       end
     end
     local font_str = fam .. ":h" .. (ed.size or "11.5")
-    if ed.bold or ed.weight == "bold" then
-      font_str = font_str .. ":b"
-    elseif ed.weight and ed.weight ~= "regular" and ed.weight ~= "" then
-      font_str = font_str .. ":" .. ed.weight
-    end
+    font_str = font_str .. FontEngine.weight_suffix(ed.weight, ed.bold)
     if vim.o.guifont == font_str then
       -- init.lua already applied this exact font pre-paint; re-setting it
       -- would make Neovide re-shape every glyph (visible horizontal shift).
@@ -1048,12 +1094,16 @@ function FontEngine.apply_config(cfg, opts)
     if sb.width then
       _sidebar_width = tonumber(sb.width) or 24
     end
+    local _xp = (require('minimal_prefs').prefs or {})
     local sb_sig = table.concat({
       tostring(_sidebar_width),
       tostring(sb.indent_width or 2),
       tostring(sb.icon_padding or " "),
       tostring(sb.chevron_style or 1),
       tostring(sb.git_badge or 1),
+      tostring(_xp.showFileIcons ~= false),
+      tostring(_xp.showFolderIcons ~= false),
+      tostring(_xp.explorerGroupEmpty == true),
     }, "|")
     local tree_loaded = package.loaded["nvim-tree"]
     -- Record the signature even before nvim-tree loads: the tree is then
@@ -1104,6 +1154,7 @@ function FontEngine.apply_config(cfg, opts)
             preserve_window_proportions = true,
           },
           renderer = {
+            group_empty = ((require('minimal_prefs').prefs or {}).explorerGroupEmpty == true),
             root_folder_label = false,     -- Completely hides root folder / path from sidebar
             indent_width = tonumber(sb.indent_width) or 2,
             decorators = decorators,
@@ -1112,8 +1163,8 @@ function FontEngine.apply_config(cfg, opts)
               git_placement = git_opt.placement or "after",
               modified_placement = "after",
               show = {
-                file = true,
-                folder = true,
+                file = (((require('minimal_prefs').prefs or {}).showFileIcons ~= false)),
+                folder = (((require('minimal_prefs').prefs or {}).showFolderIcons ~= false)),
                 folder_arrow = (chev.id ~= "hidden"),
                 git = git_opt.show,
                 modified = true,
@@ -1148,8 +1199,10 @@ function FontEngine.apply_config(cfg, opts)
   local tm = cfg.terminal
   if tm and tm.height then
     local th = tonumber(tm.height) or 24
-    if _set_term_height then _set_term_height(th) else _term_height = th end
-    local tw = _get_term_win and _get_term_win()
+    local set_h = _G.set_term_height or _G.minimal_set_term_height
+    if set_h then pcall(set_h, th) end
+    local get_tw = _G.get_term_win or _G.minimal_get_term_win
+    local tw = get_tw and get_tw() or nil
     if tw and vim.api.nvim_win_is_valid(tw) then
       pcall(vim.api.nvim_win_set_height, tw, th)
     end
@@ -1186,7 +1239,7 @@ function FontEngine.adjust_size(delta)
   cfg.size = cfg.editor.size
   FontEngine.save_config(cfg)
   FontEngine.apply_config(cfg)
-  vim.notify("⚡ Font size: " .. cfg.editor.size .. "pt", vim.log.levels.INFO)
+  vim.notify("Font size: " .. cfg.editor.size .. "pt", vim.log.levels.INFO)
 end
 
 function FontEngine.apply_preset(font_name)
@@ -1195,7 +1248,7 @@ function FontEngine.apply_preset(font_name)
   cfg.family = font_name
   FontEngine.save_config(cfg)
   FontEngine.apply_config(cfg)
-  vim.notify("⚡ Active Font: " .. font_name, vim.log.levels.INFO)
+  vim.notify("Active Font: " .. font_name, vim.log.levels.INFO)
 end
 
 -- Live Font Size Scaler Keymaps: Ctrl+= (Zoom In), Ctrl+- (Zoom Out), Ctrl+0 (Reset)
@@ -1212,7 +1265,7 @@ vim.api.nvim_create_user_command("FontSize", function(opts)
     cfg.size = tostring(arg)
     FontEngine.save_config(cfg)
     FontEngine.apply_config(cfg)
-    vim.notify("⚡ Font size: " .. cfg.editor.size .. "pt", vim.log.levels.INFO)
+    vim.notify("Font size: " .. cfg.editor.size .. "pt", vim.log.levels.INFO)
   end
 end, { nargs = 1 })
 
@@ -1228,4 +1281,5 @@ end
 
 M.ThemeEngine = ThemeEngine
 M.FontEngine = FontEngine
+M.get_active_palette = ThemeEngine.get_active_palette
 return M

@@ -1,48 +1,5 @@
 -- =============================================================================
--- Incremental buffer-line patching: renders only rewrite the changed slice
--- instead of the whole buffer (44 full rewrites across pickers/panels).
-local _sld_cache = {}
-local function set_buf_lines_diff(buf, new_lines)
-  if not vim.api.nvim_buf_is_valid(buf) then return end
-  local ent = _sld_cache[buf]
-  local old = ent and ent.lines or nil
-  if old then
-    local tick_ok = ent.tick ~= nil and ent.tick == vim.api.nvim_buf_get_changedtick(buf)
-    local count_ok = ent.count == vim.api.nvim_buf_line_count(buf)
-    local head_ok, tail_ok = true, true
-    if tick_ok and count_ok and #old > 0 then
-      local cur = vim.api.nvim_buf_get_lines(buf, 0, 1, false)
-      head_ok = cur[1] == old[1]
-      local tail = vim.api.nvim_buf_get_lines(buf, -2, -1, false)
-      tail_ok = tail[1] == old[#old]
-    end
-    if not (tick_ok and count_ok and head_ok and tail_ok) then old = nil end
-  end
-  if old then
-    local first = 1
-    while first <= #new_lines and first <= #old and old[first] == new_lines[first] do
-      first = first + 1
-    end
-    if first > #new_lines and #new_lines == #old then
-      return
-    end
-    local last_old, last_new = #old, #new_lines
-    while last_old >= first and last_new >= first and old[last_old] == new_lines[last_new] do
-      last_old = last_old - 1
-      last_new = last_new - 1
-    end
-    local slice = {}
-    for i = first, last_new do slice[#slice + 1] = new_lines[i] end
-    vim.api.nvim_buf_set_lines(buf, first - 1, last_old, false, slice)
-  else
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, new_lines)
-  end
-  _sld_cache[buf] = {
-    lines = new_lines,
-    tick = vim.api.nvim_buf_get_changedtick(buf),
-    count = vim.api.nvim_buf_line_count(buf),
-  }
-end
+local set_buf_lines_diff = require("minimal_core_utils").set_buf_lines_diff
 
 -- MINIMAL CODE EDITOR - SEARCHBAR, NAVIGATION, COLOR, FOLDER & KEYBIND PICKERS
 -- =============================================================================
@@ -63,6 +20,7 @@ local safe_autocmd = core_utils.safe_autocmd
 local ensure_valid_cwd = core_utils.ensure_valid_cwd
 local safe_getcwd = core_utils.safe_getcwd
 local resolve_input_path = core_utils.resolve_input_path
+local normalize_dir_path = core_utils.normalize_dir_path
 
 -- Lazy requires to avoid circular dependency
 local function get_panels() return require("minimal_panels") end
@@ -851,6 +809,7 @@ M.open_keybindings_panel = function()
     { cat = "EDITING", key = "Shift + Alt + A", desc = "Toggle block comment" },
     { cat = "EDITING", key = "Alt+F", desc = "Format Document (Prettier/LSP)" },
     { cat = "EDITING", key = "Tab / Ctrl + ]", desc = "Indent line or selection" },
+    { cat = "EDITING", key = "Tab (insert mode)", desc = "Expand snippet word (e.g. for, def)" },
     { cat = "EDITING", key = "Shift+Tab / Ctrl + [", desc = "Unindent line or selection" },
     { cat = "EDITING", key = "Ctrl + Enter", desc = "Insert line below" },
     { cat = "EDITING", key = "Ctrl + Shift + Enter", desc = "Insert line above" },
@@ -862,6 +821,7 @@ M.open_keybindings_panel = function()
     { cat = "EDITING", key = "Alt + C", desc = "Open Color Picker" },
     { type = "head", text = "PALETTES & VIEW" },
     { cat = "PALETTES", key = "Ctrl + Shift + P", desc = "Command Palette (>Cmd @Sym :Ln)" },
+    { cat = "PALETTES", key = "Ctrl+Shift+N / Space ff", desc = "Fast Open - type part of a name, open it" },
     { cat = "PALETTES", key = "Ctrl + P", desc = "Keyboard Shortcuts panel" },
     { cat = "PALETTES", key = "Ctrl + O / :OpenPath", desc = "Open file or exact path" },
     { cat = "PALETTES", key = "Ctrl + E", desc = "Recent Files switcher" },
@@ -869,9 +829,9 @@ M.open_keybindings_panel = function()
     { cat = "PALETTES", key = "Ctrl + Shift + K T", desc = "Desktop Fonts picker" },
     { cat = "PALETTES", key = "Ctrl + = / - / 0", desc = "Zoom font size in / out / reset" },
     { cat = "PALETTES", key = "Ctrl + ,", desc = "Open Settings menu" },
-    { cat = "PALETTES", key = "Ctrl + Shift + M", desc = "Problems panel" },
+    { cat = "PALETTES", key = "Ctrl + Shift + M", desc = "Problems panel ([[ ]] rows, Alt+R refresh, split-open)" },
     { cat = "PALETTES", key = ":CycleInlineDiagnosticStyle", desc = "Cycle inline diagnostic style" },
-    { cat = "PALETTES", key = "Ctrl + Shift + G", desc = "Quick Git panel" },
+    { cat = "PALETTES", key = "Ctrl + Shift + G", desc = "Quick Git panel (s stage, A stage all, c commit, o split)" },
     { cat = "PALETTES", key = "Ctrl + Shift + T", desc = "Todo comments panel" },
     { cat = "PALETTES", key = "Ctrl+K Ctrl+B / C-K b", desc = "Toggle bookmark / Bookmarks" },
     { cat = "PALETTES", key = "F11", desc = "Toggle Zen / Focus mode" },
@@ -891,20 +851,32 @@ M.open_keybindings_panel = function()
     { cat = "MULTI-CURSOR", key = "Esc", desc = "Dismiss popup / clear / Vim mode" },
     { type = "head", text = "NAVIGATION & SEARCH" },
     { cat = "NAVIGATION", key = "Ctrl + F", desc = "Find in File" },
-    { cat = "NAVIGATION", key = "Ctrl + Shift + F", desc = "Search & Replace in Project" },
+    { cat = "NAVIGATION", key = "Ctrl + Shift + F", desc = "Search in Project (split-open, Alt+R replace one, Ctrl+R replace all)" },
     { cat = "NAVIGATION", key = "Ctrl+Click / F12", desc = "Go to Definition" },
     { cat = "NAVIGATION", key = "Shift + F12", desc = "Find All References" },
     { cat = "NAVIGATION", key = "Alt+H", desc = "Hover documentation card" },
-    { cat = "NAVIGATION", key = "F2 / Ctrl + Shift + R", desc = "Rename symbol" },
+    { cat = "NAVIGATION", key = "F2", desc = "Rename symbol" },
+    { cat = "NAVIGATION", key = "Ctrl+Shift+R / :MinimalReload", desc = "Reload app" },
     { cat = "NAVIGATION", key = "Ctrl + Shift + O", desc = "Go to Symbol in File (@)" },
+    { cat = "NAVIGATION", key = "Space oo / :Outline", desc = "File Outline - functions and headings list" },
     { cat = "NAVIGATION", key = "Alt + -", desc = "Jump back" },
     { cat = "NAVIGATION", key = "Ctrl+Tab / C-S-Tab", desc = "Next / Previous file tab" },
     { cat = "NAVIGATION", key = "Alt + 1 .. 9", desc = "Jump to file tab 1 .. 9" },
-    { cat = "NAVIGATION", key = "Ctrl + Shift + W / Ctrl + Q", desc = "Close active tab / Quit" },
+    { cat = "NAVIGATION", key = "Leader bd / Ctrl + Q", desc = "Close active tab / Quit" },
+    { cat = "NAVIGATION", key = "]d / [d", desc = "Next / Previous Problem" },
     { cat = "NAVIGATION", key = "Ctrl + G / Alt + G", desc = "Go to line / relative jump" },
     { cat = "NAVIGATION", key = "Alt + J / Alt + K", desc = "Jump relative lines down / up" },
     { cat = "NAVIGATION", key = "]h / [h", desc = "Next / Prev Git Hunk" },
     { cat = "NAVIGATION", key = "gp / gs / gr", desc = "Preview / Stage / Reset Git Hunk" },
+    { type = "head", text = "SPLITS" },
+    { cat = "SPLITS", key = "Leader vs", desc = "Split right" },
+    { cat = "SPLITS", key = "Leader hs", desc = "Split below" },
+    { cat = "SPLITS", key = "Leader vc", desc = "Close split" },
+    { cat = "SPLITS", key = "Leader vo", desc = "Only this split" },
+    { cat = "SPLITS", key = "Leader ve", desc = "Equalize splits" },
+    { cat = "SPLITS", key = "Leader vH / vJ / vK / vL", desc = "Move split to far edge" },
+    { cat = "SPLITS", key = "Ctrl+Alt+Arrows", desc = "Resize split" },
+    { cat = "SPLITS", key = "Ctrl+W h/j/k/l (Normal)", desc = "Move between splits" },
     { type = "head", text = "FOLDING" },
     { cat = "FOLDING", key = "Ctrl + Shift + [ / ]", desc = "Fold / Unfold block (any mode)" },
     { cat = "FOLDING", key = "za / \\za", desc = "(Normal) Toggle fold at cursor" },
@@ -930,9 +902,32 @@ M.open_keybindings_panel = function()
     { cat = "TERMINAL", key = "Shift + Alt + K", desc = "Kill active terminal tab" },
     { cat = "TERMINAL", key = "Ctrl + PgUp / PgDn", desc = "Switch terminal tab" },
     { cat = "TERMINAL", key = "Alt + Up / Down", desc = "Resize terminal drawer height" },
+    { type = "head", text = "FOCUS MODE" },
+    { cat = "FOCUS", key = ":FocusMode / Settings", desc = "Turn Focus Mode on or off" },
+    { cat = "FOCUS", key = "Alt + T", desc = "Set focus task (type your task)" },
+    { cat = "FOCUS", key = "Alt + Shift + T", desc = "Start or pause Pomodoro timer" },
+    { cat = "FOCUS", key = "Left-click tomato timer", desc = "Pomodoro: start or pause" },
+    { cat = "FOCUS", key = "Right-click tomato timer", desc = "Pomodoro: reset" },
+    { cat = "FOCUS", key = "Alt + X", desc = "Mark task done (Focus on) / checkbox (Focus off)" },
+    { cat = "FOCUS", key = "Alt + Shift + X", desc = "Delete focus task" },
+    { cat = "FOCUS", key = "Alt + Shift + C", desc = "Reset focus timer" },
+    { cat = "FOCUS", key = ":FocusTimer", desc = "Start or pause the Pomodoro timer" },
+    { cat = "FOCUS", key = ":FocusTimerReset", desc = "Reset the Pomodoro timer" },
+    { cat = "FOCUS", key = ":FocusTaskDone", desc = "Mark the focus task done" },
+    { cat = "FOCUS", key = ":FocusTaskClear", desc = "Delete the focus task" },
+    { cat = "FOCUS", key = "Alt + W", desc = "Stopwatch: start or pause" },
+    { cat = "FOCUS", key = "Alt + Shift + W", desc = "Stopwatch: reset" },
+    { cat = "FOCUS", key = "Left-click timer icon", desc = "Stopwatch: start or pause" },
+    { cat = "FOCUS", key = "Right-click timer icon", desc = "Stopwatch: reset" },
+    { type = "head", text = "NEW FEATURES" },
+    { cat = "NEW FEATURES", key = "F9 / Space rf / :RunFile", desc = "Run current file in terminal" },
+    { cat = "NEW FEATURES", key = "Space rt / :RunTests", desc = "Run tests in terminal" },
+    { cat = "NEW FEATURES", key = "Space nn / :QuickNotes", desc = "Quick Notes Pad for this project" },
+    { cat = "NEW FEATURES", key = "Space ct / :CalmTimer", desc = "Calm Timer start or pause" },
+    { cat = "NEW FEATURES", key = ":CalmTimerReset", desc = "Reset Calm Timer" },
     { type = "head", text = "MARKDOWN (.MD)" },
     { cat = "MARKDOWN", key = "Ctrl+K Ctrl+V", desc = "Live Markdown preview" },
-    { cat = "MARKDOWN", key = "Alt + X", desc = "Toggle checkbox [ ] <-> [x]" },
+    { cat = "MARKDOWN", key = "Alt + X", desc = "Toggle checkbox [ ] <-> [x] (when Focus off)" },
     { cat = "MARKDOWN", key = "Alt + O / gx", desc = "Open link under cursor" },
     { cat = "MARKDOWN", key = "Alt + B", desc = "Toggle Bold" },
     { cat = "MARKDOWN", key = "Alt + I", desc = "Toggle Italic" },
@@ -973,7 +968,7 @@ M.open_keybindings_panel = function()
   vim.cmd("stopinsert")
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
-  vim.o.mouse = "a"  -- mouse is global-only; vim.wo[win].mouse errors E5108 and aborts before render()
+  vim.o.mouse = "a"  -- mouse is a global option; assigning via vim.wo errors E5108 and aborts the panel
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
@@ -983,7 +978,10 @@ M.open_keybindings_panel = function()
     if ed and vim.api.nvim_win_is_valid(ed) then
       vim.api.nvim_set_current_win(ed)
     end
-    vim.cmd("startinsert")
+    local _cb = vim.api.nvim_get_current_buf()
+    if _cb and vim.api.nvim_buf_is_valid(_cb) and vim.bo[_cb].buftype == "" and vim.bo[_cb].modifiable and not vim.b[_cb].is_homescreen and vim.bo[_cb].filetype ~= "minimal_home" then
+      pcall(vim.cmd, "startinsert")
+    end
     ui_state.clear_active_menu(close_panel)
   end
 
@@ -1089,7 +1087,7 @@ end
 
 M.open_workspace_folder = function(target_dir)
   if not target_dir or target_dir == "" then return end
-  target_dir = normalize_dir_path(target_dir) or vim.fn.fnamemodify(target_dir, ":p"):gsub("/+$", "")
+  target_dir = (normalize_dir_path and normalize_dir_path(target_dir)) or vim.fn.fnamemodify(target_dir, ":p"):gsub("/+$", "")
   if vim.fn.isdirectory(target_dir) ~= 1 then
     vim.notify("Not a valid directory: " .. target_dir, vim.log.levels.WARN)
     return
@@ -1962,5 +1960,10 @@ M.create_new_folder = function()
     end)
 end
 
+
+
+-- Main parity globals (main assigns these in minimal_pickers.lua:257-258)
+_G.make_searchbar = M.make_searchbar
+_G.bind_searchbar_keys = M.bind_searchbar_keys
 
 return M

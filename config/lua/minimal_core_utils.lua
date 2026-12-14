@@ -4,11 +4,30 @@
 local M = {}
 
 -- Safe autocmd wrapper (handles invalid buffers gracefully)
+-- Buffer/window lifecycle events are the only ones where a stale
+-- args.buf/args.win must abort the callback (the buffer really is dying).
+-- For global events (VimEnter/UIEnter/DirChanged/...), args.buf is just
+-- whatever buffer was current when the event fired; an earlier handler
+-- (e.g. session restore on VimEnter) may have wiped it by the time this
+-- handler runs. Aborting then silently eats critical once-only boots
+-- (runtime boot -> keys/chrome never load), so substitute the current
+-- buffer/window and proceed instead of returning.
+local lifecycle_events = {
+  BufUnload = true, BufDelete = true, BufWipeout = true,
+  BufWinLeave = true, BufLeave = true,
+  WinClosed = true, WinLeave = true, WinUnload = true,
+}
 M.safe_autocmd = function(events, opts)
   local cb = opts.callback
   opts.callback = function(args)
-    if args.buf and not vim.api.nvim_buf_is_valid(args.buf) then return end
-    if args.win and not vim.api.nvim_win_is_valid(args.win) then return end
+    if args.buf and not vim.api.nvim_buf_is_valid(args.buf) then
+      if lifecycle_events[args.event] then return end
+      args.buf = vim.api.nvim_get_current_buf()
+    end
+    if args.win and not vim.api.nvim_win_is_valid(args.win) then
+      if lifecycle_events[args.event] then return end
+      args.win = vim.api.nvim_get_current_win()
+    end
     pcall(cb, args)
   end
   return vim.api.nvim_create_autocmd(events, opts)
@@ -31,7 +50,8 @@ M.is_editable_buffer = function(buf)
   if not buf or not vim.api.nvim_buf_is_valid(buf) then return false end
   local bt = vim.bo[buf].buftype
   local ft = vim.bo[buf].filetype
-  return bt == ""
+  local notes = vim.b[buf].minimal_notes_buf == true
+  return (bt == "" or notes)
     and ft ~= "NvimTree"
     and ft ~= "minimal_home"
     and ft ~= "color-picker"
@@ -52,7 +72,10 @@ M.find_editor_win = function()
         local b = vim.api.nvim_win_get_buf(w)
         local bt = vim.bo[b].buftype
         local ft = vim.bo[b].filetype
-        if bt == "" and ft ~= "NvimTree" and ft ~= "minimal_home" and not vim.b[b].is_homescreen then
+        local name = vim.api.nvim_buf_get_name(b)
+        -- Main parity (core:2351): homescreen IS a valid editor win (files
+        -- open into it). Exclude only tree/terminal/drawer.
+        if ft ~= "NvimTree" and bt ~= "terminal" and not vim.w[w].minimal_terminal_drawer and not name:match("NvimTree") then
           return w
         end
       end
@@ -148,11 +171,27 @@ _G.minimal_natural_name_less = M.minimal_natural_name_less
 M.minimal_tree_sort = {
   folders_first = true,
   sorter = function(a, b)
+    -- nvim-tree may call the user sorter with a nil node during explore
+    if not a or not b then return false end
     if a.type == "directory" and b.type ~= "directory" then return true end
     if a.type ~= "directory" and b.type == "directory" then return false end
-    return M.minimal_natural_name_less(a.name, b.name)
+    return M.minimal_natural_name_less(a.name or "", b.name or "")
   end,
 }
+
+_G.minimal_tree_sort = M.minimal_tree_sort
+
+-- Compute the 0-indexed row inside `win` so a 1-line bordered float aligns
+-- over the cursor line (main-bundle parity; chrome/keys probe this _G).
+M.win_inline_float_row = function(win)
+  if not win or not vim.api.nvim_win_is_valid(win) then return 0 end
+  local screen_row_0 = vim.api.nvim_win_call(win, function()
+    return math.max(0, vim.fn.winline() - 1)
+  end)
+  local win_h = vim.api.nvim_win_get_height(win)
+  return math.min(math.max(0, win_h - 3), math.max(0, screen_row_0 - 1))
+end
+_G.win_inline_float_row = M.win_inline_float_row
 
 -- Normalize any user/external path (quotes, file:// URIs, ~, relative, C:\, UNC)
 M.resolve_input_path = function(raw)
@@ -174,6 +213,7 @@ M.resolve_input_path = function(raw)
   p = p:gsub("[/\\]+", "/")
   return vim.fn.fnamemodify(p, ":p")
 end
+_G.resolve_input_path = M.resolve_input_path
 
 -- Normalize directory path (remove trailing slash)
 M.normalize_dir_path = function(dir)
@@ -182,6 +222,7 @@ M.normalize_dir_path = function(dir)
   local full = uv.fs_realpath(dir) or dir
   return (full:gsub("/+$", ""))
 end
+_G.normalize_dir_path = M.normalize_dir_path
 
 -- Get valid cwd (handles deleted directories)
 M.get_valid_cwd = function()
@@ -252,5 +293,67 @@ M.safe_autocmd("DirChanged", {
     end
   end,
 })
+
+-- Shared TODO marker patterns (single source for panels/themes/core).
+-- Only CAPITALIZED terms are highlighted (TODO, FIXME, HACK, ...).
+M.TODO_PATTERNS = {
+  { tag = "TODO",      pat = "\\<TODO\\>",      hl = "TodoTodo",   fg = "#61afef", bg = "#1e3a5a" },
+  { tag = "FIXME",     pat = "\\<FIXME\\>",     hl = "TodoFixme",  fg = "#e06c75", bg = "#3a1e23" },
+  { tag = "HACK",      pat = "\\<HACK\\>",      hl = "TodoHack",   fg = "#d19a66", bg = "#3a2c1e" },
+  { tag = "XXX",       pat = "\\<XXX\\>",       hl = "TodoXxx",    fg = "#c678dd", bg = "#2e1e3a" },
+  { tag = "BUG",       pat = "\\<BUG\\>",       hl = "TodoBug",    fg = "#c678dd", bg = "#3a1e23" },
+  { tag = "NOTE",      pat = "\\<NOTE\\>",      hl = "TodoNote",   fg = "#56b6c2", bg = "#1e3a3a" },
+  { tag = "IMPORTANT", pat = "\\<IMPORTANT\\>", hl = "TodoImportant", fg = "#e5c07b", bg = "#3a321e" },
+  { tag = "README",    pat = "\\<README\\>",    hl = "TodoReadme", fg = "#98c379", bg = "#1e3a2e" },
+  { tag = "OPTIMIZE",  pat = "\\<OPTIMIZE\\>",  hl = "TodoOptimize", fg = "#c678dd", bg = "#2e1e3a" },
+  { tag = "REVIEW",    pat = "\\<REVIEW\\>",    hl = "TodoReview", fg = "#61afef", bg = "#1e2e3a" },
+  { tag = "SECURITY",  pat = "\\<SECURITY\\>",  hl = "TodoSecurity", fg = "#e06c75", bg = "#3a1e23" },
+  { tag = "WARN",      pat = "\\<WARN\\>",      hl = "TodoWarn", fg = "#d19a66", bg = "#3a2c1e" },
+}
+
+-- Incremental buffer-line patching: renders only rewrite the changed slice
+local _sld_cache = {}
+M.set_buf_lines_diff = function(buf, new_lines)
+  if not vim.api.nvim_buf_is_valid(buf) then return end
+  local ent = _sld_cache[buf]
+  local old = ent and ent.lines or nil
+  if old then
+    local tick_ok = ent.tick ~= nil and ent.tick == vim.api.nvim_buf_get_changedtick(buf)
+    local count_ok = ent.count == vim.api.nvim_buf_line_count(buf)
+    local head_ok, tail_ok = true, true
+    if tick_ok and count_ok and #old > 0 then
+      local cur = vim.api.nvim_buf_get_lines(buf, 0, 1, false)
+      head_ok = cur[1] == old[1]
+      local tail = vim.api.nvim_buf_get_lines(buf, -2, -1, false)
+      tail_ok = tail[1] == old[#old]
+    end
+    if not (tick_ok and count_ok and head_ok and tail_ok) then old = nil end
+  end
+  if old then
+    local first = 1
+    while first <= #new_lines and first <= #old and old[first] == new_lines[first] do
+      first = first + 1
+    end
+    if first > #new_lines and #new_lines == #old then
+      return
+    end
+    local last_old, last_new = #old, #new_lines
+    while last_old >= first and last_new >= first and old[last_old] == new_lines[last_new] do
+      last_old = last_old - 1
+      last_new = last_new - 1
+    end
+    local slice = {}
+    for i = first, last_new do slice[#slice + 1] = new_lines[i] end
+    vim.api.nvim_buf_set_lines(buf, first - 1, last_old, false, slice)
+  else
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, new_lines)
+  end
+  _sld_cache[buf] = {
+    lines = new_lines,
+    tick = vim.api.nvim_buf_get_changedtick(buf),
+    count = vim.api.nvim_buf_line_count(buf),
+  }
+end
+
 
 return M

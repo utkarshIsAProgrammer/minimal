@@ -799,6 +799,13 @@ function M.get_theme()
   return M.theme_name
 end
 
+-- Resolver caches: must be declared BEFORE set_theme so set_theme clears
+-- these upvalues (a later `local` would make set_theme write globals instead,
+-- leaving stale signature icons after a theme switch).
+local _icon_file_cache = {}
+local _icon_folder_cache = {}
+local _icon_cache_n = 0
+
 function M.set_theme(name)
   if name == M.theme_name then return end
   if name == "signature" then
@@ -814,17 +821,25 @@ function M.set_theme(name)
   M.theme_name = name
   _icon_file_cache = {}
   _icon_folder_cache = {}
-  M.palette = active_theme_module().palette or _sig_palette
+  -- Clear variant (vivid/mono/...) resolver caches in the engine modules.
+  -- Without this, resolve_* below dispatches to the variant but returns the
+  -- old signature glyphs/highlight groups (colors looked palette-only).
+  -- Only clear the newly active variant: the cache is per-module, so
+  -- switching back reuses correct entries for that theme.
+  local active = active_theme_module()
+  if active ~= M and active._icon_cache then active._icon_cache = nil end
+  M.palette = active.palette or _sig_palette
   local t = active_theme_module()
   if t.apply_highlights then pcall(t.apply_highlights) end
+  -- Re-register devicons for tabs/picker lists; apply_highlights alone
+  -- leaves DevIcon* groups and glyph colors at the old theme.
+  if t.setup_devicons then pcall(t.setup_devicons) end
 end
 
 -- Public API: dispatch to active theme (signature = M itself).
 -- Results are cached: bufferline/nvim-tree call these on every redraw, and
 -- the uncached path re-requires devicons + runs linear regex scans each time.
-local _icon_file_cache = {}
-local _icon_folder_cache = {}
-local _icon_cache_n = 0
+-- (caches declared above, before set_theme)
 function M.resolve_file_icon(fname, ext, filetype)
   local key = (fname or "") .. "\0" .. (ext or "") .. "\0" .. (filetype or "")
   local hit = _icon_file_cache[key]
@@ -858,6 +873,8 @@ function M.apply_highlights()
 end
 
 function M.setup_devicons()
+  -- Always run the active variant's setup so devicons (tabs + picker lists)
+  -- follow the icon theme, not only the sidebar decorator.
   local t = active_theme_module()
   if t ~= M then return t.setup_devicons() end
   return _sig_setup_devicons()

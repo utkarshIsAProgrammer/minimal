@@ -3,9 +3,41 @@
 -- =============================================================================
 local M = {}
 
-local keys = require("minimal_keys")
+-- NOTE: do NOT eagerly require minimal_keys at top level here. This module
+-- is required from minimal_core's VimEnter boot, and keys/panels/chrome
+-- load in a circle; an eager top-level require can re-enter and abort
+-- with "loop or previous error". Resolve lazily inside the schedule
+-- (mirrors the working main bundle runtime).
+-- Reload (Ctrl+Shift+R) registered at boot entry, before optional
+-- minimal_keys load finishes, so the key frees the app even if the
+-- keys module hits a circular-require retry. Guarded to run once.
+local function register_early_reload_key()
+  if _G._minimal_reload_key_registered then return end
+  _G._minimal_reload_key_registered = true
+  vim.keymap.set({ "n", "i", "v", "s", "t" }, "<C-S-r>", function()
+    local ok_ch, ch = pcall(require, "minimal_chrome")
+    if ok_ch and ch.save_focus_state then pcall(ch.save_focus_state) end
+    if ok_ch and ch.save_stopwatch_state then pcall(ch.save_stopwatch_state) end
+    vim.cmd("restart")
+  end, { desc = "Reload App" })
+  if vim.fn.exists(":MinimalReload") == 0 then
+    vim.api.nvim_create_user_command("MinimalReload", function()
+    local ok_ch, ch = pcall(require, "minimal_chrome")
+    if ok_ch and ch.save_focus_state then pcall(ch.save_focus_state) end
+    if ok_ch and ch.save_stopwatch_state then pcall(ch.save_stopwatch_state) end
+    vim.cmd("restart")
+    end, { desc = "Reload App" })
+  end
+end
+
+-- Register now too: core requires this module before VimEnter, and
+-- headless -c probes run before VimEnter fires. In the GUI this is
+-- still before user input matters.
+register_early_reload_key()
+M.register_early_reload_key = register_early_reload_key
 
 function M.boot_after_paint()
+  register_early_reload_key()
   if M._booted then return end
   M._booted = true
 
@@ -20,12 +52,51 @@ function M.boot_after_paint()
 
   -- Register keymaps before the heavy chrome (NvimTree/bufferline/session) so
   -- the editor accepts shortcuts immediately instead of after tree setup.
-  vim.schedule(function()
-    pcall(require, "minimal_keys")
-    if keys.apply_keybind_overrides then
-      pcall(keys.apply_keybind_overrides)
+  local function ensure_keys_loaded()
+    if package.loaded["minimal_keys"] then return true end
+    local ok_k, keys = pcall(require, "minimal_keys")
+    if ok_k and type(keys) == "table" then
+      if keys.apply_keybind_overrides then pcall(keys.apply_keybind_overrides) end
+      return true
     end
-  end)
+    -- A circular require can fail once during early boot; retry on next tick.
+    vim.schedule(function()
+      local ok2, k2 = pcall(require, "minimal_keys")
+      if ok2 and type(k2) == "table" and k2.apply_keybind_overrides then
+        pcall(k2.apply_keybind_overrides)
+      end
+    end)
+    return false
+  end
+  ensure_keys_loaded()
+  -- Load the six new feature keys with the rest, so live key lists see them.
+  local ok_f0, feats0 = pcall(require, "minimal_features")
+  if ok_f0 and feats0 and feats0.setup then pcall(feats0.setup) end
+  -- Headless/GUI can reach here before VimEnter (did_enter=0); the once
+  -- VimEnter net below would never fire. Also retry without depending on it.
+  vim.defer_fn(function()
+    if not package.loaded["minimal_keys"] then ensure_keys_loaded() end
+  end, 120)
+  vim.defer_fn(function()
+    if not package.loaded["minimal_keys"] then
+      -- pcall returned the partial M earlier via the _minimal_keys_loaded
+      -- guard; clear it so the full file re-runs and registers all maps.
+      _G._minimal_keys_loaded = nil
+      package.loaded["minimal_keys"] = nil
+      ensure_keys_loaded()
+    end
+  end, 600)
+  -- Safety net: if a plugin/LSP overwrote buffer-local maps, global maps
+  -- (set by minimal_keys) remain the fallback; but if keys never loaded at
+  -- all (early cycle), force one more attempt once UI is settled.
+  vim.api.nvim_create_autocmd("VimEnter", {
+    once = true,
+    callback = function()
+      vim.schedule(function()
+        if not package.loaded["minimal_keys"] then ensure_keys_loaded() end
+      end)
+    end,
+  })
 
   -- Load UI chrome (NvimTree, bufferline, rainbow indent blocks, session)
   local chrome = require("minimal_chrome")

@@ -9,7 +9,7 @@ local M = {}
 local core_utils = require("minimal_core_utils")
 local minimal_themes = require("minimal_themes")
 local minimal_ui_state = require("minimal_ui_state")
-local minimal_keys = require("minimal_keys")
+local function get_keys() return require("minimal_keys") end
 local minimal_prefs = require("minimal_prefs")
 
 local find_editor_win = core_utils.find_editor_win
@@ -19,69 +19,14 @@ local safe_autocmd = core_utils.safe_autocmd
 -- Lazy requires to avoid circular dependency (chrome <-> panels <-> pickers)
 local function get_chrome() return require("minimal_chrome") end
 local function get_pickers() return require("minimal_pickers") end
+-- minimal_keys is lazy: eager require here deadlocks keys<->panels circular load (all shortcuts dead)
 
--- Incremental buffer-line patching: renders only rewrite the changed slice
--- instead of the whole buffer (44 full rewrites across pickers/panels).
-local _sld_cache = {}
-local function set_buf_lines_diff(buf, new_lines)
-  if not vim.api.nvim_buf_is_valid(buf) then return end
-  local ent = _sld_cache[buf]
-  local old = ent and ent.lines or nil
-  if old then
-    local tick_ok = ent.tick ~= nil and ent.tick == vim.api.nvim_buf_get_changedtick(buf)
-    local count_ok = ent.count == vim.api.nvim_buf_line_count(buf)
-    local head_ok, tail_ok = true, true
-    if tick_ok and count_ok and #old > 0 then
-      local cur = vim.api.nvim_buf_get_lines(buf, 0, 1, false)
-      head_ok = cur[1] == old[1]
-      local tail = vim.api.nvim_buf_get_lines(buf, -2, -1, false)
-      tail_ok = tail[1] == old[#old]
-    end
-    if not (tick_ok and count_ok and head_ok and tail_ok) then old = nil end
-  end
-  if old then
-    local first = 1
-    while first <= #new_lines and first <= #old and old[first] == new_lines[first] do
-      first = first + 1
-    end
-    if first > #new_lines and #new_lines == #old then
-      return
-    end
-    local last_old, last_new = #old, #new_lines
-    while last_old >= first and last_new >= first and old[last_old] == new_lines[last_new] do
-      last_old = last_old - 1
-      last_new = last_new - 1
-    end
-    local slice = {}
-    for i = first, last_new do slice[#slice + 1] = new_lines[i] end
-    vim.api.nvim_buf_set_lines(buf, first - 1, last_old, false, slice)
-  else
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, new_lines)
-  end
-  _sld_cache[buf] = {
-    lines = new_lines,
-    tick = vim.api.nvim_buf_get_changedtick(buf),
-    count = vim.api.nvim_buf_line_count(buf),
-  }
-end
+local set_buf_lines_diff = core_utils.set_buf_lines_diff
 
 
 -- Module-level TODO patterns used by both the todo panel and editor highlights
 -- Only CAPITALIZED terms are highlighted (e.g., TODO, FIXME, HACK — not "todo" or "fixme")
-M.TODO_PATTERNS = {
-  { tag = "TODO",      pat = "\\<TODO\\>",      hl = "TodoTodo",   fg = "#61afef", bg = "#1e3a5a" },
-  { tag = "FIXME",     pat = "\\<FIXME\\>",     hl = "TodoFixme",  fg = "#e06c75", bg = "#3a1e23" },
-  { tag = "HACK",      pat = "\\<HACK\\>",      hl = "TodoHack",   fg = "#d19a66", bg = "#3a2c1e" },
-  { tag = "XXX",       pat = "\\<XXX\\>",       hl = "TodoXxx",    fg = "#c678dd", bg = "#2e1e3a" },
-  { tag = "BUG",       pat = "\\<BUG\\>",       hl = "TodoBug",    fg = "#c678dd", bg = "#3a1e23" },
-  { tag = "NOTE",      pat = "\\<NOTE\\>",      hl = "TodoNote",   fg = "#56b6c2", bg = "#1e3a3a" },
-  { tag = "IMPORTANT", pat = "\\<IMPORTANT\\>", hl = "TodoImportant", fg = "#e5c07b", bg = "#3a321e" },
-  { tag = "README",    pat = "\\<README\\>",    hl = "TodoReadme", fg = "#98c379", bg = "#1e3a2e" },
-  { tag = "OPTIMIZE",  pat = "\\<OPTIMIZE\\>",  hl = "TodoOptimize", fg = "#c678dd", bg = "#2e1e3a" },
-  { tag = "REVIEW",    pat = "\\<REVIEW\\>",    hl = "TodoReview", fg = "#61afef", bg = "#1e2e3a" },
-  { tag = "SECURITY",  pat = "\\<SECURITY\\>",  hl = "TodoSecurity", fg = "#e06c75", bg = "#3a1e23" },
-  { tag = "WARN",      pat = "\\<WARN\\>",      hl = "TodoWarn", fg = "#d19a66", bg = "#3a2c1e" },
-}
+M.TODO_PATTERNS = core_utils.TODO_PATTERNS
 
 local todo_ns = vim.api.nvim_create_namespace("MinimalTodoHighlights")
 local todo_win_ids = {}
@@ -123,6 +68,24 @@ M.apply_todo_highlights = function()
       end
     end
   end
+end
+
+local function open_target_split(path, lnum, col0, ed)
+  vim.schedule(function()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      pcall(vim.api.nvim_set_current_win, ed)
+    end
+    if path and path ~= "" and vim.fn.filereadable(path) == 1 then
+      pcall(vim.cmd, "silent! rightbelow vsplit " .. vim.fn.fnameescape(path))
+    end
+    local total = math.max(1, vim.api.nvim_buf_line_count(0))
+    local r = math.max(1, math.min(total, tonumber(lnum) or 1))
+    local line = vim.api.nvim_buf_get_lines(0, r - 1, r, false)[1] or ""
+    local c = math.max(0, math.min(#line, tonumber(col0) or 0))
+    pcall(vim.api.nvim_win_set_cursor, 0, { r, c })
+    pcall(vim.cmd, "normal! zz")
+    pcall(vim.cmd, "startinsert")
+  end)
 end
 
 local function open_target_location(path, lnum, col0, ed)
@@ -168,7 +131,7 @@ function M.open_problems(opts)
   local filtered = {}
   local selected = 1
   local scroll_top = 1
-  local list_slots = math.max(3, f.height - 2)
+  local list_slots = math.max(3, f.height - 4)
   local row_map = {}
 
   local sev_labels = {
@@ -353,6 +316,11 @@ function M.open_problems(opts)
       end
     end
 
+    table.insert(lines, "")
+    local hint = " Enter jump  Ctrl+Shift+Enter split  Tab scope  Alt+S filter  [[ ]] row  Alt+R refresh  Esc close"
+    table.insert(lines, hint)
+    table.insert(spans, { #lines, 0, #hint, "Comment" })
+
     vim.bo[f.buf].modifiable = true
     set_buf_lines_diff(f.buf, lines)
     vim.bo[f.buf].modifiable = false
@@ -364,11 +332,11 @@ function M.open_problems(opts)
     end
   end
 
-  sb = get_pickers()make_searchbar("", function(_, cursor_only)
+  sb = get_pickers().make_searchbar("", function(_, cursor_only)
     if not cursor_only then refilter() end
     render()
   end)
-  get_pickers()bind_searchbar_keys(f.buf, sb)
+  get_pickers().bind_searchbar_keys(f.buf, sb)
 
   local function accept()
     local target = filtered[selected]
@@ -376,6 +344,20 @@ function M.open_problems(opts)
     if target then
       open_target_location(target.path, target.lnum, target.col0, f.ed)
     end
+  end
+
+  local function accept_split()
+    local target = filtered[selected]
+    f.close()
+    if target then
+      open_target_split(target.path, target.lnum, target.col0, f.ed)
+    end
+  end
+
+  local function refresh()
+    collect()
+    refilter()
+    render()
   end
 
   local function move(delta)
@@ -390,6 +372,11 @@ function M.open_problems(opts)
   vim.keymap.set(modes, "<Down>", function() move(1) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-n>", function() move(1) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<CR>", accept, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-S-CR>", accept_split, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<M-CR>", accept_split, { buffer = f.buf, nowait = true })
+  vim.keymap.set({ "n", "v" }, "[[", function() move(-1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set({ "n", "v" }, "]]", function() move(1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<M-r>", refresh, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<Tab>", function()
     scope_current = not scope_current
     collect()
@@ -415,11 +402,20 @@ function M.open_problems(opts)
     end
   end, { buffer = f.buf, nowait = true })
 
+  vim.api.nvim_create_autocmd("DiagnosticChanged", {
+    buffer = f.buf,
+    callback = function()
+      if f.is_closed() then return end
+      vim.schedule(refresh)
+    end,
+  })
+
   collect()
   refilter()
   render()
 
   M._last_problems = {
+    refresh = refresh,
     get_items = function() return filtered end,
     toggle_scope = function()
       scope_current = not scope_current
@@ -441,7 +437,7 @@ function M.open_git_panel()
   local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
   local root_res = vim.fn.systemlist({ "git", "-C", cwd, "rev-parse", "--show-toplevel" })
   if vim.v.shell_error ~= 0 or not root_res or not root_res[1] or root_res[1] == "" then
-    vim.notify("Not inside a Git repository", vim.log.levels.INFO)
+    vim.notify("Not a Git folder", vim.log.levels.INFO)
     return
   end
   local repo_root = vim.trim(root_res[1])
@@ -499,7 +495,7 @@ function M.open_git_panel()
   local items = {}
   local selected = 1
   local scroll_top = 1
-  local list_slots = math.max(3, total_h - 2)
+  local list_slots = math.max(3, total_h - 4)
   local row_map = {}
 
   local function load_status()
@@ -635,6 +631,11 @@ function M.open_git_panel()
       end
     end
 
+    table.insert(lines, "")
+    local hint = " s stage  A all  c commit  r discard  Enter open  o split  d diff  S ship  Esc close"
+    table.insert(lines, hint)
+    table.insert(spans, { #lines, 0, #hint, "Comment" })
+
     vim.bo[f.buf].modifiable = true
     set_buf_lines_diff(f.buf, lines)
     vim.bo[f.buf].modifiable = false
@@ -714,6 +715,43 @@ function M.open_git_panel()
     render()
   end, { buffer = f.buf, nowait = true })
 
+  local function stage_all()
+    if #items == 0 then
+      vim.notify("Nothing to stage", vim.log.levels.INFO)
+      return
+    end
+    vim.fn.system({ "git", "-C", repo_root, "add", "-A" })
+    vim.notify("Staged all changes", vim.log.levels.INFO)
+    load_status()
+    render()
+  end
+  vim.keymap.set(modes, "A", stage_all, { buffer = f.buf, nowait = true })
+
+  local function open_split()
+    local it = items[selected]
+    close_all()
+    if it then open_target_split(it.path, 1, 0, f.ed) end
+  end
+  vim.keymap.set(modes, "o", open_split, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "d", function()
+    local it = items[selected]
+    close_all()
+    if it then
+      vim.schedule(function()
+        -- Open the file, then show side-by-side diff against HEAD.
+        pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(it.path))
+        local k = get_keys()
+        if k and k.git_diff_split then pcall(k.git_diff_split) end
+      end)
+    end
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<M-CR>", open_split, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-S-CR>", open_split, { buffer = f.buf, nowait = true })
+
+  vim.keymap.set(modes, "S", function()
+    close_all()
+    if M.open_ship_check then M.open_ship_check() end
+  end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<CR>", function()
     local it = items[selected]
     close_all()
@@ -737,6 +775,8 @@ function M.open_git_panel()
   render()
 
   M._last_git = {
+    stage_all = stage_all,
+    open_split = open_split,
     get_items = function() return items end,
     get_branch = function() return branch end,
     close = close_all,
@@ -815,7 +855,7 @@ function M.open_project_search(initial_query)
   local results = {}
   local selected = 1
   local scroll_top = 1
-  local list_slots = math.max(3, total_h - 2)
+  local list_slots = math.max(3, total_h - 4)
   local is_searching = false
   local seq = 0
   local row_map = {}
@@ -913,6 +953,11 @@ function M.open_project_search(initial_query)
       end
     end
 
+    table.insert(lines, "")
+    local hint = " Enter open  Ctrl+Shift+Enter split  Ctrl+R replace all  Alt+R replace one  Esc close"
+    table.insert(lines, hint)
+    table.insert(spans, { #lines, 0, #hint, "Comment" })
+
     vim.bo[f.buf].modifiable = true
     set_buf_lines_diff(f.buf, lines)
     vim.bo[f.buf].modifiable = false
@@ -1001,10 +1046,10 @@ function M.open_project_search(initial_query)
     end, 75)
   end
 
-  sb = get_pickers()make_searchbar(initial_query or "", function(_, cursor_only)
+  sb = get_pickers().make_searchbar(initial_query or "", function(_, cursor_only)
     if cursor_only then render() else run_query() end
   end)
-  get_pickers()bind_searchbar_keys(f.buf, sb)
+  get_pickers().bind_searchbar_keys(f.buf, sb)
 
   local function move(delta)
     if #results == 0 then return end
@@ -1018,12 +1063,57 @@ function M.open_project_search(initial_query)
     if it then open_target_location(it.path, it.lnum, it.col0, f.ed) end
   end
 
+  local function open_sel_split()
+    local it = results[selected]
+    f.close()
+    if it then open_target_split(it.path, it.lnum, it.col0, f.ed) end
+  end
+
+  local function replace_one()
+    local q = sb and sb.text or ""
+    local it = results[selected]
+    if #q < 1 or not it then
+      vim.notify("Type a search first", vim.log.levels.INFO)
+      return
+    end
+    f.close()
+    vim.ui.input({ prompt = "Replace first '" .. q .. "' in " .. it.rel .. " with" }, function(rep)
+      if not rep then return end
+      local rf = io.open(it.path, "r")
+      if not rf then
+        vim.notify("Cannot read file", vim.log.levels.WARN)
+        return
+      end
+      local content = rf:read("*a")
+      rf:close()
+      if not content then return end
+      local esc_q = q:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+      local esc_r = rep:gsub("%%", "%%%%")
+      local updated, n = content:gsub(esc_q, esc_r, 1)
+      if n and n > 0 then
+        local wf = io.open(it.path, "w")
+        if wf then
+          wf:write(updated)
+          wf:close()
+          vim.cmd("checktime")
+          vim.notify("Replaced 1 match in " .. it.rel, vim.log.levels.INFO)
+        end
+      else
+        vim.notify("Match not found", vim.log.levels.INFO)
+      end
+      M.open_project_search(q)
+    end)
+  end
+
   local modes = { "n", "i", "s", "v" }
   vim.keymap.set(modes, "<Up>", function() move(-1) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-p>", function() move(-1) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<Down>", function() move(1) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-n>", function() move(1) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<CR>", open_sel, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-S-CR>", open_sel_split, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<M-CR>", open_sel_split, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<M-r>", replace_one, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<Esc>", f.close, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-c>", f.close, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<LeftMouse>", function()
@@ -1039,7 +1129,7 @@ function M.open_project_search(initial_query)
   vim.keymap.set(modes, "<C-r>", function()
     local q = sb and sb.text or ""
     if #q < 1 or #results == 0 then
-      vim.notify("Enter query with matches before replacing", vim.log.levels.INFO)
+      vim.notify("Type a search first", vim.log.levels.INFO)
       return
     end
     local snapshot = vim.deepcopy(results)
@@ -1097,6 +1187,8 @@ function M.open_project_search(initial_query)
   end
 
   M._last_search = {
+    open_selected_split = open_sel_split,
+    replace_one = replace_one,
     set_query = function(q) if sb then sb.set_text(q or "") end end,
     get_results = function() return results end,
     close = f.close,
@@ -1291,10 +1383,10 @@ function M.open_font_family_picker()
         local ed_cfg = (prev_font and prev_font.editor) or {}
         local size = tostring(ed_cfg.size or "11.5")
         local font_str = f2 .. ":h" .. size
-        if ed_cfg.bold or ed_cfg.weight == "bold" then
+        if minimal_themes.FontEngine and minimal_themes.FontEngine.weight_suffix then
+          font_str = font_str .. minimal_themes.FontEngine.weight_suffix(ed_cfg.weight, ed_cfg.bold)
+        elseif ed_cfg.bold or ed_cfg.weight == "bold" then
           font_str = font_str .. ":b"
-        elseif ed_cfg.weight and ed_cfg.weight ~= "regular" and ed_cfg.weight ~= "" then
-          font_str = font_str .. ":" .. ed_cfg.weight
         end
         if vim.o.guifont ~= font_str then
           vim.o.guifont = font_str
@@ -1324,14 +1416,14 @@ function M.open_font_family_picker()
     render()
   end
 
-  sb = get_pickers()make_searchbar("", function(_, cursor_only)
+  sb = get_pickers().make_searchbar("", function(_, cursor_only)
     if not cursor_only then
       refilter()
       apply_preview()
     end
     render()
   end)
-  get_pickers()bind_searchbar_keys(buf, sb)
+  get_pickers().bind_searchbar_keys(buf, sb)
 
   local modes = { "n", "i", "s", "v" }
   vim.keymap.set(modes, "<Up>", function() step_sel(-1) end, { buffer = buf, nowait = true })
@@ -1600,6 +1692,167 @@ M.open_todo_panel = function()
   scan()
   _last_scan_sig = _todo_sig()
   render()
+end
+
+
+-- =============================================================================
+-- 5. SHIP CHECK (one key): quick pre-ship list
+-- =============================================================================
+function M.open_ship_check()
+  local ui_mod = require("minimal_ui")
+  local ed = find_editor_win and find_editor_win() or vim.api.nvim_get_current_win()
+  local cur_buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed) or vim.api.nvim_get_current_buf()
+  local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
+  local fname = vim.api.nvim_buf_get_name(cur_buf)
+
+  local function detect_test_cmd()
+    local checks = {
+      { "package.json", "npm test" },
+      { "Cargo.toml", "cargo test" },
+      { "go.mod", "go test ./..." },
+      { "pytest.ini", "pytest -q" },
+      { "pyproject.toml", "pytest -q" },
+    }
+    for _, c in ipairs(checks) do
+      if vim.fn.filereadable(cwd .. "/" .. c[1]) == 1 then return c[2] end
+    end
+    return nil
+  end
+
+  local function collect()
+    local items = {}
+    -- Errors / warnings
+    local diags = vim.diagnostic.get(nil) or {}
+    local err, warn = 0, 0
+    for _, d in ipairs(diags) do
+      local sev = d.severity
+      if sev == vim.diagnostic.severity.ERROR then err = err + 1
+      elseif sev == vim.diagnostic.severity.WARN then warn = warn + 1 end
+    end
+    local diag_ok = (err == 0)
+    local diag_label = err == 0 and ("No errors (" .. warn .. " warnings)") or (err .. " errors, " .. warn .. " warnings")
+    table.insert(items, { name = "Errors", ok = diag_ok, text = diag_label, action = function()
+      if M.open_problems then M.open_problems() end
+    end })
+
+    -- Git changes
+    local git_out = vim.fn.systemlist({ "git", "-C", cwd, "status", "--porcelain" })
+    local git_ok = (vim.v.shell_error == 0)
+    local changed = (git_ok and type(git_out) == "table") and #git_out or 0
+    local git_text
+    if not git_ok then git_text = "Not a Git folder" else
+      git_text = (changed == 0) and "Working tree clean" or (changed .. " changed files")
+    end
+    table.insert(items, { name = "Git changes", ok = git_ok and changed == 0, warn = (git_ok and changed > 0), text = git_text, action = function()
+      if M.open_git_panel then M.open_git_panel() end
+    end })
+
+    -- Formatter available
+    local fmt_name = nil
+    local ok_conform, conform = pcall(require, "conform")
+    if ok_conform and conform and conform.list_formatters then
+      local ok_list, list = pcall(conform.list_formatters, cur_buf)
+      if ok_list and type(list) == "table" and #list > 0 then
+        local names = {}
+        for _, f in ipairs(list) do names[#names + 1] = type(f) == "table" and (f.name or "?") or tostring(f) end
+        fmt_name = table.concat(names, ", ")
+      end
+    end
+    if not fmt_name then
+      -- fallback: common formatters on PATH by filetype
+      local ft = vim.bo[cur_buf].filetype
+      local by_ft = { lua = "stylua", python = "black", javascript = "prettier", typescript = "prettier", json = "prettier", go = "gofmt", rust = "rustfmt", sh = "shfmt" }
+      local cand = by_ft[ft]
+      if cand and vim.fn.executable(cand) == 1 then fmt_name = cand end
+    end
+    table.insert(items, { name = "Format", ok = fmt_name ~= nil, text = fmt_name and ("Formatter: " .. fmt_name) or "No formatter found", action = function()
+      local k = get_keys()
+      if k and k.format_buffer then pcall(k.format_buffer) end
+    end })
+
+    -- Tests
+    local test_cmd = detect_test_cmd()
+    table.insert(items, { name = "Tests", ok = test_cmd ~= nil, neutral = test_cmd == nil, text = test_cmd and ("Run: " .. test_cmd) or "No test command found", action = function()
+      if not test_cmd then vim.notify("No test command found", vim.log.levels.INFO); return end
+      -- run in terminal split
+      local term = get_terminal()
+      if term and term.open then pcall(term.open) end
+      vim.schedule(function()
+        local chan = vim.b.terminal_job_id
+        if chan then
+          pcall(vim.api.nvim_chan_send, chan, test_cmd .. "\n")
+        else
+          -- fallback: run via :terminal
+          pcall(vim.cmd, "botright split | terminal " .. test_cmd)
+        end
+      end)
+    end, test_cmd = test_cmd })
+
+    return items
+  end
+
+  local items = collect()
+  local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
+  local f = ui_mod.open_float({
+    width = math.min(64, math.max(44, math.floor(ui.width * 0.52))),
+    height = math.min(14, math.max(9, #items + 6)),
+    title = " Ship Check ",
+    zindex = 55,
+  })
+
+  local selected = 1
+  local row_map = {}
+  local function render()
+    if f.is_closed() or not vim.api.nvim_buf_is_valid(f.buf) then return end
+    local lines = { "  Check before you ship", "" }
+    local spans = { { 1, 2, #lines[1], "Comment" } }
+    row_map = {}
+    for i, it in ipairs(items) do
+      local mark = it.ok and "●" or (it.neutral and "○" or "●")
+      local mark_hl = it.ok and "DiagnosticOk" or (it.neutral and "Comment" or (it.warn and "DiagnosticWarn" or "DiagnosticError"))
+      local is_sel = (i == selected)
+      local pfx = is_sel and " ▎ " or "   "
+      local line = string.format("%s%s %s: %s", pfx, mark, it.name, it.text)
+      table.insert(lines, line)
+      row_map[#lines] = i
+      if is_sel then table.insert(spans, { #lines, 1, #line, "FolderPickerSelected" }) end
+      local mstart = #pfx
+      table.insert(spans, { #lines, mstart, mstart + #mark, mark_hl })
+    end
+    table.insert(lines, "")
+    local hint = " Enter run/open  r refresh  Esc close"
+    table.insert(lines, hint)
+    table.insert(spans, { #lines, 0, #hint, "Comment" })
+    vim.bo[f.buf].modifiable = true
+    set_buf_lines_diff(f.buf, lines)
+    vim.bo[f.buf].modifiable = false
+    local ns = vim.api.nvim_create_namespace("MinimalShipCheck")
+    vim.api.nvim_buf_clear_namespace(f.buf, ns, 0, -1)
+    for _, sp in ipairs(spans) do pcall(vim.api.nvim_buf_add_highlight, f.buf, ns, sp[4], sp[1] - 1, sp[2], sp[3]) end
+  end
+
+  local function move(d)
+    selected = ((selected - 1 + d) % #items) + 1
+    render()
+  end
+  local function run()
+    local it = items[selected]
+    if not it then return end
+    local act = it.action
+    f.close()
+    if act then pcall(act) end
+  end
+  local modes = { "n", "i", "s", "v" }
+  vim.keymap.set(modes, "<Up>", function() move(-1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<Down>", function() move(1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "k", function() move(-1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "j", function() move(1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<CR>", run, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "r", function() items = collect(); selected = math.max(1, math.min(selected, #items)); render() end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<Esc>", f.close, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-c>", f.close, { buffer = f.buf, nowait = true })
+  render()
+  M._last_ship = { close = f.close, buf = f.buf, win = f.win, get_items = function() return items end }
 end
 
 return M

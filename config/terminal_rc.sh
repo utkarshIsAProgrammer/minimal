@@ -110,7 +110,7 @@ _minimal_dev_exit() {
   fi
 }
 
-_MINIMAL_PROMPT_PROFILE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/minimal/bash_prompt_profile"
+_MINIMAL_PROMPT_PROFILE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/${NVIM_APPNAME:-minimal}/bash_prompt_profile"
 
 _minimal_enable_starship_profile() {
   local profile="${1:-default}"

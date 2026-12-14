@@ -8,42 +8,43 @@ local minimal_prefs = require("minimal_prefs")
 -- Lazy require to avoid circular dependency (keys -> lsp -> ui_state -> keys)
 local function get_keys() return require("minimal_keys") end
 
--- Focus Mode: hide sidebar, tab bar, status bar
+-- Focus Mode: real owner is minimal_chrome (task, Pomodoro, quiet view).
+-- Sidebar and terminal stay open. Chrome apply calls prefs -> core ->
+-- chrome _G.apply_focus_mode. This shim avoids duplicate state.
 M.apply_focus_mode = function(enabled)
-  if enabled then
-    -- Save current state
-    M._focus_saved = {
-      showTopTabBar = vim.o.showtabline,
-      showStatusBar = vim.o.laststatus,
-    }
-    vim.o.showtabline = 0
-    vim.o.laststatus = 0
-    if get_keys().toggle_tree then pcall(get_keys().toggle_tree) end -- close sidebar
-  else
-    if M._focus_saved then
-      vim.o.showtabline = M._focus_saved.showTopTabBar
-      vim.o.laststatus = M._focus_saved.showStatusBar
-      M._focus_saved = nil
-    end
-  end
+  return require("minimal_chrome").apply_focus_mode(enabled)
 end
 
 -- Zen Dim: dim inactive windows
+-- NormalNC normally links to Normal (no change). Define a real dim color:
+-- light themes get a grey tint, dark themes get a darker tint.
+M.set_zen_dim_hl = function()
+  local is_light = (vim.o.background == "light")
+  local fg, bg
+  if is_light then
+    fg = "#8a919c"; bg = "#e3e6e2"
+  else
+    fg = "#5c6675"; bg = "#16181d"
+  end
+  pcall(vim.api.nvim_set_hl, 0, "MinimalZenDimNC", { fg = fg, bg = bg })
+end
+
 M.apply_zen_dim = function(enabled)
   if enabled then
     M._zen_dim_enabled = true
+    M.set_zen_dim_hl()
     vim.cmd([[
       augroup MinimalZenDim
         autocmd!
-        autocmd WinEnter * setlocal winhighlight=Normal:Normal,NormalNC:NormalNC
-        autocmd WinLeave * setlocal winhighlight=Normal:Normal,NormalNC:NormalNC
+        autocmd WinEnter * setlocal winhighlight=Normal:Normal,NormalNC:MinimalZenDimNC
+        autocmd WinLeave * setlocal winhighlight=Normal:Normal,NormalNC:MinimalZenDimNC
       augroup END
     ]])
     for _, w in ipairs(vim.api.nvim_list_wins()) do
       if vim.api.nvim_win_is_valid(w) then
         local cur_win = vim.api.nvim_get_current_win()
         if w ~= cur_win then
-          pcall(vim.api.nvim_win_set_option, w, "winhighlight", "Normal:NormalNC")
+          pcall(vim.api.nvim_win_set_option, w, "winhighlight", "Normal:Normal,NormalNC:MinimalZenDimNC")
         end
       end
     end
@@ -91,51 +92,198 @@ local function _unblock_ctrl_keys()
   end
 end
 
+-- Main-bundle semantics: activating vim mode unblocks Ctrl keys, deletes
+-- the modeless ":" remap and stopinserts; deactivating re-blocks, restores
+-- ":" and enforces modeless buffer mode. The previous backup version was
+-- inverted (blocked on activate), never stopinserted (Esc appeared dead),
+-- and never synced _G.vim_mode_active which core reads.
 M.set_vim_mode = function(active, opts)
   opts = opts or {}
-  if active then
-    M._vim_mode_was_active = true
+  local p = minimal_prefs.prefs or minimal_prefs.defaults or {}
+  if active and not p.modalVimMode then
+    vim.notify("Turn on Modal Vim Mode in Settings", vim.log.levels.INFO)
+    return
+  end
+  local target = (active == true)
+  local changed = (M._vim_mode_was_active ~= target)
+  M._vim_mode_was_active = target
+  _G.vim_mode_active = target
+  if target then
     vim.opt.selection = "exclusive"
-    _block_ctrl_keys()
-    if opts.enter_normal then
-      vim.cmd("stopinsert")
+    pcall(vim.keymap.del, "n", ":")
+    _unblock_ctrl_keys()
+    pcall(vim.cmd, "stopinsert")
+    if changed then
+      vim.notify("Normal Mode", vim.log.levels.INFO, { timeout = 1500 })
     end
   else
-    M._vim_mode_was_active = false
     vim.opt.selection = "inclusive"
-    _unblock_ctrl_keys()
+    _block_ctrl_keys()
+    pcall(vim.keymap.set, "n", ":", "<cmd>startinsert<cr>", {})
+    if changed then
+      vim.notify("Insert Mode", vim.log.levels.INFO, { timeout = 1500 })
+    end
+    if not opts.skip_enforce and _G.enforce_buffer_mode then
+      pcall(_G.enforce_buffer_mode)
+    end
   end
 end
 
+M.vim_mode_activeNow = function() return M._vim_mode_was_active == true end
+
 M.toggle_vim_mode = function()
-  local new_state = not M._vim_mode_was_active
-  M.set_vim_mode(new_state, { enter_normal = true })
-  vim.notify("Vim mode " .. (new_state and "ON" or "OFF"), vim.log.levels.INFO)
+  M.set_vim_mode(not M._vim_mode_was_active)
 end
+
+-- Entering insert mode (by any route) exits vim mode, main parity.
+-- skip_enforce avoids enforce_buffer_mode fighting the fresh InsertEnter.
+pcall(vim.api.nvim_create_autocmd, "InsertEnter", {
+  pattern = "*",
+  callback = function(args)
+    local p = minimal_prefs.prefs or minimal_prefs.defaults or {}
+    if not p.modalVimMode then return end
+    if not M._vim_mode_was_active then return end
+    if _G.active_menu_close_fn ~= nil or vim.g.minimal_mc_active then return end
+    local buf = args.buf
+    local win = vim.api.nvim_get_current_win()
+    if not buf or not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_win_is_valid(win) then return end
+    if vim.api.nvim_win_get_config(win).relative ~= "" then return end
+    local bt = vim.bo[buf].buftype
+    local ft = vim.bo[buf].filetype
+    if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or ft == "color-picker" or vim.b[buf].is_picker or vim.b[buf].is_homescreen or vim.b[buf].is_renaming then
+      return
+    end
+    M.set_vim_mode(false, { skip_enforce = true })
+  end,
+})
 
 -- Active menu tracking
 M.active_menu_close_fn = nil
 M.register_active_menu = function(close_fn, win)
+  local prev = M.active_menu_close_fn
   M.active_menu_close_fn = close_fn
   if win then M.active_menu_win = win end
+  -- Hide the real cursor while any picker/menu is open. The search bar
+  -- draws a fake ▏ glyph in the text; without this the real block cursor
+  -- sits next to it and reads as two cursors (command palette, shortcuts
+  -- panel). Core's _G.register_active_menu already did this; the
+  -- ui_state copy used by fresh/pickers did not.
+  if M.set_picker_cursor then pcall(M.set_picker_cursor, "MenuCursorHidden") end
+  if prev and prev ~= close_fn then
+    -- A previous menu was replaced without clear; its hl is already thin.
+  end
 end
 
 M.clear_active_menu = function(close_fn)
   if M.active_menu_close_fn == close_fn then
     M.active_menu_close_fn = nil
     M.active_menu_win = nil
+    M.restore_picker_cursor()
   end
 end
 
 M.restore_picker_cursor = function()
-  if M.set_picker_cursor then pcall(M.set_picker_cursor, "MenuCursorHidden") end
+  -- Restore the real cursor on close. (Was: re-hid it, leaving a block.)
+  pcall(function()
+    local pr = require("minimal_prefs")
+    if pr and pr.get_default_guicursor then vim.opt.guicursor = pr.get_default_guicursor() end
+  end)
 end
 
 M.set_picker_cursor = function(name)
-  -- Placeholder - actual implementation in minimal_chrome
+  -- Real implementation lives in minimal_core (_G.set_picker_cursor, ported from main bundle).
+  -- Delegate lazily to avoid circular requires at load time.
+  if _G.set_picker_cursor and _G.set_picker_cursor ~= M.set_picker_cursor then
+    pcall(_G.set_picker_cursor, name)
+  end
 end
 
 -- Spotlight dimmer
 M.spotlight_dimmer_enabled = false
+
+-- Spell setup per buffer/window (port of main bundle ensure_code_spell).
+-- prose_spell_fts lives in minimal_core (_G._prose_spell_fts, array form);
+-- code files only get spell when Treesitter is available (comments/@spell).
+M.ensure_code_spell = function(buf, win)
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
+  if vim.b[buf].is_renaming or vim.b[buf].is_picker or vim.b[buf].is_homescreen or vim.b[buf].minimal_large_file then return end
+  local ft = vim.bo[buf].filetype
+  local bt = vim.bo[buf].buftype
+  local name = vim.api.nvim_buf_get_name(buf)
+  if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or ft == "color-picker" or name:match("NvimTree") then return end
+  if vim.bo[buf].spelllang == "" then vim.bo[buf].spelllang = "en_us" end
+  vim.bo[buf].spellcapcheck = ""
+  local prose = {}
+  for _, f in ipairs(_G._prose_spell_fts or {}) do prose[f] = true end
+  local is_prose = prose[ft] == true
+  local has_ts = false
+  if not is_prose and ft ~= "" then
+    if vim.b[buf].minimal_spell_checked then
+      has_ts = vim.b[buf].minimal_spell_checked == "ts"
+    else
+      local ok_p = pcall(vim.treesitter.get_parser, buf)
+      has_ts = ok_p
+      vim.b[buf].minimal_spell_checked = ok_p and "ts" or ""
+    end
+  end
+  local cur_spo = vim.bo[buf].spelloptions or ""
+  local parts, has_camel, has_noplain = {}, false, false
+  for _, part in ipairs(vim.split(cur_spo, ",", { trimempty = true })) do
+    if part == "camel" then has_camel = true end
+    if part == "noplainbuffer" then has_noplain = true end
+    table.insert(parts, part)
+  end
+  if not has_camel then table.insert(parts, "camel") end
+  if not is_prose and has_ts and not has_noplain then table.insert(parts, "noplainbuffer") end
+  local next_spo = table.concat(parts, ",")
+  if cur_spo ~= next_spo then vim.bo[buf].spelloptions = next_spo end
+  local prefs = _G.minimal_prefs or {}
+  local want_spell = (is_prose and (prefs.spell_in_prose ~= false)) or (prefs.spell_in_code and has_ts)
+  if vim.b[buf].spell_override ~= nil then want_spell = vim.b[buf].spell_override end
+  if win and vim.api.nvim_win_is_valid(win) then
+    local cfg = vim.api.nvim_win_get_config(win)
+    if cfg.relative == "" and not vim.wo[win].diff and vim.wo[win].spell ~= want_spell then
+      vim.wo[win].spell = want_spell
+    end
+  end
+end
+
+-- Vim-mode buffer enforcement: in modal vim mode every normal buffer must
+-- stay unmodifiable except while a multiple-cursor session is active
+-- (port of main bundle enforce_buffer_mode essence).
+M.apply_spell_windows = function()
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(w) then
+      local b = vim.api.nvim_win_get_buf(w)
+      if b and vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
+        pcall(M.ensure_code_spell, b, w)
+      end
+    end
+  end
+end
+
+M.enforce_buffer_mode = function()
+  local active = M._vim_mode_was_active or _G.vim_mode_active
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
+      if active and not vim.g.minimal_mc_active then
+        vim.bo[b].modifiable = false
+      else
+        vim.bo[b].modifiable = true
+      end
+    end
+  end
+end
+
+-- Initialize the modeless (insert) state at load, main parity: remaps ":"
+-- to startinsert and blocks stray Ctrl keys. Without this, boot with
+-- modalVimMode saved on left ":" opening the command line in modeless use.
+M._vim_mode_was_active = false
+M.set_vim_mode(false, { skip_enforce = true })
+
+-- Live vim-mode flag read by minimal_keys (get_ui_state().vim_mode_active).
+setmetatable(M, { __index = function(t, k)
+  if k == "vim_mode_active" then return t._vim_mode_was_active or false end
+end })
 
 return M

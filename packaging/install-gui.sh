@@ -197,8 +197,8 @@ ln -sf "$MAIN_MINIMAL_SITE" "$SITE_DIR"
 
 OPT_PLUGINS_DIR="$MAIN_MINIMAL_SITE/pack/plugins/opt"
 
-local plugin_json="$INSTALL_DIR/config/plugins.json"
-local PLUGINS=()
+plugin_json="$INSTALL_DIR/config/plugins.json"
+PLUGINS=()
 if command -v jq >/dev/null 2>&1 && [ -f "$plugin_json" ]; then
   mapfile -t PLUGINS < <(jq -r '.core_plugins[], .opt_plugins[]' "$plugin_json" 2>/dev/null)
 else
@@ -230,6 +230,10 @@ else
     "mfussenegger/nvim-lint"
     "folke/ts-comments.nvim"
     "windwp/nvim-ts-autotag"
+    "mfussenegger/nvim-dap"
+    "rcarriga/nvim-dap-ui"
+    "nvim-neotest/nvim-nio"
+    "mfussenegger/nvim-jdtls"
   )
 fi
 

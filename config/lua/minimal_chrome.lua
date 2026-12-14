@@ -269,6 +269,9 @@ M.ensure_dap = function()
   if not ok_dap then M._dap_loading = false; return nil end
   M.dap = dap
   M.dap_available = true
+  _G.dap_available = true
+  _G.dap = dap
+  if M.dapui then _G.dapui = M.dapui end
   if ok_ui then
     M.dapui = dapui
     dapui.setup({})
@@ -357,6 +360,8 @@ M.ensure_dap = function()
     local msg = vim.fn.input("Log message: ")
     if msg ~= "" then dap.set_breakpoint(nil, nil, msg) end
   end
+  _G.dap_conditional_breakpoint = M.dap_conditional_breakpoint
+  _G.dap_logpoint = M.dap_logpoint
   M._dap_loading = false
   return dap
 end
@@ -535,6 +540,12 @@ M.minimal_icons_set_theme = function(name)
   local ok_icons, minimal_icons = pcall(require, "minimal_icons")
   if ok_icons and minimal_icons.set_theme then
     minimal_icons.set_theme(name or "signature")
+    -- Refresh the side file list and tabs so new signs show at once.
+    pcall(function()
+      local ok_tree, t_api = pcall(require, "nvim-tree.api")
+      if ok_tree and t_api.tree.is_visible() then pcall(t_api.tree.reload) end
+      pcall(vim.cmd, "redrawtabline")
+    end)
   end
 end
 
@@ -1091,6 +1102,7 @@ M.ensure_ui_chrome = function()
       highlight_diagnostics = "name", -- Highlights filename with Red/Yellow/Blue while preserving authentic logo icon colors!
       highlight_opened_files = "name",
       root_folder_label = false,     -- Hides '..' root line so Enter never executes cd ..
+      group_empty = (((minimal_prefs.prefs or {}).explorerGroupEmpty == true)),
       indent_width = tonumber(sb_cfg.indent_width) or 2,
       decorators = minimal_icon_decorator and {
         "Git",
@@ -1320,10 +1332,19 @@ M.ensure_ui_chrome = function()
 
   -- Normalize external startup targets (file:// URIs, ~, quotes, C:\, relative)
   local function clean_startup_target(raw)
+    if raw == "-p" then return "" end
     if resolve_input_path then
       return resolve_input_path(raw)
     end
     return raw or ""
+  end
+
+  local function startup_argv()
+    local out = {}
+    for _, a in ipairs(vim.fn.argv()) do
+      if a ~= "-p" then table.insert(out, a) end
+    end
+    return out
   end
 
   local function find_root_for_file(abs_file)
@@ -1355,8 +1376,8 @@ M.ensure_ui_chrome = function()
   -- Automatically open sidebar on startup
   local function open_sidebar_on_startup(data)
     local target = clean_startup_target((data and data.file) or "")
-    if (target == "" or target:match("NvimTree")) and vim.fn.argc() > 0 then
-      target = clean_startup_target(vim.fn.argv(0) or "")
+    if (target == "" or target:match("NvimTree")) and #startup_argv() > 0 then
+      target = clean_startup_target(startup_argv()[1] or "")
     end
 
     local is_dir = false
@@ -1369,8 +1390,8 @@ M.ensure_ui_chrome = function()
       is_dir = true
       dir_path = vim.fn.getcwd()
     elseif target:match("NvimTree") or (vim.bo and vim.bo.filetype == "NvimTree") then
-      if vim.fn.argc() > 0 then
-        local arg0 = clean_startup_target(vim.fn.argv(0) or "")
+      if #startup_argv() > 0 then
+        local arg0 = clean_startup_target(startup_argv()[1] or "")
         if arg0 ~= "" and vim.fn.isdirectory(arg0) == 1 then
           is_dir = true
           dir_path = normalize_dir_path and normalize_dir_path(arg0) or vim.fn.fnamemodify(arg0, ":p"):gsub("/+$", "")
@@ -1458,9 +1479,9 @@ M.ensure_ui_chrome = function()
         if entry then pcall(vim.cmd, "startinsert") end
       end
       return
-    elseif vim.fn.argc() > 0 then
+    elseif #startup_argv() > 0 then
       vim.g.explicit_workspace_opened = true
-      local arg_file = clean_startup_target(vim.fn.argv(0) or "")
+      local arg_file = clean_startup_target(startup_argv()[1] or "")
       local abs_file = (arg_file ~= "") and clean_startup_target(arg_file) or ""
       local target_root = (abs_file ~= "") and find_root_for_file(abs_file) or vim.fn.getcwd()
       if target_root ~= "" and vim.fn.isdirectory(target_root) == 1 then
@@ -1524,7 +1545,7 @@ M.ensure_ui_chrome = function()
 
   safe_autocmd({ "VimEnter" }, { callback = open_sidebar_on_startup })
   if vim.v.vim_did_enter == 1 then
-    open_sidebar_on_startup({ file = vim.fn.argv(0) or "" })
+    open_sidebar_on_startup({ file = startup_argv()[1] or "" })
   end
 
   -- Enforce compact width & track sidebar visibility whenever opened/closed
@@ -1538,19 +1559,20 @@ M.ensure_ui_chrome = function()
     end
   end)
 
-  -- Strictly lock compact sidebar width across all window and display resize events
+  -- Keep sidebar width stable on real GUI resize only.
+  -- Do not listen to WinResized: split create/close fires it and can
+  -- cause a resize loop that freezes mouse and keyboard.
   local locking_sidebar_width = false
-  safe_autocmd({ "VimResized", "WinResized" }, {
+  safe_autocmd({ "VimResized" }, {
     callback = function()
       if locking_sidebar_width then return end
-      if api.tree.is_visible() then
-        local tw = api.tree.winid()
-        local target_w = M.sidebar_width or 24
-        if tw and vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= target_w then
-          locking_sidebar_width = true
-          pcall(vim.api.nvim_win_set_width, tw, target_w)
-          locking_sidebar_width = false
-        end
+      if not api.tree.is_visible() then return end
+      local tw = api.tree.winid()
+      local target_w = M.sidebar_width or 24
+      if tw and vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= target_w then
+        locking_sidebar_width = true
+        pcall(vim.api.nvim_win_set_width, tw, target_w)
+        locking_sidebar_width = false
       end
     end,
   })
@@ -1790,6 +1812,89 @@ if ok_bufferline then
       },
       highlights = get_bufferline_theme_highlights,
     })
+  end
+
+  local _explorer_applying = false
+  local _explorer_queued = false
+  M._last_explorer_sig = nil
+  M.apply_explorer_prefs = function(force)
+    local pp = minimal_prefs.prefs or {}
+    local ok_th, th = pcall(require, "minimal_themes")
+    local _cfg = (ok_th and th.FontEngine and th.FontEngine.get_config) and th.FontEngine.get_config() or {}
+    local _sb = _cfg.sidebar or {}
+    local sig = table.concat({
+      tostring(pp.showFileIcons ~= false),
+      tostring(pp.showFolderIcons ~= false),
+      tostring(pp.explorerShowHidden ~= false),
+      tostring(pp.explorerGroupEmpty == true),
+      tostring(_sb.width), tostring(_sb.indent_width), tostring(_sb.icon_padding), tostring(_sb.chevron_style), tostring(_sb.git_badge),
+      tostring(pp.compactIcons ~= false),
+    }, "|")
+    if not force and M._last_explorer_sig == sig then return end
+    M._last_explorer_sig = sig
+    if _explorer_applying then
+      _explorer_queued = true
+      return
+    end
+    _explorer_applying = true
+    local _ok_call, _err_call = pcall(function()
+    -- Re-setup nvim-tree with live explorer prefs (icons, hidden, compact folders, chevrons/padding/indent from font cfg)
+    local ok_t, tree = pcall(require, "nvim-tree")
+    if ok_t and tree then
+      local ok_th, th = pcall(require, "minimal_themes")
+      local _cfg = (ok_th and th.FontEngine and th.FontEngine.get_config) and th.FontEngine.get_config() or {}
+      local _sb = _cfg.sidebar or {}
+      local _chev = ((_cfg or {}).sidebar and th.FontEngine.chevron_styles and th.FontEngine.chevron_styles[_sb.chevron_style]) or { id = "sleek", closed = ">", open = "v" }
+      local _git_opt = (th.FontEngine and th.FontEngine.git_badge_styles and th.FontEngine.git_badge_styles[_sb.git_badge]) or { placement = "after", show = true, style = "dot" }
+      local _git_glyphs = { unstaged = (_git_opt.style == "dot") and "\226\151\143" or "M", staged = (_git_opt.style == "dot") and "\226\151\143" or "A", unmerged = "!", renamed = "R", untracked = (_git_opt.style == "dot") and "\226\151\143" or "U", deleted = "D", ignored = "\194\183" }
+      pcall(function()
+        local ok_nc, nc = pcall(require, "nvim-tree.config")
+        local prev = (ok_nc and nc.u_clone and nc.u_clone()) or {}
+        tree.setup(vim.tbl_deep_extend("force", prev, {
+          sort = minimal_tree_sort,
+          view = { width = function() return M.sidebar_width or (tonumber(_sb.width) or 24) end, side = "left", signcolumn = "no", cursorline = true, preserve_window_proportions = true },
+          filters = { dotfiles = not (pp.explorerShowHidden ~= false), custom = { "^\\.git$", "^node_modules$", "^\\.venv$", "^__pycache__$", "^\\.cache$" } },
+          renderer = {
+            group_empty = (pp.explorerGroupEmpty == true),
+            root_folder_label = false,
+            indent_width = tonumber(_sb.indent_width) or 2,
+            icons = {
+              padding = _sb.icon_padding or " ",
+              git_placement = _git_opt.placement or "after",
+              modified_placement = "after",
+              show = {
+                file = (pp.showFileIcons ~= false),
+                folder = (pp.showFolderIcons ~= false),
+                folder_arrow = (_chev.id ~= "hidden"),
+                git = _git_opt.show,
+                modified = true,
+                diagnostics = true,
+              },
+              glyphs = { folder = { arrow_closed = _chev.closed or ">", arrow_open = _chev.open or "v" }, git = _git_glyphs },
+            },
+          },
+          actions = { open_file = { quit_on_open = false, resize_window = false } },
+        }))
+        local ok_a, api = pcall(require, "nvim-tree.api")
+        if ok_a and api and api.tree then
+          if api.tree.is_visible and api.tree.is_visible() then
+            if api.tree.reload then pcall(api.tree.reload) end
+            if api.tree.resize and M.sidebar_width then pcall(api.tree.resize, { width = M.sidebar_width }) end
+          end
+        end
+      end)
+    end
+    pcall(vim.cmd, "redrawtabline")
+    pcall(vim.cmd, "redrawstatus")
+    end)
+    _explorer_applying = false
+    if not _ok_call then
+      pcall(vim.notify, "Explorer apply failed: " .. tostring(_err_call), vim.log.levels.WARN)
+    end
+    if _explorer_queued then
+      _explorer_queued = false
+      vim.schedule(function() M.apply_explorer_prefs() end)
+    end
   end
 
   M.refresh_sidebar_header = function()
@@ -2039,15 +2144,18 @@ M.close_buffer = function(bufnr, opts)
     end
     vim.bo[bufnr].buflisted = false
     pcall(vim.cmd, "silent! bdelete! " .. bufnr)
-    vim.cmd("startinsert")
+    local _cb = vim.api.nvim_get_current_buf()
+    if _cb and vim.api.nvim_buf_is_valid(_cb) and vim.bo[_cb].buftype == "" and vim.bo[_cb].modifiable and vim.bo[_cb].filetype ~= "NvimTree" and vim.bo[_cb].filetype ~= "minimal_home" and not vim.b[_cb].is_homescreen then
+      pcall(vim.cmd, "startinsert")
+    end
   else
     vim.bo[bufnr].buflisted = false
     pcall(vim.cmd, "silent! bdelete! " .. bufnr)
-    if M.open_homescreen then
-      M.open_homescreen()
+    if get_homescreen().open_homescreen then
+      get_homescreen().open_homescreen()
     else
       vim.cmd("enew")
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
     end
   end
 end
@@ -2063,6 +2171,7 @@ pcall(require, "minimal_session")
 
 -- A. Zen / Focus Mode (F11 / Ctrl+K Z)
 M.is_zen_active = false
+  _G.is_zen_active = false
 M.zen_saved_state = {}
 
 M.toggle_zen_mode = function()
@@ -2080,7 +2189,7 @@ M.toggle_zen_mode = function()
     if s.was_tree_open and ok_t then
       pcall(api.tree.open, { focus = false })
     end
-    vim.notify("Zen Mode disabled", vim.log.levels.INFO)
+    vim.notify("Zen Mode off", vim.log.levels.INFO)
   else
     local cur_win = vim.api.nvim_get_current_win()
     local was_tree = (ok_t and api.tree.is_visible()) or false
@@ -2092,37 +2201,634 @@ M.toggle_zen_mode = function()
       was_tree_open = was_tree,
     }
     M.is_zen_active = true
+  _G.is_zen_active = true
     if was_tree and ok_t then
       pcall(api.tree.close)
     end
     vim.opt.showtabline = 0
     vim.opt.laststatus = 0
     pcall(function() vim.wo[cur_win].winbar = nil end)
-    vim.notify("Zen Mode enabled (Press F11 to exit)", vim.log.levels.INFO)
+    vim.notify("Zen Mode on (F11 to exit)", vim.log.levels.INFO)
   end
 end
 vim.api.nvim_create_user_command("ZenMode", function() M.toggle_zen_mode() end, {})
 
--- Focus Mode: hide sidebar/tabs/terminal (persisted preference).
-M.focus_mode_saved = M.focus_mode_saved or { active = false }
-M.apply_focus_mode = function(enabled)
-  enabled = (enabled == true)
-  local st = M.focus_mode_saved
-  if enabled == st.active then return end
-  local ok_t, api = pcall(require, "nvim-tree.api")
-  if enabled then
-    st.showtabline = vim.o.showtabline
-    st.was_tree_open = (ok_t and api.tree.is_visible()) or false
-    st.active = true
-    if st.was_tree_open and ok_t then pcall(api.tree.close) end
-    vim.opt.showtabline = 0
-    if M.close_terminal_drawer then pcall(M.close_terminal_drawer) end
-  else
-    vim.opt.showtabline = st.showtabline or 2
-    if st.was_tree_open and ok_t then pcall(api.tree.open, { focus = false }) end
-    st.active = false
+-- Focus Mode (backup only): task + custom Pomodoro + quiet view.
+-- Sidebar and terminal stay open so the user can switch files and make
+-- new ones. Tab bar hides; status bar stays (timer lives there).
+-- Everything added here turns off again when Focus Mode turns off.
+-- Stopwatch (backup): time spent coding, all modes. Independent of Focus.
+M._stopwatch_state = M._stopwatch_state or {
+  running = false,
+  started_at = 0,
+  accumulated = 0,
+  _timer = nil,
+  _timer_on = false,
+}
+local _sw = M._stopwatch_state
+_G._minimal_stopwatch = _sw
+
+
+local function _sw_fmt(sec)
+  sec = math.max(0, math.floor(tonumber(sec) or 0))
+  local h = math.floor(sec / 3600)
+  local m = math.floor((sec % 3600) / 60)
+  local s = sec % 60
+  if h > 0 then return string.format("%d:%02d:%02d", h, m, s) end
+  return string.format("%d:%02d", m, s)
+end
+
+local _sw_save_state
+local function _sw_tick()
+  if not _sw.running then
+    if _sw._timer_on and _sw._timer then
+      pcall(function() _sw._timer:stop() end)
+      _sw._timer_on = false
+    end
+    return
+  end
+  local e = _sw.elapsed and _sw.elapsed() or 0
+  if e > 0 and (e % 30) == 0 then _sw_save_state() end
+  pcall(vim.cmd, "redrawstatus")
+end
+
+local function _sw_ensure_tick()
+  if _sw._timer_on then return end
+  if not _sw._timer then
+    local uv = vim.uv or vim.loop
+    if uv then _sw._timer = uv.new_timer() end
+  end
+  if _sw._timer then
+    _sw._timer:start(0, 1000, vim.schedule_wrap(_sw_tick))
+    _sw._timer_on = true
   end
 end
+
+function _sw.elapsed()
+  if _sw.running and _sw.started_at and _sw.started_at > 0 then
+    return (_sw.accumulated or 0) + math.max(0, os.time() - _sw.started_at)
+  end
+  return _sw.accumulated or 0
+end
+
+-- Clickable text for the bar. Timer icon + time.
+-- Left click: start/pause. Right click: reset.
+-- Statusline click syntax: %@LuaFn@text%X. The third handler argument is
+-- the button: "l" left, "r" right, "m" middle.
+local _sw_timer_icon = "\u{f2f2}"
+local function _sw_sync_bar()
+  -- Show the bar while the stopwatch runs, but never over an open terminal:
+  -- with the drawer open the line above it stays a clean separator.
+  if not (_sw.running == true) then return end
+  local tw = (_G.get_term_win and _G.get_term_win()) or nil
+  if tw and vim.api.nvim_win_is_valid(tw) then return end
+  vim.opt_global.laststatus = 2
+  vim.opt.laststatus = 2
+end
+_sw_save_state = function()
+  local p = (minimal_prefs and minimal_prefs.prefs) or nil
+  if not p then return end
+  p.stopwatchRunning = (_sw.running == true)
+  p.stopwatchAccumulated = math.max(0, math.floor(_sw.elapsed and _sw.elapsed() or (_sw.accumulated or 0)))
+  if minimal_prefs.save then pcall(minimal_prefs.save) end
+end
+
+local function _sw_restore_state()
+  if _sw._restored then return end
+  _sw._restored = true
+  local p = (minimal_prefs and minimal_prefs.prefs) or nil
+  if not p then return end
+  local acc = math.max(0, math.floor(tonumber(p.stopwatchAccumulated) or 0))
+  _sw.accumulated = acc
+  _sw.started_at = 0
+  _sw.running = false
+  if p.stopwatchRunning == true then
+    _sw.running = true
+    _sw.started_at = os.time()
+    _sw_ensure_tick()
+    _sw_sync_bar()
+  end
+end
+M.stopwatch_status_segment = function()
+  local e = _sw.elapsed()
+  return "%@v:lua._G.stopwatch_click@%#StatusLineAccent#" .. _sw_timer_icon .. " %#StatusLine#" .. _sw_fmt(e) .. "%X"
+end
+_G.minimal_stopwatch_status_segment = M.stopwatch_status_segment
+
+M.start_stopwatch = function()
+  if _sw.running then return end
+  _sw.running = true
+  _sw_sync_bar()
+  _sw.started_at = os.time()
+  _sw_ensure_tick()
+  _sw_save_state()
+  pcall(vim.cmd, "redrawstatus")
+  vim.notify("Stopwatch: " .. _sw_fmt(_sw.elapsed()), vim.log.levels.INFO)
+end
+
+M.pause_stopwatch = function()
+  if not _sw.running then return end
+  _sw.accumulated = _sw.elapsed()
+  _sw.started_at = 0
+  _sw.running = false
+  _sw_save_state()
+  pcall(vim.cmd, "redrawstatus")
+  vim.notify("Paused: " .. _sw_fmt(_sw.accumulated), vim.log.levels.INFO)
+end
+
+M.toggle_stopwatch = function()
+  if _sw.running then M.pause_stopwatch() else M.start_stopwatch() end
+end
+
+M.reset_stopwatch = function()
+  _sw.running = false
+  local p = (minimal_prefs and minimal_prefs.prefs) or {}
+  if not ((_G._minimal_focus and _G._minimal_focus.active == true) or p.focusMode == true) then
+    vim.opt_global.laststatus = (p.showStatusBar == false) and 0 or 2
+    vim.opt.laststatus = (p.showStatusBar == false) and 0 or 2
+  end
+  _sw.started_at = 0
+  _sw.accumulated = 0
+  _sw_save_state()
+  pcall(vim.cmd, "redrawstatus")
+  vim.notify("Stopwatch reset", vim.log.levels.INFO)
+end
+
+-- Click handlers (must be plain globals for %@v:lua._G...@)
+_G.stopwatch_start_click = function() M.start_stopwatch() end
+_G.stopwatch_pause_click = function() M.pause_stopwatch() end
+_G.stopwatch_reset_click = function() M.reset_stopwatch() end
+-- One handler for the icon: left click toggles, right click resets.
+_G.stopwatch_click = function(_minwid, _clicks, button, _mods)
+  if button == "r" then M.reset_stopwatch() else M.toggle_stopwatch() end
+end
+_G.stopwatch_toggle_click = function() M.toggle_stopwatch() end
+
+vim.api.nvim_create_user_command("StopwatchStart", function() M.start_stopwatch() end, {})
+vim.api.nvim_create_user_command("StopwatchPause", function() M.pause_stopwatch() end, {})
+vim.api.nvim_create_user_command("StopwatchToggle", function() M.toggle_stopwatch() end, {})
+vim.api.nvim_create_user_command("StopwatchReset", function() M.reset_stopwatch() end, {})
+M.restore_stopwatch_state = function() _sw_restore_state() end
+M.save_stopwatch_state = function() _sw_save_state() end
+
+M._focus_state = M._focus_state or {
+  active = false,
+  started_at = nil,
+  task = "",
+  completed = 0,
+  coded_sec = 0,
+  session_in_cycle = 0,
+  pomo = { phase = "idle", running = false, ends_at = 0, remaining = 0, total = 0 },
+  last_done = "",
+  _saved_wins = {},
+  _saved_bufs = {},
+  _saved_tree_open = nil,
+  _timer = nil,
+  _timer_on = false,
+}
+local _focus = M._focus_state
+_G._minimal_focus = _focus
+
+local _focus_ensure_tick_fwd, _focus_work_sec_fwd
+local function _focus_save_state()
+  local p = (minimal_prefs and minimal_prefs.prefs) or nil
+  if not p then return end
+  local st = _focus.pomo
+  if st.running and st.ends_at and st.ends_at > 0 then
+    st.remaining = math.max(0, st.ends_at - os.time())
+  end
+  p.focusTimerPhase = st.phase or "idle"
+  p.focusTimerRunning = (st.running == true)
+  p.focusTimerEndsAt = (st.running and st.ends_at) or 0
+  p.focusTimerRemaining = math.max(0, math.floor(tonumber(st.remaining) or 0))
+  p.focusTimerTotal = math.max(0, math.floor(tonumber(st.total) or 0))
+  p.focusCompleted = math.max(0, math.floor(tonumber(_focus.completed) or 0))
+  p.focusCodedSec = math.max(0, math.floor(tonumber(_focus.coded_sec) or 0))
+  if minimal_prefs.save then pcall(minimal_prefs.save) end
+end
+
+local function _focus_restore_state()
+  local p = (minimal_prefs and minimal_prefs.prefs) or nil
+  if not p then return end
+  local phase = p.focusTimerPhase
+  if type(phase) ~= "string" or phase == "" or phase == "idle" or phase == "done" then return end
+  if phase ~= "work" and phase ~= "break" then return end
+  local st = _focus.pomo
+  st.phase = phase
+  st.total = math.max(1, math.floor(tonumber(p.focusTimerTotal) or (_focus_work_sec_fwd and _focus_work_sec_fwd() or 1500)))
+  st.remaining = math.max(0, math.floor(tonumber(p.focusTimerRemaining) or 0))
+  st.running = false
+  st.ends_at = 0
+  _focus.completed = math.max(0, math.floor(tonumber(p.focusCompleted) or 0))
+  _focus.coded_sec = math.max(0, math.floor(tonumber(p.focusCodedSec) or 0))
+  if p.focusTimerRunning == true then
+    st.running = true
+    st.ends_at = os.time() + st.remaining
+    if _focus_ensure_tick_fwd then _focus_ensure_tick_fwd() end
+  end
+end
+
+
+local function _focus_prefs()
+  return minimal_prefs.prefs or minimal_prefs.defaults or {}
+end
+
+local function _focus_work_sec()
+  local mins = tonumber(_focus_prefs().focusPomodoroMinutes) or 25
+  mins = math.max(1, math.min(120, mins))
+  return math.floor(mins * 60)
+end
+_focus_work_sec_fwd = _focus_work_sec
+
+local function _focus_break_sec()
+  local mins = tonumber(_focus_prefs().focusBreakMinutes) or 5
+  mins = math.max(1, math.min(60, mins))
+  return math.floor(mins * 60)
+end
+
+local function _focus_long_break_sec()
+  local mins = tonumber(_focus_prefs().focusLongBreakMinutes) or 15
+  mins = math.max(1, math.min(60, mins))
+  return math.floor(mins * 60)
+end
+
+local function _focus_long_every()
+  local n = math.floor(tonumber(_focus_prefs().focusLongBreakEvery) or 4)
+  return math.max(1, math.min(12, n))
+end
+
+-- True when the break after this work round must be a long break.
+local function _focus_is_long_break()
+  local every = _focus_long_every()
+  return every > 0 and (_focus.completed % every == 0) and _focus.completed > 0
+end
+
+local function _focus_fmt(sec)
+  sec = math.max(0, math.floor(tonumber(sec) or 0))
+  return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+end
+
+local function _focus_elapsed_str(sec)
+  sec = math.max(0, math.floor(tonumber(sec) or 0))
+  if sec < 3600 then
+    return math.floor(sec / 60) .. "m"
+  end
+  return string.format("%dh %02dm", math.floor(sec / 3600), math.floor((sec % 3600) / 60))
+end
+
+local function _focus_is_editor_win(w)
+  if not w or not vim.api.nvim_win_is_valid(w) then return false end
+  local cfg = vim.api.nvim_win_get_config(w)
+  if cfg.relative ~= "" then return false end
+  if vim.wo[w].diff then return false end
+  local b = vim.api.nvim_win_get_buf(w)
+  if not b or not vim.api.nvim_buf_is_valid(b) then return false end
+  local bt = vim.bo[b].buftype
+  local ft = vim.bo[b].filetype
+  if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or ft == "color-picker" then return false end
+  if vim.b[b].is_picker or vim.b[b].is_homescreen then return false end
+  return true
+end
+
+local function _focus_apply_quiet(w)
+  if not _focus_is_editor_win(w) then return end
+  if not _focus._saved_wins[w] then
+    _focus._saved_wins[w] = {
+      list = vim.wo[w].list,
+      foldcolumn = vim.wo[w].foldcolumn,
+      cursorline = vim.wo[w].cursorline,
+      signcolumn = vim.wo[w].signcolumn,
+    }
+  end
+  local b = vim.api.nvim_win_get_buf(w)
+  if b and vim.api.nvim_buf_is_valid(b) and _focus._saved_bufs[b] == nil then
+    _focus._saved_bufs[b] = { ibl = vim.b[b].ibl_disable }
+  end
+  pcall(function()
+    vim.wo[w].list = false
+    vim.wo[w].foldcolumn = "0"
+    vim.wo[w].cursorline = false
+    vim.wo[w].signcolumn = "no"
+  end)
+  if b and vim.api.nvim_buf_is_valid(b) then
+    pcall(function() vim.b[b].ibl_disable = true end)
+  end
+end
+
+local function _focus_apply_quiet_all()
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    _focus_apply_quiet(w)
+  end
+end
+
+local function _focus_restore_quiet()
+  for w, saved in pairs(_focus._saved_wins) do
+    if vim.api.nvim_win_is_valid(w) then
+      pcall(function()
+        vim.wo[w].list = saved.list
+        vim.wo[w].foldcolumn = saved.foldcolumn
+        vim.wo[w].cursorline = saved.cursorline
+        vim.wo[w].signcolumn = saved.signcolumn
+      end)
+    end
+  end
+  for b, saved in pairs(_focus._saved_bufs) do
+    if vim.api.nvim_buf_is_valid(b) then
+      pcall(function() vim.b[b].ibl_disable = saved.ibl end)
+    end
+  end
+  _focus._saved_wins = {}
+  _focus._saved_bufs = {}
+end
+
+local function _focus_tick()
+  local st = _focus.pomo
+  if not (_focus.active and st.running) then
+    if _focus._timer_on and _focus._timer then
+      pcall(function() _focus._timer:stop() end)
+      _focus._timer_on = false
+    end
+    return
+  end
+  local now = os.time()
+  if st.phase == "work" then
+    _focus.coded_sec = (_focus.coded_sec or 0) + 1
+    local ok_f, feat = pcall(require, "minimal_features")
+    if ok_f and feat and feat.add_daily_seconds then pcall(feat.add_daily_seconds, 1) end
+    if (_focus.coded_sec % 30) == 0 then _focus_save_state() end
+  end
+  if st.ends_at > 0 and now >= st.ends_at then
+    if st.phase == "work" then
+      _focus.completed = _focus.completed + 1
+      st.phase = "break"
+      local long = _focus_is_long_break()
+      st.total = long and _focus_long_break_sec() or _focus_break_sec()
+      st.remaining = st.total
+      st.ends_at = now + st.total
+      st.running = true
+      _focus_save_state()
+      local kind = long and "long break" or "break"
+      vim.notify(
+        string.format("Session %d done. Take a %s: %s. Coded: %s",
+          _focus.completed, kind, _focus_fmt(st.total), _focus_elapsed_str(_focus.coded_sec)),
+        vim.log.levels.INFO
+      )
+    elseif st.phase == "break" then
+      st.phase = "done"
+      st.running = false
+      st.total = _focus_work_sec()
+      st.remaining = st.total
+      st.ends_at = 0
+      _focus_save_state()
+      vim.notify(
+        string.format("Break over. Press Alt+Shift+T to start session %d (%s).",
+          _focus.completed + 1, _focus_fmt(st.total)),
+        vim.log.levels.INFO
+      )
+    end
+  else
+    st.remaining = math.max(0, st.ends_at - now)
+  end
+  pcall(vim.cmd, "redrawstatus")
+end
+
+local function _focus_ensure_tick()
+  if _focus._timer_on then return end
+  if not _focus._timer then
+    local uv = vim.uv or vim.loop
+    if uv then _focus._timer = uv.new_timer() end
+  end
+  if _focus._timer then
+    _focus._timer:start(0, 1000, vim.schedule_wrap(_focus_tick))
+    _focus._timer_on = true
+  end
+end
+
+_focus_ensure_tick_fwd = _focus_ensure_tick
+
+-- Hide sidebar for Focus Mode; restore it on exit. No clutter in Focus.
+local function _focus_hide_sidebar()
+  local ok_t, api = pcall(require, "nvim-tree.api")
+  if not ok_t or not api.tree then return end
+  local vis = false
+  pcall(function() vis = api.tree.is_visible() end)
+  if _focus._saved_tree_open == nil then
+    _focus._saved_tree_open = vis
+  end
+  if vis then
+    pcall(api.tree.close)
+    -- If focus was in the tree, move to the editor window.
+    local ed = find_editor_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      pcall(vim.api.nvim_set_current_win, ed)
+    end
+  end
+end
+
+local function _focus_restore_sidebar()
+  local was = _focus._saved_tree_open
+  _focus._saved_tree_open = nil
+  if was ~= true then return end
+  local ok_t, api = pcall(require, "nvim-tree.api")
+  if not ok_t or not api.tree then return end
+  local vis = false
+  pcall(function() vis = api.tree.is_visible() end)
+  if not vis then pcall(api.tree.open, { focus = false }) end
+end
+
+-- Idempotent: apply_minimal_prefs calls this on every Settings save.
+-- Re-applying while already on only re-asserts bars + quiet view; it
+-- never resets the session clock, task, or timer.
+M.apply_focus_mode = function(enabled)
+  local p = _focus_prefs()
+  if enabled == true then
+    local fresh = not _focus.active
+    _focus.active = true
+    if fresh then
+      _focus.started_at = os.time()
+      _focus_restore_state()
+      if (_focus.task == nil or _focus.task == "") and type(p.focusTask) == "string" then
+        _focus.task = p.focusTask
+      end
+      if _focus.pomo.phase == "idle" or _focus.pomo.phase == "done" then
+        _focus.pomo.total = _focus_work_sec()
+        _focus.pomo.remaining = _focus.pomo.total
+      end
+      pcall(vim.api.nvim_del_augroup_by_name, "MinimalFocusQuiet")
+      local grp = vim.api.nvim_create_augroup("MinimalFocusQuiet", { clear = true })
+      vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter", "BufEnter" }, {
+        group = grp,
+        callback = function()
+          if not _focus.active then return end
+          local w = vim.api.nvim_get_current_win()
+          if _focus_is_editor_win(w) then _focus_apply_quiet(w) end
+        end,
+      })
+    end
+    vim.opt_global.showtabline = 0
+    do
+      local tw2 = nil
+      pcall(function() tw2 = _G.get_term_win and _G.get_term_win() end)
+      vim.opt_global.laststatus = (tw2 and vim.api.nvim_win_is_valid(tw2)) and 0 or 2
+    end
+    _focus_hide_sidebar()
+    _focus_apply_quiet_all()
+    _focus_ensure_tick()
+    pcall(vim.cmd, "redrawstatus")
+  else
+    local was = _focus.active
+    local elapsed = 0
+    if _focus.started_at then elapsed = math.max(0, os.time() - _focus.started_at) end
+    _focus.active = false
+    if _focus.pomo.running then
+      _focus.pomo.remaining = math.max(0, _focus.pomo.ends_at - os.time())
+      _focus.pomo.running = false
+    end
+    _focus_restore_quiet()
+    _focus_restore_sidebar()
+    _focus_save_state()
+    pcall(vim.api.nvim_del_augroup_by_name, "MinimalFocusQuiet")
+    vim.opt_global.showtabline = (p.showTopTabBar == false) and 0 or 2
+    vim.opt_global.laststatus = (p.showStatusBar == false) and 0 or 2
+    pcall(vim.cmd, "redrawstatus")
+    if was then
+      local task = _focus.task or ""
+      if #task > 48 then task = task:sub(1, 48) end
+      local msg = string.format("Focus off. %d sessions. %s coded.", _focus.completed, _focus_elapsed_str(_focus.coded_sec or 0))
+      if task ~= "" then msg = msg .. " " .. task end
+      vim.notify(msg, vim.log.levels.INFO)
+    end
+    _focus.started_at = nil
+  end
+end
+
+-- Set the one focus task. With text: set it now (used by probes / API).
+-- Without text: open a small input box (Alt+T, :FocusTask).
+M.set_focus_task = function(text)
+  if type(text) == "string" then
+    _focus.task = text
+    local p = minimal_prefs.prefs
+    if p then
+      p.focusTask = text
+      _focus_save_state()
+    end
+    pcall(vim.cmd, "redrawstatus")
+    return
+  end
+  vim.ui.input({ prompt = "Focus task: ", default = _focus.task or "" }, function(input)
+    if input == nil then return end
+    input = vim.trim(input)
+    M.set_focus_task(input)
+    vim.notify(input ~= "" and ("Task: " .. input) or "Task cleared", vim.log.levels.INFO)
+  end)
+end
+
+-- Mark the task done: clear it from the bar, note it, keep Focus Mode on.
+M.complete_focus_task = function()
+  local task = (_focus.task or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  _focus.last_done = task
+  _focus.task = ""
+  local p = minimal_prefs.prefs
+  if p then
+    p.focusTask = ""
+    _focus_save_state()
+  end
+  pcall(vim.cmd, "redrawstatus")
+  vim.notify(task ~= "" and ("Done: " .. task) or "Task cleared", vim.log.levels.INFO)
+end
+
+-- Delete the task with no done note.
+M.clear_focus_task = function()
+  _focus.last_done = ""
+  _focus.task = ""
+  local p = minimal_prefs.prefs
+  if p then
+    p.focusTask = ""
+    _focus_save_state()
+  end
+  pcall(vim.cmd, "redrawstatus")
+  vim.notify("Task deleted", vim.log.levels.INFO)
+end
+
+-- Start / pause the Pomodoro. Idle or done starts a work round with the
+-- Settings length. Work end auto-starts the break (Settings length).
+M.toggle_focus_timer = function()
+  if not _focus.active then
+    vim.notify("Turn Focus Mode on first", vim.log.levels.WARN)
+    return
+  end
+  local st = _focus.pomo
+  local now = os.time()
+  if st.phase == "idle" or st.phase == "done" then
+    st.phase = "work"
+    st.total = _focus_work_sec()
+    st.remaining = st.total
+    st.ends_at = now + st.total
+    st.running = true
+    _focus_ensure_tick()
+  elseif st.running then
+    st.remaining = math.max(0, st.ends_at - now)
+    st.running = false
+  else
+    if st.remaining <= 0 then
+      st.remaining = st.total > 0 and st.total or _focus_work_sec()
+    end
+    st.ends_at = now + st.remaining
+    st.running = true
+    _focus_ensure_tick()
+  end
+  _focus_save_state()
+  pcall(vim.cmd, "redrawstatus")
+end
+
+M.reset_focus_timer = function()
+  local st = _focus.pomo
+  st.phase = "idle"
+  st.running = false
+  st.ends_at = 0
+  st.total = _focus_work_sec()
+  st.remaining = st.total
+  _focus_save_state()
+  pcall(vim.cmd, "redrawstatus")
+  vim.notify("Timer reset: " .. _focus_fmt(st.total), vim.log.levels.INFO)
+end
+
+-- Plain text for the status bar. Empty unless Focus Mode is on.
+-- The timer part carries a highlight name so the statusline can colour it:
+--   %#FocusTimerGood# / Mid / Low / Break#  (chosen by time left, see below)
+--   then %#StatusLineFocus# to restore the normal focus colour.
+-- Session N = current work round. Coded = total work time this Focus run.
+M.focus_status_segment = function()
+  if not _focus.active then return "" end
+  local st = _focus.pomo
+  local task = (_focus.task or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if #task > 40 then task = task:sub(1, 40) end
+  local icon = "\u{e003} "
+  local pomo
+  if st.phase == "work" then
+    local rem = st.running and math.max(0, st.ends_at - os.time()) or st.remaining
+    local total = st.total and st.total > 0 and st.total or _focus_work_sec()
+    local ratio = total > 0 and (rem / total) or 1
+    local hl = "FocusTimerGood"
+    if ratio <= 0.15 then hl = "FocusTimerLow" elseif ratio <= 0.5 then hl = "FocusTimerMid" end
+    if not st.running then hl = "FocusTimerMid" end
+    pomo = "%#" .. hl .. "#" .. icon .. _focus_fmt(rem) .. (st.running and "" or " PAUSED") .. "%#StatusLineFocus#"
+  elseif st.phase == "break" then
+    local rem = st.running and math.max(0, st.ends_at - os.time()) or st.remaining
+    pomo = "%#FocusTimerBreak#" .. icon .. _focus_fmt(rem) .. (st.running and "" or " PAUSED") .. "%#StatusLineFocus#"
+  else
+    pomo = "%#FocusTimerGood#" .. icon .. _focus_fmt(_focus_work_sec()) .. "%#StatusLineFocus#"
+  end
+  -- Click tomato+time: left toggles start/pause, right resets.
+  pomo = "%@v:lua._G.focus_timer_click@" .. pomo .. "%X"
+  return "FOCUS" .. (task ~= "" and (" · " .. task) or "") .. " · " .. pomo
+end
+_G.focus_timer_click = function(_minwid, _clicks, button, _mods)
+  local ok, c = pcall(require, "minimal_chrome")
+  if not ok or not c then return end
+  if button == "r" then c.reset_focus_timer() else c.toggle_focus_timer() end
+end
+_G.minimal_focus_status_segment = M.focus_status_segment
 
 M.toggle_focus_mode = function()
   local p = minimal_prefs.prefs or {}
@@ -2130,9 +2836,25 @@ M.toggle_focus_mode = function()
   if minimal_prefs.save then minimal_prefs.save() end
   if get_core().apply_minimal_prefs then pcall(get_core().apply_minimal_prefs) end
   M.apply_focus_mode(p.focusMode == true)
-  vim.notify("Focus Mode: " .. (p.focusMode and "ON" or "OFF"), vim.log.levels.INFO)
+  if p.focusMode then
+    vim.notify("Focus on", vim.log.levels.INFO)
+  end
 end
 vim.api.nvim_create_user_command("FocusMode", function() M.toggle_focus_mode() end, {})
+vim.api.nvim_create_user_command("FocusTask", function() M.set_focus_task() end, {})
+vim.api.nvim_create_user_command("FocusTimer", function() M.toggle_focus_timer() end, {})
+vim.api.nvim_create_user_command("FocusTimerReset", function() M.reset_focus_timer() end, {})
+vim.api.nvim_create_user_command("FocusTaskDone", function() M.complete_focus_task() end, {})
+vim.api.nvim_create_user_command("FocusTaskClear", function() M.clear_focus_task() end, {})
+safe_autocmd({ "QuitPre", "VimLeavePre" }, {
+  group = vim.api.nvim_create_augroup("MinimalTimerPersist", { clear = true }),
+  callback = function()
+    _focus_save_state()
+    _sw_save_state()
+  end,
+})
+M.save_focus_state = function() _focus_save_state() end
+M.restore_focus_state = function() _focus_restore_state() end
 
 -- Zen Dim: dim inactive editor windows.
 M.apply_zen_dim = function(enabled)
@@ -2167,7 +2889,7 @@ function M.init()
   local session = require("minimal_session")
   if not session.is_restored() and vim.v.vim_did_enter == 1 then
     vim.g.startup_done = true
-    if vim.fn.argc() == 0 then
+    if #startup_argv() == 0 then
       session.restore()
     else
       session.mark_restored()
@@ -2175,5 +2897,24 @@ function M.init()
   end
   if M.apply_rainbow_hls then pcall(M.apply_rainbow_hls) end
 end
+
+-- Compatibility exports: callers across the modular split expect these on
+-- minimal_chrome (main bundle had them as globals). Delegate to real owners.
+M.style_minimal_float_win = function(win, opts)
+  if _G.style_minimal_float_win then return _G.style_minimal_float_win(win, opts) end
+  if win and vim.api.nvim_win_is_valid(win) then pcall(function() vim.wo[win].winblend = 6 end) end
+end
+M.update_window_winbar = function(win) if _G.update_window_winbar then _G.update_window_winbar(win) end end
+M.refresh_floating_window_border = function(win) M.style_minimal_float_win(win) end
+M.find_editor_win = function() return require("minimal_core_utils").find_editor_win() end
+M.toggle_tree = function() local k = require("minimal_keys"); if k.toggle_tree then k.toggle_tree() end end
+M.open_font_picker = function() local pp = require("minimal_panels"); if pp.open_font_family_picker then pp.open_font_family_picker() end end
+M.enforce_buffer_mode = function() if _G.enforce_buffer_mode then pcall(_G.enforce_buffer_mode) end end
+M.minimal_confirm = function(opts, cb) local pp = require("minimal_pickers"); if pp.minimal_confirm then return pp.minimal_confirm(opts, cb) end end
+M.save_file_as = function(bufnr) local cu = require("minimal_core_utils"); if cu.save_file_as then return cu.save_file_as(bufnr) end end
+
+
+-- Main parity global
+_G.apply_rainbow_hls = M.apply_rainbow_hls
 
 return M
