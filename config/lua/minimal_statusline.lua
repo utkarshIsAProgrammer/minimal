@@ -26,7 +26,8 @@ _G.get_minimal_statusline = function()
   local focus_on = (_G._minimal_focus and _G._minimal_focus.active == true)
   local sw = _G._minimal_stopwatch
   local sw_running = (type(sw) == "table" and sw.running == true)
-  local minimal_items = (p.statusBarItems == "minimal")
+  local _sb_style = p.statusBarItems or "all"
+  local minimal_items = (_sb_style == "minimal" or _sb_style == "focus")
   local sw_elapsed = 0
   if type(sw) == "table" then
     if type(sw.elapsed) == "function" then
@@ -108,6 +109,44 @@ _G.get_minimal_statusline = function()
   if sw_should_show and _G.minimal_stopwatch_status_segment then
     local ok_sw, s2 = pcall(_G.minimal_stopwatch_status_segment)
     if ok_sw and type(s2) == "string" and s2 ~= "" then sw_seg = s2 end
+  end
+
+  -- Status style presets (Settings > Status Bar Items).
+  -- focus style: mode + stopwatch only, even outside Focus Mode.
+  -- compact: mode + file + (stopwatch) + Ln/Col.
+  -- dev: compact plus file type, Git branch, problem count.
+  -- All preset changes read p.statusBarItems fresh each draw.
+  if not focus_on and _sb_style == "focus" then
+    local mode_hl_f = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
+    local out_f = "%#" .. mode_hl_f .. "# " .. mode_str .. " "
+    if sw_seg ~= "" then out_f = out_f .. sep .. "%#StatusLine# " .. sw_seg end
+    return out_f .. " "
+  end
+  if not focus_on and (_sb_style == "compact" or _sb_style == "dev") then
+    local mode_hl_c = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
+    local out_c = active_dot .. "%#" .. mode_hl_c .. "# " .. mode_str .. " " .. sep .. "%#StatusLineFileName# " .. fname .. "%#StatusLine#" .. modified
+    if _sb_style == "dev" then
+      if ft ~= "" and ft ~= "NvimTree" then
+        local pretty_c = ft:gsub("^%l", string.upper)
+        out_c = out_c .. sep .. "%#StatusLineLang# " .. pretty_c:gsub("%%", "%%%%")
+      end
+      local ok_gs, gs = pcall(require, "gitsigns")
+      local branch = nil
+      if ok_gs and gs and gs.status_dict and gs.status_dict.head and gs.status_dict.head ~= "" then branch = gs.status_dict.head end
+      if branch then out_c = out_c .. sep .. "%#StatusLineMuted# " .. tostring(branch):gsub("%%", "%%%%") end
+      local ok_dc, dc = pcall(vim.diagnostic.count, buf)
+      if ok_dc and type(dc) == "table" then
+        local tot_c = 0
+        for _, n_c in pairs(dc) do tot_c = tot_c + (tonumber(n_c) or 0) end
+        if tot_c > 0 then out_c = out_c .. sep .. "%#StatusLineMuted# \u{26a0} " .. tot_c end
+      end
+    end
+    if sw_seg ~= "" then out_c = out_c .. sep .. "%#StatusLine# " .. sw_seg end
+    local cur_c = vim.api.nvim_win_get_cursor(win)
+    if cur_c and cur_c[1] then
+      out_c = out_c .. "%=%#StatusLineMuted# Ln " .. cur_c[1] .. ", Col " .. (cur_c[2] + 1) .. " "
+    end
+    return out_c
   end
 
   if focus_on then

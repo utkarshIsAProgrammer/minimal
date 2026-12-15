@@ -1057,7 +1057,8 @@ M.preview_markdown = function()
 end
 
 vim.api.nvim_create_user_command("MdOutline", function() M.open_markdown_outline() end, {})
-vim.api.nvim_create_user_command("MdPreview", function() M.preview_markdown() end, {})
+vim.api.nvim_create_user_command("MdPreview", function() M.toggle_markdown_preview() end, {})
+vim.api.nvim_create_user_command("MdBrowserPreview", function() M.preview_markdown() end, {})
 vim.api.nvim_create_user_command("MdToggleCheckbox", function() M.md_toggle_checkbox() end, {})
 vim.api.nvim_create_user_command("MdTableAlign", function() M.md_align_tables() end, {})
 
@@ -1095,7 +1096,7 @@ M.setup_markdown_buffer = function(b)
     vim.keymap.set({ "i", "n", "v", "s" }, "<M-e>", function() M.md_wrap_text("`", "`") end, { buffer = b, silent = true, desc = "Inline Code Markdown" })
     vim.keymap.set({ "i", "n", "v", "s" }, "<M-l>", function() M.md_wrap_text("[", "](url)") end, { buffer = b, silent = true, desc = "Insert Link Markdown" })
     vim.keymap.set({ "i", "n", "v", "s" }, "<M-m>", M.open_markdown_outline, { buffer = b, silent = true, desc = "Markdown Outline" })
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-p>", M.preview_markdown, { buffer = b, silent = true, desc = "Markdown Preview" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-p>", M.toggle_markdown_preview, { buffer = b, silent = true, desc = "Markdown Preview" })
     vim.keymap.set({ "i", "n", "v", "s" }, "<M-o>", M.md_open_link, { buffer = b, silent = true, desc = "Open Link" })
     vim.keymap.set("n", "gx", M.md_open_link, { buffer = b, silent = true, desc = "Open Markdown Link" })
     vim.keymap.set("i", "<CR>", M.md_smart_enter, { buffer = b, silent = true, desc = "Smart List Continuation" })

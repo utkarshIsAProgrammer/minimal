@@ -503,7 +503,17 @@ local function run_command_for(ft, path, is_test)
   local q = vim.fn.shellescape(path)
   local qdir = vim.fn.shellescape(dir)
   if ft == "go" then
-    if is_test then return "cd " .. qdir .. " && go test ./..." end
+    local has_mod = vim.fn.filereadable(dir .. "/go.mod") == 1
+    if not has_mod then
+      -- Walk up to find go.mod (simple module root check).
+      local up = vim.fn.findfile("go.mod", dir .. ";")
+      if up ~= "" then has_mod = true end
+    end
+    if is_test then
+      if has_mod then return "cd " .. qdir .. " && go test ./..." end
+      return "echo 'No go.mod found. Run this from a Go module folder, or run the file with F9.'"
+    end
+    if has_mod then return "cd " .. qdir .. " && go run ." end
     return "go run " .. q
   elseif ft == "python" then
     if is_test then return "cd " .. qdir .. " && python3 -m pytest -q" end
@@ -512,9 +522,9 @@ local function run_command_for(ft, path, is_test)
     local runner = (ft:sub(1, 4) == "type") and "npx ts-node" or "node"
     if is_test then
       if vim.fn.filereadable(dir .. "/package.json") == 1 then
-        return "cd " .. qdir .. " && npm test"
+        return "cd " .. qdir .. " && npm test --"
       end
-      return "cd " .. qdir .. " && node --test"
+      return "cd " .. qdir .. " && node --test " .. q
     end
     return runner .. " " .. q
   elseif ft == "sh" or ft == "bash" or ft == "zsh" then
@@ -532,19 +542,37 @@ local function send_to_terminal(cmd)
     return false
   end
   pcall(term.autosave_all_modified)
-  pcall(term.toggle_terminal)
-  vim.defer_fn(function()
+  -- Toggle only opens when closed. If the drawer is already open, toggle
+  -- would close it and the command would go nowhere visible.
+  local already_open = false
+  if term.get_term_win then
+    local tw = nil
+    local ok_tw, twv = pcall(term.get_term_win)
+    if ok_tw then tw = twv end
+    if tw and vim.api.nvim_win_is_valid(tw) then already_open = true end
+  end
+  if not already_open then pcall(term.toggle_terminal) end
+  -- Retry send: a fresh terminal shell needs time to start. Old code tried
+  -- once at 450ms; if the channel was not ready, the command was lost.
+  local tries = 0
+  local function try_send()
+    tries = tries + 1
     local inst = term.term_instances and term.term_instances[term.active_term_idx or 1]
     if not inst and term.term_instances then inst = term.term_instances[1] end
     if inst and vim.api.nvim_buf_is_valid(inst.buf) then
       local chan = vim.bo[inst.buf].channel
       if chan and chan > 0 then
-        pcall(vim.api.nvim_chan_send, chan, cmd .. "\r")
-        return
+        local ok_s = pcall(vim.api.nvim_chan_send, chan, cmd .. "\r")
+        if ok_s then return end
       end
     end
-    notify("Terminal not ready", vim.log.levels.WARN)
-  end, 450)
+    if tries < 6 then
+      vim.defer_fn(try_send, 400)
+    else
+      notify("Terminal not ready. Open the terminal first, then run again.", vim.log.levels.WARN)
+    end
+  end
+  vim.defer_fn(try_send, 450)
   return true
 end
 
@@ -562,6 +590,7 @@ local function run_current(is_test)
     notify(is_test and "No test command for this file" or "No run command for this file", vim.log.levels.WARN)
     return
   end
+  notify((is_test and "Running tests: " or "Running file: ") .. cmd, vim.log.levels.INFO)
   send_to_terminal(cmd)
 end
 

@@ -824,6 +824,7 @@ FontEngine.terminal_shells = (vim.fn.has("win32") == 1)
     { id = "bash", name = "Bash (/bin/bash)" },
     { id = "zsh", name = "Zsh (/usr/bin/zsh)" },
     { id = "sh", name = "Standard POSIX Shell (/bin/sh)" },
+    { id = "fish", name = "Fish (fish)" },
   }
 
 FontEngine.terminal_line_spacings = {

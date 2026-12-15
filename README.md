@@ -164,7 +164,7 @@ DAP means Debug Adapter Protocol. It is the standard way an editor talks to a de
 
 ### Markdown
 
-- **Live preview:** `Ctrl+K Ctrl+V` or `:MdPreview`.
+- **Live preview:** `Ctrl+K Ctrl+V` or `Alt+P`. Browser preview: `:MdBrowserPreview`.
 - **Outline:** `:MdOutline` or `Alt+M`.
 - **Task checkbox:** `:MdToggleCheckbox` or `Alt+X`.
 - **Table align:** `:MdTableAlign` tidies Markdown tables.

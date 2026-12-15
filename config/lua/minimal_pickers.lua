@@ -926,7 +926,7 @@ M.open_keybindings_panel = function()
     { cat = "NEW FEATURES", key = "Space ct / :CalmTimer", desc = "Calm Timer start or pause" },
     { cat = "NEW FEATURES", key = ":CalmTimerReset", desc = "Reset Calm Timer" },
     { type = "head", text = "MARKDOWN (.MD)" },
-    { cat = "MARKDOWN", key = "Ctrl+K Ctrl+V", desc = "Live Markdown preview" },
+    { cat = "MARKDOWN", key = "Ctrl+K Ctrl+V / Alt + P", desc = "Live Markdown preview (side panel)" },
     { cat = "MARKDOWN", key = "Alt + X", desc = "Toggle checkbox [ ] <-> [x] (when Focus off)" },
     { cat = "MARKDOWN", key = "Alt + O / gx", desc = "Open link under cursor" },
     { cat = "MARKDOWN", key = "Alt + B", desc = "Toggle Bold" },

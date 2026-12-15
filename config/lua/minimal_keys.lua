@@ -1561,7 +1561,40 @@ end
 -- "␋" (U+240B) into the buffer. Muse-style apps swallow these chords.
 -- Keep the feature chords (Ctrl+K Ctrl+T etc.) in Normal/Visual only (done
 -- below) and swallow every Ctrl+K press in Insert mode so no junk is typed.
-map({ "i", "s" }, "<C-k>", "<Nop>", { desc = "Swallow Ctrl+K in insert" })
+-- Ctrl+K is a digraph prefix in Insert mode. A bare press can leak "␋".
+-- Keep a short allow-list of app chords, swallow unknown sequences.
+local function _ck_insert_dispatch()
+  local ok_c, c = pcall(vim.fn.getcharstr)
+  if not ok_c or type(c) ~= "string" or c == "" then return "" end
+  -- Normalize: Ctrl+T can arrive as ^T; Ctrl+Shift+T varies by terminal.
+  local b = string.byte(c, 1) or 0
+  local key = c
+  if b == 20 then key = "<C-t>" end           -- ^T
+  if b == 15 then key = "<C-o>" end           -- ^O
+  if b == 22 then key = "<C-v>" end           -- ^V
+  if b == 2 then key = "<C-b>" end            -- ^B
+  if b == 4 then key = "<C-d>" end            -- ^D
+  if c == "t" or c == "T" then key = "<C-t>" end
+  if c == "o" or c == "O" then key = "<C-o>" end
+  if c == "s" or c == "S" then key = "s" end
+  if c == "b" or c == "B" then key = "b" end
+  if c == "d" or c == "D" then key = "<C-d>" end
+  if c == "v" or c == "V" then key = "<C-v>" end
+  local actions = {
+    ["<C-t>"] = function() local ok_th, th = pcall(require, "minimal_themes"); if ok_th and th.open_theme_picker then vim.schedule(th.open_theme_picker) end end,
+    ["<C-o>"] = function() local ok_p, pk = pcall(require, "minimal_pickers"); if ok_p and pk.open_folder_picker then vim.schedule(pk.open_folder_picker) end end,
+    ["<C-v>"] = function() local ok_m, md = pcall(require, "minimal_markdown"); if ok_m and md.toggle_markdown_preview then vim.schedule(md.toggle_markdown_preview) end end,
+    ["s"] = function() if M.surround_with then vim.schedule(M.surround_with) end end,
+    ["<C-b>"] = function() if _G.toggle_bookmark then vim.schedule(_G.toggle_bookmark) end end,
+    ["b"] = function() if _G.open_bookmarks_picker then vim.schedule(_G.open_bookmarks_picker) end end,
+    ["<C-d>"] = function() end, -- handled by direct map below; swallow here
+  }
+  local fn = actions[key]
+  if fn then vim.schedule(fn) end
+  -- unknown: swallow (prevents digraph junk like ␋)
+  return ""
+end
+map({ "i", "s" }, "<C-k>", _ck_insert_dispatch, { expr = true, desc = "Ctrl+K chord (insert)" })
 map({ "i", "s" }, "<C-l>", "<Nop>", { desc = "Swallow stray Ctrl+L in insert" })
 
 map("i", "<C-v>", function()
@@ -2636,24 +2669,26 @@ end, { desc = "Reload App" })
 map({ "i", "n", "v", "s", "t" }, "<F11>", function() get_chrome().toggle_zen_mode() end, { desc = "Toggle Zen Mode" })
 
 -- In-Editor Markdown Live Preview (Ctrl+K Ctrl+V)
-map({ "n", "v" }, "<C-k><C-v>", function() get_markdown().toggle_markdown_preview() end, { desc = "Markdown Live Preview" })
+map({ "n", "v", "i", "s" }, "<C-k><C-v>", function() get_markdown().toggle_markdown_preview() end, { desc = "Markdown Live Preview" })
 
 -- Theme Picker (Ctrl+K Ctrl+T)
-map({ "n", "v" }, "<C-k><C-t>", function() if get_themes().open_theme_picker then get_themes().open_theme_picker() end end, { desc = "Color Theme Picker" })
+map({ "n", "v", "i", "s" }, "<C-k><C-t>", function() if get_themes().open_theme_picker then get_themes().open_theme_picker() end end, { desc = "Color Theme Picker" })
 
 -- Desktop Fonts Picker (Ctrl+K Ctrl+Shift+T; also Ctrl+Shift+K Ctrl+Shift+T for users who press all modifiers)
 local function open_font_picker_now() if get_themes().open_font_picker then get_themes().open_font_picker() end end
-map({ "n", "v" }, "<C-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
-map({ "n", "v" }, "<C-S-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
-map({ "n", "v" }, "<C-S-k>t", open_font_picker_now, { desc = "Desktop Font Picker" })
+map({ "n", "v", "i", "s" }, "<C-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
+map({ "n", "v", "i", "s" }, "<C-S-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
+map({ "n", "v", "i", "s" }, "<C-S-k>t", open_font_picker_now, { desc = "Desktop Font Picker" })
 
 -- Open Folder (Ctrl+K Ctrl+O)
-map({ "n", "v" }, "<C-k><C-o>", get_pickers().open_folder_picker, { desc = "Open Folder" })
+map({ "n", "v", "i", "s" }, "<C-k><C-o>", get_pickers().open_folder_picker, { desc = "Open Folder" })
 
 -- Keyboard Shortcuts Panel (Ctrl+Shift+P is now Command Palette; shortcuts sheet available via :Keybindings or Command Palette)
 vim.api.nvim_create_user_command("Keybindings", function() get_pickers().open_keybindings_panel() end, {})
 vim.api.nvim_create_user_command("ThemePicker", function() if get_themes().open_theme_picker then get_themes().open_theme_picker() end end, {})
 vim.api.nvim_create_user_command("Themes", function() if get_themes().open_theme_picker then get_themes().open_theme_picker() end end, {})
+vim.api.nvim_create_user_command("FontPicker", function() if get_themes().open_font_picker then get_themes().open_font_picker() end end, {})
+vim.api.nvim_create_user_command("Fonts", function() if get_themes().open_font_picker then get_themes().open_font_picker() end end, {})
 
 -- Interactive Settings Menu (Ctrl+, / Alt+, / :Settings / :Preferences)
 local function open_settings_menu(category)
@@ -4084,6 +4119,22 @@ map({ "i", "n", "v", "s" }, "<M-l>", function() M.markdown_wrap_link() end, { de
 
 
 -- TEST RUNNER (run nearest test in terminal)
+-- Find test name at/above cursor: def test_x / func TestX / it(...) / test(...).
+-- Old code used <cword> only, so cursor on a blank/assert line selected
+-- nothing and pytest -k / jest -t matched 0 tests with no clear reason.
+local function _nearest_test_name()
+  local cur = vim.api.nvim_win_get_cursor(0)[1]
+  local lines = vim.api.nvim_buf_get_lines(0, 0, math.min(cur + 2, vim.api.nvim_buf_line_count(0)), false)
+  for i = #lines, 1, -1 do
+    local l = lines[i]
+    local n = l:match("def%s+(test[%w_]*)") or l:match("func%s+(Test[%w_]*)")
+      or l:match("function%s+(test[%w_]*)") or l:match("it%(%s*['\"](.-)['\"]")
+      or l:match("test%(%s*['\"](.-)['\"]") or l:match("describe%(%s*['\"](.-)['\"]")
+    if n and n ~= "" then return n end
+  end
+  return vim.fn.expand("<cword>")
+end
+
 M.run_nearest_test = function()
   if get_prefs().prefs and get_prefs().prefs.testRunner == false then
     vim.notify("Test runner disabled in Settings", vim.log.levels.WARN)
@@ -4093,13 +4144,13 @@ M.run_nearest_test = function()
   if file == "" then vim.notify("No file", vim.log.levels.WARN) return end
   local ft = vim.bo.filetype
   local cmd = nil
-  local name = vim.fn.expand("<cword>")
+  local name = _nearest_test_name()
   if ft == "python" then
-    cmd = "pytest " .. vim.fn.shellescape(file) .. " -k " .. vim.fn.shellescape(name) .. " -q"
+    cmd = "python3 -m pytest " .. vim.fn.shellescape(file) .. " -k " .. vim.fn.shellescape(name) .. " -q"
   elseif ft == "javascript" or ft == "typescript" or ft == "javascriptreact" or ft == "typescriptreact" then
     cmd = "npx jest " .. vim.fn.shellescape(file) .. " -t " .. vim.fn.shellescape(name)
   elseif ft == "go" then
-    cmd = "go test -run " .. vim.fn.shellescape(name) .. " -v ./..."
+    cmd = "go test -run " .. vim.fn.shellescape(name) .. " -v ."
   else
     vim.notify("No test runner for filetype: " .. ft, vim.log.levels.WARN)
     return
@@ -4119,13 +4170,13 @@ M.run_nearest_test_inline = function()
   if file == "" then vim.notify("No file", vim.log.levels.WARN) return end
   local ft = vim.bo.filetype
   local cmd = nil
-  local name = vim.fn.expand("<cword>")
+  local name = _nearest_test_name()
   if ft == "python" then
-    cmd = "pytest " .. vim.fn.shellescape(file) .. " -k " .. vim.fn.shellescape(name) .. " -q 2>&1"
+    cmd = "python3 -m pytest " .. vim.fn.shellescape(file) .. " -k " .. vim.fn.shellescape(name) .. " -q 2>&1"
   elseif ft == "javascript" or ft == "typescript" or ft == "javascriptreact" or ft == "typescriptreact" then
     cmd = "npx jest " .. vim.fn.shellescape(file) .. " -t " .. vim.fn.shellescape(name) .. " 2>&1"
   elseif ft == "go" then
-    cmd = "go test -run " .. vim.fn.shellescape(name) .. " -v ./... 2>&1"
+    cmd = "go test -run " .. vim.fn.shellescape(name) .. " -v . 2>&1"
   else
     vim.notify("No test runner for filetype: " .. ft, vim.log.levels.WARN)
     return

@@ -1004,7 +1004,7 @@ local function build_schema()
         local shells = (themes.FontEngine and themes.FontEngine.terminal_shells) or { { id = "auto", name = "Auto-Detect" } }
         for _, sh in ipairs(shells) do
           local d = (sh.id == "auto")
-            and "Automatically picks your system shell (bash/zsh/pwsh) for new terminal tabs."
+            and "Automatically picks your system default shell ($SHELL) for new terminal tabs."
             or string.format("Launches '%s' (%s) in new integrated terminal tabs.", sh.id, sh.name or sh.id)
           table.insert(out, { value = sh.id, label = sh.id, desc = d })
         end
@@ -1486,11 +1486,14 @@ local function build_schema()
       id = "appearance.statusBarItems",
       category = "Appearance",
       label = "Status Bar Items",
-      desc = "All shows mode, file name, and stopwatch. Minimal shows file name only, plus Focus timer and a running stopwatch.",
+      desc = "All, Minimal, Compact, Dev (adds branch), or Focus (mode and timer only).",
       kind = "enum",
       options = {
         { value = "all", label = "All", desc = "Mode, file name, file type, problem count, stopwatch, and line/column." },
         { value = "minimal", label = "Minimal", desc = "File name only. Focus timer stays; stopwatch shows only when running or paused with a time." },
+        { value = "compact", label = "Compact", desc = "Mode and file name only, plus stopwatch and line/column." },
+        { value = "dev", label = "Dev", desc = "Mode, file name, file type, Git branch, problems, stopwatch, line/column." },
+        { value = "focus", label = "Focus", desc = "Mode and timer only. No file name." },
       },
       pref_key = "statusBarItems",
     }),

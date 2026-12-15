@@ -856,7 +856,17 @@ M.new_terminal = function()
     end
     local bash_hist = vim.fn.expand("~/.bash_history")
     local shell_pref2 = shell_pref
-    if shell_pref2 == "auto" then shell_pref2 = "bash" end
+    if shell_pref2 == "auto" then
+      local def = vim.env.SHELL or ""
+      local base = def:match("([^/]+)$") or ""
+      if base == "zsh" or base == "fish" or base == "sh" then
+        shell_pref2 = base
+      elseif base == "bash" then
+        shell_pref2 = "bash"
+      else
+        shell_pref2 = "bash"
+      end
+    end
     cmd = {
       "/usr/bin/env",
       "-u", "KITTY_PID",
@@ -868,7 +878,8 @@ M.new_terminal = function()
       "-u", "NO_COLOR",
     }
     if not (shell_pref2 == "zsh" and vim.fn.executable("/usr/bin/zsh") == 1)
-       and not (shell_pref2 == "sh" and vim.fn.executable("/bin/sh") == 1) then
+       and not (shell_pref2 == "sh" and vim.fn.executable("/bin/sh") == 1)
+       and not (shell_pref2 == "fish" and vim.fn.executable("fish") == 1) then
       vim.list_extend(cmd, { "-u", "ZDOTDIR", "-u", "ZSH_AUTOSUGGEST_STRATEGY" })
     end
     vim.list_extend(cmd, {
@@ -885,6 +896,9 @@ M.new_terminal = function()
       vim.list_extend(cmd, { "SHELL=/usr/bin/zsh", "/usr/bin/zsh", "-i" })
     elseif shell_pref2 == "sh" and vim.fn.executable("/bin/sh") == 1 then
       vim.list_extend(cmd, { "SHELL=/bin/sh", "/bin/sh", "-i" })
+    elseif shell_pref2 == "fish" and vim.fn.executable("fish") == 1 then
+      local fish_bin = vim.fn.exepath("fish")
+      vim.list_extend(cmd, { "SHELL=" .. fish_bin, fish_bin, "-i" })
     else
       vim.list_extend(cmd, {
         "SHELL=/bin/bash",
@@ -1030,11 +1044,17 @@ M.new_terminal = function()
         elseif vim.fn.executable("powershell.exe") == 1 then pref = "powershell"
         else pref = "cmd" end
       else
-        pref = "bash"
+        local def2 = vim.env.SHELL or ""
+        local base2 = def2:match("([^/]+)$") or ""
+        if base2 == "zsh" or base2 == "fish" or base2 == "sh" or base2 == "bash" then
+          pref = base2
+        else
+          pref = "bash"
+        end
       end
     end
     local name_map = {
-      bash = "Bash", zsh = "Zsh", sh = "Sh",
+      bash = "Bash", zsh = "Zsh", sh = "Sh", fish = "Fish",
       pwsh = "PowerShell", powershell = "PowerShell", cmd = "Command Prompt",
       auto = "Terminal",
     }
