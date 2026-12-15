@@ -4271,6 +4271,22 @@ end
 map({ "i", "v", "s" }, "<C-w>", function()
   get_chrome().close_buffer()
 end, { desc = "Close Active File" })
+map("n", "<C-w>", function()
+  local buf = vim.api.nvim_get_current_buf()
+  local ft = vim.bo[buf].filetype
+  if ft == "minimal_home" or vim.b[buf].is_homescreen or ft == "NvimTree" then
+    return ""
+  end
+  local vs = get_ui_state()
+  local vim_now = (vs and ((vs.vim_mode_activeNow and vs.vim_mode_activeNow()) or vs.vim_mode_active)) or (_G.vim_mode_active == true)
+  if not (get_prefs().prefs and get_prefs().prefs.modalVimMode) or not vim_now then
+    vim.schedule(function()
+      get_chrome().close_buffer()
+    end)
+    return ""
+  end
+  return "<C-w>"
+end, { expr = true, replace_keycodes = true, desc = "Close Active File / Window Prefix" })
 map({ "i", "n", "v", "s" }, "<leader>bd", function()
   get_chrome().close_buffer()
 end, { desc = "Close Active File" })
@@ -4471,8 +4487,19 @@ M.smart_escape = function()
     return
   end
 
+  local cur_win = vim.api.nvim_get_current_win()
   local cur_buf = vim.api.nvim_get_current_buf()
   local cur_ft = vim.bo[cur_buf].filetype
+  local wcfg = vim.api.nvim_win_get_config(cur_win)
+  if wcfg and wcfg.relative and wcfg.relative ~= "" and not vim.b[cur_buf].is_toast then
+    local close_fn = get_ui_state().active_menu_close_fn
+    if type(close_fn) == "function" then
+      pcall(close_fn)
+    else
+      pcall(vim.api.nvim_win_close, cur_win, true)
+    end
+    return
+  end
   if
     vim.bo[cur_buf].buftype ~= ""
     or cur_ft == "NvimTree"
@@ -5431,9 +5458,12 @@ M.git_diff_split = function()
   vim.api.nvim_buf_set_lines(old_buf, 0, -1, false, head)
   vim.bo[old_buf].modifiable = false
   vim.bo[old_buf].buftype = "nofile"
-  vim.bo[old_buf].filetype = vim.bo[buf].filetype
+  vim.bo[old_buf].filetype = (#head <= 800) and vim.bo[buf].filetype or ""
   vim.bo[old_buf].bufhidden = "wipe"
   vim.b[old_buf].minimal_diff_old = true
+  vim.b[old_buf].ibl_disable = true
+  local prev_buf_ibl = vim.b[buf].ibl_disable
+  vim.b[buf].ibl_disable = true
   pcall(vim.api.nvim_buf_set_name, old_buf, "HEAD:" .. rel_path)
   -- Left pane = old text, right pane = your file. Keep cursor in your file.
   vim.cmd("silent! leftabove vsplit")
@@ -5441,14 +5471,27 @@ M.git_diff_split = function()
   vim.api.nvim_win_set_buf(left_win, old_buf)
   vim.wo[left_win].diff = true
   vim.wo[left_win].number = true
+  vim.wo[left_win].relativenumber = false
   vim.wo[left_win].wrap = false
+  vim.wo[left_win].foldenable = false
+  vim.wo[left_win].spell = false
+  vim.wo[left_win].cursorline = false
   vim.api.nvim_set_current_win(cur_win)
   vim.wo[cur_win].diff = true
   vim.wo[cur_win].number = true
+  vim.wo[cur_win].wrap = false
+  vim.wo[cur_win].foldenable = false
+  vim.wo[cur_win].spell = false
   vim.cmd("wincmd =")
   vim.cmd("diffupdate")
   pcall(vim.cmd, "silent! normal! ]c")
+  local diff_closed = false
   local function close_diff()
+    if diff_closed then return end
+    diff_closed = true
+    pcall(vim.keymap.del, { "n", "i", "v", "s", "x" }, "<Esc>", { buffer = buf })
+    pcall(vim.keymap.del, "n", "q", { buffer = buf })
+    vim.b[buf].ibl_disable = prev_buf_ibl
     pcall(vim.cmd, "silent! diffoff!")
     if vim.api.nvim_buf_is_valid(old_buf) then
       pcall(vim.api.nvim_buf_delete, old_buf, { force = true })
@@ -5456,11 +5499,16 @@ M.git_diff_split = function()
     if tree_was_open and ok_t and t_api.tree then
       pcall(t_api.tree.open, { focus = false })
     end
+    if cur_win and vim.api.nvim_win_is_valid(cur_win) then
+      pcall(vim.api.nvim_set_current_win, cur_win)
+    end
   end
-  vim.keymap.set({ "n" }, "q", close_diff, { buffer = old_buf, desc = "Close diff" })
-  vim.keymap.set({ "n" }, "q", close_diff, { buffer = buf, desc = "Close diff" })
+  vim.keymap.set({ "n" }, "q", close_diff, { buffer = old_buf, nowait = true, desc = "Close diff" })
+  vim.keymap.set({ "n" }, "q", close_diff, { buffer = buf, nowait = true, desc = "Close diff" })
+  vim.keymap.set({ "n", "i", "v", "s", "x" }, "<Esc>", close_diff, { buffer = old_buf, nowait = true, desc = "Close diff" })
+  vim.keymap.set({ "n", "i", "v", "s", "x" }, "<Esc>", close_diff, { buffer = buf, nowait = true, desc = "Close diff" })
   vim.api.nvim_create_user_command("GitDiffOff", close_diff, { desc = "Close diff view" })
-  vim.notify("Side-by-side diff open. Press q to close.", vim.log.levels.INFO)
+  vim.notify("Side-by-side diff open. Press Esc or q to close.", vim.log.levels.INFO)
 end
 
 M.git_diff_this = function()

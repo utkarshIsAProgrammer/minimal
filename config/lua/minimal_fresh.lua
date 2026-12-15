@@ -368,8 +368,7 @@ function M.show_location_picker(title, items)
   local row = math.max(1, math.floor((ui.height - height) / 3))
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
-  local ok_u, ui_m = pcall(require, "minimal_ui")
-  local g_title = (ok_u and ui_m and ui_m.gradient_title) and ui_m.gradient_title(" " .. title .. " ") or (" " .. title .. " ")
+  local g_title = " " .. title .. " "
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     row = row,
@@ -1088,7 +1087,20 @@ local ignore_scan_dirs = {
   ["build"] = true, [".next"] = true, [".cargo"] = true, [".rustup"] = true,
 }
 
+local _ws_scan_cache = { cwd = nil, at = 0, files = nil }
+if core_utils.safe_autocmd then
+  core_utils.safe_autocmd({ "DirChanged", "BufWritePost", "BufNewFile" }, {
+    callback = function()
+      _ws_scan_cache.at = 0
+    end,
+  })
+end
+
 local function scan_workspace_files(cwd)
+  local now = (vim.uv or vim.loop).now()
+  if _ws_scan_cache.cwd == cwd and _ws_scan_cache.files and (now - _ws_scan_cache.at) < 3500 then
+    return _ws_scan_cache.files
+  end
   local files = {}
   local seen = {}
 
@@ -1123,6 +1135,7 @@ local function scan_workspace_files(cwd)
           table.insert(files, { path = p, rel = rel })
         end
       end
+      _ws_scan_cache = { cwd = cwd, at = now, files = files }
       return files
     end
   end
@@ -1445,8 +1458,7 @@ function M.open_palette(initial_text, opts)
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
   local raw_title = custom_title or (prefix == ">" and " Command Palette " or prefix == "@" and " Go to Symbol " or prefix == ":" and " Go to Line " or " Quick Open ")
-  local ok_u, ui_m = pcall(require, "minimal_ui")
-  local g_title = (ok_u and ui_m and ui_m.gradient_title) and ui_m.gradient_title(raw_title) or raw_title
+  local g_title = raw_title
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     row = row,

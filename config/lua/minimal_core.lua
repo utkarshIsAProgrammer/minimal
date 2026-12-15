@@ -57,10 +57,10 @@ if vim.api.nvim_create_user_command then
       row = 2, col = 2, style = "minimal", border = "rounded",
       title = " Minimal Logs ", title_pos = "center",
     })
-    vim.keymap.set("n", "q", function()
+    vim.keymap.set({ "n", "i", "s", "v", "x" }, "q", function()
       if vim.api.nvim_win_is_valid(w) then pcall(vim.api.nvim_win_close, w, true) end
     end, { buffer = buf, nowait = true })
-    vim.keymap.set("n", "<Esc>", function()
+    vim.keymap.set({ "n", "i", "s", "v", "x" }, "<Esc>", function()
       if vim.api.nvim_win_is_valid(w) then pcall(vim.api.nvim_win_close, w, true) end
     end, { buffer = buf, nowait = true })
   end, { desc = "Show suppressed messages" })
@@ -368,10 +368,10 @@ _G.apply_statusline_capsule_highlights = function()
   local fg_bar = (sl and sl.fg) and string.format("#%06x", sl.fg) or (is_light and "#2c313c" or "#abb2bf")
   local cm = vim.api.nvim_get_hl(0, { name = "Comment", link = false })
   local muted_fg = (cm and cm.fg) and string.format("#%06x", cm.fg) or (is_light and "#5f6672" or "#5c6370")
-  pcall(vim.api.nvim_set_hl, 0, "StatusLine", { bg = "NONE", fg = fg_bar })
-  pcall(vim.api.nvim_set_hl, 0, "StatusLineNC", { bg = "NONE", fg = muted_fg })
-  pcall(vim.api.nvim_set_hl, 0, "StatusLineTerm", { bg = "NONE", fg = fg_bar })
-  pcall(vim.api.nvim_set_hl, 0, "StatusLineTermNC", { bg = "NONE", fg = muted_fg })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLine", { bg = "NONE", fg = fg_bar, reverse = false })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineNC", { bg = "NONE", fg = muted_fg, reverse = false })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineTerm", { bg = "NONE", fg = fg_bar, reverse = false })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineTermNC", { bg = "NONE", fg = muted_fg, reverse = false })
   pcall(vim.api.nvim_set_hl, 0, "StatusLineSep", { fg = muted_fg, bg = "NONE" })
   pcall(vim.api.nvim_set_hl, 0, "StatusLineAccent", { fg = fg_bar, bg = "NONE", bold = true })
   -- Logo colours survive capsule transparent pass: cyan Insert, blue Normal,
@@ -394,6 +394,9 @@ _G.apply_statusline_capsule_highlights = function()
   pcall(vim.api.nvim_set_hl, 0, "StatusLineMuted", { fg = muted_fg, bg = "NONE" })
   pcall(vim.api.nvim_set_hl, 0, "StatusLineGit", { fg = "#e5c07b", bg = "NONE", bold = true })
   pcall(vim.api.nvim_set_hl, 0, "StatusLineModified", { fg = "#fab387", bg = "NONE", bold = true })
+  local de = vim.api.nvim_get_hl(0, { name = "DiagnosticError", link = false })
+  local rec_fg = (de and de.fg) and string.format("#%06x", de.fg) or (is_light and "#b52a35" or "#e06c75")
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineRec", { fg = rec_fg, bg = "NONE", bold = true })
   -- Focus timer colours: theme gradient when plenty, amber = half, red = last minutes.
   local dark = not is_light
   pcall(vim.api.nvim_set_hl, 0, "FocusTimerGood", { fg = a3, bg = "NONE", bold = true })
@@ -556,6 +559,11 @@ _G.set_picker_cursor = function(hl_group)
       vim.api.nvim_set_hl(0, "FolderCursorHidden", { blend = 100, nocombine = true, fg = float_bg, bg = float_bg })
     elseif hl == "HomescreenCursorHidden" then
       vim.api.nvim_set_hl(0, "HomescreenCursorHidden", { blend = 100, nocombine = true, fg = norm_bg, bg = norm_bg })
+    elseif hl == "SidebarCursorHidden" then
+      local nt_cl = vim.api.nvim_get_hl(0, { name = "NvimTreeCursorLine", link = false })
+      local sb_bg = (nt_cl and nt_cl.bg) and string.format("#%06x", nt_cl.bg) or _G._sidebar_sel_bg_focused or vis_bg
+      vim.api.nvim_set_hl(0, "SidebarCursorHidden", { blend = 100, nocombine = true, fg = sb_bg, bg = sb_bg })
+      vim.api.nvim_set_hl(0, "CursorHidden", { blend = 100, nocombine = true, fg = sb_bg, bg = sb_bg })
     else
       vim.api.nvim_set_hl(0, "MenuCursorHidden", { blend = 100, nocombine = true, fg = float_bg, bg = float_bg })
     end
@@ -1328,7 +1336,11 @@ _G.show_keymaps = function()
   vim.bo[buf].modifiable = false
   vim.bo[buf].buftype = "nofile"
   local w = vim.api.nvim_open_win(buf, true, { relative = "editor", width = math.min(80, vim.o.columns - 4), height = math.min(30, vim.o.lines - 4), row = 2, col = 2, style = "minimal", border = "rounded" })
-  vim.keymap.set("n", "q", function() vim.api.nvim_win_close(w, true) end, { buffer = buf, nowait = true })
+  local function close_km()
+    if vim.api.nvim_win_is_valid(w) then pcall(vim.api.nvim_win_close, w, true) end
+  end
+  vim.keymap.set({ "n", "i", "s", "v", "x" }, "q", close_km, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v", "x" }, "<Esc>", close_km, { buffer = buf, nowait = true })
 end
 vim.api.nvim_create_user_command("Keymaps", function() _G.show_keymaps() end, {})
 

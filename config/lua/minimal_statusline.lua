@@ -186,7 +186,7 @@ _G.get_minimal_statusline = function()
   end
 
   local rec_reg = vim.fn.reg_recording()
-  local rec_seg = (rec_reg ~= "") and (sep .. "%#DiagnosticError#● REC @" .. rec_reg) or ""
+  local rec_seg = (rec_reg ~= "") and (sep .. "%#StatusLineRec#● REC @" .. rec_reg) or ""
 
   local left
   if minimal_items then

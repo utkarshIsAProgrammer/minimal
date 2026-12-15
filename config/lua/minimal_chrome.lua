@@ -1719,7 +1719,9 @@ M.ensure_ui_chrome = function()
 
       vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = sidebar_sel_bg })
       vim.api.nvim_set_hl(0, "NvimTreeCursorLineNr", { bg = sidebar_sel_bg })
-      pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursor", { bg = sidebar_sel_bg })
+      pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursor", { bg = sidebar_sel_bg, fg = sidebar_sel_bg, blend = 100, nocombine = true })
+      pcall(vim.api.nvim_set_hl, 0, "SidebarCursorHidden", { blend = 100, nocombine = true, fg = sidebar_sel_bg, bg = sidebar_sel_bg })
+      pcall(vim.api.nvim_set_hl, 0, "CursorHidden", { blend = 100, nocombine = true, fg = sidebar_sel_bg, bg = sidebar_sel_bg })
       pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFile", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
       pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFileHL", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
 
@@ -2592,6 +2594,9 @@ M.ensure_ui_chrome = function()
         end
         if M.reapply_all_icon_colors then
           M.reapply_all_icon_colors()
+        end
+        if _G.apply_statusline_capsule_highlights then
+          pcall(_G.apply_statusline_capsule_highlights)
         end
       end,
     })

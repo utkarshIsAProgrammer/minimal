@@ -238,17 +238,17 @@ local function apply_theme_picker_highlights()
     vim.api.nvim_set_hl(0, "Whitespace", { fg = dim })
     vim.api.nvim_set_hl(0, "EndOfBuffer", { fg = dim })
     vim.api.nvim_set_hl(0, "Folded", { fg = muted, bg = float_bg })
-    vim.api.nvim_set_hl(0, "StatusLine", { fg = norm_fg, bg = float_bg })
-    vim.api.nvim_set_hl(0, "StatusLineNC", { fg = muted, bg = float_bg })
-    vim.api.nvim_set_hl(0, "StatusLineSep", { fg = muted, bg = float_bg })
-    vim.api.nvim_set_hl(0, "StatusLineAccent", { fg = accent, bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "StatusLineModeInsert", { fg = cyan, bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "StatusLineModeNormal", { fg = accent, bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "StatusLineFileName", { fg = norm_fg, bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "StatusLineLang", { fg = accent2, bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "StatusLineMuted", { fg = dim, bg = float_bg })
-    vim.api.nvim_set_hl(0, "StatusLineGit", { fg = "#d29b2a", bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "StatusLineModified", { fg = "#c46a2a", bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "StatusLine", { fg = norm_fg, bg = "NONE", reverse = false })
+    vim.api.nvim_set_hl(0, "StatusLineNC", { fg = muted, bg = "NONE", reverse = false })
+    vim.api.nvim_set_hl(0, "StatusLineSep", { fg = muted, bg = "NONE" })
+    vim.api.nvim_set_hl(0, "StatusLineAccent", { fg = accent, bg = "NONE", bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineModeInsert", { fg = cyan, bg = "NONE", bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineModeNormal", { fg = accent, bg = "NONE", bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineFileName", { fg = norm_fg, bg = "NONE", bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineLang", { fg = accent2, bg = "NONE", bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineMuted", { fg = dim, bg = "NONE" })
+    vim.api.nvim_set_hl(0, "StatusLineGit", { fg = "#d29b2a", bg = "NONE", bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineModified", { fg = "#c46a2a", bg = "NONE", bold = true })
     vim.api.nvim_set_hl(0, "TabLine", { fg = muted, bg = float_bg })
     vim.api.nvim_set_hl(0, "TabLineSel", { fg = norm_fg, bg = norm_bg, bold = true })
     vim.api.nvim_set_hl(0, "TabLineFill", { bg = float_bg })
@@ -288,16 +288,16 @@ local function apply_theme_picker_highlights()
   local sl_fg = (sl_norm and sl_norm.fg) and string.format("#%06x", sl_norm.fg) or "#abb2bf"
   local sl_bg = (sl_float and sl_float.bg) and string.format("#%06x", sl_float.bg) or "#1e222a"
   local sl_muted = "#7a8696"
-  vim.api.nvim_set_hl(0, "StatusLineSep", { fg = sl_muted, bg = sl_bg })
-  vim.api.nvim_set_hl(0, "StatusLineAccent", { fg = "#61afef", bg = sl_bg, bold = true })
+  vim.api.nvim_set_hl(0, "StatusLineSep", { fg = sl_muted, bg = "NONE" })
+  vim.api.nvim_set_hl(0, "StatusLineAccent", { fg = "#61afef", bg = "NONE", bold = true })
   -- Logo colours: cyan (#00d9ff) for Insert, blue (#2468c8 -> #61afef) for Normal.
-  vim.api.nvim_set_hl(0, "StatusLineModeInsert", { fg = "#00d9ff", bg = sl_bg, bold = true })
-  vim.api.nvim_set_hl(0, "StatusLineModeNormal", { fg = "#61afef", bg = sl_bg, bold = true })
-  vim.api.nvim_set_hl(0, "StatusLineFileName", { fg = "#e2ebf5", bg = sl_bg, bold = true })
-  vim.api.nvim_set_hl(0, "StatusLineLang", { fg = "#c792ea", bg = sl_bg, bold = true })
-  vim.api.nvim_set_hl(0, "StatusLineMuted", { fg = sl_muted, bg = sl_bg })
-  vim.api.nvim_set_hl(0, "StatusLineGit", { fg = "#e5c07b", bg = sl_bg, bold = true })
-  vim.api.nvim_set_hl(0, "StatusLineModified", { fg = "#fab387", bg = sl_bg, bold = true })
+  vim.api.nvim_set_hl(0, "StatusLineModeInsert", { fg = "#00d9ff", bg = "NONE", bold = true })
+  vim.api.nvim_set_hl(0, "StatusLineModeNormal", { fg = "#61afef", bg = "NONE", bold = true })
+  vim.api.nvim_set_hl(0, "StatusLineFileName", { fg = "#e2ebf5", bg = "NONE", bold = true })
+  vim.api.nvim_set_hl(0, "StatusLineLang", { fg = "#c792ea", bg = "NONE", bold = true })
+  vim.api.nvim_set_hl(0, "StatusLineMuted", { fg = sl_muted, bg = "NONE" })
+  vim.api.nvim_set_hl(0, "StatusLineGit", { fg = "#e5c07b", bg = "NONE", bold = true })
+  vim.api.nvim_set_hl(0, "StatusLineModified", { fg = "#fab387", bg = "NONE", bold = true })
   -- Theme picker color palette swatches (filled color blocks, all main colors per theme)
   local float_bg = sl_bg
   for i, t in ipairs(ThemeEngine.themes) do
@@ -412,6 +412,9 @@ function ThemeEngine.apply_theme(theme_id, opts)
   vim.api.nvim_set_hl(0, "FolderCursorHidden", { blend = 100, fg = vis_bg, bg = vis_bg })
   vim.api.nvim_set_hl(0, "FolderPickerSelected", { fg = is_light and norm_fg or "#ffffff", bg = vis_bg, bold = true })
   apply_theme_picker_highlights()
+  if _G.apply_statusline_capsule_highlights then
+    pcall(_G.apply_statusline_capsule_highlights)
+  end
 
   if get_chrome().apply_nvimtree_theme_highlights then
     get_chrome().apply_nvimtree_theme_highlights()
@@ -524,6 +527,9 @@ M.open_theme_picker = function()
   minimal_ui_state.register_active_menu(cancel_selection, win)
 
   apply_theme_picker_highlights()
+  if _G.apply_statusline_capsule_highlights then
+    pcall(_G.apply_statusline_capsule_highlights)
+  end
 
   local sb = nil
 

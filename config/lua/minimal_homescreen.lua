@@ -1052,7 +1052,7 @@ function Homescreen.setup_keymaps(buf)
   -- is in a window where find_editor_win() returns the homescreen window
   -- itself, so close_buffer() no-ops ("homescreen -> return") and nothing
   -- happens. Forward them explicitly in this buffer.
-  vim.keymap.set({ "n", "i", "s", "v" }, "<C-w>", function() M.homescreen_new_file() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-w>", "<nop>", { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-b>", function()
     -- From the dashboard, Ctrl+B must land in the editor with the sidebar
     -- toggled (not focus the editor first and then miss the toggle).

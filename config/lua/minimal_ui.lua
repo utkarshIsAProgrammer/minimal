@@ -183,42 +183,19 @@ function M.fade_in_window(win, target)
   )
 end
 
---- Refresh 6-stop theme gradient highlights used on floating window titles & focused borders.
+--- Refresh theme accent highlights used by floating panels & keybinding pickers.
 function M.apply_float_gradient_hls()
   local cu = require("minimal_core_utils")
   local tg = cu.get_theme_gradient(6)
-  local fb_hl = vim.api.nvim_get_hl(0, { name = "FloatBorder", link = false }) or {}
-  for i = 1, 6 do
-    pcall(vim.api.nvim_set_hl, 0, "MinimalFloatTitle" .. i, { fg = tg.stops[i], bg = fb_hl.bg or "NONE", bold = true })
-  end
   pcall(vim.api.nvim_set_hl, 0, "MinimalFloatBorderFocused", { link = "FloatBorder" })
   pcall(vim.api.nvim_set_hl, 0, "FolderPickerSearch", { fg = tg.stops[1], bold = true })
   pcall(vim.api.nvim_set_hl, 0, "KeybindKey", { fg = tg.stops[3], bold = true })
   pcall(vim.api.nvim_set_hl, 0, "KeybindCatHeader", { fg = tg.stops[1], bold = true })
 end
 
---- Convert a plain title string into multi-chunk theme-gradient segments for nvim_open_win.
+--- Return plain title string so panels use calm single-tone FloatTitle highlights.
 function M.gradient_title(title_str)
-  if type(title_str) ~= "string" or title_str == "" then
-    return title_str
-  end
-  M.apply_float_gradient_hls()
-  local nchars = vim.fn.strchars(title_str)
-  if nchars <= 1 then
-    return { { title_str, "MinimalFloatTitle1" } }
-  end
-  local seg_n = math.min(6, nchars)
-  local chunks = {}
-  for si = 1, seg_n do
-    local c0 = math.floor((si - 1) * nchars / seg_n)
-    local c1 = math.floor(si * nchars / seg_n)
-    if c1 > c0 then
-      local part = vim.fn.strcharpart(title_str, c0, c1 - c0)
-      local g_idx = math.max(1, math.min(6, math.ceil(si * 6 / seg_n)))
-      chunks[#chunks + 1] = { part, "MinimalFloatTitle" .. g_idx }
-    end
-  end
-  return chunks
+  return title_str
 end
 
 function M.open_float(opts)
@@ -257,8 +234,7 @@ function M.open_float(opts)
   vim.bo[buf].undolevels = -1
 
   M.apply_float_gradient_hls()
-  local win_title = (type(opts.title) == "string" and opts.title ~= "") and M.gradient_title(opts.title)
-    or (opts.title or "")
+  local win_title = opts.title or ""
   local has_title = (type(opts.title) == "string" and opts.title ~= "")
     or (type(opts.title) == "table" and #opts.title > 0)
   local win = vim.api.nvim_open_win(buf, true, {
@@ -965,59 +941,7 @@ function M.notify(msg, level, _opts)
   end)
 end
 
-local function install_gradient_win_hook()
-  if vim.g._minimal_gradient_win_hook then
-    return
-  end
-  vim.g._minimal_gradient_win_hook = true
-  local orig_open = vim.api.nvim_open_win
-  local orig_set_cfg = vim.api.nvim_win_set_config
-
-  vim.api.nvim_open_win = function(buf, enter, cfg)
-    if type(cfg) == "table" and cfg.relative == "editor" then
-      local is_toast = false
-      if buf and vim.api.nvim_buf_is_valid(buf) then
-        pcall(function()
-          is_toast = (vim.b[buf].is_toast == true)
-        end)
-      end
-      if not is_toast and type(cfg.title) == "string" and cfg.title ~= "" then
-        cfg = vim.tbl_extend("force", {}, cfg)
-        cfg.title = M.gradient_title(cfg.title)
-        cfg.title_pos = cfg.title_pos or "center"
-      end
-    end
-    return orig_open(buf, enter, cfg)
-  end
-
-  vim.api.nvim_win_set_config = function(w, cfg)
-    if
-      w
-      and vim.api.nvim_win_is_valid(w)
-      and type(cfg) == "table"
-      and type(cfg.title) == "string"
-      and cfg.title ~= ""
-    then
-      local is_toast = false
-      pcall(function()
-        local b = vim.api.nvim_win_get_buf(w)
-        is_toast = (b and vim.b[b].is_toast == true)
-      end)
-      local ok_c, cur_cfg = pcall(vim.api.nvim_win_get_config, w)
-      if not is_toast and ok_c and cur_cfg and cur_cfg.relative and cur_cfg.relative ~= "" then
-        cfg = vim.tbl_extend("force", {}, cfg)
-        cfg.title = M.gradient_title(cfg.title)
-        cfg.title_pos = cfg.title_pos or cur_cfg.title_pos or "center"
-      end
-    end
-    return orig_set_cfg(w, cfg)
-  end
-end
-
-install_gradient_win_hook()
-
 function M.install_vim_ui()
-  install_gradient_win_hook()
   if vim.g._minimal_vim_ui_installed then
     return
   end

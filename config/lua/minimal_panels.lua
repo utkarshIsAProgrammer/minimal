@@ -399,7 +399,7 @@ function M.open_problems(opts)
     render()
   end
 
-  local modes = { "n", "i", "s", "v" }
+  local modes = { "n", "i", "s", "v", "x" }
   vim.keymap.set(modes, "<Up>", function()
     move(-1)
   end, { buffer = f.buf, nowait = true })
@@ -521,6 +521,20 @@ function M.open_git_panel()
   local start_row = math.max(1, math.floor(((ui.height or 40) - total_h - 2) / 2))
   local start_col = math.max(1, math.floor(((ui.width or 120) - total_w) / 2))
 
+  local pwin = nil
+  local _diff_timer = nil
+  local function stop_diff_timer()
+    if _diff_timer then
+      pcall(function()
+        _diff_timer:stop()
+        if not _diff_timer:is_closing() then
+          _diff_timer:close()
+        end
+      end)
+      _diff_timer = nil
+    end
+  end
+
   local f = ui_mod.open_float({
     width = list_w,
     height = total_h,
@@ -528,6 +542,12 @@ function M.open_git_panel()
     col = start_col,
     title = " Git ",
     zindex = 55,
+    on_close = function()
+      stop_diff_timer()
+      if pwin and vim.api.nvim_win_is_valid(pwin) then
+        pcall(vim.api.nvim_win_close, pwin, true)
+      end
+    end,
   })
 
   -- Preview window beside the list window (focusable & scrollable for reading diffs)
@@ -536,7 +556,7 @@ function M.open_git_panel()
   vim.bo[pbuf].buftype = "nofile"
   vim.bo[pbuf].bufhidden = "wipe"
   local pwin_col = start_col + list_w + 2
-  local pwin = vim.api.nvim_open_win(pbuf, false, {
+  pwin = vim.api.nvim_open_win(pbuf, false, {
     relative = "editor",
     row = start_row,
     col = pwin_col,
@@ -552,8 +572,10 @@ function M.open_git_panel()
   if f.set_partner_win then f.set_partner_win(pwin) end
   vim.wo[pwin].number = false
   vim.wo[pwin].relativenumber = false
-  vim.wo[pwin].wrap = true
-  vim.wo[pwin].linebreak = true
+  vim.wo[pwin].wrap = false
+  vim.wo[pwin].linebreak = false
+  vim.wo[pwin].foldenable = false
+  vim.wo[pwin].spell = false
   vim.wo[pwin].cursorline = false
   vim.wo[pwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   if get_chrome().style_minimal_float_win then
@@ -610,6 +632,7 @@ function M.open_git_panel()
   local force_commits = false
   local showing_commits = false
 
+  local _last_diff_title = nil
   local function update_diff_title(top_l, total_l)
     if not pwin or not vim.api.nvim_win_is_valid(pwin) then return end
     local wh = math.max(1, vim.api.nvim_win_get_height(pwin))
@@ -620,80 +643,129 @@ function M.open_git_panel()
     else
       title_s = " Diff "
     end
-    local t_val = (ui_mod.gradient_title and ui_mod.gradient_title(title_s)) or title_s
-    pcall(vim.api.nvim_win_set_config, pwin, { title = t_val, title_pos = "center" })
+    if title_s == _last_diff_title then return end
+    _last_diff_title = title_s
+    pcall(vim.api.nvim_win_set_config, pwin, { title = title_s, title_pos = "center" })
   end
 
+  local _status_seq = 0
+  local _loading_status = true
+  local render
+
   local function load_status()
-    items = {}
-    local b_res = vim.fn.systemlist({ "git", "-C", repo_root, "rev-parse", "--abbrev-ref", "HEAD" })
-    branch = (b_res and b_res[1]) and vim.trim(b_res[1]) or "HEAD"
-    if not force_commits then
-      local raw = vim.fn.systemlist({ "git", "-C", repo_root, "status", "--porcelain=v1", "-uall" })
-      for _, line in ipairs(raw or {}) do
-        if #line >= 4 then
-          local xy = line:sub(1, 2)
-          local rel = line:sub(4)
-          local arrow = rel:find(" -> ", 1, true)
-          if arrow then
-            rel = rel:sub(arrow + 4)
+    _status_seq = _status_seq + 1
+    local my_seq = _status_seq
+    _loading_status = true
+
+    local function apply_raw_status(b_out, raw_lines)
+      if my_seq ~= _status_seq or f.is_closed() then return end
+      _loading_status = false
+      if b_out and b_out ~= "" then branch = vim.trim(b_out) end
+      if branch == "" then branch = "HEAD" end
+      local next_items = {}
+      if not force_commits then
+        for _, line in ipairs(raw_lines or {}) do
+          if #line >= 4 then
+            local xy = line:sub(1, 2)
+            local rel = line:sub(4)
+            local arrow = rel:find(" -> ", 1, true)
+            if arrow then
+              rel = rel:sub(arrow + 4)
+            end
+            local staged = (xy:sub(1, 1) ~= " " and xy:sub(1, 1) ~= "?")
+            local unstaged = (xy:sub(2, 2) ~= " ")
+            table.insert(next_items, {
+              xy = xy,
+              rel = rel,
+              path = repo_root .. "/" .. rel,
+              staged = staged,
+              unstaged = unstaged,
+              untracked = (xy == "??"),
+            })
           end
-          local staged = (xy:sub(1, 1) ~= " " and xy:sub(1, 1) ~= "?")
-          local unstaged = (xy:sub(2, 2) ~= " ")
-          table.insert(items, {
-            xy = xy,
-            rel = rel,
-            path = repo_root .. "/" .. rel,
-            staged = staged,
-            unstaged = unstaged,
-            untracked = (xy == "??"),
-          })
         end
       end
-    end
-    showing_commits = (force_commits or #items == 0)
-    if showing_commits then
-      items = {}
-      local log_lines = vim.fn.systemlist({ "git", "-C", repo_root, "log", "-n", "20", "--format=%h %s" })
-      for _, ln in ipairs(log_lines or {}) do
-        local sha, subj = ln:match("^(%S+)%s+(.*)$")
-        if sha then
-          table.insert(items, {
-            xy = sha,
-            rel = subj,
-            commit_sha = sha,
-          })
-        end
+      showing_commits = (force_commits or #next_items == 0)
+      if showing_commits then
+        vim.system({ "git", "-C", repo_root, "log", "-n", "20", "--format=%h %s" }, { text = true }, function(lobj)
+          vim.schedule(function()
+            if my_seq ~= _status_seq or f.is_closed() then return end
+            local commits = {}
+            for ln in (lobj.stdout or ""):gmatch("[^\r\n]+") do
+              local sha, subj = ln:match("^(%S+)%s+(.*)$")
+              if sha then
+                table.insert(commits, { xy = sha, rel = subj, commit_sha = sha })
+              end
+            end
+            items = commits
+            selected = math.max(1, math.min(#items, selected))
+            render()
+          end)
+        end)
+        return
       end
+      items = next_items
+      selected = math.max(1, math.min(#items, selected))
+      render()
     end
-    selected = math.max(1, math.min(#items, selected))
+
+    if vim.system then
+      vim.system({ "git", "-C", repo_root, "rev-parse", "--abbrev-ref", "HEAD" }, { text = true }, function(bobj)
+        local b_txt = (bobj.code == 0 and bobj.stdout) or "HEAD"
+        if force_commits then
+          vim.schedule(function() apply_raw_status(b_txt, {}) end)
+          return
+        end
+        vim.system({ "git", "-C", repo_root, "status", "--porcelain=v1", "-unormal" }, { text = true }, function(sobj)
+          local lines_out = {}
+          if sobj.code == 0 and sobj.stdout then
+            for ln in sobj.stdout:gmatch("[^\r\n]+") do
+              lines_out[#lines_out + 1] = ln
+            end
+          end
+          vim.schedule(function() apply_raw_status(b_txt, lines_out) end)
+        end)
+      end)
+    else
+      local b_res = vim.fn.systemlist({ "git", "-C", repo_root, "rev-parse", "--abbrev-ref", "HEAD" })
+      local raw = force_commits and {} or vim.fn.systemlist({ "git", "-C", repo_root, "status", "--porcelain=v1", "-unormal" })
+      apply_raw_status(b_res and b_res[1] or "HEAD", raw)
+    end
   end
 
   local _git_diff_cache = {}
   local _git_diff_seq = 0
+  local _diff_ns = vim.api.nvim_create_namespace("MinimalFastDiffHL")
+  local MAX_DIFF_LINES = 1500
   local function update_preview()
     if f.is_closed() or not vim.api.nvim_buf_is_valid(pbuf) then
       return
     end
+    stop_diff_timer()
     local it = items[selected]
     local plines = {}
     if not it then
-      plines = { "", "  Working tree is clean (no commits yet)." }
+      plines = { "", _loading_status and "  Loading Git status..." or "  Working tree is clean (no commits yet)." }
       vim.bo[pbuf].filetype = ""
       vim.bo[pbuf].modifiable = true
       set_buf_lines_diff(pbuf, plines)
       vim.bo[pbuf].modifiable = false
+      vim.api.nvim_buf_clear_namespace(pbuf, _diff_ns, 0, -1)
       update_diff_title(1, #plines)
       return
     elseif it.untracked then
-      local ok_r, content = pcall(vim.fn.readfile, it.path, "", 500)
+      local ok_r, content = pcall(vim.fn.readfile, it.path, "", 400)
       plines = (ok_r and type(content) == "table" and #content > 0) and content
         or { "  (Empty or binary untracked file)" }
-      local ft = vim.filetype.match({ filename = it.path, buf = pbuf }) or ""
-      vim.bo[pbuf].filetype = ft
+      local long_line = false
+      for idx = 1, math.min(#plines, 60) do
+        if #plines[idx] > 300 then long_line = true break end
+      end
+      vim.bo[pbuf].filetype = long_line and "" or (vim.filetype.match({ filename = it.path, buf = pbuf }) or "")
       vim.bo[pbuf].modifiable = true
       set_buf_lines_diff(pbuf, plines)
       vim.bo[pbuf].modifiable = false
+      vim.api.nvim_buf_clear_namespace(pbuf, _diff_ns, 0, -1)
       update_diff_title(1, #plines)
       return
     end
@@ -706,10 +778,29 @@ function M.open_git_panel()
       if items[selected] ~= it then
         return
       end
-      vim.bo[pbuf].filetype = "diff"
+      local long_or_big = (#lines > 600)
+      if not long_or_big then
+        for idx = 1, math.min(#lines, 80) do
+          if #lines[idx] > 300 then long_or_big = true break end
+        end
+      end
+      vim.bo[pbuf].filetype = long_or_big and "" or "diff"
       vim.bo[pbuf].modifiable = true
       set_buf_lines_diff(pbuf, lines)
       vim.bo[pbuf].modifiable = false
+      vim.api.nvim_buf_clear_namespace(pbuf, _diff_ns, 0, -1)
+      if long_or_big then
+        for li, ln in ipairs(lines) do
+          local first = ln:sub(1, 1)
+          if first == "+" and ln:sub(1, 3) ~= "+++" then
+            pcall(vim.api.nvim_buf_add_highlight, pbuf, _diff_ns, "DiffAdd", li - 1, 0, -1)
+          elseif first == "-" and ln:sub(1, 3) ~= "---" then
+            pcall(vim.api.nvim_buf_add_highlight, pbuf, _diff_ns, "DiffDelete", li - 1, 0, -1)
+          elseif ln:sub(1, 2) == "@@" then
+            pcall(vim.api.nvim_buf_add_highlight, pbuf, _diff_ns, "DiagnosticInfo", li - 1, 0, -1)
+          end
+        end
+      end
       if pwin and vim.api.nvim_win_is_valid(pwin) then
         vim.api.nvim_win_call(pwin, function()
           pcall(vim.fn.winrestview, { topline = 1, lnum = 1 })
@@ -723,12 +814,14 @@ function M.open_git_panel()
     end
     _git_diff_seq = _git_diff_seq + 1
     local my_seq = _git_diff_seq
+    vim.bo[pbuf].filetype = ""
     vim.bo[pbuf].modifiable = true
     set_buf_lines_diff(pbuf, { "", "  Loading diff..." })
     vim.bo[pbuf].modifiable = false
+    vim.api.nvim_buf_clear_namespace(pbuf, _diff_ns, 0, -1)
     local function on_done(out)
       vim.schedule(function()
-        if my_seq ~= _git_diff_seq then
+        if my_seq ~= _git_diff_seq or f.is_closed() then
           return
         end
         if not out or #out == 0 then
@@ -742,6 +835,11 @@ function M.open_git_panel()
       local out = {}
       if txt then
         for ln in txt:gmatch("[^\n]*") do
+          if #out >= MAX_DIFF_LINES then
+            table.insert(out, "")
+            table.insert(out, "  ... diff truncated at " .. MAX_DIFF_LINES .. " lines (press d for side-by-side diff)")
+            break
+          end
           table.insert(out, ln)
         end
         if out[#out] == "" then
@@ -750,20 +848,33 @@ function M.open_git_panel()
       end
       return out
     end
-    if it.commit_sha then
-      vim.system({ "git", "-C", repo_root, "show", "--stat", "--patch", it.commit_sha }, { text = true }, function(obj)
-        on_done(split_lines(obj.code == 0 and obj.stdout or nil))
-      end)
+    local function spawn_git_diff()
+      if my_seq ~= _git_diff_seq or f.is_closed() then return end
+      if it.commit_sha then
+        vim.system({ "git", "-C", repo_root, "show", "--stat", "--patch", it.commit_sha }, { text = true }, function(obj)
+          on_done(split_lines(obj.code == 0 and obj.stdout or nil))
+        end)
+      else
+        vim.system({ "git", "-C", repo_root, "diff", "HEAD", "--", it.rel }, { text = true }, function(obj)
+          if obj.code == 0 and obj.stdout and obj.stdout ~= "" then
+            on_done(split_lines(obj.stdout))
+          else
+            vim.system({ "git", "-C", repo_root, "diff", "--cached", "--", it.rel }, { text = true }, function(obj2)
+              on_done(split_lines(obj2.code == 0 and obj2.stdout or nil))
+            end)
+          end
+        end)
+      end
+    end
+    local uv = vim.uv or vim.loop
+    if uv and uv.new_timer then
+      _diff_timer = uv.new_timer()
+      _diff_timer:start(45, 0, vim.schedule_wrap(function()
+        stop_diff_timer()
+        spawn_git_diff()
+      end))
     else
-      vim.system({ "git", "-C", repo_root, "diff", "HEAD", "--", it.rel }, { text = true }, function(obj)
-        if obj.code == 0 and obj.stdout and obj.stdout ~= "" then
-          on_done(split_lines(obj.stdout))
-        else
-          vim.system({ "git", "-C", repo_root, "diff", "--cached", "--", it.rel }, { text = true }, function(obj2)
-            on_done(split_lines(obj2.code == 0 and obj2.stdout or nil))
-          end)
-        end
-      end)
+      spawn_git_diff()
     end
   end
 
@@ -859,7 +970,7 @@ function M.open_git_panel()
     return rows
   end
 
-  local function render()
+  render = function()
     if f.is_closed() or not vim.api.nvim_buf_is_valid(f.buf) then
       return
     end
@@ -889,9 +1000,10 @@ function M.open_git_panel()
     row_map = {}
 
     if #items == 0 then
-      local cl_pad = math.max(1, math.floor((list_w - 5) / 2))
-      table.insert(lines, string.rep(" ", cl_pad) .. "Clean")
-      table.insert(spans, { #lines, 0, -1, "DiagnosticOk" })
+      local st_msg = _loading_status and "Loading..." or "Clean"
+      local cl_pad = math.max(1, math.floor((list_w - #st_msg) / 2))
+      table.insert(lines, string.rep(" ", cl_pad) .. st_msg)
+      table.insert(spans, { #lines, 0, -1, _loading_status and "Comment" or "DiagnosticOk" })
     else
       local last_i = math.min(#items, scroll_top + list_slots - 1)
       for i = scroll_top, last_i do
@@ -942,7 +1054,7 @@ function M.open_git_panel()
     render()
   end
 
-  local modes = { "n", "i", "s", "v" }
+  local modes = { "n", "i", "s", "v", "x" }
   vim.keymap.set(modes, "<Up>", function()
     move(-1)
   end, { buffer = f.buf, nowait = true })
@@ -1201,8 +1313,8 @@ function M.open_git_panel()
     end
   end, { buffer = f.buf, nowait = true })
 
-  load_status()
   render()
+  load_status()
 
   M._last_git = {
     stage_all = stage_all,
@@ -1343,7 +1455,14 @@ function M.open_project_search(initial_query)
     for ln = start_l, end_l do
       table.insert(slice, lines[ln] or "")
     end
-    local ft = vim.filetype.match({ filename = it.path, buf = pbuf }) or ""
+    local long_preview = false
+    for _, sl in ipairs(slice) do
+      if #sl > 350 then
+        long_preview = true
+        break
+      end
+    end
+    local ft = long_preview and "" or (vim.filetype.match({ filename = it.path, buf = pbuf }) or "")
     vim.bo[pbuf].filetype = ft
     vim.bo[pbuf].modifiable = true
     set_buf_lines_diff(pbuf, slice)
@@ -1613,7 +1732,7 @@ function M.open_project_search(initial_query)
     end)
   end
 
-  local modes = { "n", "i", "s", "v" }
+  local modes = { "n", "i", "s", "v", "x" }
   vim.keymap.set(modes, "<Up>", function()
     move(-1)
   end, { buffer = f.buf, nowait = true })
@@ -2051,7 +2170,7 @@ function M.open_font_family_picker()
   end)
   get_pickers().bind_searchbar_keys(buf, sb)
 
-  local modes = { "n", "i", "s", "v" }
+  local modes = { "n", "i", "s", "v", "x" }
   vim.keymap.set(modes, "<Up>", function()
     step_sel(-1)
   end, { buffer = buf, nowait = true })
@@ -2351,7 +2470,7 @@ M.open_todo_panel = function()
     render()
   end
 
-  local modes = { "n", "i", "s", "v" }
+  local modes = { "n", "i", "s", "v", "x" }
   vim.keymap.set(modes, "<Up>", function()
     step_sel(-1)
   end, { buffer = buf, nowait = true })
@@ -2637,7 +2756,7 @@ function M.open_ship_check()
       pcall(act)
     end
   end
-  local modes = { "n", "i", "s", "v" }
+  local modes = { "n", "i", "s", "v", "x" }
   vim.keymap.set(modes, "<Up>", function()
     move(-1)
   end, { buffer = f.buf, nowait = true })

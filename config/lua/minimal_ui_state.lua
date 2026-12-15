@@ -70,7 +70,11 @@ M.hide_sidebar_cursor = function()
   local win = vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_win_get_buf(win)
   if vim.bo[buf].filetype == "NvimTree" then
-    vim.opt_local.guicursor = "a:CursorHidden"
+    if _G.set_picker_cursor then
+      _G.set_picker_cursor("SidebarCursorHidden")
+    else
+      vim.opt.guicursor = "n-v-c-sm-i-ci-ve-r-cr-o-t:hor1-blinkoff0-SidebarCursorHidden"
+    end
   end
 end
 
@@ -79,7 +83,7 @@ M.restore_sidebar_cursor = function()
   local win = vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_win_get_buf(win)
   if vim.bo[buf].filetype == "NvimTree" then
-    vim.opt_local.guicursor = minimal_prefs.get_default_guicursor()
+    vim.opt.guicursor = minimal_prefs.get_default_guicursor()
   end
 end
 
