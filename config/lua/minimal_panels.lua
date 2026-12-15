@@ -513,12 +513,13 @@ function M.open_git_panel()
   local repo_root = vim.trim(root_res[1])
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
-  local total_w = math.max(76, math.min(ui.width - 4, math.floor(ui.width * 0.90)))
-  local total_h = math.max(16, math.min(ui.height - 4, math.floor(ui.height * 0.84)))
-  local list_w = math.max(26, math.min(44, math.floor(total_w * 0.30)))
-  local prev_w = math.max(36, total_w - list_w - 3)
-  local start_row = math.max(1, math.floor((ui.height - total_h - 2) / 2))
-  local start_col = math.max(1, math.floor((ui.width - total_w) / 2))
+  local avail_w = math.max(48, (ui.width or 120) - 4)
+  local total_w = math.min(avail_w, math.max(math.min(76, avail_w), math.floor((ui.width or 120) * 0.90)))
+  local total_h = math.max(14, math.min((ui.height or 40) - 4, math.floor((ui.height or 40) * 0.84)))
+  local list_w = math.max(24, math.min(46, math.floor(total_w * 0.34)))
+  local prev_w = math.max(20, total_w - list_w - 3)
+  local start_row = math.max(1, math.floor(((ui.height or 40) - total_h - 2) / 2))
+  local start_col = math.max(1, math.floor(((ui.width or 120) - total_w) / 2))
 
   local f = ui_mod.open_float({
     width = list_w,
@@ -529,24 +530,26 @@ function M.open_git_panel()
     zindex = 55,
   })
 
-  -- Preview window beside the list window (spacious float for reading diffs)
+  -- Preview window beside the list window (focusable & scrollable for reading diffs)
   local pbuf = vim.api.nvim_create_buf(false, true)
   vim.b[pbuf].is_picker = true
   vim.bo[pbuf].buftype = "nofile"
   vim.bo[pbuf].bufhidden = "wipe"
+  local pwin_col = start_col + list_w + 2
   local pwin = vim.api.nvim_open_win(pbuf, false, {
     relative = "editor",
     row = start_row,
-    col = start_col + list_w + 2,
+    col = pwin_col,
     width = prev_w,
     height = total_h,
     style = "minimal",
     border = "rounded",
     title = " Diff ",
     title_pos = "center",
-    focusable = false,
+    focusable = true,
     zindex = 54,
   })
+  if f.set_partner_win then f.set_partner_win(pwin) end
   vim.wo[pwin].number = false
   vim.wo[pwin].relativenumber = false
   vim.wo[pwin].wrap = true
@@ -568,14 +571,58 @@ function M.open_git_panel()
     f.close()
   end
 
+  local function update_focus_borders()
+    if f.win and vim.api.nvim_win_is_valid(f.win) then
+      vim.wo[f.win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+    end
+    if pwin and vim.api.nvim_win_is_valid(pwin) then
+      vim.wo[pwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+    end
+  end
+
+  vim.api.nvim_create_autocmd("WinEnter", {
+    buffer = f.buf,
+    callback = update_focus_borders,
+  })
+  vim.api.nvim_create_autocmd("WinEnter", {
+    buffer = pbuf,
+    callback = update_focus_borders,
+  })
+  vim.api.nvim_create_autocmd("WinLeave", {
+    buffer = pbuf,
+    callback = function()
+      vim.schedule(function()
+        if f.is_closed() then return end
+        local cur = vim.api.nvim_get_current_win()
+        if cur ~= f.win and cur ~= pwin then
+          close_all()
+        end
+      end)
+    end,
+  })
+
   local branch = ""
   local items = {}
   local selected = 1
   local scroll_top = 1
-  local list_slots = math.max(3, total_h - 4)
+  local list_slots = math.max(3, total_h - 6)
   local row_map = {}
   local force_commits = false
   local showing_commits = false
+
+  local function update_diff_title(top_l, total_l)
+    if not pwin or not vim.api.nvim_win_is_valid(pwin) then return end
+    local wh = math.max(1, vim.api.nvim_win_get_height(pwin))
+    local title_s
+    if total_l > wh then
+      local bot_l = math.min(total_l, top_l + wh - 1)
+      title_s = string.format(" Diff · %d-%d/%d ", top_l, bot_l, total_l)
+    else
+      title_s = " Diff "
+    end
+    local t_val = (ui_mod.gradient_title and ui_mod.gradient_title(title_s)) or title_s
+    pcall(vim.api.nvim_win_set_config, pwin, { title = t_val, title_pos = "center" })
+  end
 
   local function load_status()
     items = {}
@@ -636,9 +683,10 @@ function M.open_git_panel()
       vim.bo[pbuf].modifiable = true
       set_buf_lines_diff(pbuf, plines)
       vim.bo[pbuf].modifiable = false
+      update_diff_title(1, #plines)
       return
     elseif it.untracked then
-      local ok_r, content = pcall(vim.fn.readfile, it.path, "", total_h * 3)
+      local ok_r, content = pcall(vim.fn.readfile, it.path, "", 500)
       plines = (ok_r and type(content) == "table" and #content > 0) and content
         or { "  (Empty or binary untracked file)" }
       local ft = vim.filetype.match({ filename = it.path, buf = pbuf }) or ""
@@ -646,6 +694,7 @@ function M.open_git_panel()
       vim.bo[pbuf].modifiable = true
       set_buf_lines_diff(pbuf, plines)
       vim.bo[pbuf].modifiable = false
+      update_diff_title(1, #plines)
       return
     end
     local cache_key = it.commit_sha and ("commit:" .. it.commit_sha) or it.rel
@@ -663,9 +712,10 @@ function M.open_git_panel()
       vim.bo[pbuf].modifiable = false
       if pwin and vim.api.nvim_win_is_valid(pwin) then
         vim.api.nvim_win_call(pwin, function()
-          pcall(vim.fn.winrestview, { topline = 1 })
+          pcall(vim.fn.winrestview, { topline = 1, lnum = 1 })
         end)
       end
+      update_diff_title(1, #lines)
     end
     if cached and ((vim.uv or vim.loop).now() - cached.at) < 3000 then
       set_plines(cached.lines)
@@ -717,10 +767,105 @@ function M.open_git_panel()
     end
   end
 
+  local function trunc_disp(s, max_d)
+    if vim.fn.strdisplaywidth(s) <= max_d then return s end
+    if max_d <= 3 then return vim.fn.strcharpart(s, 0, math.max(1, max_d)) end
+    return vim.fn.strcharpart(s, 0, max_d - 2) .. ".."
+  end
+
+  local function format_git_label(it, max_d)
+    if it.commit_sha then
+      return trunc_disp(it.rel, max_d)
+    end
+    if vim.fn.strdisplaywidth(it.rel) <= max_d then
+      return it.rel
+    end
+    local fname = vim.fn.fnamemodify(it.rel, ":t")
+    if vim.fn.strdisplaywidth(fname) + 2 <= max_d then
+      local tail = "…/" .. fname
+      local rem = max_d - vim.fn.strdisplaywidth(tail)
+      local dir = vim.fn.fnamemodify(it.rel, ":h")
+      if rem > 3 and dir ~= "." then
+        local dpart = vim.fn.strcharpart(dir, math.max(0, vim.fn.strchars(dir) - rem))
+        return "…" .. dpart .. "/" .. fname
+      end
+      return tail
+    elseif vim.fn.strdisplaywidth(fname) <= max_d then
+      return fname
+    end
+    return "…" .. vim.fn.strcharpart(fname, math.max(0, vim.fn.strchars(fname) - math.max(1, max_d - 1)))
+  end
+
+  local function build_footer_grid()
+    local pairs_list = showing_commits
+      and {
+        { "↑/↓", "commit" }, { "J/K", "scroll" }, { "Tab", "pane" },
+        { "H", "files" }, { "S", "ship" }, { "Esc", "close" },
+      }
+      or {
+        { "s", "stage" }, { "A", "all" }, { "c", "commit" },
+        { "r", "reset" }, { "o", "split" }, { "d", "diff" },
+        { "J/K", "scroll" }, { "H", "log" }, { "Tab", "pane" },
+      }
+    local max_cell_w = 0
+    local formatted = {}
+    for _, kv in ipairs(pairs_list) do
+      local k_s = "[" .. kv[1] .. "]"
+      local v_s = " " .. kv[2]
+      local w = vim.fn.strdisplaywidth(k_s .. v_s)
+      if w > max_cell_w then max_cell_w = w end
+      table.insert(formatted, { k = k_s, v = v_s, w = w })
+    end
+    local ncols = (list_w >= (max_cell_w * 3 + 6)) and 3 or 2
+    local col_gap = 2
+    local col_w = math.min(max_cell_w, math.max(8, math.floor((list_w - 2 - (ncols - 1) * col_gap) / ncols)))
+
+    local sep_w = math.max(12, math.min(list_w - 2, ncols * col_w + (ncols - 1) * col_gap))
+    local sep_pad = math.max(1, math.floor((list_w - sep_w) / 2))
+    local rows = {
+      { text = string.rep(" ", sep_pad) .. string.rep("─", sep_w), spans = { { sep_pad, sep_pad + sep_w * 3, "FloatBorder" } } },
+    }
+
+    for r0 = 1, #formatted, ncols do
+      local row_cells = {}
+      local row_w = 0
+      for ci = 0, ncols - 1 do
+        local cell = formatted[r0 + ci]
+        if cell then
+          local txt = cell.k .. cell.v
+          if vim.fn.strdisplaywidth(txt) > col_w then
+            txt = vim.fn.strcharpart(txt, 0, col_w)
+          end
+          local is_last = (ci == ncols - 1) or (formatted[r0 + ci + 1] == nil)
+          local pad_r = is_last and 0 or (math.max(0, col_w - vim.fn.strdisplaywidth(txt)) + col_gap)
+          table.insert(row_cells, { k = cell.k, full = txt, pad = string.rep(" ", pad_r) })
+          row_w = row_w + vim.fn.strdisplaywidth(txt) + pad_r
+        end
+      end
+      local lpad = math.max(1, math.floor((list_w - row_w) / 2))
+      local line = string.rep(" ", lpad)
+      local lsp = {}
+      for _, rc in ipairs(row_cells) do
+        local b0 = #line
+        local k_len = math.min(#rc.k, #rc.full)
+        table.insert(lsp, { b0, b0 + k_len, "Function" })
+        if #rc.full > k_len then
+          table.insert(lsp, { b0 + k_len, b0 + #rc.full, "Comment" })
+        end
+        line = line .. rc.full .. rc.pad
+      end
+      table.insert(rows, { text = line, spans = lsp })
+    end
+    return rows
+  end
+
   local function render()
     if f.is_closed() or not vim.api.nvim_buf_is_valid(f.buf) then
       return
     end
+    local footer_rows = build_footer_grid()
+    list_slots = math.max(2, total_h - 3 - #footer_rows)
+
     if #items > 0 then
       selected = math.max(1, math.min(#items, selected))
       if selected < scroll_top then
@@ -731,17 +876,21 @@ function M.open_git_panel()
       end
     end
 
-    local head = showing_commits
-      and string.format("  %s · clean (recent commits)", branch)
-      or string.format("  %s · %d changed", branch, #items)
+    local raw_head = showing_commits
+      and string.format("%s · clean (commits)", branch)
+      or string.format("%s · %d changed", branch, #items)
+    local head_trim = trunc_disp(raw_head, math.max(10, list_w - 2))
+    local head_pad = math.max(1, math.floor((list_w - vim.fn.strdisplaywidth(head_trim)) / 2))
+    local head = string.rep(" ", head_pad) .. head_trim
     local lines = { head, "" }
     local spans = {
-      { 1, 0, #head, "Comment" },
+      { 1, head_pad, #head, "Title" },
     }
     row_map = {}
 
     if #items == 0 then
-      table.insert(lines, "   Clean")
+      local cl_pad = math.max(1, math.floor((list_w - 5) / 2))
+      table.insert(lines, string.rep(" ", cl_pad) .. "Clean")
       table.insert(spans, { #lines, 0, -1, "DiagnosticOk" })
     else
       local last_i = math.min(#items, scroll_top + list_slots - 1)
@@ -751,26 +900,26 @@ function M.open_git_panel()
         local pfx = is_sel and " ▎ " or "   "
         local st_hl = it.commit_sha and "DiagnosticInfo"
           or (it.untracked and "DiagnosticInfo" or (it.staged and "DiagnosticOk" or "DiagnosticWarn"))
-        local txt = string.format("%s%s %s", pfx, it.xy, it.rel)
-        if vim.fn.strdisplaywidth(txt) > list_w - 2 then
-          txt = vim.fn.strcharpart(txt, 0, list_w - 5) .. "..."
-        end
+        local prefix_str = string.format("%s%s ", pfx, it.xy)
+        local avail_rel = math.max(8, list_w - 2 - vim.fn.strdisplaywidth(prefix_str))
+        local txt = prefix_str .. format_git_label(it, avail_rel)
         table.insert(lines, txt)
         row_map[#lines] = i
         if is_sel then
           table.insert(spans, { #lines, 1, #txt, "FolderPickerSelected" })
         else
-          table.insert(spans, { #lines, #pfx, #pfx + 2, st_hl })
+          table.insert(spans, { #lines, #pfx, #pfx + #it.xy, st_hl })
         end
       end
     end
 
     table.insert(lines, "")
-    local hint = showing_commits
-      and " ↑/↓ commit  J/K or wheel scroll diff  H changes  S ship  Esc close"
-      or " s stage  A all  c commit  r discard  o split  d diff  H commits  J/K scroll  Esc close"
-    table.insert(lines, hint)
-    table.insert(spans, { #lines, 0, #hint, "Comment" })
+    for _, fr in ipairs(footer_rows) do
+      table.insert(lines, fr.text)
+      for _, sp in ipairs(fr.spans or {}) do
+        table.insert(spans, { #lines, sp[1], sp[2], sp[3] })
+      end
+    end
 
     vim.bo[f.buf].modifiable = true
     set_buf_lines_diff(f.buf, lines)
@@ -806,16 +955,54 @@ function M.open_git_panel()
   vim.keymap.set(modes, "j", function()
     move(1)
   end, { buffer = f.buf, nowait = true })
+  local function is_mouse_over_pwin(mp)
+    if not mp then return false end
+    if mp.winid == pwin then return true end
+    if mp.screencol and mp.screenrow then
+      return mp.screencol >= pwin_col and mp.screencol <= (pwin_col + prev_w + 1)
+        and mp.screenrow >= start_row and mp.screenrow <= (start_row + total_h + 2)
+    end
+    return false
+  end
+
   local function scroll_diff(delta)
-    if pwin and vim.api.nvim_win_is_valid(pwin) then
+    if pwin and vim.api.nvim_win_is_valid(pwin) and vim.api.nvim_buf_is_valid(pbuf) then
       vim.api.nvim_win_call(pwin, function()
         local view = vim.fn.winsaveview()
-        local max_l = math.max(1, vim.api.nvim_buf_line_count(pbuf))
-        view.topline = math.max(1, math.min(max_l, (view.topline or 1) + delta))
+        local total_l = math.max(1, vim.api.nvim_buf_line_count(pbuf))
+        local wh = math.max(1, vim.api.nvim_win_get_height(pwin))
+        local max_top = math.max(1, total_l - wh + 1)
+        local next_top
+        if delta == math.huge then
+          next_top = max_top
+        elseif delta == -math.huge then
+          next_top = 1
+        else
+          next_top = math.max(1, math.min(max_top, (view.topline or 1) + delta))
+        end
+        view.topline = next_top
+        view.lnum = math.max(1, math.min(total_l, next_top))
         pcall(vim.fn.winrestview, view)
+        update_diff_title(next_top, total_l)
       end)
     end
   end
+
+  local function focus_pwin()
+    if pwin and vim.api.nvim_win_is_valid(pwin) then
+      pcall(vim.api.nvim_set_current_win, pwin)
+      update_focus_borders()
+    end
+  end
+  local function focus_lwin()
+    if f.win and vim.api.nvim_win_is_valid(f.win) then
+      pcall(vim.api.nvim_set_current_win, f.win)
+      update_focus_borders()
+    end
+  end
+
+  vim.keymap.set(modes, "<Tab>", focus_pwin, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<Right>", focus_pwin, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-d>", function() scroll_diff(math.max(4, math.floor(total_h / 2))) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-u>", function() scroll_diff(-math.max(4, math.floor(total_h / 2))) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "J", function() scroll_diff(3) end, { buffer = f.buf, nowait = true })
@@ -824,7 +1011,7 @@ function M.open_git_panel()
   vim.keymap.set(modes, "<PageUp>", function() scroll_diff(-math.max(6, total_h - 3)) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelDown>", function()
     local ok_m, mp = pcall(vim.fn.getmousepos)
-    if ok_m and mp and mp.winid == pwin then
+    if ok_m and is_mouse_over_pwin(mp) then
       scroll_diff(3)
     else
       move(1)
@@ -832,12 +1019,46 @@ function M.open_git_panel()
   end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelUp>", function()
     local ok_m, mp = pcall(vim.fn.getmousepos)
-    if ok_m and mp and mp.winid == pwin then
+    if ok_m and is_mouse_over_pwin(mp) then
       scroll_diff(-3)
     else
       move(-1)
     end
   end, { buffer = f.buf, nowait = true })
+
+  -- Full interactive keymaps inside the right Diff pane (when focused or clicked)
+  vim.keymap.set(modes, "j", function() scroll_diff(1) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<Down>", function() scroll_diff(1) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "k", function() scroll_diff(-1) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<Up>", function() scroll_diff(-1) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "J", function() scroll_diff(3) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "K", function() scroll_diff(-3) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<C-d>", function() scroll_diff(math.max(4, math.floor(total_h / 2))) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<C-u>", function() scroll_diff(-math.max(4, math.floor(total_h / 2))) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<PageDown>", function() scroll_diff(math.max(6, total_h - 3)) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<PageUp>", function() scroll_diff(-math.max(6, total_h - 3)) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelDown>", function() scroll_diff(3) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelUp>", function() scroll_diff(-3) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "gg", function() scroll_diff(-math.huge) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "G", function() scroll_diff(math.huge) end, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<Tab>", focus_lwin, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<Left>", focus_lwin, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "q", close_all, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<Esc>", close_all, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<C-c>", close_all, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<C-S-g>", close_all, { buffer = pbuf, nowait = true })
+  vim.keymap.set(modes, "<LeftMouse>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == f.win then
+      focus_lwin()
+      if row_map[mp.line] then
+        selected = row_map[mp.line]
+        render()
+      end
+    elseif ok_m and mp and mp.winid ~= pwin and mp.winid ~= f.win then
+      close_all()
+    end
+  end, { buffer = pbuf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelLeft>", "<nop>", { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelRight>", "<nop>", { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "H", function()
@@ -973,6 +1194,8 @@ function M.open_git_panel()
     if ok_m and mp and mp.winid == f.win and row_map[mp.line] then
       selected = row_map[mp.line]
       render()
+    elseif ok_m and is_mouse_over_pwin(mp) then
+      focus_pwin()
     elseif ok_m and mp and mp.winid ~= pwin and mp.winid ~= f.win then
       close_all()
     end
@@ -984,6 +1207,9 @@ function M.open_git_panel()
   M._last_git = {
     stage_all = stage_all,
     open_split = open_split,
+    scroll_diff = scroll_diff,
+    focus_diff = focus_pwin,
+    focus_list = focus_lwin,
     get_items = function()
       return items
     end,
@@ -993,6 +1219,7 @@ function M.open_git_panel()
     close = close_all,
     buf = f.buf,
     win = f.win,
+    pbuf = pbuf,
     pwin = pwin,
   }
 end
@@ -1186,7 +1413,7 @@ function M.open_project_search(initial_query)
     end
 
     table.insert(lines, "")
-    local hint = " Enter open  Ctrl+Shift+Enter split  Ctrl+R replace all  Alt+R replace one  Esc close"
+    local hint = " Enter open  Ctrl+Shift+Enter split  Alt+E multi-edit  Ctrl+R replace all  Alt+R replace one  Esc close"
     table.insert(lines, hint)
     table.insert(spans, { #lines, 0, #hint, "Comment" })
 
@@ -1403,6 +1630,30 @@ function M.open_project_search(initial_query)
   vim.keymap.set(modes, "<C-S-CR>", open_sel_split, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<M-CR>", open_sel_split, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<M-r>", replace_one, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<M-e>", function()
+    local q_now = sb and sb.text or ""
+    if #results == 0 then
+      vim.notify("No search matches for multi-buffer edit", vim.log.levels.INFO)
+      return
+    end
+    local snap = vim.deepcopy(results)
+    f.close()
+    vim.schedule(function()
+      M.open_multi_buffer("Multi-Buffer: " .. (q_now ~= "" and q_now or "Search"), snap)
+    end)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-e>", function()
+    local q_now = sb and sb.text or ""
+    if #results == 0 then
+      vim.notify("No search matches for multi-buffer edit", vim.log.levels.INFO)
+      return
+    end
+    local snap = vim.deepcopy(results)
+    f.close()
+    vim.schedule(function()
+      M.open_multi_buffer("Multi-Buffer: " .. (q_now ~= "" and q_now or "Search"), snap)
+    end)
+  end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<Esc>", f.close, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-c>", f.close, { buffer = f.buf, nowait = true })
   local function scroll_search_prev(delta)
@@ -2435,6 +2686,160 @@ function M.open_ship_check()
       return items
     end,
   }
+end
+
+-- =============================================================================
+-- 6. ZED-STYLE MULTI-BUFFER LIVE EDIT (from Project Search Alt+E / Refs Ctrl+E)
+-- =============================================================================
+function M.open_multi_buffer(title, entries)
+  if type(entries) ~= "table" or #entries == 0 then
+    vim.notify("No matches for Multi-Buffer", vim.log.levels.INFO)
+    return
+  end
+  local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
+  -- Group unique (path, lnum) items sorted by file
+  local grouped = {}
+  local file_order = {}
+  local seen_line = {}
+  local buf_cache = {}
+  for _, e in ipairs(entries) do
+    local path = e.path
+    local lnum = tonumber(e.lnum)
+    if path and path ~= "" and lnum and lnum >= 1 then
+      local key = path .. ":" .. lnum
+      if not seen_line[key] then
+        seen_line[key] = true
+        if not grouped[path] then
+          grouped[path] = {}
+          table.insert(file_order, path)
+        end
+        table.insert(grouped[path], lnum)
+      end
+    end
+  end
+  if #file_order == 0 then
+    vim.notify("No file matches to edit", vim.log.levels.INFO)
+    return
+  end
+
+  local function read_lines_for(path)
+    if buf_cache[path] then return buf_cache[path] end
+    local existing = vim.fn.bufnr(path)
+    if existing ~= -1 and vim.api.nvim_buf_is_loaded(existing) then
+      buf_cache[path] = vim.api.nvim_buf_get_lines(existing, 0, -1, false)
+    elseif vim.fn.filereadable(path) == 1 then
+      buf_cache[path] = vim.fn.readfile(path)
+    else
+      buf_cache[path] = {}
+    end
+    return buf_cache[path]
+  end
+
+  local mb_lines = {}
+  local line_meta = {} -- mb_row (1-indexed) -> { kind="sep"|"code", path=..., lnum=..., orig=... }
+  local virt_badges = {}
+
+  for _, path in ipairs(file_order) do
+    table.sort(grouped[path])
+    local rel = (path:sub(1, #cwd + 1) == cwd .. "/") and path:sub(#cwd + 2) or vim.fn.fnamemodify(path, ":~")
+    table.insert(mb_lines, "── " .. rel .. " ──────────────────────────────────────────")
+    line_meta[#mb_lines] = { kind = "hdr", path = path }
+
+    local file_lines = read_lines_for(path)
+    for _, ln in ipairs(grouped[path]) do
+      local txt = file_lines[ln]
+      if txt ~= nil then
+        table.insert(mb_lines, txt)
+        local r = #mb_lines
+        line_meta[r] = { kind = "code", path = path, lnum = ln, orig = txt }
+        virt_badges[r] = string.format("%4d │ ", ln)
+      end
+    end
+  end
+
+  local ed = find_editor_win and find_editor_win() or vim.api.nvim_get_current_win()
+  if ed and vim.api.nvim_win_is_valid(ed) then
+    vim.api.nvim_set_current_win(ed)
+  end
+  vim.cmd("rightbelow split")
+  local mb_win = vim.api.nvim_get_current_win()
+  local mb_buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[mb_buf].buftype = "acwrite"
+  vim.bo[mb_buf].bufhidden = "wipe"
+  vim.bo[mb_buf].swapfile = false
+  vim.bo[mb_buf].filetype = "minimal_multibuffer"
+  pcall(vim.api.nvim_buf_set_name, mb_buf, title or "Multi-Buffer")
+  vim.api.nvim_win_set_buf(mb_win, mb_buf)
+  vim.api.nvim_buf_set_lines(mb_buf, 0, -1, false, mb_lines)
+  vim.bo[mb_buf].modified = false
+
+  vim.wo[mb_win].number = false
+  vim.wo[mb_win].relativenumber = false
+  vim.wo[mb_win].signcolumn = "no"
+  vim.wo[mb_win].wrap = false
+
+  local ns = vim.api.nvim_create_namespace("MinimalMultiBuffer")
+  for r, meta in pairs(line_meta) do
+    if meta.kind == "hdr" then
+      pcall(vim.api.nvim_buf_add_highlight, mb_buf, ns, "Directory", r - 1, 0, -1)
+    elseif virt_badges[r] then
+      pcall(vim.api.nvim_buf_set_extmark, mb_buf, ns, r - 1, 0, {
+        virt_text = { { virt_badges[r], "LineNr" } },
+        virt_text_pos = "inline",
+      })
+    end
+  end
+
+  local function save_multi_buffer()
+    if not vim.api.nvim_buf_is_valid(mb_buf) then return 0, 0 end
+    local cur_lines = vim.api.nvim_buf_get_lines(mb_buf, 0, -1, false)
+    local changes_by_file = {}
+    local line_updates = 0
+    for r, meta in pairs(line_meta) do
+      if meta.kind == "code" then
+        local new_txt = cur_lines[r]
+        if new_txt ~= nil and new_txt ~= meta.orig then
+          changes_by_file[meta.path] = changes_by_file[meta.path] or {}
+          table.insert(changes_by_file[meta.path], { lnum = meta.lnum, text = new_txt, mb_row = r })
+          line_updates = line_updates + 1
+        end
+      end
+    end
+    local files_touched = 0
+    for path, patches in pairs(changes_by_file) do
+      files_touched = files_touched + 1
+      local target_buf = vim.fn.bufnr(path)
+      if target_buf ~= -1 and vim.api.nvim_buf_is_loaded(target_buf) then
+        for _, pch in ipairs(patches) do
+          pcall(vim.api.nvim_buf_set_lines, target_buf, pch.lnum - 1, pch.lnum, false, { pch.text })
+          line_meta[pch.mb_row].orig = pch.text
+        end
+        vim.api.nvim_buf_call(target_buf, function()
+          pcall(vim.cmd, "silent! write")
+        end)
+      elseif vim.fn.filereadable(path) == 1 then
+        local flines = vim.fn.readfile(path)
+        for _, pch in ipairs(patches) do
+          if pch.lnum >= 1 and pch.lnum <= #flines then
+            flines[pch.lnum] = pch.text
+            line_meta[pch.mb_row].orig = pch.text
+          end
+        end
+        pcall(vim.fn.writefile, flines, path)
+      end
+    end
+    vim.bo[mb_buf].modified = false
+    vim.notify(string.format("Multi-Buffer: updated %d line(s) across %d file(s)", line_updates, files_touched), vim.log.levels.INFO)
+    return line_updates, files_touched
+  end
+
+  M._last_multibuffer = { buf = mb_buf, win = mb_win, save = save_multi_buffer }
+  vim.keymap.set({ "n", "i", "v", "s" }, "<C-s>", save_multi_buffer, { buffer = mb_buf, nowait = true, desc = "Save Multi-Buffer Changes" })
+  vim.keymap.set("n", "q", function()
+    if mb_win and vim.api.nvim_win_is_valid(mb_win) then pcall(vim.api.nvim_win_close, mb_win, true) end
+  end, { buffer = mb_buf, nowait = true })
+  safe_autocmd("BufWriteCmd", { buffer = mb_buf, callback = save_multi_buffer })
+  vim.notify("Multi-Buffer open: edit lines directly, Ctrl+S saves to all files", vim.log.levels.INFO)
 end
 
 return M

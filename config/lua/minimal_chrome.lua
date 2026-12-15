@@ -2,10 +2,11 @@
 -- MINIMAL CODE EDITOR - UI CHROME (SIDEBAR TREE, TABS, RAINBOW, GIT, SESSION)
 -- =============================================================================
 local M = {}
-if _G._minimal_chrome_loaded then
-  return M
+if _G._minimal_chrome_loaded and type(_G._minimal_chrome_module) == "table" then
+  return _G._minimal_chrome_module
 end
 _G._minimal_chrome_loaded = true
+_G._minimal_chrome_module = M
 
 local core_utils = require("minimal_core_utils")
 local minimal_prefs = require("minimal_prefs")
@@ -607,9 +608,10 @@ end
 
 -- 15. Code Editor Sidebar & Tabline (deferred 1ms after first frame so startup completes in ~27ms)
 -- Uses Minimal's bespoke Signature Icon Theme (config/lua/minimal_icons.lua)
-M.reapply_all_icon_colors = function()
+M.reapply_all_icon_colors = function(force)
   local _now = (vim.uv or vim.loop).now()
-  if M._minimal_icon_reapply_at and (_now - M._minimal_icon_reapply_at) < 50 then
+  local has_def = (vim.api.nvim_get_hl(0, { name = "DevIconDefault", link = false }) or {}).fg ~= nil
+  if not force and has_def and M._minimal_icon_reapply_at and (_now - M._minimal_icon_reapply_at) < 50 then
     return
   end
   M._minimal_icon_reapply_at = _now
@@ -2113,41 +2115,61 @@ M.ensure_ui_chrome = function()
         return (h and h[key]) and string.format("#%06x", h[key]) or fallback
       end
 
+      local cu = require("minimal_core_utils")
+      local tg = cu.get_theme_gradient and cu.get_theme_gradient(6) or nil
+      local is_trans = (vim.g.minimal_transparent == true)
       local norm_fg = hex(norm, "fg", is_light and "#16191f" or "#ffffff")
-      local sel_bg = hex(norm, "bg", is_light and "#fafbfd" or "#282c34")
-      local bar_bg = is_light and "#eff2f7" or "#14161b"
-      local tab_bg = is_light and "#e6ebf4" or "#1c1f24"
+      local raw_norm_bg = hex(norm, "bg", is_light and "#fafbfd" or "#0b0e17")
+      local raw_sl_bg = hex(sl, "bg", nil)
+      local sel_bg = is_trans and "NONE" or raw_norm_bg
+      local bar_bg
+      if is_trans then
+        bar_bg = "NONE"
+      elseif raw_sl_bg and raw_sl_bg ~= raw_norm_bg then
+        bar_bg = raw_sl_bg
+      elseif cu.blend_rgb and cu.hex_to_int then
+        local nb = cu.hex_to_int(raw_norm_bg) or (is_light and 0xfafbfd or 0x0b0e17)
+        local shade = is_light and 0xe6ebf4 or 0x05070c
+        bar_bg = string.format("#%06x", cu.blend_rgb(nb, shade, is_light and 0.45 or 0.35))
+      else
+        bar_bg = is_light and "#eff2f7" or "#080b14"
+      end
       local muted_fg = hex(comm, "fg", is_light and "#525b68" or "#6c7086")
       local close_sel_fg = is_light and "#2f3540" or "#abb2bf"
-      local accent_fg = hex(fn_h, "fg", is_light and "#0052cc" or "#61afef")
+      local accent_fg = (tg and tg.stops and string.format("#%06x", tg.stops[1]))
+        or hex(fn_h, "fg", is_light and "#0052cc" or "#61afef")
       local mod_fg = hex(warn_h, "fg", is_light and "#944a00" or "#fab387")
       local sep_fg = hex(border_h, "fg", is_light and "#dce2ec" or "#1c1f26")
-
-      -- Sidebar header text color (theme-aware)
-      local sidebar_header_fg = is_light and "#2c313c" or "#ffffff"
+      local tab_fg = (tg and tg.stops and string.format("#%06x", tg.stops[2])) or accent_fg
 
       return {
         fill = { bg = bar_bg },
-        background = { fg = muted_fg, bg = "NONE" },
-        buffer_visible = { fg = muted_fg, bg = "NONE" },
+        background = { fg = muted_fg, bg = bar_bg },
+        buffer_visible = { fg = muted_fg, bg = bar_bg },
         buffer_selected = {
           fg = is_light and norm_fg or "#ffffff",
-          bg = "NONE",
+          sp = accent_fg,
+          bg = sel_bg,
           bold = true,
           italic = false,
           underline = false,
         },
-        close_button = { fg = muted_fg, bg = "NONE" },
-        close_button_visible = { fg = muted_fg, bg = "NONE" },
-        close_button_selected = { fg = close_sel_fg, bg = "NONE" },
-        modified = { fg = mod_fg, bg = "NONE" },
-        modified_visible = { fg = mod_fg, bg = "NONE" },
-        modified_selected = { fg = mod_fg, bg = "NONE" },
-        tab_selected = { fg = norm_fg, bg = "NONE", bold = true },
-        separator = { fg = bar_bg, bg = "NONE" },
-        separator_selected = { fg = bar_bg, bg = "NONE" },
+        close_button = { fg = muted_fg, bg = bar_bg },
+        close_button_visible = { fg = muted_fg, bg = bar_bg },
+        close_button_selected = { fg = close_sel_fg, bg = sel_bg },
+        modified = { fg = mod_fg, bg = bar_bg },
+        modified_visible = { fg = mod_fg, bg = bar_bg },
+        modified_selected = { fg = mod_fg, bg = sel_bg },
+        duplicate = { fg = muted_fg, bg = bar_bg, italic = true },
+        duplicate_visible = { fg = muted_fg, bg = bar_bg, italic = true },
+        duplicate_selected = { fg = is_light and norm_fg or "#ffffff", bg = sel_bg, italic = true },
+        tab = { fg = muted_fg, bg = bar_bg },
+        tab_selected = { fg = tab_fg, bg = sel_bg, bold = true },
+        separator = { fg = bar_bg, bg = bar_bg },
+        separator_visible = { fg = bar_bg, bg = bar_bg },
+        separator_selected = { fg = sel_bg, bg = sel_bg },
         offset_separator = { fg = sep_fg, bg = bar_bg },
-        indicator_selected = { fg = accent_fg, bg = "NONE" },
+        indicator_selected = { fg = accent_fg, bg = sel_bg, bold = true },
       }
     end
 
@@ -2286,6 +2308,12 @@ M.ensure_ui_chrome = function()
           max_name_length = 40,
           max_prefix_length = 12,
           tab_size = 34,
+          name_formatter = function(buf)
+            if not buf.name or buf.name == "" or buf.name == "[No Name]" then
+              return "Untitled"
+            end
+            return buf.name
+          end,
           diagnostics = false,
           offsets = {
             {
@@ -2335,18 +2363,18 @@ M.ensure_ui_chrome = function()
             end
             -- After reload the homescreen buffer (named "minimal") can lose
             -- its filetype for one frame and show as an empty "minimal"
-            -- file tab. Never show a buffer with no real file on disk.
+            -- file tab. Filter the homescreen/phantom "minimal" buffer, while
+            -- allowing real unnamed New File buffers ("Untitled").
             if
-              name == ""
-              or name == "minimal"
+              name == "minimal"
               or (vim.fn.fnamemodify(name, ":t") == "minimal" and vim.fn.filereadable(name) ~= 1)
             then
               return false
             end
-            if bt ~= "" and bt ~= "nofile" then
+            if not vim.bo[buf_number].buflisted then
               return false
             end
-            if bt == "nofile" then
+            if bt ~= "" then
               return false
             end
             return true
@@ -2505,7 +2533,7 @@ M.ensure_ui_chrome = function()
     local header_refresh_cb = vim.schedule_wrap(function()
       M.refresh_sidebar_header()
     end)
-    M.safe_autocmd({ "DirChanged", "VimEnter", "FocusGained" }, {
+    safe_autocmd({ "DirChanged", "VimEnter", "FocusGained" }, {
       callback = function(args)
         if args and args.event == "DirChanged" and M.invalidate_git_header_cache then
           M.invalidate_git_header_cache()
@@ -2524,6 +2552,11 @@ M.ensure_ui_chrome = function()
       local sep_fg = (border_h and border_h.fg) and string.format("#%06x", border_h.fg)
         or (is_light and "#dce2ec" or "#2c313c")
 
+      local ok_icons, minimal_icons = pcall(require, "minimal_icons")
+      if ok_icons and minimal_icons and minimal_icons.apply_highlights then
+        pcall(minimal_icons.apply_highlights)
+      end
+
       local ok_bl_cfg, bl_cfg = pcall(require, "bufferline.config")
       if ok_bl_cfg and bl_cfg.update_highlights then
         pcall(bl_cfg.update_highlights)
@@ -2534,12 +2567,16 @@ M.ensure_ui_chrome = function()
         for name, opts in pairs(hls) do
           vim.api.nvim_set_hl(0, bl_hl.generate_name(name), opts)
         end
+        if bl_hl.reset_icon_hl_cache then
+          pcall(bl_hl.reset_icon_hl_cache)
+        end
       end
 
       vim.api.nvim_set_hl(0, "WinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
       vim.api.nvim_set_hl(0, "VertSplit", { fg = sep_fg, bg = "NONE", bold = false })
       vim.api.nvim_set_hl(0, "NvimTreeWinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
       vim.api.nvim_set_hl(0, "sidebar_header", { fg = is_light and "#2c313c" or "#ffffff", bold = true })
+      pcall(vim.cmd, "redrawtabline")
     end
 
     safe_autocmd({ "ColorScheme", "VimEnter" }, {
@@ -2820,7 +2857,11 @@ M.toggle_zen_mode = function()
     M.is_zen_active = false
     _G.is_zen_active = false
     local s = M.zen_saved_state or {}
-    vim.opt.showtabline = s.showtabline or 2
+    if _G.sync_top_tabline then
+      pcall(_G.sync_top_tabline)
+    else
+      vim.opt.showtabline = s.showtabline or 2
+    end
     vim.opt.laststatus = (s.laststatus ~= nil) and s.laststatus or 0
     local saved_wb = s.winbars or {}
     for _, w in ipairs(vim.api.nvim_list_wins()) do
@@ -3479,7 +3520,11 @@ M.apply_focus_mode = function(enabled)
     _focus_restore_sidebar()
     _focus_save_state()
     pcall(vim.api.nvim_del_augroup_by_name, "MinimalFocusQuiet")
-    vim.opt_global.showtabline = (p.showTopTabBar == false) and 0 or 2
+    if _G.sync_top_tabline then
+      pcall(_G.sync_top_tabline)
+    else
+      vim.opt_global.showtabline = (p.showTopTabBar == false) and 0 or 2
+    end
     vim.opt_global.laststatus = (p.showStatusBar == false) and 0 or 2
     pcall(vim.cmd, "redrawstatus")
     if was then
@@ -3607,6 +3652,7 @@ M.focus_status_segment = function()
   end
   local icon = "\u{e003} "
   local pomo
+  local bar_seg = ""
   if st.phase == "work" then
     local rem = st.running and math.max(0, st.ends_at - os.time()) or st.remaining
     local total = st.total and st.total > 0 and st.total or _focus_work_sec()
@@ -3620,7 +3666,20 @@ M.focus_status_segment = function()
     if not st.running then
       hl = "FocusTimerMid"
     end
-    pomo = "%#" .. hl .. "#" .. icon .. _focus_fmt(rem) .. (st.running and "" or " PAUSED") .. "%#StatusLineFocus#"
+    -- Tapered 4-cell gradient progress bar for remaining work ratio
+    local done_ratio = math.max(0, math.min(1, 1 - ratio))
+    local filled = math.min(4, math.max((done_ratio > 0) and 1 or 0, math.floor(done_ratio * 4 + 0.5)))
+    local bar_chunks = {}
+    for bi = 1, 4 do
+      if bi <= filled then
+        local g_ch = (bi == filled and filled < 4) and "╸" or "━"
+        table.insert(bar_chunks, "%#FocusBarGrad" .. bi .. "#" .. g_ch)
+      else
+        table.insert(bar_chunks, "%#StatusLineMuted#─")
+      end
+    end
+    bar_seg = " " .. table.concat(bar_chunks) .. "%#StatusLineFocus#"
+    pomo = "%#" .. hl .. "#" .. icon .. _focus_fmt(rem) .. (st.running and "" or " PAUSED") .. "%#StatusLineFocus#" .. bar_seg
   elseif st.phase == "break" then
     local rem = st.running and math.max(0, st.ends_at - os.time()) or st.remaining
     pomo = "%#FocusTimerBreak#" .. icon .. _focus_fmt(rem) .. (st.running and "" or " PAUSED") .. "%#StatusLineFocus#"

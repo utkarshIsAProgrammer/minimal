@@ -1635,6 +1635,8 @@ function M.open(initial_cat)
   local row = math.max(1, math.floor((ui.height - height) / 3))
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
+  local ok_u, ui_m = pcall(require, "minimal_ui")
+  local g_title = (ok_u and ui_m and ui_m.gradient_title) and ui_m.gradient_title(" Settings ") or " Settings "
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     row = row,
@@ -1643,7 +1645,7 @@ function M.open(initial_cat)
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " Settings ",
+    title = g_title,
     title_pos = "center",
     zindex = 55,
   })

@@ -171,24 +171,38 @@ _G.get_minimal_statusline = function()
   -- with Ln/Col at the right end.
   -- Normal bar, Minimal: file name only; stopwatch only when it runs
   -- or has a time. No wide empty gap before the stopwatch.
+  -- Mode badge formatted as a compact 3-stop theme-gradient capsule (stops 1..3 for Normal, 4..6 for Insert).
+  local function format_mode_capsule(mstr)
+    if vim.fn.hlexists("StatusLineGrad1") == 0 then
+      local fallback_hl = (mstr == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
+      return "%#" .. fallback_hl .. "# " .. mstr .. " "
+    end
+    local n = #mstr
+    local mid = math.max(1, math.floor(n / 2))
+    local base = (mstr == "INSERT") and 4 or 1
+    local p1 = mstr:sub(1, mid)
+    local p2 = mstr:sub(mid + 1)
+    return "%#StatusLineGrad" .. base .. "# " .. p1 .. "%#StatusLineGrad" .. math.min(6, base + 1) .. "#" .. p2 .. "%#StatusLineGrad" .. math.min(6, base + 2) .. "# "
+  end
+
+  local rec_reg = vim.fn.reg_recording()
+  local rec_seg = (rec_reg ~= "") and (sep .. "%#DiagnosticError#● REC @" .. rec_reg) or ""
+
   local left
   if minimal_items then
     left = active_dot .. "%#" .. fname_hl .. "# " .. fname .. modified
   elseif multi_win and not is_active_win then
     left = "%#" .. fname_hl .. "# " .. fname .. modified
   else
-    -- Mode colour from the logo: cyan = Insert, blue = Normal.
-    local mode_hl = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
-    left = active_dot .. "%#" .. mode_hl .. "# " .. mode_str .. " " .. sep .. "%#StatusLineFileName# " .. fname .. "%#StatusLine#" .. modified
+    left = active_dot .. format_mode_capsule(mode_str) .. sep .. "%#StatusLineFileName# " .. fname .. "%#StatusLine#" .. modified
   end
   if minimal_items then
     -- Minimal preset: only mode word + stopwatch. No file name, no language.
-    local mode_hl = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
-    local m_left = "%#" .. mode_hl .. "# " .. mode_str
+    local m_left = format_mode_capsule(mode_str)
     if sw_seg ~= "" then
-      return m_left .. sep .. "%#StatusLine# " .. sw_seg .. " "
+      return m_left .. sep .. "%#StatusLine# " .. sw_seg .. rec_seg .. " "
     end
-    return m_left .. " "
+    return m_left .. rec_seg .. " "
   end
   -- All only: file type and problem count (only when problems exist),
   -- then stopwatch. Line/column sits at the right end.
@@ -211,7 +225,7 @@ _G.get_minimal_statusline = function()
   if cur and cur[1] then
     pos_seg = "%#StatusLineMuted# Ln " .. cur[1] .. ", Col " .. (cur[2] + 1) .. " "
   end
-  local out = left .. ft_label .. diag_seg
+  local out = left .. ft_label .. diag_seg .. rec_seg
   if sw_seg ~= "" then out = out .. sep .. "%#StatusLine# " .. sw_seg end
   if pos_seg ~= "" then out = out .. "%=" .. pos_seg else out = out .. " " end
   return out

@@ -22,19 +22,26 @@ local function reset_diagnostic_caches(buf)
 end
 
 safe_autocmd({ "BufDelete", "BufWipeout" }, {
-  callback = function(args) reset_diagnostic_caches(args.buf) end,
+  callback = function(args)
+    reset_diagnostic_caches(args.buf)
+  end,
 })
 
 local function get_diag_win_metrics(bufnr)
   local m = _diag_win_metrics[bufnr]
-  if m then return m end
+  if m then
+    return m
+  end
   local win = 0
   for _, w in ipairs(vim.api.nvim_list_wins()) do
     if vim.api.nvim_win_get_buf(w) == bufnr then
-      win = w; break
+      win = w
+      break
     end
   end
-  if win == 0 then return { width = 80, number = false, relativenumber = false, signcolumn = 2, num_width = 0 } end
+  if win == 0 then
+    return { width = 80, number = false, relativenumber = false, signcolumn = 2, num_width = 0 }
+  end
   local wc = vim.api.nvim_win_get_config(win)
   local has_num = vim.wo[win].number or vim.wo[win].relativenumber
   local sc = vim.wo[win].signcolumn or "yes:1"
@@ -44,7 +51,13 @@ local function get_diag_win_metrics(bufnr)
     local lc = vim.api.nvim_buf_line_count(bufnr)
     num_w = math.max(1, #tostring(lc))
   end
-  m = { width = vim.api.nvim_win_get_width(win), number = has_num, relativenumber = vim.wo[win].relativenumber, signcolumn = sc_w, num_width = num_w }
+  m = {
+    width = vim.api.nvim_win_get_width(win),
+    number = has_num,
+    relativenumber = vim.wo[win].relativenumber,
+    signcolumn = sc_w,
+    num_width = num_w,
+  }
   _diag_win_metrics[bufnr] = m
   return m
 end
@@ -63,7 +76,9 @@ local function clean_diag_message(msg)
   -- Trim repeated separators.
   msg = msg:gsub("^[;:,%-]+%s*", "")
   msg = msg:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
-  if msg == "" then msg = "Issue" end
+  if msg == "" then
+    msg = "Issue"
+  end
   return msg
 end
 
@@ -71,7 +86,9 @@ local function wrap_diagnostic_lines(diag)
   local buf = diag.bufnr
   local m = get_diag_win_metrics(buf)
   local avail = m.width - m.num_width - m.signcolumn - 4
-  if avail < 10 then avail = 10 end
+  if avail < 10 then
+    avail = 10
+  end
   local msg = diag.message or ""
   msg = clean_diag_message(msg)
   local lines = {}
@@ -86,8 +103,12 @@ local function wrap_diagnostic_lines(diag)
       cur = word
     end
   end
-  if cur ~= "" then table.insert(lines, cur) end
-  if #lines == 0 then lines = { msg } end
+  if cur ~= "" then
+    table.insert(lines, cur)
+  end
+  if #lines == 0 then
+    lines = { msg }
+  end
   return lines
 end
 
@@ -126,7 +147,9 @@ M.apply_config = function()
       virt_lines = {
         severity = { min = sev },
         current_line = (style == "current_line") and true or nil,
-        format = function(diag) return table.concat(wrap_diagnostic_lines(diag), "\n") end,
+        format = function(diag)
+          return table.concat(wrap_diagnostic_lines(diag), "\n")
+        end,
       }
     end
   end
@@ -160,7 +183,6 @@ end
 
 -- Legacy name used by minimal_fresh toggles / minimal_core callers.
 M.apply_minimal_diagnostic_config = M.apply_config
-
 
 -- Main parity: exposed for DiagnosticChanged cache invalidation from minimal_core
 M.reset_caches = reset_diagnostic_caches

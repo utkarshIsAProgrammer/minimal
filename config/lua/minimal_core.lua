@@ -377,21 +377,33 @@ _G.apply_statusline_capsule_highlights = function()
   -- Logo colours survive capsule transparent pass: cyan Insert, blue Normal,
   -- bright file name, purple language. Set AFTER the plain groups so they win.
   local _sl_dark = not is_light
-  pcall(vim.api.nvim_set_hl, 0, "StatusLineModeInsert", { fg = _sl_dark and "#00d9ff" or "#0090b8", bg = "NONE", bold = true })
-  pcall(vim.api.nvim_set_hl, 0, "StatusLineModeNormal", { fg = _sl_dark and "#61afef" or "#1e5bb8", bg = "NONE", bold = true })
+  local tg = (type(core_utils) == "table" and core_utils.get_theme_gradient) and core_utils.get_theme_gradient(6) or nil
+  local a1 = tg and tg.stops[1] or (_sl_dark and 0x61afef or 0x1e5bb8)
+  local a2 = tg and tg.stops[3] or (_sl_dark and 0xc792ea or 0x7c47c2)
+  local a3 = tg and tg.stops[6] or (_sl_dark and 0x00d9ff or 0x0090b8)
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineModeInsert", { fg = a3, bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineModeNormal", { fg = a1, bg = "NONE", bold = true })
   pcall(vim.api.nvim_set_hl, 0, "StatusLineFileName", { fg = fg_bar, bg = "NONE", bold = true })
-  pcall(vim.api.nvim_set_hl, 0, "StatusLineLang", { fg = _sl_dark and "#c792ea" or "#7c47c2", bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "StatusLineLang", { fg = a2, bg = "NONE", bold = true })
+  if tg and tg.stops then
+    for i = 1, 6 do
+      pcall(vim.api.nvim_set_hl, 0, "StatusLineGrad" .. i, { fg = tg.stops[i], bg = "NONE", bold = true })
+    end
+  end
   pcall(vim.api.nvim_set_hl, 0, "StatusLineFocus", { fg = fg_bar, bg = "NONE", bold = true })
   pcall(vim.api.nvim_set_hl, 0, "StatusLineMuted", { fg = muted_fg, bg = "NONE" })
   pcall(vim.api.nvim_set_hl, 0, "StatusLineGit", { fg = "#e5c07b", bg = "NONE", bold = true })
   pcall(vim.api.nvim_set_hl, 0, "StatusLineModified", { fg = "#fab387", bg = "NONE", bold = true })
-  pcall(vim.api.nvim_set_hl, 0, "StatusLineFocus", { fg = fg_bar, bg = "NONE", bold = true })
-  -- Focus timer colours (backup): green = plenty, amber = half, red = last minutes.
+  -- Focus timer colours: theme gradient when plenty, amber = half, red = last minutes.
   local dark = not is_light
-  pcall(vim.api.nvim_set_hl, 0, "FocusTimerGood", { fg = dark and "#98c379" or "#3d7a1f", bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "FocusTimerGood", { fg = a3, bg = "NONE", bold = true })
   pcall(vim.api.nvim_set_hl, 0, "FocusTimerMid", { fg = dark and "#e5c07b" or "#9a6b00", bg = "NONE", bold = true })
   pcall(vim.api.nvim_set_hl, 0, "FocusTimerLow", { fg = dark and "#e06c75" or "#b52a35", bg = "NONE", bold = true })
-  pcall(vim.api.nvim_set_hl, 0, "FocusTimerBreak", { fg = "#61afef", bg = "NONE", bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "FocusTimerBreak", { fg = a1, bg = "NONE", bold = true })
+  for i = 1, 4 do
+    local col = (tg and tg.stops) and tg.stops[math.min(6, i + 1)] or a1
+    pcall(vim.api.nvim_set_hl, 0, "FocusBarGrad" .. i, { fg = col, bg = "NONE", bold = true })
+  end
   _apply_breadcrumb_highlights()
 end
 -- Apply immediately (main parity: monolith calls it right after defining it).
@@ -547,8 +559,41 @@ _G.set_picker_cursor = function(hl_group)
     else
       vim.api.nvim_set_hl(0, "MenuCursorHidden", { blend = 100, nocombine = true, fg = float_bg, bg = float_bg })
     end
-    vim.opt.guicursor = "n-v-c-sm-i-ci-ve-r-cr-o:hor1-blinkoff0-" .. hl
+    vim.opt.guicursor = "n-v-c-sm-i-ci-ve-r-cr-o-t:hor1-blinkoff0-" .. hl
   end)
+end
+
+-- Hide the top tabline when on the homescreen (no listed file tabs) or in
+-- Zen/Focus mode so BufferLineFill/TabLineFill never paints an empty bar on top.
+_G.sync_top_tabline = function()
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local focus_on = ((_G._minimal_focus and _G._minimal_focus.active == true) or p.focusMode == true)
+  local zen_on = (_G.is_zen_active == true)
+  if p.showTopTabBar == false or focus_on or zen_on then
+    vim.opt_global.showtabline = 0
+    vim.opt.showtabline = 0
+    return
+  end
+  local cb = vim.api.nvim_get_current_buf()
+  local cft = (cb and vim.api.nvim_buf_is_valid(cb)) and vim.bo[cb].filetype or ""
+  local on_home = (cb and vim.api.nvim_buf_is_valid(cb)) and (cft == "minimal_home" or vim.b[cb].is_homescreen == true)
+  local listed = _G.get_listed_editor_bufs and _G.get_listed_editor_bufs() or {}
+  local has_untitled = false
+  if #listed == 0 then
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buflisted and vim.bo[b].buftype == "" then
+        local ft_b = vim.bo[b].filetype
+        local nm_b = vim.api.nvim_buf_get_name(b)
+        if ft_b ~= "NvimTree" and ft_b ~= "minimal_home" and not vim.b[b].is_homescreen and not vim.b[b].is_picker and nm_b ~= "minimal" then
+          has_untitled = true
+          break
+        end
+      end
+    end
+  end
+  local target = (on_home or (#listed == 0 and not has_untitled)) and 0 or 2
+  vim.opt_global.showtabline = target
+  vim.opt.showtabline = target
 end
 
 _G.restore_picker_cursor = function()
@@ -765,7 +810,7 @@ M.apply_minimal_prefs = function(opts)
   vim.opt_global.fixeol = (p.insertFinalNewline ~= false)
   vim.opt.mouse = (p.mouseSupport == false) and "" or "a"
   vim.opt.autoread = (p.autoReload ~= false)
-  vim.opt.showtabline = (p.showTopTabBar == false) and 0 or 2
+  _G.sync_top_tabline()
   local term_open = false
   if _G.get_term_win then
     local tw = _G.get_term_win()
@@ -777,7 +822,7 @@ M.apply_minimal_prefs = function(opts)
   if _G._minimal_stopwatch and _G._minimal_stopwatch.running == true and not term_open then ls = 2 end
   vim.opt_global.laststatus = ls
   vim.opt.laststatus = ls
-  vim.opt_global.showtabline = (p.showTopTabBar == false) and 0 or 2
+  _G.sync_top_tabline()
   do
     local cb = vim.api.nvim_get_current_buf()
     local cft = vim.api.nvim_buf_is_valid(cb) and vim.bo[cb].filetype or ""
@@ -813,6 +858,9 @@ M.apply_minimal_prefs = function(opts)
     pcall(vim.api.nvim_set_hl, 0, "NormalNC", { bg = "#000000" })
     pcall(vim.api.nvim_set_hl, 0, "SignColumn", { bg = "#000000" })
     pcall(vim.api.nvim_set_hl, 0, "EndOfBuffer", { bg = "#000000" })
+  end
+  if _G.active_menu_close_fn == nil and _G.restore_picker_cursor then
+    pcall(_G.restore_picker_cursor)
   end
 
   vim.opt_global.listchars = { tab = "→ ", trail = "·", nbsp = "␣", space = "·", extends = "›", precedes = "‹" }
@@ -1946,7 +1994,21 @@ end
 
 _G.safe_autocmd({ "BufEnter", "BufWinEnter", "WinEnter", "FocusGained", "VimEnter" }, {
   pattern = "*",
-  callback = enforce_buffer_mode,
+  callback = function(...)
+    enforce_buffer_mode(...)
+    if _G.sync_top_tabline then pcall(_G.sync_top_tabline) end
+  end,
+})
+_G.safe_autocmd({ "BufDelete", "ColorScheme" }, {
+  pattern = "*",
+  callback = function(ev)
+    vim.schedule(function()
+      if _G.sync_top_tabline then pcall(_G.sync_top_tabline) end
+      if ev.event == "ColorScheme" and _G.active_menu_close_fn == nil and _G.restore_picker_cursor then
+        pcall(_G.restore_picker_cursor)
+      end
+    end)
+  end,
 })
 _G.enforce_buffer_mode = enforce_buffer_mode
 

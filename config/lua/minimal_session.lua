@@ -21,6 +21,58 @@ local ensure_valid_cwd = core_utils.ensure_valid_cwd
 -- SESSION PERSISTENCE & COMPREHENSIVE AUTOSAVE (VS Code Continuous Workflow)
 -- =============================================================================
 local session_file = vim.fn.stdpath("state") .. "/last_session.json"
+local workspace_sessions_file = vim.fn.stdpath("state") .. "/workspace_sessions.json"
+local workspace_list_file = vim.fn.stdpath("state") .. "/minimal_workspaces.json"
+
+local function norm_ws_dir(dir)
+  if not dir or dir == "" then return "" end
+  local norm = (core_utils.normalize_dir_path and core_utils.normalize_dir_path(dir)) or vim.fn.fnamemodify(dir, ":p"):gsub("/+$", "")
+  if norm == "" then norm = "/" end
+  return norm
+end
+
+local function read_json_table(path)
+  if vim.fn.filereadable(path) ~= 1 then return nil end
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local raw = f:read("*a")
+  f:close()
+  local okj, decoded = pcall(vim.fn.json_decode, raw)
+  if not okj or type(decoded) ~= "table" then return nil end
+  return decoded
+end
+
+local function write_workspace_snapshot(data)
+  if type(data) ~= "table" or not data.cwd or data.cwd == "" then return end
+  local cwd_key = norm_ws_dir(data.cwd)
+  if cwd_key == "" or vim.fn.isdirectory(cwd_key) ~= 1 then return end
+  local ws = read_json_table(workspace_sessions_file) or {}
+  ws[cwd_key] = {
+    cwd = cwd_key,
+    files = data.files or {},
+    active_file = data.active_file,
+    cursor = data.cursor,
+    expanded_dirs = data.expanded_dirs or {},
+    updated_at = os.time(),
+  }
+  -- Cap stored workspaces to the 24 most recently used
+  local entries = {}
+  for k, v in pairs(ws) do
+    if type(v) == "table" and v.cwd then
+      entries[#entries + 1] = { k = k, t = tonumber(v.updated_at) or 0 }
+    end
+  end
+  if #entries > 24 then
+    table.sort(entries, function(a, b) return a.t > b.t end)
+    for i = 25, #entries do ws[entries[i].k] = nil end
+  end
+  pcall(vim.fn.mkdir, vim.fn.fnamemodify(workspace_sessions_file, ":p:h"), "p")
+  local wf = io.open(workspace_sessions_file, "w")
+  if wf then
+    wf:write(vim.fn.json_encode(ws))
+    wf:close()
+  end
+end
 local crash_flag_file = vim.fn.stdpath("state") .. "/minimal_crash_flag"
 M.minimal_crash_flag_file = crash_flag_file
 local function crash_flag_exists()
@@ -234,6 +286,7 @@ local function save_session()
     f:write(encoded)
     f:close()
   end
+  pcall(write_workspace_snapshot, session_data)
 end
 M.save_session = save_session
 
@@ -810,6 +863,58 @@ safe_autocmd("VimEnter", {
       if _argc2 == 0 then
         vim.schedule(function()
           local session_file = vim.fn.stdpath("state") .. "/last_session.json"
+local workspace_sessions_file = vim.fn.stdpath("state") .. "/workspace_sessions.json"
+local workspace_list_file = vim.fn.stdpath("state") .. "/minimal_workspaces.json"
+
+local function norm_ws_dir(dir)
+  if not dir or dir == "" then return "" end
+  local norm = (core_utils.normalize_dir_path and core_utils.normalize_dir_path(dir)) or vim.fn.fnamemodify(dir, ":p"):gsub("/+$", "")
+  if norm == "" then norm = "/" end
+  return norm
+end
+
+local function read_json_table(path)
+  if vim.fn.filereadable(path) ~= 1 then return nil end
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local raw = f:read("*a")
+  f:close()
+  local okj, decoded = pcall(vim.fn.json_decode, raw)
+  if not okj or type(decoded) ~= "table" then return nil end
+  return decoded
+end
+
+local function write_workspace_snapshot(data)
+  if type(data) ~= "table" or not data.cwd or data.cwd == "" then return end
+  local cwd_key = norm_ws_dir(data.cwd)
+  if cwd_key == "" or vim.fn.isdirectory(cwd_key) ~= 1 then return end
+  local ws = read_json_table(workspace_sessions_file) or {}
+  ws[cwd_key] = {
+    cwd = cwd_key,
+    files = data.files or {},
+    active_file = data.active_file,
+    cursor = data.cursor,
+    expanded_dirs = data.expanded_dirs or {},
+    updated_at = os.time(),
+  }
+  -- Cap stored workspaces to the 24 most recently used
+  local entries = {}
+  for k, v in pairs(ws) do
+    if type(v) == "table" and v.cwd then
+      entries[#entries + 1] = { k = k, t = tonumber(v.updated_at) or 0 }
+    end
+  end
+  if #entries > 24 then
+    table.sort(entries, function(a, b) return a.t > b.t end)
+    for i = 25, #entries do ws[entries[i].k] = nil end
+  end
+  pcall(vim.fn.mkdir, vim.fn.fnamemodify(workspace_sessions_file, ":p:h"), "p")
+  local wf = io.open(workspace_sessions_file, "w")
+  if wf then
+    wf:write(vim.fn.json_encode(ws))
+    wf:close()
+  end
+end
           if vim.fn.filereadable(session_file) ~= 1 then
             local keys_mod = require("minimal_keys")
             if keys_mod.minimal_onboard then pcall(keys_mod.minimal_onboard) end
@@ -922,5 +1027,128 @@ vim.api.nvim_create_user_command("ProjectSearch", function() M.open_project_sear
 M.restore = restore_session
 M.is_restored = function() return session_restored end
 M.mark_restored = function() session_restored = true end
+
+M.has_restorable_session = function(target_dir)
+  local cwd_key = norm_ws_dir(target_dir or ((safe_getcwd and safe_getcwd()) or vim.fn.getcwd()))
+  local ws = read_json_table(workspace_sessions_file) or {}
+  local data = ws[cwd_key]
+  if not data then
+    local last = read_session_table()
+    if last and norm_ws_dir(last.cwd) == cwd_key then
+      data = last
+    end
+  end
+  if type(data) ~= "table" or type(data.files) ~= "table" then
+    return { ok = false, count = 0, files = {} }
+  end
+  local uv_r = vim.uv or vim.loop
+  local valid = {}
+  for _, p in ipairs(data.files) do
+    if type(p) == "string" and p ~= "" and uv_r.fs_stat(p) then
+      table.insert(valid, p)
+    end
+  end
+  return {
+    ok = (#valid > 0),
+    count = #valid,
+    files = valid,
+    active_file = data.active_file,
+    cursor = data.cursor,
+    updated_at = data.updated_at,
+  }
+end
+
+M.continue_last_session = function(target_dir)
+  local info = M.has_restorable_session(target_dir)
+  if not info.ok or #info.files == 0 then
+    return false
+  end
+  local ed = find_editor_win()
+  if not ed or not vim.api.nvim_win_is_valid(ed) then
+    vim.cmd("aboveleft split")
+    ed = vim.api.nvim_get_current_win()
+  else
+    vim.api.nvim_set_current_win(ed)
+  end
+  local old_bufs = {}
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(b) and (vim.bo[b].filetype == "minimal_home" or vim.b[b].is_homescreen) then
+      old_bufs[#old_bufs + 1] = b
+    end
+  end
+  for _, fpath in ipairs(info.files) do
+    pcall(vim.cmd, "silent! badd " .. vim.fn.fnameescape(fpath))
+  end
+  local active = (info.active_file and vim.fn.filereadable(info.active_file) == 1) and info.active_file or info.files[1]
+  if active then
+    pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(active))
+    if type(info.cursor) == "table" and tonumber(info.cursor[1]) then
+      pcall(vim.api.nvim_win_set_cursor, ed, { math.max(1, tonumber(info.cursor[1]) or 1), math.max(0, tonumber(info.cursor[2]) or 0) })
+    end
+  end
+  for _, hb in ipairs(old_bufs) do
+    if vim.api.nvim_buf_is_valid(hb) then
+      pcall(vim.api.nvim_buf_delete, hb, { force = true })
+    end
+  end
+  session_restored = true
+  vim.g.explicit_workspace_opened = true
+  if _G.sync_top_tabline then pcall(_G.sync_top_tabline) end
+  if vim.bo[vim.api.nvim_get_current_buf()].modifiable then pcall(vim.cmd, "startinsert") end
+  return true
+end
+
+M.get_recent_projects = function(limit)
+  limit = tonumber(limit) or 3
+  local cur_cwd = norm_ws_dir((safe_getcwd and safe_getcwd()) or vim.fn.getcwd())
+  local ws = read_json_table(workspace_sessions_file) or {}
+  local listed_ws = read_json_table(workspace_list_file) or {}
+  local merged = {}
+  local seen = {}
+
+  local function push_dir(dir, updated_at, files)
+    local nd = norm_ws_dir(dir)
+    if nd == "" or seen[nd] or vim.fn.isdirectory(nd) ~= 1 then return end
+    seen[nd] = true
+    local valid_count = 0
+    if type(files) == "table" then
+      for _, fp in ipairs(files) do
+        if type(fp) == "string" and vim.fn.filereadable(fp) == 1 then
+          valid_count = valid_count + 1
+        end
+      end
+    end
+    merged[#merged + 1] = {
+      path = nd,
+      name = vim.fn.fnamemodify(nd, ":t"),
+      file_count = valid_count,
+      updated_at = tonumber(updated_at) or 0,
+      is_current = (nd == cur_cwd),
+    }
+  end
+
+  for _, v in pairs(ws) do
+    if type(v) == "table" and v.cwd then
+      push_dir(v.cwd, v.updated_at, v.files)
+    end
+  end
+  for _, d in ipairs(listed_ws) do
+    if type(d) == "string" then
+      push_dir(d, 0, nil)
+    end
+  end
+
+  table.sort(merged, function(a, b)
+    if a.is_current ~= b.is_current then return not a.is_current end
+    if a.updated_at ~= b.updated_at then return a.updated_at > b.updated_at end
+    return a.name:lower() < b.name:lower()
+  end)
+
+  local out = {}
+  for i = 1, math.min(limit, #merged) do
+    out[i] = merged[i]
+  end
+  return out
+end
 
 return M

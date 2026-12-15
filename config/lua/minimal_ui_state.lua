@@ -6,7 +6,9 @@ local M = {}
 local minimal_prefs = require("minimal_prefs")
 
 -- Lazy require to avoid circular dependency (keys -> lsp -> ui_state -> keys)
-local function get_keys() return require("minimal_keys") end
+local function get_keys()
+  return require("minimal_keys")
+end
 
 -- Focus Mode: real owner is minimal_chrome (task, Pomodoro, quiet view).
 -- Sidebar and terminal stay open. Chrome apply calls prefs -> core ->
@@ -22,9 +24,11 @@ M.set_zen_dim_hl = function()
   local is_light = (vim.o.background == "light")
   local fg, bg
   if is_light then
-    fg = "#8a919c"; bg = "#e3e6e2"
+    fg = "#8a919c"
+    bg = "#e3e6e2"
   else
-    fg = "#5c6675"; bg = "#16181d"
+    fg = "#5c6675"
+    bg = "#16181d"
   end
   pcall(vim.api.nvim_set_hl, 0, "MinimalZenDimNC", { fg = fg, bg = bg })
 end
@@ -129,7 +133,9 @@ M.set_vim_mode = function(active, opts)
   end
 end
 
-M.vim_mode_activeNow = function() return M._vim_mode_was_active == true end
+M.vim_mode_activeNow = function()
+  return M._vim_mode_was_active == true
+end
 
 M.toggle_vim_mode = function()
   M.set_vim_mode(not M._vim_mode_was_active)
@@ -141,16 +147,34 @@ pcall(vim.api.nvim_create_autocmd, "InsertEnter", {
   pattern = "*",
   callback = function(args)
     local p = minimal_prefs.prefs or minimal_prefs.defaults or {}
-    if not p.modalVimMode then return end
-    if not M._vim_mode_was_active then return end
-    if _G.active_menu_close_fn ~= nil or vim.g.minimal_mc_active then return end
+    if not p.modalVimMode then
+      return
+    end
+    if not M._vim_mode_was_active then
+      return
+    end
+    if _G.active_menu_close_fn ~= nil or vim.g.minimal_mc_active then
+      return
+    end
     local buf = args.buf
     local win = vim.api.nvim_get_current_win()
-    if not buf or not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_win_is_valid(win) then return end
-    if vim.api.nvim_win_get_config(win).relative ~= "" then return end
+    if not buf or not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_win_is_valid(win) then
+      return
+    end
+    if vim.api.nvim_win_get_config(win).relative ~= "" then
+      return
+    end
     local bt = vim.bo[buf].buftype
     local ft = vim.bo[buf].filetype
-    if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or ft == "color-picker" or vim.b[buf].is_picker or vim.b[buf].is_homescreen or vim.b[buf].is_renaming then
+    if
+      bt ~= ""
+      or ft == "NvimTree"
+      or ft == "minimal_home"
+      or ft == "color-picker"
+      or vim.b[buf].is_picker
+      or vim.b[buf].is_homescreen
+      or vim.b[buf].is_renaming
+    then
       return
     end
     M.set_vim_mode(false, { skip_enforce = true })
@@ -162,13 +186,17 @@ M.active_menu_close_fn = nil
 M.register_active_menu = function(close_fn, win)
   local prev = M.active_menu_close_fn
   M.active_menu_close_fn = close_fn
-  if win then M.active_menu_win = win end
+  if win then
+    M.active_menu_win = win
+  end
   -- Hide the real cursor while any picker/menu is open. The search bar
   -- draws a fake ▏ glyph in the text; without this the real block cursor
   -- sits next to it and reads as two cursors (command palette, shortcuts
   -- panel). Core's _G.register_active_menu already did this; the
   -- ui_state copy used by fresh/pickers did not.
-  if M.set_picker_cursor then pcall(M.set_picker_cursor, "MenuCursorHidden") end
+  if M.set_picker_cursor then
+    pcall(M.set_picker_cursor, "MenuCursorHidden")
+  end
   if prev and prev ~= close_fn then
     -- A previous menu was replaced without clear; its hl is already thin.
   end
@@ -183,10 +211,24 @@ M.clear_active_menu = function(close_fn)
 end
 
 M.restore_picker_cursor = function()
-  -- Restore the real cursor on close. (Was: re-hid it, leaving a block.)
+  if _G.active_menu_close_fn ~= nil or M.active_menu_close_fn ~= nil then
+    return
+  end
+  if _G.restore_picker_cursor then
+    pcall(_G.restore_picker_cursor)
+    return
+  end
   pcall(function()
+    local cb = vim.api.nvim_get_current_buf()
+    local ft = (cb and vim.api.nvim_buf_is_valid(cb)) and vim.bo[cb].filetype or ""
+    if (ft == "minimal_home" or (cb and vim.b[cb].is_homescreen)) and M.set_picker_cursor then
+      M.set_picker_cursor("HomescreenCursorHidden")
+      return
+    end
     local pr = require("minimal_prefs")
-    if pr and pr.get_default_guicursor then vim.opt.guicursor = pr.get_default_guicursor() end
+    if pr and pr.get_default_guicursor then
+      vim.opt.guicursor = pr.get_default_guicursor()
+    end
   end)
 end
 
@@ -205,16 +247,26 @@ M.spotlight_dimmer_enabled = false
 -- prose_spell_fts lives in minimal_core (_G._prose_spell_fts, array form);
 -- code files only get spell when Treesitter is available (comments/@spell).
 M.ensure_code_spell = function(buf, win)
-  if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
-  if vim.b[buf].is_renaming or vim.b[buf].is_picker or vim.b[buf].is_homescreen or vim.b[buf].minimal_large_file then return end
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
+  if vim.b[buf].is_renaming or vim.b[buf].is_picker or vim.b[buf].is_homescreen or vim.b[buf].minimal_large_file then
+    return
+  end
   local ft = vim.bo[buf].filetype
   local bt = vim.bo[buf].buftype
   local name = vim.api.nvim_buf_get_name(buf)
-  if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or ft == "color-picker" or name:match("NvimTree") then return end
-  if vim.bo[buf].spelllang == "" then vim.bo[buf].spelllang = "en_us" end
+  if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or ft == "color-picker" or name:match("NvimTree") then
+    return
+  end
+  if vim.bo[buf].spelllang == "" then
+    vim.bo[buf].spelllang = "en_us"
+  end
   vim.bo[buf].spellcapcheck = ""
   local prose = {}
-  for _, f in ipairs(_G._prose_spell_fts or {}) do prose[f] = true end
+  for _, f in ipairs(_G._prose_spell_fts or {}) do
+    prose[f] = true
+  end
   local is_prose = prose[ft] == true
   local has_ts = false
   if not is_prose and ft ~= "" then
@@ -229,17 +281,29 @@ M.ensure_code_spell = function(buf, win)
   local cur_spo = vim.bo[buf].spelloptions or ""
   local parts, has_camel, has_noplain = {}, false, false
   for _, part in ipairs(vim.split(cur_spo, ",", { trimempty = true })) do
-    if part == "camel" then has_camel = true end
-    if part == "noplainbuffer" then has_noplain = true end
+    if part == "camel" then
+      has_camel = true
+    end
+    if part == "noplainbuffer" then
+      has_noplain = true
+    end
     table.insert(parts, part)
   end
-  if not has_camel then table.insert(parts, "camel") end
-  if not is_prose and has_ts and not has_noplain then table.insert(parts, "noplainbuffer") end
+  if not has_camel then
+    table.insert(parts, "camel")
+  end
+  if not is_prose and has_ts and not has_noplain then
+    table.insert(parts, "noplainbuffer")
+  end
   local next_spo = table.concat(parts, ",")
-  if cur_spo ~= next_spo then vim.bo[buf].spelloptions = next_spo end
+  if cur_spo ~= next_spo then
+    vim.bo[buf].spelloptions = next_spo
+  end
   local prefs = _G.minimal_prefs or {}
   local want_spell = (is_prose and (prefs.spell_in_prose ~= false)) or (prefs.spell_in_code and has_ts)
-  if vim.b[buf].spell_override ~= nil then want_spell = vim.b[buf].spell_override end
+  if vim.b[buf].spell_override ~= nil then
+    want_spell = vim.b[buf].spell_override
+  end
   if win and vim.api.nvim_win_is_valid(win) then
     local cfg = vim.api.nvim_win_get_config(win)
     if cfg.relative == "" and not vim.wo[win].diff and vim.wo[win].spell ~= want_spell then
@@ -282,8 +346,12 @@ M._vim_mode_was_active = false
 M.set_vim_mode(false, { skip_enforce = true })
 
 -- Live vim-mode flag read by minimal_keys (get_ui_state().vim_mode_active).
-setmetatable(M, { __index = function(t, k)
-  if k == "vim_mode_active" then return t._vim_mode_was_active or false end
-end })
+setmetatable(M, {
+  __index = function(t, k)
+    if k == "vim_mode_active" then
+      return t._vim_mode_was_active or false
+    end
+  end,
+})
 
 return M

@@ -368,6 +368,8 @@ function M.show_location_picker(title, items)
   local row = math.max(1, math.floor((ui.height - height) / 3))
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
+  local ok_u, ui_m = pcall(require, "minimal_ui")
+  local g_title = (ok_u and ui_m and ui_m.gradient_title) and ui_m.gradient_title(" " .. title .. " ") or (" " .. title .. " ")
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     row = row,
@@ -376,7 +378,7 @@ function M.show_location_picker(title, items)
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " " .. title .. " ",
+    title = g_title,
     title_pos = "center",
     zindex = 55,
   })
@@ -455,6 +457,22 @@ function M.show_location_picker(title, items)
       end
     else
       close_fn()
+    end
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-e>", function()
+    local snap = vim.deepcopy(entries)
+    close_fn()
+    local p_ok, panels_mod = pcall(require, "minimal_panels")
+    if p_ok and panels_mod and panels_mod.open_multi_buffer then
+      vim.schedule(function() panels_mod.open_multi_buffer("Multi-Buffer: " .. (title or "Locations"), snap) end)
+    end
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<M-e>", function()
+    local snap = vim.deepcopy(entries)
+    close_fn()
+    local p_ok, panels_mod = pcall(require, "minimal_panels")
+    if p_ok and panels_mod and panels_mod.open_multi_buffer then
+      vim.schedule(function() panels_mod.open_multi_buffer("Multi-Buffer: " .. (title or "Locations"), snap) end)
     end
   end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", accept, { buffer = buf, nowait = true })
@@ -1426,6 +1444,9 @@ function M.open_palette(initial_text, opts)
   local row = math.max(1, math.floor((ui.height - height) / 4))
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
+  local raw_title = custom_title or (prefix == ">" and " Command Palette " or prefix == "@" and " Go to Symbol " or prefix == ":" and " Go to Line " or " Quick Open ")
+  local ok_u, ui_m = pcall(require, "minimal_ui")
+  local g_title = (ok_u and ui_m and ui_m.gradient_title) and ui_m.gradient_title(raw_title) or raw_title
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     row = row,
@@ -1434,7 +1455,7 @@ function M.open_palette(initial_text, opts)
     height = height,
     style = "minimal",
     border = "rounded",
-    title = custom_title or (prefix == ">" and " Command Palette " or prefix == "@" and " Go to Symbol " or prefix == ":" and " Go to Line " or " Quick Open "),
+    title = g_title,
     title_pos = "center",
     zindex = 55,
   })
@@ -1459,6 +1480,18 @@ function M.open_palette(initial_text, opts)
   local ok_icons, devicons = pcall(require, "nvim-web-devicons")
   local sb
   local render -- forward-declared: filter_items' async callbacks call render()
+
+  local _cmd_mru = M._cmd_mru or {}
+  M._cmd_mru = _cmd_mru
+  local function score_query(target_str, query)
+    if query == "" then return 0 end
+    local ok_f, feat = pcall(require, "minimal_features")
+    if ok_f and feat and feat.fuzzy_score then
+      return feat.fuzzy_score(target_str, query)
+    end
+    local pos = target_str:lower():find(query:lower(), 1, true)
+    return pos and (1000 - pos) or nil
+  end
 
   local function filter_items()
     local raw = sb.get_text()
@@ -1492,12 +1525,27 @@ function M.open_palette(initial_text, opts)
       end
     elseif mode == "cmd" then
       cached_cmds = cached_cmds or build_command_list()
-      for _, c in ipairs(cached_cmds) do
-        if ql == "" or c.name:lower():find(ql, 1, true) or (c.hint and c.hint:lower():find(ql, 1, true)) then
+      local scored = {}
+      for idx_c, c in ipairs(cached_cmds) do
+        local sc = (ql == "") and 0 or (score_query(c.name, q) or (c.hint and c.hint ~= "" and score_query(c.hint, q)))
+        if sc then
+          local mru = (_cmd_mru[c.name] or 0) * 10
           local hint_str = (c.hint and c.hint ~= "") and ("  [" .. c.hint .. "]") or ""
-          table.insert(items, { mode = "cmd", run = c.run, display = " ❯ " .. c.name .. hint_str })
+          scored[#scored + 1] = {
+            mode = "cmd",
+            cmd_name = c.name,
+            run = c.run,
+            display = " ❯ " .. c.name .. hint_str,
+            _score = sc + mru,
+            _ord = idx_c,
+          }
         end
       end
+      table.sort(scored, function(a, b)
+        if a._score ~= b._score then return a._score > b._score end
+        return a._ord < b._ord
+      end)
+      items = scored
     elseif mode == "sym" then
       if not cached_syms then
       cached_syms = collect_symbols_fallback(ed_buf)
@@ -1509,16 +1557,27 @@ function M.open_palette(initial_text, opts)
         end
       end)
     end
-      for _, s in ipairs(cached_syms) do
-        if ql == "" or s.name:lower():find(ql, 1, true) or s.kind:lower():find(ql, 1, true) then
-          table.insert(items, {
+      local scored = {}
+      for idx_s, s in ipairs(cached_syms) do
+        local sc = (ql == "") and 0 or (score_query(s.name, q) or score_query(s.kind or "", q))
+        if sc then
+          scored[#scored + 1] = {
             mode = "sym",
             lnum = s.lnum,
             col0 = s.col0,
             display = string.format(" %s  (%s · Ln %d)", s.name, s.kind, s.lnum),
-          })
+            _score = sc,
+            _ord = idx_s,
+          }
         end
       end
+      if ql ~= "" then
+        table.sort(scored, function(a, b)
+          if a._score ~= b._score then return a._score > b._score end
+          return a._ord < b._ord
+        end)
+      end
+      items = scored
     elseif mode == "browse" then
       local browse_dir = (q ~= "" and q ~= ".") and q or cwd
       browse_dir = vim.fs.normalize(browse_dir)
@@ -1578,19 +1637,43 @@ function M.open_palette(initial_text, opts)
       end)
       cached_files = _prefetched
     end
-      for _, f in ipairs(cached_files or {}) do
-        if ql == "" or f.rel:lower():find(ql, 1, true) then
-          local fname = vim.fn.fnamemodify(f.path, ":t")
-          local ext = vim.fn.fnamemodify(fname, ":e")
-          local icon = ""
-          if ok_icons then
-            local ic = devicons.get_icon(fname, ext, { default = true })
-            if ic then icon = ic end
-          end
-          local tag = f.open and "  ●" or ""
-          table.insert(items, { mode = "file", path = f.path, display = " " .. icon .. "  " .. f.rel .. tag })
-          if #items >= 200 then break end
+      local ok_s, sess = pcall(require, "minimal_session")
+      local mru_rank = {}
+      if ok_s and sess and type(sess.recent_files_mru) == "table" then
+        for ri, rp in ipairs(sess.recent_files_mru) do
+          mru_rank[rp] = math.max(1, 35 - ri)
         end
+      end
+      local scored_files = {}
+      for idx_f, f in ipairs(cached_files or {}) do
+        local fname = vim.fn.fnamemodify(f.path, ":t")
+        local sc = (ql == "") and 0 or (score_query(fname, q) or score_query(f.rel, q))
+        if sc then
+          local mru_bonus = (f.open and 80 or 0) + (mru_rank[f.path] or 0)
+          scored_files[#scored_files + 1] = {
+            f = f,
+            fname = fname,
+            score = sc + mru_bonus,
+            ord = idx_f,
+          }
+        end
+      end
+      table.sort(scored_files, function(a, b)
+        if a.score ~= b.score then return a.score > b.score end
+        return a.ord < b.ord
+      end)
+      for _, entry in ipairs(scored_files) do
+        local f = entry.f
+        local fname = entry.fname
+        local ext = vim.fn.fnamemodify(fname, ":e")
+        local icon = ""
+        if ok_icons then
+          local ic = devicons.get_icon(fname, ext, { default = true })
+          if ic then icon = ic end
+        end
+        local tag = f.open and "  ●" or ((mru_rank[f.path] and mru_rank[f.path] > 0) and "  ↻" or "")
+        table.insert(items, { mode = "file", path = f.path, display = " " .. icon .. "  " .. f.rel .. tag })
+        if #items >= 200 then break end
       end
     end
     selected_idx = 1
@@ -1660,6 +1743,10 @@ function M.open_palette(initial_text, opts)
         vim.schedule(function() minimal_pickers.open_workspace_folder(target.path) end)
       end
     elseif target.mode == "cmd" and target.run then
+      if target.cmd_name then
+        M._cmd_seq = (M._cmd_seq or 0) + 1
+        _cmd_mru[target.cmd_name] = M._cmd_seq
+      end
       close_palette()
       vim.schedule(function() pcall(target.run) end)
     elseif target.mode == "sym" and target.lnum then
@@ -1722,6 +1809,22 @@ function M.open_palette(initial_text, opts)
       end
     else
       close_palette()
+    end
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-e>", function()
+    local snap = vim.deepcopy(entries)
+    close_fn()
+    local p_ok, panels_mod = pcall(require, "minimal_panels")
+    if p_ok and panels_mod and panels_mod.open_multi_buffer then
+      vim.schedule(function() panels_mod.open_multi_buffer("Multi-Buffer: " .. (title or "Locations"), snap) end)
+    end
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<M-e>", function()
+    local snap = vim.deepcopy(entries)
+    close_fn()
+    local p_ok, panels_mod = pcall(require, "minimal_panels")
+    if p_ok and panels_mod and panels_mod.open_multi_buffer then
+      vim.schedule(function() panels_mod.open_multi_buffer("Multi-Buffer: " .. (title or "Locations"), snap) end)
     end
   end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", accept, { buffer = buf, nowait = true })

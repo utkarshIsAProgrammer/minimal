@@ -1007,6 +1007,8 @@ M.open_keybindings_panel = function()
     local lines = {}
     local hl_ops = {}
 
+    local ok_u, ui_m = pcall(require, "minimal_ui")
+    if ok_u and ui_m and ui_m.apply_float_gradient_hls then ui_m.apply_float_gradient_hls() end
     local search_line = sb and sb.get_display_line(" ❯ ", "Filter shortcuts...") or " ❯ ▏"
     table.insert(lines, search_line)
     table.insert(lines, "")
@@ -1024,7 +1026,7 @@ M.open_keybindings_panel = function()
       table.insert(hl_ops, { group = "KeybindDesc", line = 2, s = 0, e = -1 })
     else
       local inner_w = width - 6
-      for _, it in ipairs(matches) do
+      for idx_m, it in ipairs(matches) do
         local key_str = it.key
         local key_col_w = 24
         if #key_str > key_col_w - 1 then key_str = key_str:sub(1, key_col_w - 1) end
@@ -1105,8 +1107,11 @@ M.open_workspace_folder = function(target_dir)
     return
   end
 
-  -- Autosave all modified buffers before switching folder
+  -- Autosave modified buffers and persist previous workspace state before switching folder
   get_terminal().autosave_all_modified()
+  local sess_pre = package.loaded["minimal_session"] or require("minimal_session")
+  if sess_pre and sess_pre.mark_restored then sess_pre.mark_restored() end
+  if sess_pre and sess_pre.save_session then pcall(sess_pre.save_session) end
   vim.g.explicit_workspace_opened = true
 
   -- Change Neovim working directory
@@ -1115,7 +1120,28 @@ M.open_workspace_folder = function(target_dir)
   -- Gather old editor buffers to clean up
   local old_bufs = get_listed_editor_bufs()
 
-  -- Find project entry file or first regular file in new workspace
+  -- Restore saved workspace session if this project already has saved files
+  local ws_info = sess_pre and sess_pre.has_restorable_session and sess_pre.has_restorable_session(target_dir) or nil
+  local restored_ws = false
+  if ws_info and ws_info.ok and #ws_info.files > 0 then
+    local ed0 = find_editor_win()
+    if ed0 and vim.api.nvim_win_is_valid(ed0) then
+      vim.api.nvim_set_current_win(ed0)
+    end
+    for _, fp in ipairs(ws_info.files) do
+      pcall(vim.cmd, "silent! badd " .. vim.fn.fnameescape(fp))
+    end
+    local act = (ws_info.active_file and vim.fn.filereadable(ws_info.active_file) == 1) and ws_info.active_file or ws_info.files[1]
+    if act then
+      vim.cmd("silent! edit " .. vim.fn.fnameescape(act))
+      if type(ws_info.cursor) == "table" and tonumber(ws_info.cursor[1]) then
+        pcall(vim.api.nvim_win_set_cursor, 0, { math.max(1, tonumber(ws_info.cursor[1]) or 1), math.max(0, tonumber(ws_info.cursor[2]) or 0) })
+      end
+      restored_ws = true
+    end
+  end
+
+  -- Fallback: find project entry file or first regular file in new workspace
   local candidates = {
     "index.html",
     "main.py",
@@ -1173,26 +1199,31 @@ M.open_workspace_folder = function(target_dir)
     vim.api.nvim_set_current_win(ed)
   end
 
-  if file_to_open then
-    vim.cmd("silent! edit " .. vim.fn.fnameescape(file_to_open))
-    pcall(vim.cmd, "startinsert")
-  else
-    if get_homescreen().open_homescreen then
-      get_homescreen().open_homescreen()
-    else
-      vim.cmd("enew")
+  if not restored_ws then
+    if file_to_open then
+      vim.cmd("silent! edit " .. vim.fn.fnameescape(file_to_open))
       pcall(vim.cmd, "startinsert")
+    else
+      if get_homescreen().open_homescreen then
+        get_homescreen().open_homescreen()
+      else
+        vim.cmd("enew")
+        pcall(vim.cmd, "startinsert")
+      end
     end
   end
 
   local new_buf = vim.api.nvim_get_current_buf()
 
   -- Close old editor buffers
+  local prev_suppress = vim.g._minimal_suppress_close_empty
+  vim.g._minimal_suppress_close_empty = true
   for _, b in ipairs(old_bufs) do
     if vim.api.nvim_buf_is_valid(b) and b ~= new_buf then
       pcall(vim.cmd, "silent! bdelete! " .. b)
     end
   end
+  vim.g._minimal_suppress_close_empty = prev_suppress
 
   -- Update nvim-tree explorer root
   local ok_t, t_api = pcall(require, "nvim-tree.api")
@@ -1202,12 +1233,20 @@ M.open_workspace_folder = function(target_dir)
     pcall(t_api.tree.reload)
   end
 
-  -- Focus editor window and resume insert mode (VS Code modeless workflow)
+  -- Focus editor window and resume insert mode (only if landing on an editable buffer)
   ed = find_editor_win()
   if ed and vim.api.nvim_win_is_valid(ed) then
     vim.api.nvim_set_current_win(ed)
   end
-  vim.cmd("startinsert")
+  local cur_b = vim.api.nvim_get_current_buf()
+  if cur_b and vim.api.nvim_buf_is_valid(cur_b)
+    and vim.bo[cur_b].modifiable
+    and not vim.bo[cur_b].readonly
+    and vim.bo[cur_b].buftype == ""
+    and vim.bo[cur_b].filetype ~= "minimal_home"
+    and not vim.b[cur_b].is_homescreen then
+    pcall(vim.cmd, "startinsert")
+  end
 
   -- Persist session immediately
   local sess = require("minimal_session")

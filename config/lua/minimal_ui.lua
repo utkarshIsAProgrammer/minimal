@@ -8,9 +8,15 @@ local M = {}
 -- pickers helpers), so eager requires here abort with
 -- "loop or previous error loading module 'minimal_ui'" and all floating
 -- dialogs/pickers break. Resolve only inside functions.
-local function get_chrome() return require("minimal_chrome") end
-local function get_ui_state() return require("minimal_ui_state") end
-local function get_pickers() return require("minimal_pickers") end
+local function get_chrome()
+  return require("minimal_chrome")
+end
+local function get_ui_state()
+  return require("minimal_ui_state")
+end
+local function get_pickers()
+  return require("minimal_pickers")
+end
 
 local function shorten_msg(text)
   text = tostring(text or "")
@@ -31,12 +37,15 @@ local function shorten_msg(text)
   if #text > 72 then
     local cut = text:sub(1, 72)
     local last_space = cut:match("^(.*)%s[^%s]*$")
-    if last_space and #last_space >= 40 then text = last_space else text = cut:gsub("%s+$", "") end
+    if last_space and #last_space >= 40 then
+      text = last_space
+    else
+      text = cut:gsub("%s+$", "")
+    end
   end
   text = text:gsub("%s+$", ""):gsub("[;:,]+$", "")
   return text
 end
-
 
 -- Install E486 "No matches found" filter at module-load time.
 if not vim.g._minimal_e486_filter_installed then
@@ -46,14 +55,20 @@ if not vim.g._minimal_e486_filter_installed then
     if type(msg) == "string" and msg:match("No matches found with pattern") then
       return
     end
-    if type(msg) == "string" then msg = shorten_msg(msg) end
+    if type(msg) == "string" then
+      msg = shorten_msg(msg)
+    end
     return orig_err(msg)
   end
   local orig_echo = vim.api.nvim_echo
   vim.api.nvim_echo = function(chunks, history, opts)
     if type(chunks) == "table" then
       for _, chunk in ipairs(chunks) do
-        if type(chunk) == "table" and type(chunk[1]) == "string" and chunk[1]:match("No matches found with pattern") then
+        if
+          type(chunk) == "table"
+          and type(chunk[1]) == "string"
+          and chunk[1]:match("No matches found with pattern")
+        then
           return
         end
       end
@@ -96,65 +111,141 @@ end
 
 local function _animations_on()
   local ok, prefs = pcall(require, "minimal_prefs")
-  if not ok or not prefs or not prefs.prefs then return true end
+  if not ok or not prefs or not prefs.prefs then
+    return true
+  end
   local pr = prefs.prefs
-  if pr.animationsEnabled == false then return false end
-  if pr.reducedMotion == true then return false end
+  if pr.animationsEnabled == false then
+    return false
+  end
+  if pr.reducedMotion == true then
+    return false
+  end
   return true
 end
 
 -- Soft fade-in for a floating window: winblend steps down over ~160 ms.
 -- No slide, no grow. Skipped when animations are off in Settings.
 function M.fade_in_window(win, target)
-  if not win or not vim.api.nvim_win_is_valid(win) then return end
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    return
+  end
   target = target or 6
   -- Skip fade on reload restore. The editor window is not a float;
   -- animating its blend makes the whole screen flicker and feel choppy.
   if vim.g._minimal_reload_restore then
-    pcall(function() vim.wo[win].winblend = target end)
+    pcall(function()
+      vim.wo[win].winblend = target
+    end)
     return
   end
   if not _animations_on() then
-    pcall(function() vim.wo[win].winblend = target end)
+    pcall(function()
+      vim.wo[win].winblend = target
+    end)
     return
   end
   local uv = vim.uv or vim.loop
-  if not uv then return end
+  if not uv then
+    return
+  end
   local steps = { 85, 60, 35, target }
   local i = 1
-  pcall(function() vim.wo[win].winblend = steps[1] end)
+  pcall(function()
+    vim.wo[win].winblend = steps[1]
+  end)
   local timer = uv.new_timer()
-  if not timer then return end
-  timer:start(40, 40, vim.schedule_wrap(function()
-    if not vim.api.nvim_win_is_valid(win) then
-      pcall(timer.stop, timer); pcall(timer.close, timer)
-      return
+  if not timer then
+    return
+  end
+  timer:start(
+    40,
+    40,
+    vim.schedule_wrap(function()
+      if not vim.api.nvim_win_is_valid(win) then
+        pcall(timer.stop, timer)
+        pcall(timer.close, timer)
+        return
+      end
+      i = i + 1
+      if i > #steps then
+        pcall(function()
+          vim.wo[win].winblend = target
+        end)
+        pcall(timer.stop, timer)
+        pcall(timer.close, timer)
+        return
+      end
+      pcall(function()
+        vim.wo[win].winblend = steps[i]
+      end)
+    end)
+  )
+end
+
+--- Refresh 6-stop theme gradient highlights used on floating window titles & focused borders.
+function M.apply_float_gradient_hls()
+  local cu = require("minimal_core_utils")
+  local tg = cu.get_theme_gradient(6)
+  local fb_hl = vim.api.nvim_get_hl(0, { name = "FloatBorder", link = false }) or {}
+  for i = 1, 6 do
+    pcall(vim.api.nvim_set_hl, 0, "MinimalFloatTitle" .. i, { fg = tg.stops[i], bg = fb_hl.bg or "NONE", bold = true })
+  end
+  pcall(vim.api.nvim_set_hl, 0, "MinimalFloatBorderFocused", { link = "FloatBorder" })
+  pcall(vim.api.nvim_set_hl, 0, "FolderPickerSearch", { fg = tg.stops[1], bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "KeybindKey", { fg = tg.stops[3], bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "KeybindCatHeader", { fg = tg.stops[1], bold = true })
+end
+
+--- Convert a plain title string into multi-chunk theme-gradient segments for nvim_open_win.
+function M.gradient_title(title_str)
+  if type(title_str) ~= "string" or title_str == "" then
+    return title_str
+  end
+  M.apply_float_gradient_hls()
+  local nchars = vim.fn.strchars(title_str)
+  if nchars <= 1 then
+    return { { title_str, "MinimalFloatTitle1" } }
+  end
+  local seg_n = math.min(6, nchars)
+  local chunks = {}
+  for si = 1, seg_n do
+    local c0 = math.floor((si - 1) * nchars / seg_n)
+    local c1 = math.floor(si * nchars / seg_n)
+    if c1 > c0 then
+      local part = vim.fn.strcharpart(title_str, c0, c1 - c0)
+      local g_idx = math.max(1, math.min(6, math.ceil(si * 6 / seg_n)))
+      chunks[#chunks + 1] = { part, "MinimalFloatTitle" .. g_idx }
     end
-    i = i + 1
-    if i > #steps then
-      pcall(function() vim.wo[win].winblend = target end)
-      pcall(timer.stop, timer); pcall(timer.close, timer)
-      return
-    end
-    pcall(function() vim.wo[win].winblend = steps[i] end)
-  end))
+  end
+  return chunks
 end
 
 function M.open_float(opts)
   opts = opts or {}
-  if vim.g._minimal_reload_restore then opts.animate = false end
+  if vim.g._minimal_reload_restore then
+    opts.animate = false
+  end
   local chrome = get_chrome()
   local ui_state = get_ui_state()
   local core_utils = require("minimal_core_utils")
   local ed = opts.editor_win or core_utils.find_editor_win() or vim.api.nvim_get_current_win()
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
   local width = math.min(opts.max_w or 88, math.max(opts.min_w or 36, math.floor(ui.width * (opts.w_ratio or 0.62))))
-  if opts.width then width = math.min(opts.width, math.max(24, ui.width - 4)) end
-  if width > ui.width - 4 then width = math.max(24, ui.width - 4) end
+  if opts.width then
+    width = math.min(opts.width, math.max(24, ui.width - 4))
+  end
+  if width > ui.width - 4 then
+    width = math.max(24, ui.width - 4)
+  end
 
   local height = math.min(opts.max_h or 24, math.max(opts.min_h or 4, math.floor(ui.height * (opts.h_ratio or 0.60))))
-  if opts.height then height = math.min(opts.height, math.max(1, ui.height - 4)) end
-  if height > ui.height - 4 then height = math.max(1, ui.height - 4) end
+  if opts.height then
+    height = math.min(opts.height, math.max(1, ui.height - 4))
+  end
+  if height > ui.height - 4 then
+    height = math.max(1, ui.height - 4)
+  end
 
   local row = opts.row or math.max(1, math.floor((ui.height - height) / (opts.y_div or 2.5)))
   local col = opts.col or math.max(1, math.floor((ui.width - width) / 2))
@@ -165,6 +256,11 @@ function M.open_float(opts)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].undolevels = -1
 
+  M.apply_float_gradient_hls()
+  local win_title = (type(opts.title) == "string" and opts.title ~= "") and M.gradient_title(opts.title)
+    or (opts.title or "")
+  local has_title = (type(opts.title) == "string" and opts.title ~= "")
+    or (type(opts.title) == "table" and #opts.title > 0)
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     row = row,
@@ -173,8 +269,8 @@ function M.open_float(opts)
     height = height,
     style = "minimal",
     border = opts.border or "rounded",
-    title = opts.title or "",
-    title_pos = opts.title and opts.title ~= "" and (opts.title_pos or "center") or nil,
+    title = win_title,
+    title_pos = has_title and (opts.title_pos or "center") or nil,
     zindex = opts.zindex or 55,
   })
 
@@ -192,20 +288,31 @@ function M.open_float(opts)
   if style_fn then
     style_fn(win, { winblend = opts.winblend, animate = opts.animate })
   else
-    pcall(function() vim.wo[win].winblend = opts.winblend ~= nil and opts.winblend or 6 end)
+    pcall(function()
+      vim.wo[win].winblend = opts.winblend ~= nil and opts.winblend or 6
+    end)
   end
   if opts.animate ~= false then
     M.fade_in_window(win, opts.winblend ~= nil and opts.winblend or 6)
   end
 
+  local partner_win = opts.partner_win
   local closed = false
   local function close_fn()
-    if closed then return end
+    if closed then
+      return
+    end
     closed = true
-    if opts.on_close then pcall(opts.on_close) end
+    if opts.on_close then
+      pcall(opts.on_close)
+    end
     local ui_state = get_ui_state()
-    if ui_state.clear_active_menu then ui_state.clear_active_menu(close_fn) end
-    if ui_state.restore_picker_cursor then pcall(ui_state.restore_picker_cursor) end
+    if ui_state.clear_active_menu then
+      ui_state.clear_active_menu(close_fn)
+    end
+    if ui_state.restore_picker_cursor then
+      pcall(ui_state.restore_picker_cursor)
+    end
     if win and vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
     end
@@ -215,11 +322,27 @@ function M.open_float(opts)
   end
 
   local ui_state = get_ui_state()
-  if ui_state.register_active_menu then ui_state.register_active_menu(close_fn, win) end
+  if ui_state.register_active_menu then
+    ui_state.register_active_menu(close_fn, win)
+  end
   if not opts.show_cursor and ui_state.set_picker_cursor then
     pcall(ui_state.set_picker_cursor, "MenuCursorHidden")
   end
-  core_utils.safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  core_utils.safe_autocmd("WinLeave", {
+    buffer = buf,
+    callback = function()
+      vim.schedule(function()
+        if closed then
+          return
+        end
+        local cur = vim.api.nvim_get_current_win()
+        if cur == win or (partner_win and vim.api.nvim_win_is_valid(partner_win) and cur == partner_win) then
+          return
+        end
+        close_fn()
+      end)
+    end,
+  })
 
   return {
     buf = buf,
@@ -227,7 +350,12 @@ function M.open_float(opts)
     width = width,
     height = height,
     ed = ed,
-    is_closed = function() return closed end,
+    set_partner_win = function(pw)
+      partner_win = pw
+    end,
+    is_closed = function()
+      return closed
+    end,
     close = close_fn,
   }
 end
@@ -237,10 +365,11 @@ function M.confirm(opts, on_choice)
   opts = opts or {}
   local title = opts.title or "Confirm"
   local msg = opts.message or "Are you sure?"
-  local choices = opts.choices or {
-    { label = "Yes", key = "y", hl = "DiagnosticWarn" },
-    { label = "No", key = "n", hl = "Comment" },
-  }
+  local choices = opts.choices
+    or {
+      { label = "Yes", key = "y", hl = "DiagnosticWarn" },
+      { label = "No", key = "n", hl = "Comment" },
+    }
   local sel = opts.default_idx or #choices
   local msg_lines = vim.split(msg, "\n", { plain = true })
   local max_msg_w = 0
@@ -266,7 +395,9 @@ function M.confirm(opts, on_choice)
   local decided = false
 
   local function finish(idx)
-    if decided then return end
+    if decided then
+      return
+    end
     decided = true
     local chosen = idx and choices[idx] or nil
     f.close()
@@ -278,7 +409,9 @@ function M.confirm(opts, on_choice)
   end
 
   local function render()
-    if f.is_closed() or not vim.api.nvim_buf_is_valid(f.buf) then return end
+    if f.is_closed() or not vim.api.nvim_buf_is_valid(f.buf) then
+      return
+    end
     local lines = {}
     local spans = {}
     for _, ml in ipairs(msg_lines) do
@@ -297,7 +430,9 @@ function M.confirm(opts, on_choice)
       local e_col = #row_txt
       table.insert(btn_spans, { idx = i, s_col = s_col, e_col = e_col })
       table.insert(spans, { #lines + 1, s_col, e_col, (i == sel) and "FolderPickerSelected" or (ch.hl or "Comment") })
-      if i < #choices then row_txt = row_txt .. "  " end
+      if i < #choices then
+        row_txt = row_txt .. "  "
+      end
     end
     table.insert(lines, row_txt)
 
@@ -329,21 +464,35 @@ function M.confirm(opts, on_choice)
     sel = ((sel - 2) % #choices) + 1
     render()
   end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<CR>", function() finish(sel) end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<Esc>", function() finish(nil) end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<C-c>", function() finish(nil) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<CR>", function()
+    finish(sel)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<Esc>", function()
+    finish(nil)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-c>", function()
+    finish(nil)
+  end, { buffer = f.buf, nowait = true })
 
   for i, ch in ipairs(choices) do
     if ch.key and #ch.key == 1 then
-      vim.keymap.set(modes, ch.key:lower(), function() finish(i) end, { buffer = f.buf, nowait = true })
-      vim.keymap.set(modes, ch.key:upper(), function() finish(i) end, { buffer = f.buf, nowait = true })
+      vim.keymap.set(modes, ch.key:lower(), function()
+        finish(i)
+      end, { buffer = f.buf, nowait = true })
+      vim.keymap.set(modes, ch.key:upper(), function()
+        finish(i)
+      end, { buffer = f.buf, nowait = true })
     end
-    vim.keymap.set(modes, tostring(i), function() finish(i) end, { buffer = f.buf, nowait = true })
+    vim.keymap.set(modes, tostring(i), function()
+      finish(i)
+    end, { buffer = f.buf, nowait = true })
   end
 
   vim.keymap.set(modes, "<LeftMouse>", function()
     local ok_m, mp = pcall(vim.fn.getmousepos)
-    if not ok_m or not mp then return end
+    if not ok_m or not mp then
+      return
+    end
     if mp.winid ~= f.win then
       finish(nil)
       return
@@ -364,7 +513,9 @@ function M.confirm(opts, on_choice)
     buf = f.buf,
     win = f.win,
     choose = finish,
-    close = function() finish(nil) end,
+    close = function()
+      finish(nil)
+    end,
   }
 end
 
@@ -372,8 +523,12 @@ end
 function M.ui_input(opts, on_confirm)
   opts = opts or {}
   local prompt = vim.trim(tostring(opts.prompt or "Input"))
-  if prompt:sub(-1) == ":" then prompt = prompt:sub(1, -2) end
-  if prompt == "" then prompt = "Input" end
+  if prompt:sub(-1) == ":" then
+    prompt = prompt:sub(1, -2)
+  end
+  if prompt == "" then
+    prompt = "Input"
+  end
 
   local width = math.min(58, math.max(36, #prompt + 24))
   local f = M.open_float({
@@ -386,7 +541,9 @@ function M.ui_input(opts, on_confirm)
   local sb
   local confirmed = false
   local function submit(val)
-    if confirmed then return end
+    if confirmed then
+      return
+    end
     confirmed = true
     f.close()
     if on_confirm then
@@ -397,7 +554,9 @@ function M.ui_input(opts, on_confirm)
   end
 
   local function render()
-    if f.is_closed() or not vim.api.nvim_buf_is_valid(f.buf) then return end
+    if f.is_closed() or not vim.api.nvim_buf_is_valid(f.buf) then
+      return
+    end
     local disp = sb.get_display_line(" ❯ ", "")
     vim.bo[f.buf].modifiable = true
     vim.api.nvim_buf_set_lines(f.buf, 0, -1, false, { disp })
@@ -411,17 +570,29 @@ function M.ui_input(opts, on_confirm)
   get_pickers().bind_searchbar_keys(f.buf, sb)
 
   local modes = { "n", "i", "s", "v" }
-  vim.keymap.set(modes, "<CR>", function() submit(sb.get_text()) end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<Esc>", function() submit(nil) end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<C-c>", function() submit(nil) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<CR>", function()
+    submit(sb.get_text())
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<Esc>", function()
+    submit(nil)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-c>", function()
+    submit(nil)
+  end, { buffer = f.buf, nowait = true })
 
   render()
   return {
     buf = f.buf,
     win = f.win,
-    set_text = function(t) sb.set_text(t) end,
-    submit = function() submit(sb.get_text()) end,
-    cancel = function() submit(nil) end,
+    set_text = function(t)
+      sb.set_text(t)
+    end,
+    submit = function()
+      submit(sb.get_text())
+    end,
+    cancel = function()
+      submit(nil)
+    end,
   }
 end
 
@@ -430,7 +601,9 @@ function M.ui_select(items, opts, on_choice)
   items = items or {}
   opts = opts or {}
   if #items == 0 then
-    if on_choice then pcall(on_choice, nil, nil) end
+    if on_choice then
+      pcall(on_choice, nil, nil)
+    end
     return
   end
 
@@ -444,8 +617,12 @@ function M.ui_select(items, opts, on_choice)
   end
 
   local title = vim.trim(tostring(opts.prompt or "Select"))
-  if title:sub(-1) == ":" then title = title:sub(1, -2) end
-  if title == "" then title = "Select" end
+  if title:sub(-1) == ":" then
+    title = title:sub(1, -2)
+  end
+  if title == "" then
+    title = "Select"
+  end
 
   local width = math.min(68, math.max(38, max_len + 2))
   local height = math.min(16, #formatted + 2)
@@ -465,7 +642,9 @@ function M.ui_select(items, opts, on_choice)
   local chosen = false
 
   local function finish(pick)
-    if chosen then return end
+    if chosen then
+      return
+    end
     chosen = true
     f.close()
     if on_choice then
@@ -492,11 +671,17 @@ function M.ui_select(items, opts, on_choice)
   end
 
   local function render()
-    if f.is_closed() or not vim.api.nvim_buf_is_valid(f.buf) then return end
+    if f.is_closed() or not vim.api.nvim_buf_is_valid(f.buf) then
+      return
+    end
     if #filtered > 0 then
       sel = math.max(1, math.min(#filtered, sel))
-      if sel < scroll_top then scroll_top = sel end
-      if sel > scroll_top + list_slots - 1 then scroll_top = sel - list_slots + 1 end
+      if sel < scroll_top then
+        scroll_top = sel
+      end
+      if sel > scroll_top + list_slots - 1 then
+        scroll_top = sel - list_slots + 1
+      end
     end
 
     local sline = sb.get_display_line(" ❯ ", "Filter...")
@@ -554,17 +739,35 @@ function M.ui_select(items, opts, on_choice)
   end
 
   local modes = { "n", "i", "s", "v" }
-  vim.keymap.set(modes, "<Up>", function() step(-1) end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<Down>", function() step(1) end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<C-p>", function() step(-1) end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<C-n>", function() step(1) end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<ScrollWheelUp>", function() step(-1) end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<ScrollWheelDown>", function() step(1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<Up>", function()
+    step(-1)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<Down>", function()
+    step(1)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-p>", function()
+    step(-1)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-n>", function()
+    step(1)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelUp>", function()
+    step(-1)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelDown>", function()
+    step(1)
+  end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelLeft>", "<nop>", { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelRight>", "<nop>", { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<CR>", function() finish(filtered[sel]) end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<Esc>", function() finish(nil) end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<C-c>", function() finish(nil) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<CR>", function()
+    finish(filtered[sel])
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<Esc>", function()
+    finish(nil)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-c>", function()
+    finish(nil)
+  end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<LeftMouse>", function()
     local ok_m, mp = pcall(vim.fn.getmousepos)
     if ok_m and mp and mp.winid == f.win then
@@ -605,7 +808,9 @@ end
 -- Each line is at most max_w - 4 display columns (icon + spaces included).
 local function toast_wrap(text, max_w)
   local clean = tostring(text or ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
-  if clean == "" then return { "" } end
+  if clean == "" then
+    return { "" }
+  end
   local limit = math.max(12, max_w - 4)
   local lines = {}
   local cur = ""
@@ -632,19 +837,27 @@ local function toast_wrap(text, max_w)
       cur = word
     end
   end
-  if cur ~= "" then lines[#lines + 1] = cur end
-  if #lines == 0 then lines = { clean } end
+  if cur ~= "" then
+    lines[#lines + 1] = cur
+  end
+  if #lines == 0 then
+    lines = { clean }
+  end
   return lines
 end
 
 function M.notify(msg, level, _opts)
+  local lv = level or vim.log.levels.INFO
   local text = shorten_msg(msg)
-  if text == "" then return end
+  if text == "" then
+    return
+  end
   local uis = vim.api.nvim_list_uis()
-  if not uis or #uis == 0 then return end
+  if not uis or #uis == 0 then
+    return
+  end
 
   local ui = uis[1]
-  local lv = level or vim.log.levels.INFO
   local icon = ""
   local icon_hl = "DiagnosticOk"
   local timeout_ms = 2600
@@ -679,7 +892,9 @@ function M.notify(msg, level, _opts)
     content_w = math.max(content_w, vim.fn.strdisplaywidth(disp))
   end
   -- Longer text gets a little more time so it can be read.
-  if #display_lines > 2 then timeout_ms = math.max(timeout_ms, 1200 + #display_lines * 900) end
+  if #display_lines > 2 then
+    timeout_ms = math.max(timeout_ms, 1200 + #display_lines * 900)
+  end
 
   local width = math.max(18, math.min(max_w, content_w + 2))
   local height = math.max(1, #display_lines)
@@ -687,7 +902,9 @@ function M.notify(msg, level, _opts)
   local col = math.max(1, screen_w - width - 2)
 
   vim.schedule(function()
-    if vim.g.minimal_is_quitting then return end
+    if vim.g.minimal_is_quitting then
+      return
+    end
     if not toast_buf or not vim.api.nvim_buf_is_valid(toast_buf) then
       toast_buf = vim.api.nvim_create_buf(false, true)
       vim.b[toast_buf].is_picker = true
@@ -701,7 +918,9 @@ function M.notify(msg, level, _opts)
     vim.bo[toast_buf].modifiable = false
 
     vim.api.nvim_buf_clear_namespace(toast_buf, toast_ns, 0, -1)
-    pcall(vim.api.nvim_buf_add_highlight, toast_buf, toast_ns, icon_hl, 0, 1, 1 + #icon)
+    if #icon > 0 then
+      pcall(vim.api.nvim_buf_add_highlight, toast_buf, toast_ns, icon_hl, 0, 1, 1 + #icon)
+    end
 
     local win_cfg = {
       relative = "editor",
@@ -721,13 +940,17 @@ function M.notify(msg, level, _opts)
       if ok_w and w and vim.api.nvim_win_is_valid(w) then
         toast_win = w
         vim.wo[w].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-        pcall(function() vim.wo[w].wrap = true end)
+        pcall(function()
+          vim.wo[w].wrap = true
+        end)
         local chrome = get_chrome()
         local style_fn = chrome.style_minimal_float_win or _G.style_minimal_float_win
         if style_fn then
           style_fn(w, { winblend = 8 })
         else
-          pcall(function() vim.wo[w].winblend = 8 end)
+          pcall(function()
+            vim.wo[w].winblend = 8
+          end)
         end
       end
     end
@@ -742,16 +965,72 @@ function M.notify(msg, level, _opts)
   end)
 end
 
+local function install_gradient_win_hook()
+  if vim.g._minimal_gradient_win_hook then
+    return
+  end
+  vim.g._minimal_gradient_win_hook = true
+  local orig_open = vim.api.nvim_open_win
+  local orig_set_cfg = vim.api.nvim_win_set_config
+
+  vim.api.nvim_open_win = function(buf, enter, cfg)
+    if type(cfg) == "table" and cfg.relative == "editor" then
+      local is_toast = false
+      if buf and vim.api.nvim_buf_is_valid(buf) then
+        pcall(function()
+          is_toast = (vim.b[buf].is_toast == true)
+        end)
+      end
+      if not is_toast and type(cfg.title) == "string" and cfg.title ~= "" then
+        cfg = vim.tbl_extend("force", {}, cfg)
+        cfg.title = M.gradient_title(cfg.title)
+        cfg.title_pos = cfg.title_pos or "center"
+      end
+    end
+    return orig_open(buf, enter, cfg)
+  end
+
+  vim.api.nvim_win_set_config = function(w, cfg)
+    if
+      w
+      and vim.api.nvim_win_is_valid(w)
+      and type(cfg) == "table"
+      and type(cfg.title) == "string"
+      and cfg.title ~= ""
+    then
+      local is_toast = false
+      pcall(function()
+        local b = vim.api.nvim_win_get_buf(w)
+        is_toast = (b and vim.b[b].is_toast == true)
+      end)
+      local ok_c, cur_cfg = pcall(vim.api.nvim_win_get_config, w)
+      if not is_toast and ok_c and cur_cfg and cur_cfg.relative and cur_cfg.relative ~= "" then
+        cfg = vim.tbl_extend("force", {}, cfg)
+        cfg.title = M.gradient_title(cfg.title)
+        cfg.title_pos = cfg.title_pos or cur_cfg.title_pos or "center"
+      end
+    end
+    return orig_set_cfg(w, cfg)
+  end
+end
+
+install_gradient_win_hook()
+
 function M.install_vim_ui()
-  if vim.g._minimal_vim_ui_installed then return end
+  install_gradient_win_hook()
+  if vim.g._minimal_vim_ui_installed then
+    return
+  end
   vim.g._minimal_vim_ui_installed = true
   -- Intercept error messages to filter the noisy URL-search E486.
   local orig_err_writeln = vim.api.nvim_err_writeln
   vim.api.nvim_err_writeln = function(msg)
     if type(msg) == "string" and msg:match("No matches found with pattern") then
-      return  -- swallow
+      return -- swallow
     end
-    if type(msg) == "string" then msg = shorten_msg(msg) end
+    if type(msg) == "string" then
+      msg = shorten_msg(msg)
+    end
     return orig_err_writeln(msg)
   end
 
@@ -760,8 +1039,12 @@ function M.install_vim_ui()
   vim.api.nvim_echo = function(chunks, history, opts)
     if type(chunks) == "table" then
       for _, chunk in ipairs(chunks) do
-        if type(chunk) == "table" and type(chunk[1]) == "string" and chunk[1]:match("No matches found with pattern") then
-          return  -- swallow
+        if
+          type(chunk) == "table"
+          and type(chunk[1]) == "string"
+          and chunk[1]:match("No matches found with pattern")
+        then
+          return -- swallow
         end
       end
     end

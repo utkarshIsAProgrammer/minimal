@@ -1,5 +1,5 @@
-<!-- <p align="center">
-  <img src="assets/readme/hero-banner.svg" alt="Minimal — the fluent, modeless code editor" width="100%" />
+s<!-- <p align="center">
+<img src="assets/readme/hero-banner.svg" alt="Minimal — the fluent, modeless code editor" width="100%" />
 </p> -->
 
 <p align="center">

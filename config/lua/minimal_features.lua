@@ -123,6 +123,7 @@ local function fuzzy_score(text, q)
   end
   return 100 - score
 end
+M.fuzzy_score = fuzzy_score
 
 -- One list window: search line on top, items below.
 -- Enter opens the item. Esc closes. Click opens the item.
@@ -1094,10 +1095,27 @@ local calm = {
   runs_today = 0,
   longest_focus_sec = 0,
   focus_streak_sec = 0,
+  history = {},
 }
+
+local function prune_history()
+  if type(calm.history) ~= "table" then
+    calm.history = {}
+    return
+  end
+  local cutoff = os.date("%Y-%m-%d", os.time() - 14 * 86400)
+  for k, _ in pairs(calm.history) do
+    if type(k) ~= "string" or k < cutoff then
+      calm.history[k] = nil
+    end
+  end
+end
 
 local function calm_save()
   pcall(vim.fn.mkdir, vim.fn.fnamemodify(calm_file, ":p:h"), "p")
+  calm.history = type(calm.history) == "table" and calm.history or {}
+  calm.history[calm.date] = calm.total_sec or 0
+  prune_history()
   local f = io.open(calm_file, "w")
   if f then
     f:write(vim.fn.json_encode({
@@ -1109,6 +1127,7 @@ local function calm_save()
       edits_today = calm.edits_today or 0,
       runs_today = calm.runs_today or 0,
       longest_focus_sec = calm.longest_focus_sec or 0,
+      history = calm.history,
     }))
     f:close()
   end
@@ -1123,6 +1142,17 @@ local function calm_load()
   f:close()
   local ok, data = pcall(vim.fn.json_decode, raw)
   if ok and type(data) == "table" then
+    calm.history = {}
+    if type(data.history) == "table" then
+      for k, v in pairs(data.history) do
+        if type(k) == "string" and tonumber(v) then
+          calm.history[k] = math.max(0, math.floor(tonumber(v)))
+        end
+      end
+    end
+    if type(data.date) == "string" and tonumber(data.total_sec) then
+      calm.history[data.date] = math.max(calm.history[data.date] or 0, math.floor(tonumber(data.total_sec)))
+    end
     if data.date == calm.date then
       calm.total_sec = math.max(0, math.floor(tonumber(data.total_sec) or 0))
       calm.edits_today = math.max(0, math.floor(tonumber(data.edits_today) or 0))
@@ -1134,6 +1164,7 @@ local function calm_load()
     end
     calm.elapsed = math.max(0, math.floor(tonumber(data.elapsed) or 0))
     calm.running = false
+    prune_history()
   end
 end
 
@@ -1151,13 +1182,18 @@ end
 
 local function calm_roll_day()
   local today = os.date("%Y-%m-%d")
+  calm.history = type(calm.history) == "table" and calm.history or {}
   if calm.date ~= today then
+    if type(calm.date) == "string" and (calm.total_sec or 0) > 0 then
+      calm.history[calm.date] = calm.total_sec
+    end
     calm.date = today
     calm.total_sec = 0
     calm.edits_today = 0
     calm.runs_today = 0
     calm.longest_focus_sec = 0
     calm.focus_streak_sec = 0
+    prune_history()
   end
 end
 
@@ -1194,17 +1230,6 @@ local function _has_open_file()
   end
   return false
 end
-local function _focus_work_active()
-  local ok, ch = pcall(require, "minimal_chrome")
-  if ok and ch and ch._focus_state and ch._focus_state.active then
-    local st = ch._focus_state.pomo
-    if st and st.running and st.phase == "work" then
-      return true
-    end
-  end
-  return false
-end
-
 local function work_tick()
   calm_roll_day()
   if _in_break() then
@@ -1216,13 +1241,9 @@ local function work_tick()
     return
   end
   calm.total_sec = calm.total_sec + 1
-  if _focus_work_active() then
-    calm.focus_streak_sec = (calm.focus_streak_sec or 0) + 1
-    if calm.focus_streak_sec > (calm.longest_focus_sec or 0) then
-      calm.longest_focus_sec = calm.focus_streak_sec
-    end
-  else
-    calm.focus_streak_sec = 0
+  calm.focus_streak_sec = (calm.focus_streak_sec or 0) + 1
+  if calm.focus_streak_sec > (calm.longest_focus_sec or 0) then
+    calm.longest_focus_sec = calm.focus_streak_sec
   end
   calm.ticks = calm.ticks + 1
   if (calm.ticks % 30) == 0 then
@@ -1328,6 +1349,14 @@ end
 
 M.daily_stats = function()
   calm_roll_day()
+  calm.history = type(calm.history) == "table" and calm.history or {}
+  calm.history[calm.date] = calm.total_sec or 0
+  local hist_7d = {}
+  local now = os.time()
+  for d = 6, 0, -1 do
+    local key = os.date("%Y-%m-%d", now - d * 86400)
+    hist_7d[#hist_7d + 1] = tonumber(calm.history[key]) or 0
+  end
   return {
     work = fmt_duration(calm.total_sec or 0),
     work_sec = calm.total_sec or 0,
@@ -1335,6 +1364,7 @@ M.daily_stats = function()
     runs = calm.runs_today or 0,
     longest_focus = fmt_duration(calm.longest_focus_sec or 0),
     longest_focus_sec = calm.longest_focus_sec or 0,
+    history_7d = hist_7d,
   }
 end
 
@@ -1450,6 +1480,7 @@ M._test = {
   close_notes = close_notes,
   calm_save = calm_save,
   fmt_duration = fmt_duration,
+  work_tick = work_tick,
 }
 
 return M

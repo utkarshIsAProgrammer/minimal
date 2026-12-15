@@ -430,6 +430,8 @@ function ThemeEngine.apply_theme(theme_id, opts)
   end
   if _G.apply_breadcrumb_highlights then pcall(_G.apply_breadcrumb_highlights) end
   if _G.apply_statusline_capsule_highlights then pcall(_G.apply_statusline_capsule_highlights) end
+  if _G.apply_homescreen_highlights then pcall(_G.apply_homescreen_highlights) end
+  do local ok_u, ui_m = pcall(require, "minimal_ui"); if ok_u and ui_m and ui_m.apply_float_gradient_hls then pcall(ui_m.apply_float_gradient_hls) end end
   if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
 
   -- Re-sync contrast-safe ANSI palette & cursor across light, dark & OLED themes.

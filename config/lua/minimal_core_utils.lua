@@ -414,4 +414,104 @@ M.set_buf_lines_diff = function(buf, new_lines)
   }
 end
 
+--- Parse "#RRGGBB" or "RRGGBB" into a 24-bit integer.
+function M.hex_to_int(s)
+  if type(s) ~= "string" then return nil end
+  local h = s:match("^#?(%x%x%x%x%x%x)$")
+  return h and tonumber(h, 16) or nil
+end
+
+--- Linearly blend two 24-bit RGB colors (t in [0, 1]).
+function M.blend_rgb(c1, c2, t)
+  local r1, g1, b1 = math.floor(c1 / 65536) % 256, math.floor(c1 / 256) % 256, c1 % 256
+  local r2, g2, b2 = math.floor(c2 / 65536) % 256, math.floor(c2 / 256) % 256, c2 % 256
+  local r = math.floor(r1 + (r2 - r1) * t + 0.5)
+  local g = math.floor(g1 + (g2 - g1) * t + 0.5)
+  local b = math.floor(b1 + (b2 - b1) * t + 0.5)
+  return r * 65536 + g * 256 + b
+end
+
+--- Collect 24-bit RGB palette ints from active colorscheme globals or ThemeEngine.
+function M.get_theme_palette_ints()
+  local out = {}
+  local raw = vim.g.minimal_theme_palette
+  if type(raw) ~= "table" or #raw < 3 then
+    local ok_t, mt = pcall(require, "minimal_themes")
+    if ok_t and mt and mt.ThemeEngine then
+      local te = mt.ThemeEngine
+      local tid = (vim.g.colors_name and vim.g.colors_name ~= "") and vim.g.colors_name or (te.get_active_theme and te.get_active_theme())
+      for _, t in ipairs(te.themes or {}) do
+        if t.id == tid and type(t.palette) == "table" then
+          raw = t.palette
+          break
+        end
+      end
+    end
+  end
+  if type(raw) == "table" then
+    for i = 1, #raw do
+      local iv = M.hex_to_int(raw[i])
+      if iv then table.insert(out, iv) end
+    end
+  end
+  return out
+end
+
+--- Compute N theme-matched gradient stops and base surface colors from the active theme.
+function M.get_theme_gradient(n)
+  n = math.max(2, tonumber(n) or 6)
+  local is_light = (vim.o.background == "light")
+  local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
+  local fn_hl = vim.api.nvim_get_hl(0, { name = "Function", link = false }) or {}
+  local kw_hl = vim.api.nvim_get_hl(0, { name = "Keyword", link = false }) or {}
+  local type_hl = vim.api.nvim_get_hl(0, { name = "Type", link = false }) or {}
+  local comm_hl = vim.api.nvim_get_hl(0, { name = "Comment", link = false }) or {}
+  local str_hl = vim.api.nvim_get_hl(0, { name = "String", link = false }) or {}
+
+  local pal = M.get_theme_palette_ints()
+  local bg = norm.bg or pal[1] or (is_light and 0xfafbfd or 0x0b0e17)
+  local fg = norm.fg or pal[2] or (is_light and 0x1e2430 or 0xcdd6f4)
+  local a1 = pal[3] or fn_hl.fg or (is_light and 0x0052cc or 0x82aaff)
+  local a2 = pal[4] or ((kw_hl.fg and kw_hl.fg ~= a1) and kw_hl.fg
+    or ((type_hl.fg and type_hl.fg ~= a1) and type_hl.fg or M.blend_rgb(a1, fg, 0.35)))
+  local a3 = pal[5] or ((str_hl.fg and str_hl.fg ~= a2) and str_hl.fg
+    or ((type_hl.fg and type_hl.fg ~= a2) and type_hl.fg or M.blend_rgb(a2, a1, 0.5)))
+  local muted = comm_hl.fg or (is_light and 0x7c8494 or 0x565f89)
+
+  local stops = {}
+  for i = 1, n do
+    local t = (i - 1) / (n - 1)
+    stops[i] = (t <= 0.5)
+      and M.blend_rgb(a1, a2, t * 2)
+      or M.blend_rgb(a2, a3, (t - 0.5) * 2)
+  end
+  return {
+    stops = stops,
+    pal = pal,
+    bg = bg,
+    fg = fg,
+    muted = muted,
+    accents = { a1, a2, a3 },
+    is_light = is_light,
+  }
+end
+
+--- Apply horizontal multi-stop UTF-8-safe gradient highlight chunks to a buffer line.
+function M.apply_gradient_text(buf, ns, row0, byte0, text, hl_prefix, stops_count)
+  stops_count = math.max(1, tonumber(stops_count) or 6)
+  local nchars = vim.fn.strchars(text or "")
+  if nchars <= 0 then return end
+  local seg_n = math.min(stops_count, nchars)
+  for si = 1, seg_n do
+    local c0 = math.floor((si - 1) * nchars / seg_n)
+    local c1 = math.floor(si * nchars / seg_n)
+    if c1 > c0 then
+      local b0 = byte0 + vim.fn.byteidx(text, c0)
+      local b1 = byte0 + vim.fn.byteidx(text, c1)
+      local g_idx = math.max(1, math.min(stops_count, math.ceil(si * stops_count / seg_n)))
+      pcall(vim.api.nvim_buf_add_highlight, buf, ns, hl_prefix .. g_idx, row0, b0, b1)
+    end
+  end
+end
+
 return M
