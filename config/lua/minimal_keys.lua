@@ -4987,19 +4987,21 @@ M.open_keybindings_editor = function()
   local active_idx = 1
   local last_matches = {}
   local function close_panel()
-    pcall(vim.api.nvim_win_close, win, true)
-    local ed = nil
-    for _, w in ipairs(vim.api.nvim_list_wins()) do
-      if vim.api.nvim_win_is_valid(w) and w ~= win then
-        ed = w
-        break
-      end
-    end
-    if ed then
-      vim.api.nvim_set_current_win(ed)
-    end
-    vim.cmd("startinsert")
     get_ui_state().clear_active_menu(close_panel)
+    local ok_ui, ui_mod = pcall(require, "minimal_ui")
+    if ok_ui and ui_mod and ui_mod.animate_close_window then
+      ui_mod.animate_close_window(win)
+    else
+      pcall(vim.api.nvim_win_close, win, true)
+    end
+    local ed = find_editor_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      pcall(vim.api.nvim_set_current_win, ed)
+    end
+    local cb = vim.api.nvim_get_current_buf()
+    if cb and vim.api.nvim_buf_is_valid(cb) and vim.bo[cb].buftype == "" and vim.bo[cb].modifiable and not vim.bo[cb].readonly and vim.bo[cb].filetype ~= "minimal_home" and not vim.b[cb].is_homescreen then
+      pcall(vim.cmd, "startinsert")
+    end
   end
   get_ui_state().register_active_menu(close_panel, win)
 
@@ -5461,6 +5463,12 @@ M.git_diff_split = function()
   end
 
   local cur_win = vim.api.nvim_get_current_win()
+  local saved_win_opts = {
+    number = vim.wo[cur_win].number,
+    wrap = vim.wo[cur_win].wrap,
+    foldenable = vim.wo[cur_win].foldenable,
+    spell = vim.wo[cur_win].spell,
+  }
   local old_buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(old_buf, 0, -1, false, head)
   vim.bo[old_buf].modifiable = false
@@ -5500,11 +5508,39 @@ M.git_diff_split = function()
     pcall(vim.keymap.del, "n", "q", { buffer = buf })
     vim.b[buf].ibl_disable = prev_buf_ibl
     pcall(vim.cmd, "silent! diffoff!")
+    if left_win and vim.api.nvim_win_is_valid(left_win) and left_win ~= cur_win then
+      pcall(vim.api.nvim_win_close, left_win, true)
+    end
     if vim.api.nvim_buf_is_valid(old_buf) then
       pcall(vim.api.nvim_buf_delete, old_buf, { force = true })
     end
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(w) then
+        pcall(function()
+          vim.wo[w].diff = false
+          vim.wo[w].scrollbind = false
+          vim.wo[w].cursorbind = false
+        end)
+      end
+    end
+    if cur_win and vim.api.nvim_win_is_valid(cur_win) then
+      pcall(function()
+        vim.wo[cur_win].number = saved_win_opts.number
+        vim.wo[cur_win].wrap = saved_win_opts.wrap
+        vim.wo[cur_win].foldenable = saved_win_opts.foldenable
+        vim.wo[cur_win].spell = saved_win_opts.spell
+      end)
+    end
     if tree_was_open and ok_t and t_api.tree then
       pcall(t_api.tree.open, { focus = false })
+      local ntw = t_api.tree.winid and t_api.tree.winid()
+      if ntw and vim.api.nvim_win_is_valid(ntw) then
+        pcall(function()
+          vim.wo[ntw].diff = false
+          vim.wo[ntw].scrollbind = false
+          vim.wo[ntw].cursorbind = false
+        end)
+      end
     end
     if cur_win and vim.api.nvim_win_is_valid(cur_win) then
       pcall(vim.api.nvim_set_current_win, cur_win)

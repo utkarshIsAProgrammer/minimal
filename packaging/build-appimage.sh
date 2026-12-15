@@ -2,7 +2,7 @@
 # Build Minimal.AppImage. Requires: appimagetool (https://github.com/AppImage/appimagetool)
 set -euo pipefail
 
-VERSION="${1:-0.1.0}"
+VERSION="${1:-0.3.0}"
 ARCH="$(uname -m)"
 case "$ARCH" in
   x86_64) APPARCH="x86_64" ;;

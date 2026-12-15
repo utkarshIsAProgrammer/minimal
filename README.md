@@ -1,4 +1,4 @@
-s<!-- <p align="center">
+<!-- <p align="center">
 <img src="assets/readme/hero-banner.svg" alt="Minimal — the fluent, modeless code editor" width="100%" />
 </p> -->
 
@@ -132,10 +132,10 @@ LSP means Language Server Protocol. It is the standard way an editor asks a lang
 
 ### Git
 
-- **Git panel:** `Ctrl+Shift+G` or `:GitPanel`. Stage files, stage all (`A`), commit, and discard from the panel.
+- **Git panel:** `Ctrl+Shift+G` or `:GitPanel`. Scrollable status and recent commits view; stage files, stage all (`A`), commit, and discard from the panel.
 - **Git signs:** changed lines show a mark in the side gutter.
 - **Status:** `:GitStatus` shows branch and change counts.
-- **Side-by-side diff:** `<leader>gD`, the `d` key in the Git panel, or the palette entry "Git: Side-by-side Diff". The old version from `HEAD` is on the left. Your file is on the right. Press `q` or run `:GitDiffOff` to close. `:DiffFile` opens a file diff too.
+- **Side-by-side diff:** `<leader>gD`, the `d` key in the Git panel, or the palette entry "Git: Side-by-side Diff". The old version from `HEAD` is on the left. Your file is on the right. Press `Esc`, `q`, or run `:GitDiffOff` to close. `:DiffFile` opens a file diff too.
 - **Full history:** your own git works in the terminal drawer. The app never hides it.
 
 ### Problems, TODOs, and Ship Check
@@ -179,7 +179,13 @@ Minimal helps you work in blocks and shows your day total on the home screen.
 - **Reset timer:** `Alt+Shift+C` or `:FocusTimerReset`. You can also left-click the tomato in the status bar to start or stop, and right-click it to reset.
 - **Calm Timer:** `<leader>ct` or `:CalmTimer`. A quiet stopwatch for open-ended work. `:CalmTimerReset` resets it.
 - **Stopwatch:** `:StopwatchStart`, `:StopwatchPause`, `:StopwatchToggle`, `:StopwatchReset`.
-- **Work today:** the home screen shows how long you worked today. Time counts while a real code file is open, and while a timer runs in a work block. Break time does not count. The counter saves by itself.
+- **Work today:** the home screen features a 2-column layout (Quick Actions + Recent Projects/Files) and a 24-hour **Peak** work bar tracking how long you worked today. Time counts while a real code file is open, and while a timer runs in a work block. Break time does not count. The counter saves by itself.
+
+### Animations & visual polish
+
+- **Spotlight panel & menu motion:** floating panels and menus drop in cleanly with smooth opacity fade and subtle border accent gleam (`panelAnimations`: Instant / Subtle Glide / Flowing Spring).
+- **Sidebar edge glow:** toggling the file sidebar pulses a theme-accent gleam along its separator without resizing the editor canvas (`panelTrailVfx`).
+- **Reload transition:** `Ctrl+Shift+R` smoothly fades out and reveals your restored session (`reloadAnimation`).
 
 ### Settings, themes, and keys
 
@@ -187,7 +193,7 @@ Minimal helps you work in blocks and shows your day total on the home screen.
 - **Keybindings editor:** `\kk` or `:KeybindingsEditor`. Change any key from a screen, no Lua needed.
 - **Keybindings panel:** `:Keybindings`, `:MinimalKeybinds`, and `:Keymaps` show the full list.
 - **Export and import keys:** `:ExportKeybindings` and `:ImportKeybindings` move your key set to another machine.
-- **Themes:** `Ctrl+K Ctrl+T` or `:Themes`. 13 built-in themes. See [Themes](#themes).
+- **Themes:** `Ctrl+K Ctrl+T` or `:Themes`. 10 built-in themes. See [Themes](#themes).
 - **Fonts:** `:FontSize` and `:FontPreset` change editor font size and preset.
 - **Alt keys note:** some desktop systems reserve Alt chords. Run `:AltShortcuts` to check, or turn on "Disable Alt Shortcuts" in Settings.
 
@@ -253,7 +259,7 @@ Fix every red row before you send code.
     <td width="50%" valign="top">
       <p align="center"><strong>Themes and Settings</strong></p>
       <img src="assets/readme/demo-themes-settings.gif" alt="Themes and Settings demo" width="100%" />
-      <p>Switch themes live. Change 86 options in the Settings screen.</p>
+      <p>Switch themes live. Change 84 options in the Settings screen.</p>
     </td>
     <td width="50%" valign="top">
       <p align="center"><strong>Install and first boot</strong></p>
@@ -337,22 +343,22 @@ git clone https://github.com/utkarshIsAProgrammer/minimal.git
 cd minimal
 
 # Portable bundle (no system Neovim needed)
-bash packaging/build-portable.sh 0.2.0
-tar -xzf dist/minimal-0.2.0-linux-x86_64.tar.gz
-./minimal-0.2.0-linux-x86_64/minimal
+bash packaging/build-portable.sh 0.3.0
+tar -xzf dist/minimal-0.3.0-linux-x86_64.tar.gz
+./minimal-0.3.0-linux-x86_64/minimal
 
 # GUI bundle (Neovide included)
-bash packaging/build-gui.sh 0.2.0
-tar -xzf dist/minimal-gui-0.2.0-linux-x86_64.tar.gz
-./minimal-gui-0.2.0-linux-x86_64/minimal
+bash packaging/build-gui.sh 0.3.0
+tar -xzf dist/minimal-gui-0.3.0-linux-x86_64.tar.gz
+./minimal-gui-0.3.0-linux-x86_64/minimal
 
 # AppImage
-bash packaging/build-appimage.sh 0.2.0
+bash packaging/build-appimage.sh 0.3.0
 chmod +x dist/Minimal-*.AppImage
 ./dist/Minimal-*.AppImage
 ```
 
-Replace `0.2.0` with the version you build. Packages under `packaging/` also cover `.deb`, Flatpak, and `.rpm` styles. See [Releases](https://github.com/utkarshIsAProgrammer/minimal/releases).
+Replace `0.3.0` with the version you build. Packages under `packaging/` also cover `.deb`, Flatpak, and `.rpm` styles. See [Releases](https://github.com/utkarshIsAProgrammer/minimal/releases).
 
 ### First start
 

@@ -3,7 +3,7 @@
 # Contains: bin/nvim (bundled), config/, minimal launcher.
 set -euo pipefail
 
-VERSION="${1:-0.1.0}"
+VERSION="${1:-0.3.0}"
 ARCH="$(uname -m)"
 case "$ARCH" in
   x86_64) NVIM_ARCH="x86_64" ;;

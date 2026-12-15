@@ -1100,16 +1100,24 @@ local minimal_paths = function()
   else
     repo_dir = ""
     if is_win then
-      cfg_dir = vim.fn.stdpath("config") .. "\\" .. appname
+      cfg_dir = vim.fn.stdpath("config")
       site_dir = vim.fn.stdpath("data") .. "\\site"
       assets_dir = vim.fn.stdpath("data") .. "\\minimal-assets"
+      local win_repo = vim.fn.stdpath("data") .. "\\repo"
+      if vim.fn.isdirectory(win_repo .. "\\.git") == 1 then
+        repo_dir = win_repo
+        is_bundle = false
+      else
+        is_bundle = true
+      end
+      luac_dir = vim.fn.stdpath("cache") .. "\\luac"
     else
       cfg_dir = vim.fn.stdpath("config")
       site_dir = vim.fn.stdpath("data") .. "/site"
       assets_dir = vim.fn.stdpath("data") .. "/minimal-assets"
+      luac_dir = vim.fn.stdpath("cache") .. "/luac"
+      is_bundle = true
     end
-    luac_dir = is_win and (vim.fn.stdpath("cache") .. "\\" .. appname .. "-luac") or (vim.fn.stdpath("cache") .. "/luac")
-    is_bundle = true
   end
   return { is_bundle = is_bundle, repo_dir = repo_dir, cfg_dir = cfg_dir, site_dir = site_dir, assets_dir = assets_dir, luac_dir = luac_dir }
 end
@@ -1160,8 +1168,13 @@ $luac = $env:MINIMAL_LUAC_DIR
 if (-not (Test-Path $cfg)) { New-Item -ItemType Directory -Force -Path $cfg | Out-Null }
 if ($env:MINIMAL_IS_BUNDLE -ne '1' -and $repo -and (Test-Path (Join-Path $repo '.git'))) {
   $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  & git -C $repo fetch --depth 1 origin main --quiet 2>$null
-  & git -C $repo reset --hard origin/main --quiet 2>$null
+  $rem = 'origin'
+  foreach ($cand in @('upstream', 'origin')) {
+    $u = (& git -C $repo remote get-url $cand 2>$null)
+    if ($u -and ($u -match 'utkarshIsAProgrammer/minimal')) { $rem = $cand; break }
+  }
+  & git -C $repo fetch --depth 1 $rem main --quiet 2>$null
+  & git -C $repo reset --hard "$rem/main" --quiet 2>$null
   $ErrorActionPreference = $prev
   Copy-Item -Path (Join-Path $repo 'config\*') -Destination $cfg -Recurse -Force
   if ($env:MINIMAL_BUNDLE_CFG -and (Test-Path $env:MINIMAL_BUNDLE_CFG) -and ($env:MINIMAL_BUNDLE_CFG -ne $cfg)) {
@@ -1203,8 +1216,18 @@ if ($luac -and (Test-Path $luac)) { Remove-Item -Recurse -Force $luac -ErrorActi
 set -euo pipefail
 mkdir -p "$MINIMAL_TARGET_CFG"
 if [ "${MINIMAL_IS_BUNDLE:-0}" != "1" ] && [ -d "$MINIMAL_REPO_DIR/.git" ] && command -v git >/dev/null 2>&1; then
-  git -C "$MINIMAL_REPO_DIR" fetch --depth 1 origin main --quiet
-  git -C "$MINIMAL_REPO_DIR" reset --hard origin/main --quiet
+  REMOTE="origin"
+  for cand in upstream origin; do
+    u="$(git -C "$MINIMAL_REPO_DIR" remote get-url "$cand" 2>/dev/null || true)"
+    case "$u" in
+      *utkarshIsAProgrammer/minimal*)
+        REMOTE="$cand"
+        break
+        ;;
+    esac
+  done
+  git -C "$MINIMAL_REPO_DIR" fetch --depth 1 "$REMOTE" main --quiet
+  git -C "$MINIMAL_REPO_DIR" reset --hard "$REMOTE/main" --quiet
   cp -rf "$MINIMAL_REPO_DIR/config/." "$MINIMAL_TARGET_CFG/"
   if [ -n "${MINIMAL_BUNDLE_CFG:-}" ] && [ "$MINIMAL_BUNDLE_CFG" != "$MINIMAL_TARGET_CFG" ]; then
     mkdir -p "$MINIMAL_BUNDLE_CFG"
