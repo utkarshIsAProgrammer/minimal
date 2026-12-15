@@ -2,7 +2,9 @@
 -- MINIMAL CODE EDITOR - WELCOME HOMESCREEN
 -- =============================================================================
 local M = {}
-if _G._minimal_homescreen_loaded then return M end
+if _G._minimal_homescreen_loaded then
+  return M
+end
 _G._minimal_homescreen_loaded = true
 
 local core_utils = require("minimal_core_utils")
@@ -16,9 +18,15 @@ local find_editor_win = core_utils.find_editor_win
 local safe_autocmd = core_utils.safe_autocmd
 
 -- Lazy requires to avoid circular dependency (core → chrome → homescreen → pickers/keys → chrome)
-local function get_pickers() return require("minimal_pickers") end
-local function get_chrome() return require("minimal_chrome") end
-local function get_keys() return require("minimal_keys") end
+local function get_pickers()
+  return require("minimal_pickers")
+end
+local function get_chrome()
+  return require("minimal_chrome")
+end
+local function get_keys()
+  return require("minimal_keys")
+end
 
 M.Homescreen = {}
 local Homescreen = M.Homescreen
@@ -37,7 +45,9 @@ Homescreen.session_info = { ok = false, count = 0 }
 local _git_footer_cache = {}
 local _git_footer_inflight = {}
 local function get_home_git_summary(cwd)
-  if not cwd or cwd == "" or vim.fn.isdirectory(cwd) ~= 1 then return nil end
+  if not cwd or cwd == "" or vim.fn.isdirectory(cwd) ~= 1 then
+    return nil
+  end
   local hit = _git_footer_cache[cwd]
   local now = os.time()
   if hit and (now - (hit.t or 0)) < 5 then
@@ -56,7 +66,9 @@ local function get_home_git_summary(cwd)
         info.branch = br or "HEAD"
         local cnt = 0
         for i = 2, #lines do
-          if lines[i] and lines[i] ~= "" then cnt = cnt + 1 end
+          if lines[i] and lines[i] ~= "" then
+            cnt = cnt + 1
+          end
         end
         info.changed = cnt
       end
@@ -86,13 +98,65 @@ local banner_lines = {
 }
 
 local home_actions = {
-  { key = "n", label = "New File", hint = "Ctrl+N", action = function() M.homescreen_new_file() end },
-  { key = "F", label = "Fast Open", hint = "Ctrl+Shift+N", action = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.open_fast_open then f.open_fast_open() end end },
-  { key = "o", label = "Open Folder", hint = "Ctrl+K Ctrl+O", action = function() get_pickers().open_folder_picker() end },
-  { key = "s", label = "Search Project", hint = "Ctrl+Shift+F", action = function() minimal_panels.open_project_search() end },
-  { key = "t", label = "Themes & Display", hint = "Ctrl+K Ctrl+T", action = function() minimal_themes.open_theme_picker() end },
-  { key = ",", label = "Settings", hint = "Ctrl+,", action = function() require('minimal_settings').open() end },
-  { key = "q", label = "Quit Editor", hint = "Ctrl+Q", action = function() get_keys().quit_minimal() end },
+  {
+    key = "n",
+    label = "New File",
+    hint = "Ctrl+N",
+    action = function()
+      M.homescreen_new_file()
+    end,
+  },
+  {
+    key = "F",
+    label = "Fast Open",
+    hint = "Ctrl+Shift+N",
+    action = function()
+      local ok, f = pcall(require, "minimal_features")
+      if ok and f and f.open_fast_open then
+        f.open_fast_open()
+      end
+    end,
+  },
+  {
+    key = "o",
+    label = "Open Folder",
+    hint = "Ctrl+K Ctrl+O",
+    action = function()
+      get_pickers().open_folder_picker()
+    end,
+  },
+  {
+    key = "s",
+    label = "Search Project",
+    hint = "Ctrl+Shift+F",
+    action = function()
+      minimal_panels.open_project_search()
+    end,
+  },
+  {
+    key = "t",
+    label = "Themes & Display",
+    hint = "Ctrl+K Ctrl+T",
+    action = function()
+      minimal_themes.open_theme_picker()
+    end,
+  },
+  {
+    key = ",",
+    label = "Settings",
+    hint = "Ctrl+,",
+    action = function()
+      require("minimal_settings").open()
+    end,
+  },
+  {
+    key = "q",
+    label = "Quit Editor",
+    hint = "Ctrl+Q",
+    action = function()
+      get_keys().quit_minimal()
+    end,
+  },
 }
 
 M.homescreen_new_file = function(initial_char)
@@ -110,14 +174,20 @@ M.homescreen_new_file = function(initial_char)
     vim.api.nvim_set_current_line(initial_char)
     vim.api.nvim_win_set_cursor(0, { 1, #initial_char })
   end
-  if vim.bo[vim.api.nvim_get_current_buf()].modifiable then pcall(vim.cmd, "startinsert") end
-  if _G.sync_top_tabline then pcall(_G.sync_top_tabline) end
+  if vim.bo[vim.api.nvim_get_current_buf()].modifiable then
+    pcall(vim.cmd, "startinsert")
+  end
+  if _G.sync_top_tabline then
+    pcall(_G.sync_top_tabline)
+  end
 end
 
 local _recent_cache = nil
 local _recent_cache_at = 0
 safe_autocmd({ "BufWritePost", "BufReadPost" }, {
-  callback = function() _recent_cache = nil end,
+  callback = function()
+    _recent_cache = nil
+  end,
 })
 
 function Homescreen.get_recent_files()
@@ -129,7 +199,9 @@ function Homescreen.get_recent_files()
   local recent = {}
   local seen = {}
   for _, f in ipairs(vim.v.oldfiles or {}) do
-    if #recent >= 3 then break end
+    if #recent >= 3 then
+      break
+    end
     if f and f ~= "" and uv_h.fs_stat(f) and not seen[f] then
       if not f:match("COMMIT_EDITMSG") and not f:match("^/tmp") and not f:match("%.git/") then
         seen[f] = true
@@ -150,7 +222,9 @@ function Homescreen.activate_selection()
 end
 
 local function get_win_textoff(win)
-  if not win or not vim.api.nvim_win_is_valid(win) then return 0 end
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    return 0
+  end
   local ok_wi, wi = pcall(vim.fn.getwininfo, win)
   return (ok_wi and type(wi) == "table" and wi[1] and tonumber(wi[1].textoff)) or 0
 end
@@ -159,7 +233,12 @@ local function find_hitbox_at(mouse)
   if not mouse or not mouse.line then
     return nil
   end
-  if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) and mouse.winid and vim.api.nvim_win_is_valid(mouse.winid) then
+  if
+    Homescreen.buf
+    and vim.api.nvim_buf_is_valid(Homescreen.buf)
+    and mouse.winid
+    and vim.api.nvim_win_is_valid(mouse.winid)
+  then
     if vim.api.nvim_win_get_buf(mouse.winid) ~= Homescreen.buf then
       return nil
     end
@@ -169,7 +248,9 @@ local function find_hitbox_at(mouse)
   local textoff = get_win_textoff(mouse.winid)
   local click_x = (mouse.wincol and mouse.wincol > 0) and math.max(1, mouse.wincol - textoff) or (mouse.column or 0)
   local list = Homescreen.hitboxes and Homescreen.hitboxes[mouse.line]
-  if not list then return nil end
+  if not list then
+    return nil
+  end
   for _, box in ipairs(list) do
     if click_x >= box.s_col and click_x <= box.e_col then
       return box
@@ -181,8 +262,12 @@ end
 function Homescreen.on_click()
   local mouse = vim.fn.getmousepos()
   if mouse and mouse.winid and mouse.winid > 0 and mouse.winid ~= vim.api.nvim_get_current_win() then
-    if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) and vim.api.nvim_win_is_valid(mouse.winid)
-      and vim.api.nvim_win_get_buf(mouse.winid) == Homescreen.buf then
+    if
+      Homescreen.buf
+      and vim.api.nvim_buf_is_valid(Homescreen.buf)
+      and vim.api.nvim_win_is_valid(mouse.winid)
+      and vim.api.nvim_win_get_buf(mouse.winid) == Homescreen.buf
+    then
       pcall(vim.api.nvim_set_current_win, mouse.winid)
     else
       return false
@@ -191,7 +276,9 @@ function Homescreen.on_click()
   local box = find_hitbox_at(mouse)
   if box and box.run then
     vim.schedule(function()
-      local ok, err = xpcall(function() box.run(mouse) end, debug.traceback)
+      local ok, err = xpcall(function()
+        box.run(mouse)
+      end, debug.traceback)
       if not ok then
         vim.notify("Homescreen action error: " .. tostring(err):gsub("\n.*", ""), vim.log.levels.WARN)
       end
@@ -201,7 +288,9 @@ function Homescreen.on_click()
 end
 
 local function lock_homescreen_view(win)
-  if not win or not vim.api.nvim_win_is_valid(win) then return end
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    return
+  end
   vim.wo[win].number = false
   vim.wo[win].relativenumber = false
   vim.wo[win].cursorline = false
@@ -225,15 +314,25 @@ end
 
 local function enforce_homescreen_state(win)
   win = win or vim.api.nvim_get_current_win()
-  if not win or not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_config(win).relative ~= "" then return end
+  if not win or not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_config(win).relative ~= "" then
+    return
+  end
   local buf = vim.api.nvim_win_get_buf(win)
-  if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
-  if vim.bo[buf].filetype ~= "minimal_home" and not vim.b[buf].is_homescreen then return end
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
+  if vim.bo[buf].filetype ~= "minimal_home" and not vim.b[buf].is_homescreen then
+    return
+  end
 
   lock_homescreen_view(win)
-  if _G.sync_top_tabline then pcall(_G.sync_top_tabline) end
+  if _G.sync_top_tabline then
+    pcall(_G.sync_top_tabline)
+  end
   if win == vim.api.nvim_get_current_win() and _G.active_menu_close_fn == nil and not ui_state.active_menu_close_fn then
-    if ui_state.set_picker_cursor then ui_state.set_picker_cursor("HomescreenCursorHidden") end
+    if ui_state.set_picker_cursor then
+      ui_state.set_picker_cursor("HomescreenCursorHidden")
+    end
     local m = vim.fn.mode()
     if m ~= "n" then
       pcall(vim.cmd, "stopinsert")
@@ -245,19 +344,27 @@ local function enforce_homescreen_state(win)
 end
 
 local function open_recent_file_path(rf)
-  if not rf or vim.fn.filereadable(rf) ~= 1 then return end
+  if not rf or vim.fn.filereadable(rf) ~= 1 then
+    return
+  end
   local old_hbuf = Homescreen.buf
   vim.cmd("silent! edit " .. vim.fn.fnameescape(rf))
   if old_hbuf and vim.api.nvim_buf_is_valid(old_hbuf) then
     pcall(vim.api.nvim_buf_delete, old_hbuf, { force = true })
     Homescreen.buf = nil
   end
-  if vim.bo[vim.api.nvim_get_current_buf()].modifiable then pcall(vim.cmd, "startinsert") end
-  if _G.sync_top_tabline then pcall(_G.sync_top_tabline) end
+  if vim.bo[vim.api.nvim_get_current_buf()].modifiable then
+    pcall(vim.cmd, "startinsert")
+  end
+  if _G.sync_top_tabline then
+    pcall(_G.sync_top_tabline)
+  end
 end
 
 local function hex_to_int(s)
-  if type(s) ~= "string" then return nil end
+  if type(s) ~= "string" then
+    return nil
+  end
   local h = s:match("^#?(%x%x%x%x%x%x)$")
   return h and tonumber(h, 16) or nil
 end
@@ -276,7 +383,8 @@ local function get_theme_palette_ints()
   local raw = vim.g.minimal_theme_palette
   if (type(raw) ~= "table" or #raw < 3) and minimal_themes and minimal_themes.ThemeEngine then
     local te = minimal_themes.ThemeEngine
-    local tid = (vim.g.colors_name and vim.g.colors_name ~= "") and vim.g.colors_name or (te.get_active_theme and te.get_active_theme())
+    local tid = (vim.g.colors_name and vim.g.colors_name ~= "") and vim.g.colors_name
+      or (te.get_active_theme and te.get_active_theme())
     for _, t in ipairs(te.themes or {}) do
       if t.id == tid and type(t.palette) == "table" then
         raw = t.palette
@@ -287,7 +395,9 @@ local function get_theme_palette_ints()
   if type(raw) == "table" then
     for i = 1, #raw do
       local iv = hex_to_int(raw[i])
-      if iv then table.insert(out, iv) end
+      if iv then
+        table.insert(out, iv)
+      end
     end
   end
   return out
@@ -307,19 +417,23 @@ local function ensure_home_extra_hls()
   local norm_bg = norm.bg or pal[1] or (is_light and 0xfafbfd or 0x0b0e17)
   local norm_fg = norm.fg or pal[2] or (is_light and 0x1e2430 or 0xcdd6f4)
   local accent1 = pal[3] or fn_hl.fg or (is_light and 0x0052cc or 0x82aaff)
-  local accent2 = pal[4] or ((kw_hl.fg and kw_hl.fg ~= accent1) and kw_hl.fg
-    or ((type_hl.fg and type_hl.fg ~= accent1) and type_hl.fg or blend_rgb(accent1, norm_fg, 0.35)))
-  local accent3 = pal[5] or ((str_hl.fg and str_hl.fg ~= accent2) and str_hl.fg
-    or ((type_hl.fg and type_hl.fg ~= accent2) and type_hl.fg or blend_rgb(accent2, accent1, 0.5)))
+  local accent2 = pal[4]
+    or (
+      (kw_hl.fg and kw_hl.fg ~= accent1) and kw_hl.fg
+      or ((type_hl.fg and type_hl.fg ~= accent1) and type_hl.fg or blend_rgb(accent1, norm_fg, 0.35))
+    )
+  local accent3 = pal[5]
+    or (
+      (str_hl.fg and str_hl.fg ~= accent2) and str_hl.fg
+      or ((type_hl.fg and type_hl.fg ~= accent2) and type_hl.fg or blend_rgb(accent2, accent1, 0.5))
+    )
   local ok_fg = str_hl.fg or pal[5] or accent1
   local muted_fg = comm_hl.fg or (is_light and 0x7c8494 or 0x565f89)
 
   -- Multi-stop gradient from the current active theme's real palette across the 6 banner rows
   for i = 1, 6 do
     local t = (i - 1) / 5
-    local col = (t <= 0.5)
-      and blend_rgb(accent1, accent2, t * 2)
-      or blend_rgb(accent2, accent3, (t - 0.5) * 2)
+    local col = (t <= 0.5) and blend_rgb(accent1, accent2, t * 2) or blend_rgb(accent2, accent3, (t - 0.5) * 2)
     pcall(vim.api.nvim_set_hl, 0, "MinimalHomeBanner" .. i, { fg = col, bold = true })
   end
 
@@ -360,12 +474,19 @@ function Homescreen.render()
   if not ed or not vim.api.nvim_win_is_valid(ed) then
     if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) then
       for _, w in ipairs(vim.api.nvim_list_wins()) do
-        if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then ed = w break end
+        if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then
+          ed = w
+          break
+        end
       end
     end
   end
-  if not ed or not vim.api.nvim_win_is_valid(ed) then return end
-  if not Homescreen.buf or not vim.api.nvim_buf_is_valid(Homescreen.buf) then return end
+  if not ed or not vim.api.nvim_win_is_valid(ed) then
+    return
+  end
+  if not Homescreen.buf or not vim.api.nvim_buf_is_valid(Homescreen.buf) then
+    return
+  end
 
   ensure_home_extra_hls()
   local win_w = vim.api.nvim_win_get_width(ed)
@@ -375,7 +496,8 @@ function Homescreen.render()
 
   -- Gather data for actions, Continue Session, Recent Projects, Recent Files, Git & Work Today
   local ok_sess, sess = pcall(require, "minimal_session")
-  local sess_info = (ok_sess and sess and sess.has_restorable_session) and sess.has_restorable_session(cwd) or { ok = false, count = 0 }
+  local sess_info = (ok_sess and sess and sess.has_restorable_session) and sess.has_restorable_session(cwd)
+    or { ok = false, count = 0 }
   Homescreen.session_info = sess_info
 
   local actions = {}
@@ -400,7 +522,9 @@ function Homescreen.render()
   local all_recent = Homescreen.get_recent_files()
   Homescreen.recent_projects = projects
   Homescreen.recent_files = {}
-  for i = 1, math.min(3, #all_recent) do Homescreen.recent_files[i] = all_recent[i] end
+  for i = 1, math.min(3, #all_recent) do
+    Homescreen.recent_files[i] = all_recent[i]
+  end
 
   local content_lines = {}
   local hl_spans = {}
@@ -473,7 +597,9 @@ function Homescreen.render()
     local work_sec = math.max(0, (type(st) == "table" and tonumber(st.work_sec)) or 0)
     local work_str = (work_sec > 0 and type(st) == "table" and st.work) and (st.work .. " / 24h") or "Ready (24h)"
     local best_sec = (type(st) == "table" and tonumber(st.longest_focus_sec)) or 0
-    local peak_str = (best_sec >= 60 and type(st) == "table" and st.longest_focus) and ("  ·  Best " .. st.longest_focus) or ""
+    local peak_str = (best_sec >= 60 and type(st) == "table" and st.longest_focus)
+        and ("  ·  Best " .. st.longest_focus)
+      or ""
     local bar_w = (win_w >= 78) and 24 or 12
     local goal_sec = 24 * 3600
     local ratio = math.min(1, work_sec / goal_sec)
@@ -491,7 +617,8 @@ function Homescreen.render()
       local pomo = fs.pomo or {}
       local task = (fs.task and vim.trim(fs.task) ~= "") and vim.trim(fs.task) or nil
       if pomo.running and pomo.phase == "work" then
-        local rem = (pomo.ends_at and pomo.ends_at > 0) and math.max(0, pomo.ends_at - os.time()) or (pomo.remaining or 0)
+        local rem = (pomo.ends_at and pomo.ends_at > 0) and math.max(0, pomo.ends_at - os.time())
+          or (pomo.remaining or 0)
         focus_seg = string.format("  ·  ● %s (%d:%02d)", task or "Focus", math.floor(rem / 60), rem % 60)
       elseif task then
         focus_seg = "  ·  ● " .. task
@@ -575,10 +702,13 @@ function Homescreen.render()
     local icon = "󰉋  "
     local g_info = get_home_git_summary(proj.path)
     local health_dot = (g_info and g_info.is_git) and " ●" or ""
-    local health_hl = (g_info and g_info.is_git) and ((g_info.changed > 0) and "DiagnosticWarn" or "MinimalHomeContinue") or "Comment"
+    local health_hl = (g_info and g_info.is_git)
+        and ((g_info.changed > 0) and "DiagnosticWarn" or "MinimalHomeContinue")
+      or "Comment"
     local badge = (proj.file_count and proj.file_count > 0) and ("  " .. proj.file_count .. "f") or ""
     local name_part = proj.name
-    local avail = math.max(10, (max_w or 38) - vim.fn.strdisplaywidth(pointer .. key_part .. icon .. badge .. health_dot))
+    local avail =
+      math.max(10, (max_w or 38) - vim.fn.strdisplaywidth(pointer .. key_part .. icon .. badge .. health_dot))
     if vim.fn.strdisplaywidth(name_part) > avail then
       name_part = vim.fn.strcharpart(name_part, 0, avail - 2) .. ".."
     end
@@ -602,7 +732,9 @@ function Homescreen.render()
       disp_w = disp_w,
       s_rel_vcol = is_sel and 2 or 4,
       highlights = hls,
-      run = function() get_pickers().open_workspace_folder(proj.path) end,
+      run = function()
+        get_pickers().open_workspace_folder(proj.path)
+      end,
       id = "proj_" .. num_idx,
     }
   end
@@ -613,7 +745,11 @@ function Homescreen.render()
     local key_part = "[" .. num_idx .. "] "
     local fname = vim.fn.fnamemodify(fpath, ":t")
     local fdir = vim.fn.fnamemodify(fpath, ":~:.:h")
-    if fdir == "." then fdir = "" else fdir = " (" .. fdir .. ")" end
+    if fdir == "." then
+      fdir = ""
+    else
+      fdir = " (" .. fdir .. ")"
+    end
     local ext = vim.fn.fnamemodify(fname, ":e")
     local icon = (dev_ok and dev.get_icon(fname, ext, { default = true })) or ""
     local name_str = icon .. "  " .. fname .. fdir
@@ -636,7 +772,9 @@ function Homescreen.render()
       disp_w = disp_w,
       s_rel_vcol = is_sel and 2 or 4,
       highlights = hls,
-      run = function() open_recent_file_path(fpath) end,
+      run = function()
+        open_recent_file_path(fpath)
+      end,
       legacy_file = fpath,
       id = "file_" .. num_idx,
     }
@@ -647,14 +785,32 @@ function Homescreen.render()
     table.insert(selectable_items, { col = 1, section = "act", row_in_col = row_i, run = a.action })
   end
   for i, p in ipairs(projects) do
-    table.insert(selectable_items, { col = 2, section = "proj", row_in_col = i, run = function() get_pickers().open_workspace_folder(p.path) end })
+    table.insert(selectable_items, {
+      col = 2,
+      section = "proj",
+      row_in_col = i,
+      run = function()
+        get_pickers().open_workspace_folder(p.path)
+      end,
+    })
   end
   for i, rf in ipairs(Homescreen.recent_files) do
-    table.insert(selectable_items, { col = 2, section = "file", row_in_col = #projects + i + 1, run = function() open_recent_file_path(rf) end })
+    table.insert(selectable_items, {
+      col = 2,
+      section = "file",
+      row_in_col = #projects + i + 1,
+      run = function()
+        open_recent_file_path(rf)
+      end,
+    })
   end
   Homescreen.selectable_items = selectable_items
-  if Homescreen.active_idx > #selectable_items then Homescreen.active_idx = math.max(1, #selectable_items) end
-  if Homescreen.active_idx < 1 then Homescreen.active_idx = 1 end
+  if Homescreen.active_idx > #selectable_items then
+    Homescreen.active_idx = math.max(1, #selectable_items)
+  end
+  if Homescreen.active_idx < 1 then
+    Homescreen.active_idx = 1
+  end
 
   -- 3. Rounded Split-Card Body (2-Column vs Compact Single Column)
   table.insert(content_lines, "")
@@ -666,7 +822,12 @@ function Homescreen.render()
     local pad_s = string.rep(" ", card_pad)
 
     -- Rounded top frame: ╭───┬───╮
-    local top_border = pad_s .. "╭" .. string.rep("─", col1_w + 2) .. "┬" .. string.rep("─", col2_w + 2) .. "╮"
+    local top_border = pad_s
+      .. "╭"
+      .. string.rep("─", col1_w + 2)
+      .. "┬"
+      .. string.rep("─", col2_w + 2)
+      .. "╮"
     table.insert(content_lines, top_border)
     table.insert(hl_spans, { #content_lines, card_pad, -1, "MinimalHomeCardBorder" })
 
@@ -764,7 +925,12 @@ function Homescreen.render()
     end
 
     -- Rounded bottom frame: ╰───┴───╯
-    local bot_border = pad_s .. "╰" .. string.rep("─", col1_w + 2) .. "┴" .. string.rep("─", col2_w + 2) .. "╯"
+    local bot_border = pad_s
+      .. "╰"
+      .. string.rep("─", col1_w + 2)
+      .. "┴"
+      .. string.rep("─", col2_w + 2)
+      .. "╯"
     table.insert(content_lines, bot_border)
     table.insert(hl_spans, { #content_lines, card_pad, -1, "MinimalHomeCardBorder" })
   else
@@ -798,7 +964,15 @@ function Homescreen.render()
         for _, h in ipairs(R.highlights) do
           table.insert(hl_spans, { l_idx, box_pad + h[1], box_pad + h[2], h[3] })
         end
-        add_hitbox(l_idx, R.id, box_pad + R.s_rel_vcol, box_pad + R.disp_w, box_pad + (R.s_rel_vcol - 1), box_pad + #R.text, R.run)
+        add_hitbox(
+          l_idx,
+          R.id,
+          box_pad + R.s_rel_vcol,
+          box_pad + R.disp_w,
+          box_pad + (R.s_rel_vcol - 1),
+          box_pad + #R.text,
+          R.run
+        )
       end
     end
 
@@ -851,26 +1025,43 @@ function Homescreen.render()
       local gb_vc0 = f_pad + fb_w + vim.fn.strdisplaywidth(sep_s)
       table.insert(hl_spans, { l_idx, f_pad + #folder_badge, gb_byte0, "Comment" })
       table.insert(hl_spans, { l_idx, gb_byte0, gb_byte0 + #git_badge, "MinimalHomeGit" })
-      add_hitbox(l_idx, "footer_git", gb_vc0 + 1, gb_vc0 + vim.fn.strdisplaywidth(git_badge), gb_byte0, gb_byte0 + #git_badge, function()
-        minimal_panels.open_git_panel()
-      end)
+      add_hitbox(
+        l_idx,
+        "footer_git",
+        gb_vc0 + 1,
+        gb_vc0 + vim.fn.strdisplaywidth(git_badge),
+        gb_byte0,
+        gb_byte0 + #git_badge,
+        function()
+          minimal_panels.open_git_panel()
+        end
+      )
     end
-
   end
 
   -- Vertical centering (never exceed win_h so the buffer never needs to scroll)
   local total_lines = #content_lines
   local top_padding = math.max(0, math.floor((win_h - total_lines) / 2))
   local final_lines = {}
-  for _ = 1, top_padding do table.insert(final_lines, "") end
-  for _, l in ipairs(content_lines) do table.insert(final_lines, l) end
+  for _ = 1, top_padding do
+    table.insert(final_lines, "")
+  end
+  for _, l in ipairs(content_lines) do
+    table.insert(final_lines, l)
+  end
 
   Homescreen.row_action_map = {}
   Homescreen.row_recent_map = {}
   Homescreen.hitboxes = {}
-  for r, act in pairs(raw_action_map) do Homescreen.row_action_map[r + top_padding] = act end
-  for r, rf in pairs(raw_recent_map) do Homescreen.row_recent_map[r + top_padding] = rf end
-  for r, boxes in pairs(raw_hitboxes) do Homescreen.hitboxes[r + top_padding] = boxes end
+  for r, act in pairs(raw_action_map) do
+    Homescreen.row_action_map[r + top_padding] = act
+  end
+  for r, rf in pairs(raw_recent_map) do
+    Homescreen.row_recent_map[r + top_padding] = rf
+  end
+  for r, boxes in pairs(raw_hitboxes) do
+    Homescreen.hitboxes[r + top_padding] = boxes
+  end
 
   vim.bo[Homescreen.buf].modifiable = true
   vim.api.nvim_buf_set_lines(Homescreen.buf, 0, -1, false, final_lines)
@@ -894,23 +1085,33 @@ end
 function Homescreen.setup_keymaps(buf)
   local function move_up()
     local total_items = #(Homescreen.selectable_items or {})
-    if total_items == 0 then return end
+    if total_items == 0 then
+      return
+    end
     Homescreen.active_idx = Homescreen.active_idx - 1
-    if Homescreen.active_idx < 1 then Homescreen.active_idx = total_items end
+    if Homescreen.active_idx < 1 then
+      Homescreen.active_idx = total_items
+    end
     Homescreen.render()
   end
 
   local function move_down()
     local total_items = #(Homescreen.selectable_items or {})
-    if total_items == 0 then return end
+    if total_items == 0 then
+      return
+    end
     Homescreen.active_idx = Homescreen.active_idx + 1
-    if Homescreen.active_idx > total_items then Homescreen.active_idx = 1 end
+    if Homescreen.active_idx > total_items then
+      Homescreen.active_idx = 1
+    end
     Homescreen.render()
   end
 
   local function jump_column(target_col)
     local items = Homescreen.selectable_items or {}
-    if #items == 0 then return end
+    if #items == 0 then
+      return
+    end
     local cur = items[Homescreen.active_idx]
     local cur_col = cur and cur.col or 1
     if target_col == nil then
@@ -953,7 +1154,9 @@ function Homescreen.setup_keymaps(buf)
 
   local function jump_section(delta)
     local items = Homescreen.selectable_items or {}
-    if #items == 0 then return end
+    if #items == 0 then
+      return
+    end
     local sec_order = { "act", "proj", "file" }
     local available = {}
     for _, sec in ipairs(sec_order) do
@@ -964,11 +1167,16 @@ function Homescreen.setup_keymaps(buf)
         end
       end
     end
-    if #available <= 1 then return end
+    if #available <= 1 then
+      return
+    end
     local cur_sec = items[Homescreen.active_idx] and items[Homescreen.active_idx].section or "act"
     local pos = 1
     for i, first_idx in ipairs(available) do
-      if items[first_idx].section == cur_sec then pos = i break end
+      if items[first_idx].section == cur_sec then
+        pos = i
+        break
+      end
     end
     local next_pos = ((pos - 1 + delta) % #available) + 1
     Homescreen.active_idx = available[next_pos]
@@ -977,14 +1185,40 @@ function Homescreen.setup_keymaps(buf)
 
   -- Disable all scrolling & drag-scrolling on Homescreen
   local no_scroll_keys = {
-    "<ScrollWheelUp>", "<ScrollWheelDown>", "<ScrollWheelLeft>", "<ScrollWheelRight>",
-    "<S-ScrollWheelUp>", "<S-ScrollWheelDown>", "<C-ScrollWheelUp>", "<C-ScrollWheelDown>",
-    "<M-ScrollWheelUp>", "<M-ScrollWheelDown>",
-    "<LeftDrag>", "<RightDrag>", "<MiddleDrag>", "<MiddleMouse>", "<RightMouse>",
-    "<PageUp>", "<PageDown>", "<kPageUp>", "<kPageDown>",
-    "<C-Up>", "<C-Down>", "<C-y>", "<C-e>", "<C-u>", "<C-d>", "<C-f>",
-    "<S-Up>", "<S-Down>", "<S-Left>", "<S-Right>",
-    "<C-Home>", "<C-End>", "<Home>", "<End>",
+    "<ScrollWheelUp>",
+    "<ScrollWheelDown>",
+    "<ScrollWheelLeft>",
+    "<ScrollWheelRight>",
+    "<S-ScrollWheelUp>",
+    "<S-ScrollWheelDown>",
+    "<C-ScrollWheelUp>",
+    "<C-ScrollWheelDown>",
+    "<M-ScrollWheelUp>",
+    "<M-ScrollWheelDown>",
+    "<LeftDrag>",
+    "<RightDrag>",
+    "<MiddleDrag>",
+    "<MiddleMouse>",
+    "<RightMouse>",
+    "<PageUp>",
+    "<PageDown>",
+    "<kPageUp>",
+    "<kPageDown>",
+    "<C-Up>",
+    "<C-Down>",
+    "<C-y>",
+    "<C-e>",
+    "<C-u>",
+    "<C-d>",
+    "<C-f>",
+    "<S-Up>",
+    "<S-Down>",
+    "<S-Left>",
+    "<S-Right>",
+    "<C-Home>",
+    "<C-End>",
+    "<Home>",
+    "<End>",
   }
   for _, k in ipairs(no_scroll_keys) do
     vim.keymap.set({ "n", "i", "s", "v", "x" }, k, "<nop>", { buffer = buf, nowait = true, silent = true })
@@ -996,14 +1230,26 @@ function Homescreen.setup_keymaps(buf)
   vim.keymap.set({ "n", "i", "s", "v" }, "<Down>", move_down, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-n>", move_down, { buffer = buf, nowait = true })
 
-  vim.keymap.set({ "n", "i", "s", "v" }, "<Left>", function() jump_column(1) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<Right>", function() jump_column(2) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<Tab>", function() jump_section(1) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<S-Tab>", function() jump_section(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Left>", function()
+    jump_column(1)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Right>", function()
+    jump_column(2)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Tab>", function()
+    jump_section(1)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<S-Tab>", function()
+    jump_section(-1)
+  end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "j", move_down, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "k", move_up, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "h", function() jump_column(1) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "l", function() jump_column(2) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "h", function()
+    jump_column(1)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "l", function()
+    jump_column(2)
+  end, { buffer = buf, nowait = true })
 
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", function()
     Homescreen.activate_selection()
@@ -1022,16 +1268,22 @@ function Homescreen.setup_keymaps(buf)
     end
   end
   vim.keymap.set({ "n", "i", "s", "v" }, "<LeftMouse>", function()
-    if Homescreen.on_click() == false then homescreen_mouse_fallback() end
+    if Homescreen.on_click() == false then
+      homescreen_mouse_fallback()
+    end
   end, { buffer = buf, nowait = true })
 
   vim.keymap.set({ "n", "i", "s", "v" }, "<2-LeftMouse>", function()
-    if Homescreen.on_click() == false then homescreen_mouse_fallback() end
+    if Homescreen.on_click() == false then
+      homescreen_mouse_fallback()
+    end
   end, { buffer = buf, nowait = true })
 
   vim.keymap.set({ "n", "i", "s", "v" }, "<MouseMove>", function()
     local ok_m, mouse = pcall(vim.fn.getmousepos)
-    if not ok_m then return end
+    if not ok_m then
+      return
+    end
     local box = find_hitbox_at(mouse)
     local new_id = box and box.id or nil
     if new_id ~= Homescreen.hover_id then
@@ -1057,13 +1309,19 @@ function Homescreen.setup_keymaps(buf)
     -- From the dashboard, Ctrl+B must land in the editor with the sidebar
     -- toggled (not focus the editor first and then miss the toggle).
     local ed = find_editor_win()
-    if ed and vim.api.nvim_win_is_valid(ed) then vim.api.nvim_set_current_win(ed) end
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      vim.api.nvim_set_current_win(ed)
+    end
     local k = get_keys()
-    if k.toggle_tree then k.toggle_tree() end
+    if k.toggle_tree then
+      k.toggle_tree()
+    end
   end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-`>", function()
     local ed = find_editor_win()
-    if ed and vim.api.nvim_win_is_valid(ed) then vim.api.nvim_set_current_win(ed) end
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      vim.api.nvim_set_current_win(ed)
+    end
     minimal_terminal.toggle_terminal()
   end, { buffer = buf, nowait = true })
 
@@ -1074,15 +1332,29 @@ function Homescreen.setup_keymaps(buf)
       sess.continue_last_session()
     end
   end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "n", function() M.homescreen_new_file() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "o", function() get_pickers().open_folder_picker() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "s", function() minimal_panels.open_project_search() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "t", function() minimal_themes.open_theme_picker() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, ",", function() require('minimal_settings').open() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "q", function() get_keys().quit_minimal() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "n", function()
+    M.homescreen_new_file()
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "o", function()
+    get_pickers().open_folder_picker()
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "s", function()
+    minimal_panels.open_project_search()
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "t", function()
+    minimal_themes.open_theme_picker()
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, ",", function()
+    require("minimal_settings").open()
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "q", function()
+    get_keys().quit_minimal()
+  end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "F", function()
     local ok, feat = pcall(require, "minimal_features")
-    if ok and feat and feat.open_fast_open then feat.open_fast_open() end
+    if ok and feat and feat.open_fast_open then
+      feat.open_fast_open()
+    end
   end, { buffer = buf, nowait = true })
 
   for i = 1, 3 do
@@ -1111,8 +1383,49 @@ function Homescreen.setup_keymaps(buf)
     end
   end
   -- Letters with no action also do nothing.
-  for _, ch in ipairs({ "a", "b", "d", "e", "f", "g", "i", "m", "p", "r", "u", "v", "w", "x", "y", "z",
-    "A", "B", "C", "D", "E", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z" }) do
+  for _, ch in ipairs({
+    "a",
+    "b",
+    "d",
+    "e",
+    "f",
+    "g",
+    "i",
+    "m",
+    "p",
+    "r",
+    "u",
+    "v",
+    "w",
+    "x",
+    "y",
+    "z",
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "G",
+    "H",
+    "I",
+    "J",
+    "K",
+    "L",
+    "M",
+    "N",
+    "O",
+    "P",
+    "Q",
+    "R",
+    "S",
+    "T",
+    "U",
+    "V",
+    "W",
+    "X",
+    "Y",
+    "Z",
+  }) do
     vim.keymap.set({ "n", "i", "s", "v" }, ch, "<nop>", { buffer = buf, nowait = true, silent = true })
   end
 end
@@ -1120,8 +1433,12 @@ end
 local _home_refresh_timer = nil
 local function _stop_home_refresh()
   if _home_refresh_timer then
-    pcall(function() _home_refresh_timer:stop() end)
-    pcall(function() _home_refresh_timer:close() end)
+    pcall(function()
+      _home_refresh_timer:stop()
+    end)
+    pcall(function()
+      _home_refresh_timer:close()
+    end)
     _home_refresh_timer = nil
   end
 end
@@ -1129,27 +1446,33 @@ end
 local function _start_home_refresh()
   _stop_home_refresh()
   local uv = vim.uv or vim.loop
-  if not uv then return end
+  if not uv then
+    return
+  end
   _home_refresh_timer = uv.new_timer()
-  _home_refresh_timer:start(30000, 30000, vim.schedule_wrap(function()
-    local buf = Homescreen.buf
-    if not buf or not vim.api.nvim_buf_is_valid(buf) then
-      _stop_home_refresh()
-      return
-    end
-    local visible = false
-    for _, w in ipairs(vim.api.nvim_list_wins()) do
-      if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == buf then
-        visible = true
-        break
+  _home_refresh_timer:start(
+    30000,
+    30000,
+    vim.schedule_wrap(function()
+      local buf = Homescreen.buf
+      if not buf or not vim.api.nvim_buf_is_valid(buf) then
+        _stop_home_refresh()
+        return
       end
-    end
-    if visible then
-      pcall(Homescreen.render)
-    else
-      _stop_home_refresh()
-    end
-  end))
+      local visible = false
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
+        if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == buf then
+          visible = true
+          break
+        end
+      end
+      if visible then
+        pcall(Homescreen.render)
+      else
+        _stop_home_refresh()
+      end
+    end)
+  )
 end
 
 M.open_homescreen = function()
@@ -1158,7 +1481,11 @@ M.open_homescreen = function()
     for _, b in ipairs(vim.api.nvim_list_bufs()) do
       if vim.api.nvim_buf_is_valid(b) then
         local bname = vim.api.nvim_buf_get_name(b)
-        if (bname == "minimal" or vim.fn.fnamemodify(bname, ":t") == "minimal") and vim.fn.filereadable(bname) ~= 1 and not vim.bo[b].modified then
+        if
+          (bname == "minimal" or vim.fn.fnamemodify(bname, ":t") == "minimal")
+          and vim.fn.filereadable(bname) ~= 1
+          and not vim.bo[b].modified
+        then
           local lc = vim.api.nvim_buf_line_count(b)
           local l1 = (lc >= 1) and (vim.api.nvim_buf_get_lines(b, 0, 1, false)[1] or "") or ""
           if lc <= 1 and l1 == "" then
@@ -1188,7 +1515,10 @@ M.open_homescreen = function()
   if not ed or not vim.api.nvim_win_is_valid(ed) then
     if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) then
       for _, w in ipairs(vim.api.nvim_list_wins()) do
-        if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then ed = w break end
+        if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then
+          ed = w
+          break
+        end
       end
     end
   end
@@ -1239,8 +1569,12 @@ M.open_homescreen = function()
   vim.wo[ed].sidescrolloff = 0
 
   vim.cmd("stopinsert")
-  if ui_state.set_picker_cursor then ui_state.set_picker_cursor("HomescreenCursorHidden") end
-  if _G.sync_top_tabline then pcall(_G.sync_top_tabline) end
+  if ui_state.set_picker_cursor then
+    ui_state.set_picker_cursor("HomescreenCursorHidden")
+  end
+  if _G.sync_top_tabline then
+    pcall(_G.sync_top_tabline)
+  end
   Homescreen.render()
   if not vim.g._minimal_reload_restore then
     local ok_u, uim = pcall(require, "minimal_ui")
@@ -1251,9 +1585,15 @@ M.open_homescreen = function()
   _start_home_refresh()
 end
 
-vim.api.nvim_create_user_command("Minimal", function() M.open_homescreen() end, {})
-vim.api.nvim_create_user_command("Home", function() M.open_homescreen() end, {})
-vim.keymap.set({ "n", "i", "v", "s" }, "<C-M-h>", function() M.open_homescreen() end, { desc = "Go to Minimal Homescreen" })
+vim.api.nvim_create_user_command("Minimal", function()
+  M.open_homescreen()
+end, {})
+vim.api.nvim_create_user_command("Home", function()
+  M.open_homescreen()
+end, {})
+vim.keymap.set({ "n", "i", "v", "s" }, "<C-M-h>", function()
+  M.open_homescreen()
+end, { desc = "Go to Minimal Homescreen" })
 
 local last_home_w, last_home_h = 0, 0
 safe_autocmd({ "VimResized", "WinResized" }, {
@@ -1288,7 +1628,9 @@ safe_autocmd("WinScrolled", {
 safe_autocmd("BufEnter", {
   callback = function(args)
     local buf = args.buf
-    if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
+    if not buf or not vim.api.nvim_buf_is_valid(buf) then
+      return
+    end
     local ft = vim.bo[buf].filetype
     local bt = vim.bo[buf].buftype
     if ft == "minimal_home" or vim.b[buf].is_homescreen then
@@ -1314,7 +1656,6 @@ safe_autocmd("BufEnter", {
   end,
 })
 
-
 M.open = M.open_homescreen
 
 _G.apply_homescreen_highlights = function()
@@ -1331,7 +1672,9 @@ end
 
 safe_autocmd("ColorScheme", {
   callback = function()
-    if _G.apply_homescreen_highlights then pcall(_G.apply_homescreen_highlights) end
+    if _G.apply_homescreen_highlights then
+      pcall(_G.apply_homescreen_highlights)
+    end
   end,
 })
 

@@ -4285,7 +4285,8 @@ map("n", "<C-w>", function()
     return ""
   end
   local vs = get_ui_state()
-  local vim_now = (vs and ((vs.vim_mode_activeNow and vs.vim_mode_activeNow()) or vs.vim_mode_active)) or (_G.vim_mode_active == true)
+  local vim_now = (vs and ((vs.vim_mode_activeNow and vs.vim_mode_activeNow()) or vs.vim_mode_active))
+    or (_G.vim_mode_active == true)
   if not (get_prefs().prefs and get_prefs().prefs.modalVimMode) or not vim_now then
     vim.schedule(function()
       get_chrome().close_buffer()
@@ -4999,7 +5000,15 @@ M.open_keybindings_editor = function()
       pcall(vim.api.nvim_set_current_win, ed)
     end
     local cb = vim.api.nvim_get_current_buf()
-    if cb and vim.api.nvim_buf_is_valid(cb) and vim.bo[cb].buftype == "" and vim.bo[cb].modifiable and not vim.bo[cb].readonly and vim.bo[cb].filetype ~= "minimal_home" and not vim.b[cb].is_homescreen then
+    if
+      cb
+      and vim.api.nvim_buf_is_valid(cb)
+      and vim.bo[cb].buftype == ""
+      and vim.bo[cb].modifiable
+      and not vim.bo[cb].readonly
+      and vim.bo[cb].filetype ~= "minimal_home"
+      and not vim.b[cb].is_homescreen
+    then
       pcall(vim.cmd, "startinsert")
     end
   end
@@ -5502,7 +5511,9 @@ M.git_diff_split = function()
   pcall(vim.cmd, "silent! normal! ]c")
   local diff_closed = false
   local function close_diff()
-    if diff_closed then return end
+    if diff_closed then
+      return
+    end
     diff_closed = true
     pcall(vim.keymap.del, { "n", "i", "v", "s", "x" }, "<Esc>", { buffer = buf })
     pcall(vim.keymap.del, "n", "q", { buffer = buf })
@@ -5548,7 +5559,12 @@ M.git_diff_split = function()
   end
   vim.keymap.set({ "n" }, "q", close_diff, { buffer = old_buf, nowait = true, desc = "Close diff" })
   vim.keymap.set({ "n" }, "q", close_diff, { buffer = buf, nowait = true, desc = "Close diff" })
-  vim.keymap.set({ "n", "i", "v", "s", "x" }, "<Esc>", close_diff, { buffer = old_buf, nowait = true, desc = "Close diff" })
+  vim.keymap.set(
+    { "n", "i", "v", "s", "x" },
+    "<Esc>",
+    close_diff,
+    { buffer = old_buf, nowait = true, desc = "Close diff" }
+  )
   vim.keymap.set({ "n", "i", "v", "s", "x" }, "<Esc>", close_diff, { buffer = buf, nowait = true, desc = "Close diff" })
   vim.api.nvim_create_user_command("GitDiffOff", close_diff, { desc = "Close diff view" })
   vim.notify("Side-by-side diff open. Press Esc or q to close.", vim.log.levels.INFO)

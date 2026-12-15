@@ -3,7 +3,7 @@
 # Contains: bin/nvim (glibc+musl), bin/neovide, config/, minimal-gui launcher.
 set -euo pipefail
 
-VERSION="${1:-0.3.0}"
+VERSION="${1:-0.3.0-beta.1}"
 ARCH="$(uname -m)"
 case "$ARCH" in
   x86_64) NVIM_ARCH="x86_64"; NEOVIDE_ARCH="x86_64" ;;

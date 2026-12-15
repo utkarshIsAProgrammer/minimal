@@ -216,7 +216,15 @@ function M.animate_open_window(win, cfg, target_blend)
   local uis = vim.api.nvim_list_uis()
   local p = _get_prefs_tbl()
   local mode = p.panelAnimations or "flowing"
-  if not uis or #uis == 0 or vim.g._minimal_reload_restore or vim.g._minimal_reloading or not _animations_on() or mode == "off" or p.cursorSmoothness == "instant" then
+  if
+    not uis
+    or #uis == 0
+    or vim.g._minimal_reload_restore
+    or vim.g._minimal_reloading
+    or not _animations_on()
+    or mode == "off"
+    or p.cursorSmoothness == "instant"
+  then
     pcall(function()
       vim.wo[win].winblend = target_blend
     end)
@@ -261,7 +269,14 @@ function M.animate_open_window(win, cfg, target_blend)
       start_row = math.min(math.max(0, ui_h - t_h - 1), t_row + 1)
     end
   end
-  local animate_geo = (is_editor_float and t_row ~= nil and t_col ~= nil and t_w ~= nil and t_h ~= nil and start_row ~= t_row)
+  local animate_geo = (
+    is_editor_float
+    and t_row ~= nil
+    and t_col ~= nil
+    and t_w ~= nil
+    and t_h ~= nil
+    and start_row ~= t_row
+  )
   local has_border = (type(cur_cfg) == "table" and cur_cfg.border ~= nil and cur_cfg.border ~= "none")
   local use_glow = (is_editor_float and has_border and not is_toast and (p.panelTrailVfx ~= false))
   local cu = use_glow and require("minimal_core_utils") or nil
@@ -371,28 +386,36 @@ end
 --- Crisp alpha dissolve when closing floating panels or toasts (keeps size fixed, zero jitter).
 function M.animate_close_window(win, on_done)
   if not win or not vim.api.nvim_win_is_valid(win) then
-    if type(on_done) == "function" then pcall(on_done) end
+    if type(on_done) == "function" then
+      pcall(on_done)
+    end
     return
   end
   _cancel_open_anim(win, false)
   local uis = vim.api.nvim_list_uis()
   if not uis or #uis == 0 or vim.g._minimal_reloading or not _animations_on() then
     pcall(vim.api.nvim_win_close, win, true)
-    if type(on_done) == "function" then pcall(on_done) end
+    if type(on_done) == "function" then
+      pcall(on_done)
+    end
     return
   end
   local p = _get_prefs_tbl()
   local mode = p.panelAnimations or "flowing"
   if mode == "off" or p.cursorSmoothness == "instant" then
     pcall(vim.api.nvim_win_close, win, true)
-    if type(on_done) == "function" then pcall(on_done) end
+    if type(on_done) == "function" then
+      pcall(on_done)
+    end
     return
   end
   local uv = vim.uv or vim.loop
   local ok_c, cur_cfg = pcall(vim.api.nvim_win_get_config, win)
   if not uv or not uv.new_timer or not ok_c or type(cur_cfg) ~= "table" or cur_cfg.relative ~= "editor" then
     pcall(vim.api.nvim_win_close, win, true)
-    if type(on_done) == "function" then pcall(on_done) end
+    if type(on_done) == "function" then
+      pcall(on_done)
+    end
     return
   end
 
@@ -408,7 +431,9 @@ function M.animate_close_window(win, on_done)
   local timer = uv.new_timer()
   if not timer then
     pcall(vim.api.nvim_win_close, win, true)
-    if type(on_done) == "function" then pcall(on_done) end
+    if type(on_done) == "function" then
+      pcall(on_done)
+    end
     return
   end
   local cst = { timer = timer, on_done = on_done }
@@ -427,7 +452,9 @@ function M.animate_close_window(win, on_done)
         _close_anim_state[win] = nil
         pcall(timer.stop, timer)
         pcall(timer.close, timer)
-        if type(on_done) == "function" then pcall(on_done) end
+        if type(on_done) == "function" then
+          pcall(on_done)
+        end
         return
       end
       step = step + 1
@@ -441,7 +468,9 @@ function M.animate_close_window(win, on_done)
         pcall(timer.stop, timer)
         pcall(timer.close, timer)
         pcall(vim.api.nvim_win_close, win, true)
-        if type(on_done) == "function" then pcall(on_done) end
+        if type(on_done) == "function" then
+          pcall(on_done)
+        end
       end
     end)
   )
@@ -464,7 +493,16 @@ function M.pulse_sidebar_edge(win)
   local uis = vim.api.nvim_list_uis()
   local p = _get_prefs_tbl()
   local mode = p.panelAnimations or "flowing"
-  if not uis or #uis == 0 or vim.g._minimal_reload_restore or vim.g._minimal_reloading or not _animations_on() or mode == "off" or p.panelTrailVfx == false or p.cursorSmoothness == "instant" then
+  if
+    not uis
+    or #uis == 0
+    or vim.g._minimal_reload_restore
+    or vim.g._minimal_reloading
+    or not _animations_on()
+    or mode == "off"
+    or p.panelTrailVfx == false
+    or p.cursorSmoothness == "instant"
+  then
     return
   end
   local uv = vim.uv or vim.loop
@@ -492,34 +530,43 @@ function M.pulse_sidebar_edge(win)
 
   local steps = (mode == "subtle" or p.cursorSmoothness == "subtle") and 7 or 11
   local step = 0
-  timer:start(14, 14, vim.schedule_wrap(function()
-    if _sidebar_anim.token ~= tok or (win and not vim.api.nvim_win_is_valid(win)) then
-      pcall(timer.stop, timer)
-      pcall(timer.close, timer)
-      if _sidebar_anim.token == tok then
+  timer:start(
+    14,
+    14,
+    vim.schedule_wrap(function()
+      if _sidebar_anim.token ~= tok or (win and not vim.api.nvim_win_is_valid(win)) then
+        pcall(timer.stop, timer)
+        pcall(timer.close, timer)
+        if _sidebar_anim.token == tok then
+          _sidebar_anim.timer = nil
+          if _sidebar_anim.orig_sep then
+            pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", _sidebar_anim.orig_sep)
+            _sidebar_anim.orig_sep = nil
+          end
+        end
+        return
+      end
+      step = step + 1
+      local t = math.min(1, step / steps)
+      local ease = t * t
+      local glow_fg = cu.blend_rgb(tg.stops[1], orig_fg, ease)
+      pcall(
+        vim.api.nvim_set_hl,
+        0,
+        "NvimTreeWinSeparator",
+        { fg = glow_fg, bg = orig_sep.bg or "NONE", bold = (t < 0.65) }
+      )
+      if step >= steps then
+        pcall(timer.stop, timer)
+        pcall(timer.close, timer)
         _sidebar_anim.timer = nil
         if _sidebar_anim.orig_sep then
           pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", _sidebar_anim.orig_sep)
           _sidebar_anim.orig_sep = nil
         end
       end
-      return
-    end
-    step = step + 1
-    local t = math.min(1, step / steps)
-    local ease = t * t
-    local glow_fg = cu.blend_rgb(tg.stops[1], orig_fg, ease)
-    pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", { fg = glow_fg, bg = orig_sep.bg or "NONE", bold = (t < 0.65) })
-    if step >= steps then
-      pcall(timer.stop, timer)
-      pcall(timer.close, timer)
-      _sidebar_anim.timer = nil
-      if _sidebar_anim.orig_sep then
-        pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", _sidebar_anim.orig_sep)
-        _sidebar_anim.orig_sep = nil
-      end
-    end
-  end))
+    end)
+  )
 end
 
 function M.animate_sidebar_drawer(win, _from_w, to_w, on_done)
@@ -527,7 +574,9 @@ function M.animate_sidebar_drawer(win, _from_w, to_w, on_done)
     pcall(vim.api.nvim_win_set_width, win, to_w)
   end
   M.pulse_sidebar_edge(win)
-  if type(on_done) == "function" then pcall(on_done) end
+  if type(on_done) == "function" then
+    pcall(on_done)
+  end
 end
 
 function M.animate_win_width(win, from_w, to_w)
@@ -538,7 +587,9 @@ function M.animate_win_height(win, _from_h, to_h, on_done)
   if win and vim.api.nvim_win_is_valid(win) and to_h then
     pcall(vim.api.nvim_win_set_height, win, to_h)
   end
-  if type(on_done) == "function" then pcall(on_done) end
+  if type(on_done) == "function" then
+    pcall(on_done)
+  end
 end
 
 -- Soft fade-in for a window (winblend steps down smoothly at 60fps).
@@ -633,10 +684,18 @@ local function install_panel_open_anim_hook()
     if st and not st.stepping and type(cfg) == "table" then
       if cfg.row ~= nil or cfg.col ~= nil or cfg.width ~= nil or cfg.height ~= nil then
         st.geo_locked = true
-        if cfg.row ~= nil then st.target_row = cfg.row end
-        if cfg.col ~= nil then st.target_col = cfg.col end
-        if cfg.width ~= nil then st.target_w = cfg.width end
-        if cfg.height ~= nil then st.target_h = cfg.height end
+        if cfg.row ~= nil then
+          st.target_row = cfg.row
+        end
+        if cfg.col ~= nil then
+          st.target_col = cfg.col
+        end
+        if cfg.width ~= nil then
+          st.target_w = cfg.width
+        end
+        if cfg.height ~= nil then
+          st.target_h = cfg.height
+        end
       end
     end
     return _orig_nvim_win_set_cfg(win, cfg)
@@ -669,7 +728,9 @@ function M.animate_reload_out(on_done)
   local uis = vim.api.nvim_list_uis()
   local p = _get_prefs_tbl()
   if not uis or #uis == 0 or not _animations_on() or p.reloadAnimation == false then
-    if type(on_done) == "function" then on_done() end
+    if type(on_done) == "function" then
+      on_done()
+    end
     return
   end
   local norm_hl = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
@@ -707,7 +768,9 @@ function M.animate_reload_out(on_done)
     zindex = 220,
   })
   if not ok_w or not cwin or not vim.api.nvim_win_is_valid(cwin) then
-    if type(on_done) == "function" then on_done() end
+    if type(on_done) == "function" then
+      on_done()
+    end
     return
   end
   pcall(function()
@@ -721,7 +784,9 @@ function M.animate_reload_out(on_done)
   local timer = uv and uv.new_timer and uv.new_timer()
   if not timer then
     pcall(vim.api.nvim_win_close, cwin, true)
-    if type(on_done) == "function" then on_done() end
+    if type(on_done) == "function" then
+      on_done()
+    end
     return
   end
 
@@ -809,7 +874,9 @@ function M.animate_reload_in()
   local timer = uv and uv.new_timer and uv.new_timer()
   if not timer then
     pcall(vim.api.nvim_win_close, cwin, true)
-    if target_op then vim.g.neovide_opacity = target_op end
+    if target_op then
+      vim.g.neovide_opacity = target_op
+    end
     return
   end
 
@@ -833,7 +900,9 @@ function M.animate_reload_in()
       if step >= steps then
         pcall(timer.stop, timer)
         pcall(timer.close, timer)
-        if target_op then vim.g.neovide_opacity = target_op end
+        if target_op then
+          vim.g.neovide_opacity = target_op
+        end
         if vim.api.nvim_win_is_valid(cwin) then
           pcall(vim.api.nvim_win_close, cwin, true)
         end

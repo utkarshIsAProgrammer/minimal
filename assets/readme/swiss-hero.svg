@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="Minimal — Fast like Neovim. Familiar like VS Code.">
+  <rect width="1200" height="420" fill="#f2f1ed"/>
+  <rect x="0" y="0" width="1200" height="420" fill="none" stroke="#101010" stroke-width="2"/>
+  <!-- Top editorial bar -->
+  <line x1="0" y1="52" x2="1200" y2="52" stroke="#101010" stroke-width="1"/>
+  <rect x="28" y="17" width="18" height="18" fill="#e0432b"/>
+  <text x="58" y="31" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="16" fill="#101010" letter-spacing="-0.3">Minimal</text>
+  <line x1="250" y1="0" x2="250" y2="52" stroke="#cdcbc3" stroke-width="1"/>
+  <text x="274" y="30" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#4a4a46" letter-spacing="2">NEOVIM + NEOVIDE · ZERO ELECTRON · MIT</text>
+  <line x1="970" y1="0" x2="970" y2="52" stroke="#cdcbc3" stroke-width="1"/>
+  <rect x="1038" y="14" width="134" height="24" fill="none" stroke="#e0432b" stroke-width="1.5"/>
+  <text x="1105" y="30" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11.5" fill="#e0432b" letter-spacing="1.4">v0.3.0-BETA.1</text>
+
+  <!-- Vertical left rail column matching Look 05 hero kicker -->
+  <line x1="250" y1="52" x2="250" y2="352" stroke="#cdcbc3" stroke-width="1"/>
+  <text x="28" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#8b8a84" letter-spacing="2">A CODE EDITOR</text>
+  <text x="28" y="114" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#8b8a84" letter-spacing="2">BUILT ON</text>
+  <text x="28" y="136" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#e0432b" letter-spacing="2">NEOVIM</text>
+  <text x="28" y="158" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#8b8a84" letter-spacing="2">AND NEOVIDE.</text>
+  <text x="28" y="190" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#101010" letter-spacing="2">CRAFTED BY INDIEDEV</text>
+
+  <!-- Big Swiss Poster Display Typography -->
+  <text x="282" y="132" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="900" font-size="68" fill="#101010" letter-spacing="-2.5">Fast like</text>
+  <text x="615" y="132" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="900" font-size="68" fill="none" stroke="#101010" stroke-width="2" letter-spacing="-2.5">Neovim.</text>
+  <text x="282" y="214" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="900" font-size="68" fill="#101010" letter-spacing="-2.5">Familiar like</text>
+  <text x="282" y="294" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="900" font-size="72" fill="#e0432b" letter-spacing="-2.5">VS Code.</text>
+
+  <!-- Subtle architectural spec strip at bottom -->
+  <line x1="0" y1="352" x2="1200" y2="352" stroke="#101010" stroke-width="1"/>
+  <text x="28" y="391" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="12" fill="#101010" letter-spacing="1.2">01 INSERT-FIRST + ALT+; VIM</text>
+  <line x1="310" y1="352" x2="310" y2="420" stroke="#cdcbc3" stroke-width="1"/>
+  <text x="332" y="391" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="12" fill="#101010" letter-spacing="1.2">02 SPOTLIGHT MOTION &amp; RELOAD</text>
+  <line x1="635" y1="352" x2="635" y2="420" stroke="#cdcbc3" stroke-width="1"/>
+  <text x="657" y="391" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="12" fill="#101010" letter-spacing="1.2">03 LSP · GIT DIFF · SHIP CHECK</text>
+  <line x1="945" y1="352" x2="945" y2="420" stroke="#cdcbc3" stroke-width="1"/>
+  <text x="967" y="391" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="12" fill="#e0432b" letter-spacing="1.2">LINUX · MACOS · WIN</text>
+</svg>

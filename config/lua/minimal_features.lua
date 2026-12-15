@@ -9,14 +9,12 @@ if _G._minimal_features_loaded then
   return M
 end
 _G._minimal_features_loaded = true
-
 local function cu()
   return require("minimal_core_utils")
 end
 local function notify(msg, level)
   vim.notify(msg, level or vim.log.levels.INFO)
 end
-
 local function editor_win()
   local ok, u = pcall(cu)
   if ok and u and u.find_editor_win then
