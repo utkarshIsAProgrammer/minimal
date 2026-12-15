@@ -205,16 +205,49 @@ function Homescreen.render()
   end
 
   -- Fit recent files cleanly inside available height so homescreen never overflows
-  local work_line = nil
+  -- Stats lines: focus (work time + current task) and screen (edits/runs/longest).
+  local stat_lines = {}
   do
     local ok_wf, feat = pcall(require, "minimal_features")
-    if ok_wf and feat and feat.daily_total_str then
-      local txt = feat.daily_total_str()
-      if txt and txt ~= "" then work_line = "Work today: " .. txt end
+    local st = nil
+    if ok_wf and feat and feat.daily_stats then
+      local ok_s, s = pcall(feat.daily_stats)
+      if ok_s then st = s end
+    end
+    local ok_ch, ch = pcall(require, "minimal_chrome")
+    local fs = (ok_ch and ch and ch._focus_state) or nil
+    local focus_txt = nil
+    if fs and fs.active then
+      local pomo = fs.pomo or {}
+      local task = (fs.task and vim.trim(fs.task) ~= "") and vim.trim(fs.task) or nil
+      local left = nil
+      if pomo.running and pomo.phase == "work" then
+        local rem = pomo.remaining or 0
+        if pomo.ends_at and pomo.ends_at > 0 then rem = math.max(0, pomo.ends_at - os.time()) end
+        left = string.format("%d:%02d left", math.floor(rem / 60), rem % 60)
+      elseif pomo.phase == "work" then
+        left = "paused"
+      end
+      if task and left then focus_txt = "Focus: " .. task .. " (" .. left .. ")"
+      elseif task then focus_txt = "Focus: " .. task
+      elseif left then focus_txt = "Focus: " .. left end
+    end
+    if focus_txt then table.insert(stat_lines, focus_txt) end
+    if st then
+      table.insert(stat_lines, "Work today: " .. (st.work or "0m"))
+      table.insert(stat_lines, "Edits: " .. (st.edits or 0) .. "  ·  Runs: " .. (st.runs or 0) .. "  ·  Longest focus: " .. (st.longest_focus or "0m"))
+    end
+    do
+      local cwd_short = vim.fn.fnamemodify(vim.fn.getcwd(), ":~")
+      local n_files = 0
+      local ok_b, bufs = pcall(core_utils.get_listed_editor_bufs)
+      if ok_b and bufs then n_files = #bufs end
+      table.insert(stat_lines, "Folder: " .. cwd_short .. "  ·  Open files: " .. n_files)
     end
   end
+  local stat_count = #stat_lines
   local shown_recent = {}
-  local remaining_for_recent = win_h - (#content_lines + #home_actions + (work_line and 2 or 0))
+  local remaining_for_recent = win_h - (#content_lines + #home_actions + (stat_count > 0 and (stat_count + 1) or 0))
   if #all_recent > 0 and remaining_for_recent >= 3 then
     local max_recent = math.min(#all_recent, remaining_for_recent - 2)
     for i = 1, max_recent do
@@ -257,12 +290,14 @@ function Homescreen.render()
     end
   end
 
-  -- Work time line (Calm Timer daily total), above Recent Files. No row action.
-  if work_line then
+  -- Stats lines above Recent Files. No row action, no selection.
+  if stat_count > 0 then
     table.insert(content_lines, "")
-    local wt = box_pad_str .. "  " .. work_line
-    table.insert(content_lines, wt)
-    table.insert(hl_spans, { #content_lines, box_pad + 2, #wt, "MinimalHomeHeader" })
+    for _, sl in ipairs(stat_lines) do
+      local wt = box_pad_str .. "  " .. sl
+      table.insert(content_lines, wt)
+      table.insert(hl_spans, { #content_lines, box_pad + 2, #wt, "MinimalHomeHeader" })
+    end
   end
 
   -- Recent Files block
@@ -579,6 +614,12 @@ M.open_homescreen = function()
   vim.cmd("stopinsert")
   if ui_state.set_picker_cursor then ui_state.set_picker_cursor("HomescreenCursorHidden") end
   Homescreen.render()
+  if not vim.g._minimal_reload_restore then
+    local ok_u, uim = pcall(require, "minimal_ui")
+    if ok_u and uim and uim.fade_in_window then
+      pcall(uim.fade_in_window, ed, 0)
+    end
+  end
   _start_home_refresh()
 end
 

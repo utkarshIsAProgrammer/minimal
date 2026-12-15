@@ -90,6 +90,7 @@ M.defaults = {
   smoothMotion = true,
   smoothMotionStrength = "flowing",
   reducedMotion = false,
+  animationsEnabled = true,
   screenReaderMode = false,
   oledBlack = false,
   instantPickerScroll = false,

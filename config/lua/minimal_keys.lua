@@ -2661,8 +2661,16 @@ map({ "i", "n", "v", "s", "t" }, "<C-S-r>", function()
   local ok_ch, ch = pcall(require, "minimal_chrome")
   if ok_ch and ch.save_focus_state then pcall(ch.save_focus_state) end
   if ok_ch and ch.save_stopwatch_state then pcall(ch.save_stopwatch_state) end
-  vim.notify("Reloading...", vim.log.levels.INFO)
-  vim.cmd("restart")
+  if _G._minimal_reload_app then
+    pcall(_G._minimal_reload_app)
+  else
+    local ok_s, sess = pcall(require, "minimal_session")
+    if ok_s and sess then
+      if sess.save_session then pcall(sess.save_session) end
+      if sess.mark_reload_pending then pcall(sess.mark_reload_pending) end
+    end
+    vim.cmd("restart")
+  end
 end, { desc = "Reload App" })
 
 -- Zen / Focus Mode (F11)

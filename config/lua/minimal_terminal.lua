@@ -150,7 +150,7 @@ local function persist_terminal_height(h)
   -- window is briefly tiny (or a non-terminal buffer fills it); saving
   -- those moments was wiping the stored height after every reload.
   if not is_valid_win(term_win) then return end
-  if not h or h < 12 or h > 80 then return end
+  if not h or h < 4 or h > 80 then return end
   local okbuf, tb = pcall(vim.api.nvim_win_get_buf, term_win)
   if not okbuf or not tb or not is_valid_buf(tb) then return end
   if vim.bo[tb].buftype ~= "terminal" then return end
@@ -197,6 +197,10 @@ M.resize_sidebar = function(delta)
   local cur_w = vim.api.nvim_win_get_width(tw)
   local new_w = math.max(16, math.min(90, cur_w + delta))
   M.sidebar_width = new_w
+  vim.g._minimal_saved_sidebar_width = new_w
+  local ok_c, ch = pcall(get_chrome)
+  if ok_c and ch then ch.sidebar_width = new_w end
+  pcall(function() vim.wo[tw].winfixwidth = true end)
 
   local ok_v, view = pcall(require, "nvim-tree.view")
   if ok_v and view.resize then
@@ -783,9 +787,10 @@ M.new_terminal = function()
   local new_buf = vim.api.nvim_create_buf(false, true)
 
   vim.b[new_buf].is_picker = true
+  local target_h = _apply_height()
   if not is_valid_win(term_win) then
     if ed then vim.api.nvim_set_current_win(ed) end
-    vim.cmd("botright " .. _apply_height() .. "split")
+    vim.cmd("botright " .. target_h .. "split")
     term_win = vim.api.nvim_get_current_win()
     tag_term_win()
     vim.wo[term_win].winfixheight = true
@@ -795,6 +800,11 @@ M.new_terminal = function()
 
     vim.api.nvim_win_set_buf(term_win, new_buf)
     sync_statusline_with_terminal()
+    -- Hiding the statusline frees 1 row that Neovim gives to the bottom split;
+    -- re-apply target_h so opening never grows the saved height by +1.
+    if is_valid_win(term_win) and vim.api.nvim_win_get_height(term_win) ~= target_h then
+      pcall(vim.api.nvim_win_set_height, term_win, target_h)
+    end
 
   local function read_shell_pref()
     local pref = "auto"
@@ -1279,11 +1289,15 @@ M.toggle_terminal = function()
     local ed = find_editor_win()
     if ed then vim.api.nvim_set_current_win(ed) end
 
-    vim.cmd("botright " .. _apply_height() .. "split")
+    local target_h = _apply_height()
+    vim.cmd("botright " .. target_h .. "split")
     term_win = vim.api.nvim_get_current_win()
     tag_term_win()
     vim.api.nvim_win_set_buf(term_win, inst.buf)
     sync_statusline_with_terminal()
+    if is_valid_win(term_win) and vim.api.nvim_win_get_height(term_win) ~= target_h then
+      pcall(vim.api.nvim_win_set_height, term_win, target_h)
+    end
     vim.wo[term_win].winfixheight = true
     vim.wo[term_win].number = false
     vim.wo[term_win].relativenumber = false

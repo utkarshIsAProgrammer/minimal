@@ -129,6 +129,20 @@ if vim.fn.has("win32") == 0 then
   vim.opt.shell = "/bin/bash"
 end
 
+-- Seed saved sidebar width before theme/font apply, so the first
+-- layout uses the right width and does not jump wide then narrow.
+do
+  local _sf = io.open(vim.fn.stdpath("state") .. "/last_session.json", "r")
+  if _sf then
+    local _raw = _sf:read("*a")
+    _sf:close()
+    local _okj, _dj = pcall(vim.fn.json_decode, _raw)
+    if _okj and type(_dj) == "table" then
+      local _w = tonumber(_dj.sidebar_width)
+      if _w and _w >= 16 and _w <= 60 then vim.g._minimal_saved_sidebar_width = _w end
+    end
+  end
+end
 -- Pre-paint saved theme (main bundle parity): backup never set
 -- _G._minimal_boot_theme_applied, so the runtime fallback re-applied late
 -- (colors_name stayed nil at boot; theme looked unpersisted).
@@ -195,6 +209,44 @@ if not _G._minimal_reload_registered then
     local ok_ch, ch = pcall(require, "minimal_chrome")
     if ok_ch and ch.save_focus_state then pcall(ch.save_focus_state) end
     if ok_ch and ch.save_stopwatch_state then pcall(ch.save_stopwatch_state) end
+    -- Flush current terminal drawer height before :restart so resized
+    -- heights (including compact <12 rows) survive reload.
+    local term_mod = package.loaded["minimal_terminal"]
+    if term_mod and term_mod.get_term_win and term_mod.persist_terminal_height then
+      local tw = term_mod.get_term_win()
+      if tw and vim.api.nvim_win_is_valid(tw) then
+        local cur_h = vim.api.nvim_win_get_height(tw)
+        if cur_h and cur_h >= 4 then
+          pcall(term_mod.persist_terminal_height, cur_h)
+        end
+      end
+    end
+    -- Save the session + mark this as a reload restart before :restart.
+    -- :restart does not fire VimLeavePre in every case, and restore
+    -- treats a plain project-folder start as "no session": without
+    -- this the first reload lost the file and showed an empty buffer.
+    do
+      local ok_s, sess = pcall(require, "minimal_session")
+      if ok_s and sess then
+        if sess.save_session then pcall(sess.save_session) end
+        if sess.mark_reload_pending then pcall(sess.mark_reload_pending) end
+      end
+    end
+    -- Prevent VimLeavePre / TreeClose from overwriting the saved session
+    -- with the closed state after we tear down sidebar/terminal for :restart.
+    vim.g.minimal_is_quitting = true
+    vim.g._minimal_reloading = true
+    -- Close NvimTree and the terminal drawer before :restart so Neovim's
+    -- built-in mksession does not snapshot a ghost NvimTree_1 plain window
+    -- (which caused sidebar width to jump to 60 on Reload 1 and back to 24
+    -- on Reload 2) or an untracked dead terminal window.
+    if term_mod and term_mod.close_terminal_drawer and #vim.api.nvim_list_wins() > 1 then
+      pcall(term_mod.close_terminal_drawer)
+    end
+    local ok_t, t_api = pcall(require, "nvim-tree.api")
+    if ok_t and t_api and t_api.tree and pcall(t_api.tree.is_visible) and t_api.tree.is_visible() and #vim.api.nvim_list_wins() > 1 then
+      pcall(t_api.tree.close)
+    end
     if vim.fn.exists(":restart") == 2 then
       vim.cmd("restart")
     else
@@ -202,8 +254,16 @@ if not _G._minimal_reload_registered then
     end
   end
   _G._minimal_reload_app = _minimal_reload_app
-  vim.keymap.set({ "n", "i", "v", "s", "t" }, "<C-S-r>", _minimal_reload_app, { desc = "Reload App" })
-  vim.api.nvim_create_user_command("MinimalReload", _minimal_reload_app, { desc = "Reload App" })
+  -- Reload goes through the shared global so every registration site
+  -- (core / runtime / keys) runs the same save + mark + restart.
+  local function _minimal_reload_dispatch()
+    if _G._minimal_reload_app and _G._minimal_reload_app ~= _minimal_reload_dispatch then
+      pcall(_G._minimal_reload_app)
+    end
+  end
+  _G._minimal_reload_dispatch = _minimal_reload_dispatch
+  vim.keymap.set({ "n", "i", "v", "s", "t" }, "<C-S-r>", _minimal_reload_dispatch, { desc = "Reload App" })
+  vim.api.nvim_create_user_command("MinimalReload", _minimal_reload_dispatch, { desc = "Reload App" })
 end
 
 -- Initialize UI chrome (loads nvim-tree, bufferline, gitsigns, etc.)
@@ -369,7 +429,6 @@ _G.apply_menu_theme_highlights = function()
   vim.api.nvim_set_hl(0, "FolderPickerSearch", { fg = fn_fg, bold = true })
   vim.api.nvim_set_hl(0, "FolderPickerSep", { fg = border_fg })
 end
-
 
 _G.spotlight_dimmer_enabled = false
 
@@ -956,6 +1015,7 @@ M.run_minimal_update = function()
     MINIMAL_IS_BUNDLE = paths.is_bundle and "1" or "0",
     MINIMAL_REPO_DIR = paths.repo_dir,
     MINIMAL_TARGET_CFG = paths.cfg_dir,
+    MINIMAL_BUNDLE_CFG = (vim.env.MINIMAL_ROOT and vim.env.MINIMAL_ROOT ~= "" and vim.fn.isdirectory(vim.env.MINIMAL_ROOT .. "/config/lua") == 1) and (vim.env.MINIMAL_ROOT .. "/config") or "",
     MINIMAL_SITE_DIR = paths.site_dir,
     MINIMAL_ASSETS_DIR = paths.assets_dir,
     MINIMAL_LUAC_DIR = paths.luac_dir,
@@ -977,6 +1037,9 @@ if ($env:MINIMAL_IS_BUNDLE -ne '1' -and $repo -and (Test-Path (Join-Path $repo '
   & git -C $repo reset --hard origin/main --quiet 2>$null
   $ErrorActionPreference = $prev
   Copy-Item -Path (Join-Path $repo 'config\*') -Destination $cfg -Recurse -Force
+  if ($env:MINIMAL_BUNDLE_CFG -and (Test-Path $env:MINIMAL_BUNDLE_CFG) -and ($env:MINIMAL_BUNDLE_CFG -ne $cfg)) {
+    Copy-Item -Path (Join-Path $repo 'config\*') -Destination $env:MINIMAL_BUNDLE_CFG -Recurse -Force
+  }
 } else {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   $zip = Join-Path $env:TEMP ('minimal-upd-' + [guid]::NewGuid().ToString('N') + '.zip')
@@ -987,6 +1050,9 @@ if ($env:MINIMAL_IS_BUNDLE -ne '1' -and $repo -and (Test-Path (Join-Path $repo '
     $src = Get-ChildItem -Path $ex -Directory | Select-Object -First 1
     if (-not $src -or -not (Test-Path (Join-Path $src.FullName 'config\init.lua'))) { throw 'Invalid archive' }
     Copy-Item -Path (Join-Path $src.FullName 'config\*') -Destination $cfg -Recurse -Force
+    if ($env:MINIMAL_BUNDLE_CFG -and (Test-Path $env:MINIMAL_BUNDLE_CFG) -and ($env:MINIMAL_BUNDLE_CFG -ne $cfg)) {
+      Copy-Item -Path (Join-Path $src.FullName 'config\*') -Destination $env:MINIMAL_BUNDLE_CFG -Recurse -Force
+    }
   } finally {
     Remove-Item -Force $zip -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force $ex -ErrorAction SilentlyContinue
@@ -1013,6 +1079,10 @@ if [ "${MINIMAL_IS_BUNDLE:-0}" != "1" ] && [ -d "$MINIMAL_REPO_DIR/.git" ] && co
   git -C "$MINIMAL_REPO_DIR" fetch --depth 1 origin main --quiet
   git -C "$MINIMAL_REPO_DIR" reset --hard origin/main --quiet
   cp -rf "$MINIMAL_REPO_DIR/config/." "$MINIMAL_TARGET_CFG/"
+  if [ -n "${MINIMAL_BUNDLE_CFG:-}" ] && [ "$MINIMAL_BUNDLE_CFG" != "$MINIMAL_TARGET_CFG" ]; then
+    mkdir -p "$MINIMAL_BUNDLE_CFG"
+    cp -rf "$MINIMAL_REPO_DIR/config/." "$MINIMAL_BUNDLE_CFG/"
+  fi
   if [ -d "$MINIMAL_REPO_DIR/assets" ] && [ -n "${MINIMAL_ASSETS_DIR:-}" ]; then
     mkdir -p "$MINIMAL_ASSETS_DIR"
     cp -rf "$MINIMAL_REPO_DIR/assets/." "$MINIMAL_ASSETS_DIR/"
@@ -1025,6 +1095,10 @@ else
   tar -xzf "$TMP/main.tar.gz" -C "$TMP/src" --strip-components=1
   [ -f "$TMP/src/config/init.lua" ] || exit 1
   cp -rf "$TMP/src/config/." "$MINIMAL_TARGET_CFG/"
+  if [ -n "${MINIMAL_BUNDLE_CFG:-}" ] && [ "$MINIMAL_BUNDLE_CFG" != "$MINIMAL_TARGET_CFG" ]; then
+    mkdir -p "$MINIMAL_BUNDLE_CFG"
+    cp -rf "$TMP/src/config/." "$MINIMAL_BUNDLE_CFG/"
+  fi
   if [ -d "$TMP/src/assets" ] && [ -n "${MINIMAL_ASSETS_DIR:-}" ]; then
     mkdir -p "$MINIMAL_ASSETS_DIR"
     cp -rf "$TMP/src/assets/." "$MINIMAL_ASSETS_DIR/"
@@ -1419,15 +1493,12 @@ safe_autocmd("VimEnter", {
   end,
 })
 
-
-
 -- Main parity globals: expose ThemeEngine table (main sets _G.ThemeEngine; backup kept it module-local)
 pcall(function()
   local th = require("minimal_themes")
   if th and th.ThemeEngine then _G.ThemeEngine = th.ThemeEngine end
 end)
 local _fold_expr_cache = {}
-
 
 -- ===== Main-bundle parity block (breadcrumbs/winbar/diff/mode-snap/large-file) =====
 local breadcrumb_sym_cache = {}
@@ -1905,7 +1976,6 @@ vim.opt.spelllang = { "en_us" }
 pcall(function() vim.opt.spelloptions:append("camel") end)
 vim.opt.spellfile = vim.fn.stdpath("config") .. "/spell/en.utf-8.add"
 
-
 -- Fold-view persistence (main: BufWinLeave/BufWritePost/VimLeavePre -> save_fold_view)
 pcall(function()
   local folding = require("minimal_folding")
@@ -1962,7 +2032,6 @@ safe_autocmd({ "BufReadPre", "BufNewFile", "InsertEnter" }, { callback = functio
     _bootstrap_lsp_once()
   end
 end })
-
 
 -- Main parity: DAP state globals mirror minimal_chrome's M.dap* fields.
 pcall(function()

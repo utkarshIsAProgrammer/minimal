@@ -1071,7 +1071,7 @@ M.ensure_ui_chrome = function()
     deleted = "D",
     ignored = "·",
   }
-  M.sidebar_width = tonumber(sb_cfg.width) or M.sidebar_width or 24
+  M.sidebar_width = tonumber(vim.g._minimal_saved_sidebar_width) or tonumber(sb_cfg.width) or M.sidebar_width or 24
 
   tree.setup({
     on_attach = sidebar_on_attach,
@@ -1546,6 +1546,16 @@ M.ensure_ui_chrome = function()
       -- Synchronous: deferring the tree open past first paint makes the
       -- sidebar pop in and shift the editor (visible startup blink).
       do
+        -- Clean up any stray NvimTree_* plain buffer window left behind by :restart
+        for _, w in ipairs(vim.api.nvim_list_wins()) do
+          if vim.api.nvim_win_is_valid(w) then
+            local wb = vim.api.nvim_win_get_buf(w)
+            local wnm = vim.api.nvim_buf_get_name(wb)
+            if wnm:match("NvimTree_") and vim.bo[wb].filetype ~= "NvimTree" and #vim.api.nvim_list_wins() > 1 then
+              pcall(vim.api.nvim_win_close, w, true)
+            end
+          end
+        end
         vim.g.minimal_ignore_tree_stopinsert = true
         if target_root ~= "" and vim.fn.isdirectory(target_root) == 1 then
           pcall(api.tree.change_root, target_root)
@@ -1558,7 +1568,10 @@ M.ensure_ui_chrome = function()
 
         local tree_win = api.tree.winid()
         if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-          if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tree_win, M.sidebar_width or 24) end
+          pcall(function() vim.wo[tree_win].winfixwidth = true end)
+          if vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then
+            pcall(vim.api.nvim_win_set_width, tree_win, M.sidebar_width or 24)
+          end
         end
         local cur_ed = find_editor_win()
         if cur_ed and vim.api.nvim_win_is_valid(cur_ed) then
@@ -1594,20 +1607,38 @@ M.ensure_ui_chrome = function()
     end
   end)
 
-  -- Keep sidebar width stable on real GUI resize only.
+  -- Keep sidebar width stable on real GUI resize and after :restart SessionLoadPost.
   -- Do not listen to WinResized: split create/close fires it and can
   -- cause a resize loop that freezes mouse and keyboard.
   local locking_sidebar_width = false
-  safe_autocmd({ "VimResized" }, {
-    callback = function()
+  safe_autocmd({ "VimResized", "SessionLoadPost" }, {
+    callback = function(ev)
+      if ev and ev.event == "SessionLoadPost" then
+        for _, w in ipairs(vim.api.nvim_list_wins()) do
+          if vim.api.nvim_win_is_valid(w) then
+            local wb = vim.api.nvim_win_get_buf(w)
+            local wnm = vim.api.nvim_buf_get_name(wb)
+            if wnm:match("NvimTree_") and vim.bo[wb].filetype ~= "NvimTree" and #vim.api.nvim_list_wins() > 1 then
+              pcall(vim.api.nvim_win_close, w, true)
+            end
+          end
+        end
+        local ok_s, sess = pcall(require, "minimal_session")
+        if ok_s and sess and sess.reapply_after_session_load then
+          pcall(sess.reapply_after_session_load)
+        end
+      end
       if locking_sidebar_width then return end
       if not api.tree.is_visible() then return end
       local tw = api.tree.winid()
       local target_w = M.sidebar_width or 24
-      if tw and vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= target_w then
-        locking_sidebar_width = true
-        pcall(vim.api.nvim_win_set_width, tw, target_w)
-        locking_sidebar_width = false
+      if tw and vim.api.nvim_win_is_valid(tw) then
+        pcall(function() vim.wo[tw].winfixwidth = true end)
+        if vim.api.nvim_win_get_width(tw) ~= target_w then
+          locking_sidebar_width = true
+          pcall(vim.api.nvim_win_set_width, tw, target_w)
+          locking_sidebar_width = false
+        end
       end
     end,
   })
@@ -1837,6 +1868,12 @@ if ok_bufferline then
           if vim.b[buf_number].is_picker or vim.b[buf_number].is_homescreen then return false end
           local name = vim.api.nvim_buf_get_name(buf_number)
           if name:match("NvimTree_") then return false end
+          -- After reload the homescreen buffer (named "minimal") can lose
+          -- its filetype for one frame and show as an empty "minimal"
+          -- file tab. Never show a buffer with no real file on disk.
+          if name == "" or name == "minimal" then return false end
+          if bt ~= "" and bt ~= "nofile" then return false end
+          if bt == "nofile" then return false end
           return true
         end,
         hover = {

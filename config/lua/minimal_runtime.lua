@@ -14,19 +14,24 @@ local M = {}
 local function register_early_reload_key()
   if _G._minimal_reload_key_registered then return end
   _G._minimal_reload_key_registered = true
-  vim.keymap.set({ "n", "i", "v", "s", "t" }, "<C-S-r>", function()
-    local ok_ch, ch = pcall(require, "minimal_chrome")
-    if ok_ch and ch.save_focus_state then pcall(ch.save_focus_state) end
-    if ok_ch and ch.save_stopwatch_state then pcall(ch.save_stopwatch_state) end
-    vim.cmd("restart")
-  end, { desc = "Reload App" })
+  local function do_reload()
+    if _G._minimal_reload_app then
+      pcall(_G._minimal_reload_app)
+    else
+      local ok_ch, ch = pcall(require, "minimal_chrome")
+      if ok_ch and ch.save_focus_state then pcall(ch.save_focus_state) end
+      if ok_ch and ch.save_stopwatch_state then pcall(ch.save_stopwatch_state) end
+      local ok_s, sess = pcall(require, "minimal_session")
+      if ok_s and sess then
+        if sess.save_session then pcall(sess.save_session) end
+        if sess.mark_reload_pending then pcall(sess.mark_reload_pending) end
+      end
+      vim.cmd("restart")
+    end
+  end
+  vim.keymap.set({ "n", "i", "v", "s", "t" }, "<C-S-r>", do_reload, { desc = "Reload App" })
   if vim.fn.exists(":MinimalReload") == 0 then
-    vim.api.nvim_create_user_command("MinimalReload", function()
-    local ok_ch, ch = pcall(require, "minimal_chrome")
-    if ok_ch and ch.save_focus_state then pcall(ch.save_focus_state) end
-    if ok_ch and ch.save_stopwatch_state then pcall(ch.save_stopwatch_state) end
-    vim.cmd("restart")
-    end, { desc = "Reload App" })
+    vim.api.nvim_create_user_command("MinimalReload", do_reload, { desc = "Reload App" })
   end
 end
 

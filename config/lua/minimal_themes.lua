@@ -1097,6 +1097,10 @@ function FontEngine.apply_config(cfg, opts)
   if sb then
     if sb.width then
       _sidebar_width = tonumber(sb.width) or 24
+      local ok_c, ch = pcall(get_chrome)
+      if ok_c and ch and not vim.g._minimal_saved_sidebar_width then
+        ch.sidebar_width = _sidebar_width
+      end
     end
     local _xp = (require('minimal_prefs').prefs or {})
     local sb_sig = table.concat({
@@ -1209,9 +1213,7 @@ function FontEngine.apply_config(cfg, opts)
     local tw = get_tw and get_tw() or nil
     if tw and vim.api.nvim_win_is_valid(tw) then
       local cur_h = vim.api.nvim_win_get_height(tw)
-      -- Never shrink the drawer to a stale config value. Reload re-applies
-      -- config, and a stale 24 was resetting a taller drawer every time.
-      if th >= 12 and th >= cur_h then
+      if th >= 4 and th <= 80 and th ~= cur_h then
         pcall(vim.api.nvim_win_set_height, tw, th)
       end
     end

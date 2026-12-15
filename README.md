@@ -71,19 +71,19 @@ Minimal does not touch your own Neovim setup. It uses its own name, `minimal`. Y
 
 ### Minimal against other editors
 
-| Need | Heavy IDE (VS Code) | Raw Neovim | **Minimal** |
-| --- | --- | --- | --- |
-| First open | Familiar at once | Blank editor, no panels | **Familiar at once, with panels** |
-| Start feel | Heavy app | Fast, but you build it all | **Fast app, built for you** |
-| Insert keys (`Ctrl+S`, `Ctrl+F`) | Yes | No, you add them | **Yes, built in** |
-| Full Vim mode | No | Yes | **Yes, with `Alt+;`** |
-| File tree and tabs | Yes | You add plugins | **Yes, built in** |
-| Language help (jump, rename, errors) | Yes | You wire LSP by hand | **Yes, wired for you** |
-| Git panel and diff | Yes | Plugin by plugin | **Yes, built in** |
-| Debugger and tests | Yes | Manual config | **Yes, built in** |
-| Focus timer and work log | No | No | **Yes: Pomodoro, Calm Timer, Work today** |
-| Ship check before you send code | No | No | **Yes: one key check** |
-| Your own Neovim config | n/a | n/a | **Never touched (separate app name)** |
+| Need                                 | Heavy IDE (VS Code) | Raw Neovim                 | **Minimal**                               |
+| ------------------------------------ | ------------------- | -------------------------- | ----------------------------------------- |
+| First open                           | Familiar at once    | Blank editor, no panels    | **Familiar at once, with panels**         |
+| Start feel                           | Heavy app           | Fast, but you build it all | **Fast app, built for you**               |
+| Insert keys (`Ctrl+S`, `Ctrl+F`)     | Yes                 | No, you add them           | **Yes, built in**                         |
+| Full Vim mode                        | No                  | Yes                        | **Yes, with `Alt+;`**                     |
+| File tree and tabs                   | Yes                 | You add plugins            | **Yes, built in**                         |
+| Language help (jump, rename, errors) | Yes                 | You wire LSP by hand       | **Yes, wired for you**                    |
+| Git panel and diff                   | Yes                 | Plugin by plugin           | **Yes, built in**                         |
+| Debugger and tests                   | Yes                 | Manual config              | **Yes, built in**                         |
+| Focus timer and work log             | No                  | No                         | **Yes: Pomodoro, Calm Timer, Work today** |
+| Ship check before you send code      | No                  | No                         | **Yes: one key check**                    |
+| Your own Neovim config               | n/a                 | n/a                        | **Never touched (separate app name)**     |
 
 <p align="center">
   <img src="assets/readme/section-divider.svg" alt="" width="100%" />
@@ -218,12 +218,12 @@ Press one key. The app checks your work.
 
 The panel shows a short list:
 
-| Row | What it checks |
-| --- | --- |
-| **Errors** | Problems in the workspace. Green when clean. Red when errors exist. |
-| **Git changes** | Files changed since the last commit. |
-| **Format** | Whether the current file follows your format rules. |
-| **Tests** | Test files found in the project and their state. |
+| Row             | What it checks                                                      |
+| --------------- | ------------------------------------------------------------------- |
+| **Errors**      | Problems in the workspace. Green when clean. Red when errors exist. |
+| **Git changes** | Files changed since the last commit.                                |
+| **Format**      | Whether the current file follows your format rules.                 |
+| **Tests**       | Test files found in the project and their state.                    |
 
 - Green means pass. Red means fail.
 - Keys in the panel: `Up`/`Down` or `k`/`j` to move, `Enter` to open the item, `r` to refresh, `Esc` or `Ctrl+C` to close.
@@ -405,64 +405,64 @@ Uninstall removes the app, its launcher, and its icon entry. Your project files 
 
 ### Every day
 
-| Action | Keys | What it does |
-| --- | --- | --- |
-| Save (and format) | `Ctrl+S` | Save the file, then format it |
-| New file | `Ctrl+N` | Create a new file |
-| Command palette | `Ctrl+Shift+P` | Search all commands (`>`), symbols (`@`), lines (`:`) |
-| Fast open files | `Ctrl+P` | Fuzzy-find project files |
-| Open exact path | `Ctrl+O` | Open any path you paste or pick |
-| Drive / root switch | `Ctrl+K Ctrl+O` | Switch drives or mount roots, then pick a folder |
-| Project search | `Ctrl+Shift+F` | Search text in all files, with replace |
-| Sidebar toggle | `Ctrl+B` | Show or hide the file tree |
-| Sidebar focus | `Ctrl+Shift+E` | Move focus between tree and editor |
-| Settings | `Ctrl+,` | Searchable settings screen |
-| Themes | `Ctrl+K Ctrl+T` | Pick one of 10 themes |
-| Reload app | `Ctrl+Shift+R` | Restart the app, keep your session |
-| Home screen | `Ctrl+Alt+H` (or `:Home`) | Show the start screen |
-| Vim mode toggle | `Alt+;` | Switch Insert-first and full Vim Normal mode |
+| Action              | Keys                      | What it does                                          |
+| ------------------- | ------------------------- | ----------------------------------------------------- |
+| Save (and format)   | `Ctrl+S`                  | Save the file, then format it                         |
+| New file            | `Ctrl+N`                  | Create a new file                                     |
+| Command palette     | `Ctrl+Shift+P`            | Search all commands (`>`), symbols (`@`), lines (`:`) |
+| Fast open files     | `Ctrl+P`                  | Fuzzy-find project files                              |
+| Open exact path     | `Ctrl+O`                  | Open any path you paste or pick                       |
+| Drive / root switch | `Ctrl+K Ctrl+O`           | Switch drives or mount roots, then pick a folder      |
+| Project search      | `Ctrl+Shift+F`            | Search text in all files, with replace                |
+| Sidebar toggle      | `Ctrl+B`                  | Show or hide the file tree                            |
+| Sidebar focus       | `Ctrl+Shift+E`            | Move focus between tree and editor                    |
+| Settings            | `Ctrl+,`                  | Searchable settings screen                            |
+| Themes              | `Ctrl+K Ctrl+T`           | Pick one of 10 themes                                 |
+| Reload app          | `Ctrl+Shift+R`            | Restart the app, keep your session                    |
+| Home screen         | `Ctrl+Alt+H` (or `:Home`) | Show the start screen                                 |
+| Vim mode toggle     | `Alt+;`                   | Switch Insert-first and full Vim Normal mode          |
 
 ### Editing
 
-| Action | Keys | What it does |
-| --- | --- | --- |
-| Multi-cursor next | `Ctrl+D` | Add next same word as a cursor |
-| Multi-cursor all | `Ctrl+Shift+L` | Add all same words as cursors |
-| Multi-cursor click | `Alt+Click` | Add a cursor at the click point |
-| Delete word at all cursors | `Ctrl+Backspace` | Delete the word backwards at every cursor |
-| Block select | `Ctrl+Shift+B` | Select a rectangle of text |
-| Move line | `Alt+Up` / `Alt+Down` | Move current line up or down |
-| Copy line | `Alt+Shift+Up` / `Down` | Duplicate current line |
-| Comment block | `Shift+Alt+A` | Toggle multi-line block comment |
-| Fold toggle | `Ctrl+Shift+[` / `]` or `za`, `zM`, `zR` | Fold or unfold blocks |
-| Find in file | `Ctrl+F` | Find text (with replace: `Ctrl+H`) |
-| Quick fix | `Ctrl+.` | Code actions, auto-import, spell fix |
-| Go to definition | `F12` / `Ctrl+Click` | Jump to definition (works across files) |
-| Find references | `Shift+F12` | Show all uses of the word |
-| Rename | `F2` | Rename symbol everywhere |
+| Action                     | Keys                                     | What it does                              |
+| -------------------------- | ---------------------------------------- | ----------------------------------------- |
+| Multi-cursor next          | `Ctrl+D`                                 | Add next same word as a cursor            |
+| Multi-cursor all           | `Ctrl+Shift+L`                           | Add all same words as cursors             |
+| Multi-cursor click         | `Alt+Click`                              | Add a cursor at the click point           |
+| Delete word at all cursors | `Ctrl+Backspace`                         | Delete the word backwards at every cursor |
+| Block select               | `Ctrl+Shift+B`                           | Select a rectangle of text                |
+| Move line                  | `Alt+Up` / `Alt+Down`                    | Move current line up or down              |
+| Copy line                  | `Alt+Shift+Up` / `Down`                  | Duplicate current line                    |
+| Comment block              | `Shift+Alt+A`                            | Toggle multi-line block comment           |
+| Fold toggle                | `Ctrl+Shift+[` / `]` or `za`, `zM`, `zR` | Fold or unfold blocks                     |
+| Find in file               | `Ctrl+F`                                 | Find text (with replace: `Ctrl+H`)        |
+| Quick fix                  | `Ctrl+.`                                 | Code actions, auto-import, spell fix      |
+| Go to definition           | `F12` / `Ctrl+Click`                     | Jump to definition (works across files)   |
+| Find references            | `Shift+F12`                              | Show all uses of the word                 |
+| Rename                     | `F2`                                     | Rename symbol everywhere                  |
 
 ### Panels and modes
 
-| Action | Keys | What it does |
-| --- | --- | --- |
-| Git panel | `Ctrl+Shift+G` | Stage, commit, discard; `d` = side-by-side diff, `S` = Ship Check |
-| Problems panel | `Ctrl+Shift+M` | All errors and warnings |
-| Next / previous problem | `]d` / `[d` | Jump between diagnostics |
-| Terminal drawer | <code>Ctrl+&#96;</code> | Show or hide the bottom terminal |
-| Terminal new tab | `Ctrl+J` | Open a new terminal tab |
-| Terminal tab switch | `Ctrl+PgUp` / `Ctrl+PgDn` | Switch terminal tabs |
-| Split right / below | `<leader>vs` / `<leader>hs` | Open a split pane |
-| Close split / only | `<leader>vc` / `<leader>vo` | Close pane, or keep only this pane |
-| Equalize splits | `<leader>ve` | Make all panes equal size |
-| Close file | `<leader>bd` | Close active file (`Ctrl+W` in Insert/Visual/Select too) |
-| Ship Check | `<leader>sc` | Errors, Git changes, Format, Tests in one panel |
-| Side-by-side diff | `<leader>gD` | Your file vs last commit, side by side |
-| Pomodoro start/stop | `Alt+Shift+T` (Focus Mode on) | Start or stop the focus timer |
-| Pomodoro reset | `Alt+Shift+C` | Reset the focus timer |
-| Set focus task | `Alt+T` | Set the current task text |
-| Calm Timer | `<leader>ct` | Toggle the quiet stopwatch |
-| Markdown preview | `Ctrl+K Ctrl+V` | Live Markdown preview |
-| Keybindings editor | `\kk` | Edit keys on a screen |
+| Action                  | Keys                          | What it does                                                      |
+| ----------------------- | ----------------------------- | ----------------------------------------------------------------- |
+| Git panel               | `Ctrl+Shift+G`                | Stage, commit, discard; `d` = side-by-side diff, `S` = Ship Check |
+| Problems panel          | `Ctrl+Shift+M`                | All errors and warnings                                           |
+| Next / previous problem | `]d` / `[d`                   | Jump between diagnostics                                          |
+| Terminal drawer         | <code>Ctrl+&#96;</code>       | Show or hide the bottom terminal                                  |
+| Terminal new tab        | `Ctrl+J`                      | Open a new terminal tab                                           |
+| Terminal tab switch     | `Ctrl+PgUp` / `Ctrl+PgDn`     | Switch terminal tabs                                              |
+| Split right / below     | `<leader>vs` / `<leader>hs`   | Open a split pane                                                 |
+| Close split / only      | `<leader>vc` / `<leader>vo`   | Close pane, or keep only this pane                                |
+| Equalize splits         | `<leader>ve`                  | Make all panes equal size                                         |
+| Close file              | `<leader>bd`                  | Close active file (`Ctrl+W` in Insert/Visual/Select too)          |
+| Ship Check              | `<leader>sc`                  | Errors, Git changes, Format, Tests in one panel                   |
+| Side-by-side diff       | `<leader>gD`                  | Your file vs last commit, side by side                            |
+| Pomodoro start/stop     | `Alt+Shift+T` (Focus Mode on) | Start or stop the focus timer                                     |
+| Pomodoro reset          | `Alt+Shift+C`                 | Reset the focus timer                                             |
+| Set focus task          | `Alt+T`                       | Set the current task text                                         |
+| Calm Timer              | `<leader>ct`                  | Toggle the quiet stopwatch                                        |
+| Markdown preview        | `Ctrl+K Ctrl+V`               | Live Markdown preview                                             |
+| Keybindings editor      | `\kk`                         | Edit keys on a screen                                             |
 
 Full lists: [Keybindings cheatsheet](docs/keybindings-cheatsheet.md) · [Migrate from VS Code](docs/migration-from-vscode.md) · [All docs](docs/README.md)
 
@@ -518,18 +518,18 @@ Type `:`, then the name. Or open the palette with `Ctrl+Shift+P` and type to sea
 
 Press `Ctrl+K Ctrl+T`. The change is live, with no restart.
 
-| Theme | Type | Accent | Look |
-| --- | --- | --- | --- |
-| Aurora (`cyberaurora`) | Dark | Cyan `#00d9ff` | Electric aurora on deep midnight. Default. |
-| Daylight (`daylight`) | Light | Blue `#1e5bb8` | Clean porcelain, high clarity. |
-| Nocturne (`nocturne`) | Dark | Ruby `#c93048` | Black velvet and mahogany. |
-| Sakura (`sakura`) | Dark | Pink `#c96aee` | Plum night with cherry neon. |
-| Synthwave (`synthwave`) | Dark | Fuchsia `#ff00ff` | 1984 arcade neon. |
-| Mint Breeze (`mint_breeze`) | Light | Teal `#0f8b8d` | Seafoam porcelain, ocean cyan. |
-| Noctis Bordo (`bordo`) | Dark | Rose `#c93048` | Warm rose dark. |
-| Noctis Lux (`noctis_lux`) | Light | Amber `#a06a1a` | Warm orange light. |
-| Material Ocean (`material_ocean`) | Dark | Blue `#2468c8` | Blue-black Material blend. Purple `#c792ea` and cyan `#89ddff` accents. |
-| Retro Amber (`retro_crt`) | Dark | Mustard `#e8b64c` | Colorful retro only. Mustard, burnt orange, avocado, dusty teal, and dusty rose on dark brown. |
+| Theme                             | Type  | Accent            | Look                                                                                           |
+| --------------------------------- | ----- | ----------------- | ---------------------------------------------------------------------------------------------- |
+| Aurora (`cyberaurora`)            | Dark  | Cyan `#00d9ff`    | Electric aurora on deep midnight. Default.                                                     |
+| Daylight (`daylight`)             | Light | Blue `#1e5bb8`    | Clean porcelain, high clarity.                                                                 |
+| Nocturne (`nocturne`)             | Dark  | Ruby `#c93048`    | Black velvet and mahogany.                                                                     |
+| Sakura (`sakura`)                 | Dark  | Pink `#c96aee`    | Plum night with cherry neon.                                                                   |
+| Synthwave (`synthwave`)           | Dark  | Fuchsia `#ff00ff` | 1984 arcade neon.                                                                              |
+| Mint Breeze (`mint_breeze`)       | Light | Teal `#0f8b8d`    | Seafoam porcelain, ocean cyan.                                                                 |
+| Noctis Bordo (`bordo`)            | Dark  | Rose `#c93048`    | Warm rose dark.                                                                                |
+| Noctis Lux (`noctis_lux`)         | Light | Amber `#a06a1a`   | Warm orange light.                                                                             |
+| Material Ocean (`material_ocean`) | Dark  | Blue `#2468c8`    | Blue-black Material blend. Purple `#c792ea` and cyan `#89ddff` accents.                        |
+| Retro Amber (`retro_crt`)         | Dark  | Mustard `#e8b64c` | Colorful retro only. Mustard, burnt orange, avocado, dusty teal, and dusty rose on dark brown. |
 
 The status bar follows your theme. The mode word is cyan in Insert mode and blue in Normal mode. The file name and language get their own colours. In the **Minimal** status-bar preset, only the mode and the stopwatch show.
 
@@ -570,14 +570,14 @@ Minimal starts fast because heavy parts load only when you need them.
 
 ### Supported platforms
 
-| Platform | Install step | Result |
-| --- | --- | --- |
-| Linux x86_64 | `packaging/install-gui.sh` or `install.sh` | GUI + terminal, glibc or musl |
-| Linux aarch64 / ARM | `packaging/install-gui.sh` or `install.sh` | Terminal mode, GUI when available |
-| macOS Apple Silicon | `packaging/install-gui-macos.sh` | `~/Applications/Minimal.app`, `com.indiedev.minimal` |
-| macOS Intel | `packaging/install-gui-macos.sh` | `~/Applications/Minimal.app`, `com.indiedev.minimal` |
-| Windows 10/11 | `install.ps1` | Per-user install, Start menu shortcut, icon |
-| Packages (Linux) | `packaging/` | AppImage, portable bundle, GUI bundle, `.deb`, Flatpak |
+| Platform            | Install step                               | Result                                                 |
+| ------------------- | ------------------------------------------ | ------------------------------------------------------ |
+| Linux x86_64        | `packaging/install-gui.sh` or `install.sh` | GUI + terminal, glibc or musl                          |
+| Linux aarch64 / ARM | `packaging/install-gui.sh` or `install.sh` | Terminal mode, GUI when available                      |
+| macOS Apple Silicon | `packaging/install-gui-macos.sh`           | `~/Applications/Minimal.app`, `com.indiedev.minimal`   |
+| macOS Intel         | `packaging/install-gui-macos.sh`           | `~/Applications/Minimal.app`, `com.indiedev.minimal`   |
+| Windows 10/11       | `install.ps1`                              | Per-user install, Start menu shortcut, icon            |
+| Packages (Linux)    | `packaging/`                               | AppImage, portable bundle, GUI bundle, `.deb`, Flatpak |
 
 <p align="center">
   <img src="assets/readme/section-divider.svg" alt="" width="100%" />

@@ -1391,6 +1391,16 @@ local function build_schema()
       off_desc = "Allows configured cursor and scroll animations.",
     }),
     pref_item({
+      id = "workbench.animationsEnabled",
+      category = "Appearance",
+      label = "Animations",
+      desc = "Soft fade in for the homescreen and panels.",
+      kind = "bool",
+      pref_key = "animationsEnabled",
+      on_desc = "Fade is on.",
+      off_desc = "Fade is off.",
+    }),
+    pref_item({
       id = "workbench.screenReaderMode",
       category = "Appearance",
       label = "Screen Reader Mode",

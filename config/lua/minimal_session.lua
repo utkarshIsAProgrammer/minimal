@@ -36,9 +36,71 @@ local function clear_crash_flag()
 end
 M.clear_crash_flag = clear_crash_flag
 M.minimal_crash_flag_exists = crash_flag_exists
+-- Reload marker: written by every Ctrl+Shift+R / :MinimalReload handler
+-- before :restart. Restore treats a marked start like a crash start, so
+-- a reload from a project folder restores the session instead of
+-- falling back to the homescreen/empty buffer.
+local reload_marker_file = vim.fn.stdpath("state") .. "/minimal_reload_pending"
+local function reload_marker_exists()
+  return vim.fn.filereadable(reload_marker_file) == 1
+end
+M.mark_reload_pending = function()
+  pcall(vim.fn.mkdir, vim.fn.fnamemodify(reload_marker_file, ":p:h"), "p")
+  local f = io.open(reload_marker_file, "w")
+  if f then f:write("1"); f:close() end
+end
+local function read_saved_sidebar_width()
+  local sf = io.open(session_file, "r")
+  if not sf then return nil end
+  local raw = sf:read("*a")
+  sf:close()
+  local okj, dj = pcall(vim.fn.json_decode, raw)
+  if not okj or type(dj) ~= "table" then return nil end
+  local w = tonumber(dj.sidebar_width)
+  if w and w >= 16 and w <= 90 then return w end
+  return nil
+end
+-- Seed width before any chrome/tree setup runs, so the first layout
+-- uses the saved width and does not jump wide then narrow.
+local function set_saved_sidebar_width(w)
+  w = tonumber(w)
+  if not w then return end
+  if w < 16 then w = 16 end
+  if w > 90 then w = 90 end
+  vim.g._minimal_saved_sidebar_width = w
+  local ok_c, ch = pcall(require, "minimal_chrome")
+  if ok_c and ch then ch.sidebar_width = w end
+end
+M.set_saved_sidebar_width = set_saved_sidebar_width
+do
+  local w0 = read_saved_sidebar_width()
+  if w0 then set_saved_sidebar_width(w0) end
+end
+M.read_saved_sidebar_width = read_saved_sidebar_width
 local session_restored = false
+local function chrome_sidebar_width()
+  -- Use the configured width only. The live window width can be wrong
+  -- for a moment at startup/reload, and saving it made the sidebar
+  -- come back far too wide.
+  local w = nil
+  local ok_c, ch = pcall(require, "minimal_chrome")
+  if ok_c and ch and ch.sidebar_width then w = tonumber(ch.sidebar_width) end
+  if not w then
+    local ok_th, th = pcall(require, "minimal_themes")
+    if ok_th and th and th.FontEngine and th.FontEngine.get_config then
+      local ok_cfg, cfg = pcall(th.FontEngine.get_config)
+      if ok_cfg and cfg and cfg.sidebar then w = tonumber(cfg.sidebar.width) end
+    end
+  end
+  w = w or 24
+  if w < 16 then w = 16 end
+  if w > 90 then w = 90 end
+  return w
+end
+
 local is_quitting = false
 local last_active_file = nil
+local last_cursors = {}
 
 local function autosave_all_modified()
   -- Real implementation lives in minimal_terminal; delegate lazily
@@ -48,7 +110,7 @@ local function autosave_all_modified()
 end
 
 local function save_session()
-  if is_quitting or not session_restored then return end
+  if is_quitting or vim.g._minimal_reloading or not session_restored then return end
 
   local bufs = get_listed_editor_bufs()
   local file_paths = {}
@@ -81,6 +143,13 @@ local function save_session()
     last_active_file = active_path
   end
 
+  -- Fallback cursor: if user is on homescreen/sidebar, active_path came
+  -- from last_active_file and active_cursor is still {1,0}. Use the last
+  -- cursor seen in that file (recorded on BufLeave) so reload keeps place.
+  if active_path and (not active_cursor or active_cursor[1] == 1 and active_cursor[2] == 0) and last_cursors[active_path] then
+    active_cursor = last_cursors[active_path]
+  end
+  local sidebar_width = chrome_sidebar_width()
   local sidebar_open = (vim.g.minimal_sidebar_open ~= false)
   local expanded_dirs = {}
   local ok_t, t_api = pcall(require, "nvim-tree.api")
@@ -115,7 +184,33 @@ local function save_session()
     end
   end
 
+  -- Never wipe a good file list with an empty one. During reload the
+  -- editor can briefly show only the empty homescreen buffer. If we
+  -- saved files=[] then the next reload had nothing to restore and
+  -- showed the empty buffer again. Keep the last good list instead.
+  if #file_paths == 0 and M._minimal_last_good_files and #M._minimal_last_good_files > 0 then
+    file_paths = M._minimal_last_good_files
+  end
+  if #file_paths > 0 then
+    M._minimal_last_good_files = file_paths
+  end
+
   local has_workspace = (#file_paths > 0) or (vim.g.explicit_workspace_opened == true)
+
+  local terminal_open = false
+  local terminal_height = nil
+  local term_mod = package.loaded["minimal_terminal"]
+  if term_mod then
+    local twin = term_mod.get_term_win and term_mod.get_term_win() or nil
+    if twin and vim.api.nvim_win_is_valid(twin) then
+      terminal_open = true
+      local th = vim.api.nvim_win_get_height(twin)
+      if th and th >= 4 and th <= 80 then terminal_height = th end
+    end
+    if not terminal_height and term_mod.term_height then
+      terminal_height = tonumber(term_mod.term_height)
+    end
+  end
 
   local session_data = {
     cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd(),
@@ -123,6 +218,9 @@ local function save_session()
     active_file = active_path,
     cursor = active_cursor,
     sidebar_open = sidebar_open,
+    sidebar_width = sidebar_width,
+    terminal_open = terminal_open,
+    terminal_height = terminal_height,
     expanded_dirs = expanded_dirs,
     has_workspace = has_workspace,
   }
@@ -152,19 +250,139 @@ M.sync_tree_hidden_filter = function()
   end
 end
 
+local function read_session_table()
+  if vim.fn.filereadable(session_file) ~= 1 then return nil end
+  local sf = io.open(session_file, "r")
+  if not sf then return nil end
+  local raw = sf:read("*a")
+  sf:close()
+  local okj, dj = pcall(vim.fn.json_decode, raw)
+  if not okj or type(dj) ~= "table" then return nil end
+  return dj
+end
+
+local function open_terminal_now(data)
+  if type(data) ~= "table" then return end
+  local th = tonumber(data.terminal_height)
+  local ok_tm, term = pcall(require, "minimal_terminal")
+  if not ok_tm or not term then return end
+  if th and th >= 4 and th <= 80 and term.set_term_height then
+    pcall(term.set_term_height, th)
+  end
+  if data.terminal_open == true then
+    local tw = term.get_term_win and term.get_term_win() or nil
+    if not tw or not vim.api.nvim_win_is_valid(tw) then
+      if term.toggle_terminal then pcall(term.toggle_terminal) end
+    end
+    local ed = find_editor_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      pcall(vim.api.nvim_set_current_win, ed)
+      local eb = vim.api.nvim_win_get_buf(ed)
+      if eb and vim.api.nvim_buf_is_valid(eb) and vim.bo[eb].buftype == "" and vim.bo[eb].modifiable and not vim.bo[eb].readonly and vim.bo[eb].filetype ~= "minimal_home" and not vim.b[eb].is_homescreen then
+        pcall(vim.cmd, "startinsert")
+      end
+    end
+  end
+end
+
+local function restore_terminal_from_session(data, was_reload)
+  if type(data) ~= "table" then return end
+  local th = tonumber(data.terminal_height)
+  if th and th >= 4 and th <= 80 then
+    local ok_tm, term = pcall(require, "minimal_terminal")
+    if ok_tm and term and term.set_term_height then
+      pcall(term.set_term_height, th)
+    end
+  end
+  if was_reload and data.terminal_open == true then
+    vim.g._minimal_reload_want_terminal = true
+    vim.schedule(function() open_terminal_now(data) end)
+  end
+end
+
+-- Helper called after :restart's SessionLoadPost (which runs after VimEnter
+-- and wipes windows created during VimEnter via `:only`).
+M.reapply_after_session_load = function()
+  if not vim.g._minimal_reload_restore then return end
+  local data = read_session_table()
+  if not data then return end
+  local sw = tonumber(data.sidebar_width)
+  if sw and sw >= 16 and sw <= 90 then set_saved_sidebar_width(sw) end
+  local ch = get_chrome()
+  local target_w = (ch and ch.sidebar_width) or sw or 24
+  vim.schedule(function()
+    -- Restore homescreen if :restart turned the unnamed/minimal buffer into a plain empty buffer
+    if not (type(data.files) == "table" and #data.files > 0) then
+      local ed0 = find_editor_win()
+      if ed0 and vim.api.nvim_win_is_valid(ed0) then
+        local b0 = vim.api.nvim_win_get_buf(ed0)
+        local nm0 = vim.api.nvim_buf_get_name(b0)
+        if (nm0 == "" or nm0:match("/minimal$") or nm0 == "minimal") and vim.bo[b0].filetype == "" then
+          local ok_h, hs = pcall(require, "minimal_homescreen")
+          if ok_h and hs and hs.open_homescreen then pcall(hs.open_homescreen) end
+        end
+      end
+    end
+    if data.sidebar_open ~= false then
+      local ok_t, t_api = pcall(require, "nvim-tree.api")
+      if ok_t and t_api and t_api.tree then
+        local cur_tw = t_api.tree.winid()
+        if not cur_tw or not vim.api.nvim_win_is_valid(cur_tw) then
+          pcall(t_api.tree.close)
+          pcall(t_api.tree.open, { focus = false, find_file = false })
+        end
+        local tw = t_api.tree.winid()
+        if tw and vim.api.nvim_win_is_valid(tw) then
+          pcall(function() vim.wo[tw].winfixwidth = true end)
+          if vim.api.nvim_win_get_width(tw) ~= target_w then
+            pcall(vim.api.nvim_win_set_width, tw, target_w)
+          end
+        end
+      end
+    end
+    if data.terminal_open == true then
+      open_terminal_now(data)
+    end
+    local ed = find_editor_win()
+    if ed and vim.api.nvim_win_is_valid(ed) then
+      pcall(vim.api.nvim_set_current_win, ed)
+    end
+  end)
+end
+
 local function restore_session()
   if session_restored then return end
+  local was_reload = reload_marker_exists()
   -- :restart adds "-p" to argv with no file; Neovim names that buffer
   -- "minimal" (argv0). Treat it as no files so the session restores.
   local _argc = 0
   for _, a in ipairs(vim.fn.argv()) do if a ~= "-p" then _argc = _argc + 1 end end
   if _argc > 0 then
     session_restored = true
+    if was_reload then
+      pcall(os.remove, reload_marker_file)
+      vim.g._minimal_reload_restore = true
+      vim.defer_fn(function() vim.g._minimal_reload_restore = false end, 2000)
+      local data = read_session_table()
+      if data then
+        local sw = tonumber(data.sidebar_width)
+        if sw and sw >= 16 and sw <= 90 then set_saved_sidebar_width(sw) end
+        -- Let SessionLoadPost restore sidebar first, then terminal; only seed height now
+        local th = tonumber(data.terminal_height)
+        if th and th >= 4 and th <= 80 then
+          local ok_tm, term = pcall(require, "minimal_terminal")
+          if ok_tm and term and term.set_term_height then pcall(term.set_term_height, th) end
+        end
+      end
+    end
     return
   end
-  if crash_flag_exists() then
+  if crash_flag_exists() and not was_reload then
     vim.notify("Crash recovery: restoring previous session", vim.log.levels.INFO)
   end
+  -- Read saved width before chrome/tree setup so first open uses it.
+  local pre_saved_w = read_saved_sidebar_width()
+  if pre_saved_w then set_saved_sidebar_width(pre_saved_w) end
   local chrome = get_chrome()
   if chrome.ensure_ui_chrome then chrome.ensure_ui_chrome() end
 
@@ -174,6 +392,7 @@ local function restore_session()
   local prefs = require("minimal_prefs")
   local p = prefs.prefs or {}
   local want_explorer = not (p.explorerShowOnStartup == false)
+  local saved_sidebar_width = nil
 
   local function open_fallback_home()
     session_restored = true
@@ -185,7 +404,11 @@ local function restore_session()
         pcall(t_api.tree.open, { focus = false })
         local tw = t_api.tree.winid()
         if tw and vim.api.nvim_win_is_valid(tw) then
-          if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (chrome.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, chrome.sidebar_width or 24) end
+          local _sw = chrome.sidebar_width or 24
+          if _sw < 16 then _sw = 16 end
+          if _sw > 60 then _sw = 60 end
+          chrome.sidebar_width = _sw
+          if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= _sw then pcall(vim.api.nvim_win_set_width, tw, _sw) end
         end
         local ed = find_editor_win()
         if ed and vim.api.nvim_win_is_valid(ed) then
@@ -195,7 +418,14 @@ local function restore_session()
     end
   end
 
-  local crashed = crash_flag_exists()
+  local crashed = crash_flag_exists() or was_reload
+  pcall(os.remove, reload_marker_file)
+  -- Reload should feel calm: skip fade and extra repaint work.
+  vim.g._minimal_reload_restore = was_reload and true or false
+  if was_reload then
+    -- Clear after first paint window so normal fades still work later.
+    vim.defer_fn(function() vim.g._minimal_reload_restore = false end, 2000)
+  end
   -- Crash recovery: force restore if previous session crashed
   -- If user launched minimal from within a specific project directory (not home), or restoreSession is disabled, show Homescreen
   if (not crashed) and ((p.restoreSession == false) or (current_cwd ~= home_dir and vim.fn.isdirectory(current_cwd) == 1)) then
@@ -220,6 +450,10 @@ local function restore_session()
   if not ok or type(data) ~= "table" then
     open_fallback_home()
     return
+  end
+  saved_sidebar_width = tonumber(data.sidebar_width)
+  if saved_sidebar_width and (saved_sidebar_width < 16 or saved_sidebar_width > 90) then
+    saved_sidebar_width = nil
   end
 
   local valid_files = {}
@@ -257,7 +491,11 @@ local function restore_session()
     vim.cmd("silent! edit " .. vim.fn.fnameescape(data.active_file))
     last_active_file = data.active_file
     if data.cursor and type(data.cursor) == "table" and data.cursor[1] then
-      pcall(vim.api.nvim_win_set_cursor, 0, { data.cursor[1], data.cursor[2] or 0 })
+      local lc = vim.api.nvim_buf_line_count(0)
+      local row = math.max(1, math.min(math.floor(tonumber(data.cursor[1]) or 1), math.max(1, lc)))
+      local line = vim.api.nvim_buf_get_lines(0, row - 1, row, false)[1] or ""
+      local col = math.max(0, math.min(math.floor(tonumber(data.cursor[2]) or 0), #line))
+      pcall(vim.api.nvim_win_set_cursor, 0, { row, col })
     end
   elseif opened_any and valid_files[1] then
     vim.cmd("silent! edit " .. vim.fn.fnameescape(valid_files[1]))
@@ -287,7 +525,17 @@ local function restore_session()
       pcall(t_api.tree.change_root, data.cwd)
     end
     if data.sidebar_open ~= false then
+      local _ch_pre = get_chrome()
+      local _pre_w = _ch_pre.sidebar_width or 24
+      if _pre_w < 16 then _pre_w = 16 end
+      if _pre_w > 90 then _pre_w = 90 end
+      _ch_pre.sidebar_width = _pre_w
       pcall(t_api.tree.open, { focus = false })
+      local _tw0 = t_api.tree.winid()
+      if _tw0 and vim.api.nvim_win_is_valid(_tw0) then
+        pcall(function() vim.wo[_tw0].winfixwidth = true end)
+        pcall(vim.api.nvim_win_set_width, _tw0, _pre_w)
+      end
       if type(data.expanded_dirs) == "table" and #data.expanded_dirs > 0 then
         -- Synchronous: explorer nodes are populated by tree.open, and
         -- deferring the reveal made folders pop open after first paint.
@@ -323,21 +571,82 @@ local function restore_session()
     end
     local tw = t_api.tree.winid()
     if tw and vim.api.nvim_win_is_valid(tw) then
-      if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= (get_chrome().sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tw, get_chrome().sidebar_width or 24) end
+      local _ch = get_chrome()
+      local _sw2 = _ch.sidebar_width or 24
+      if _sw2 < 16 then _sw2 = 16 end
+      if _sw2 > 90 then _sw2 = 90 end
+      _ch.sidebar_width = _sw2
+      pcall(function() vim.wo[tw].winfixwidth = true end)
+      if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= _sw2 then pcall(vim.api.nvim_win_set_width, tw, _sw2) end
     end
   end
 
   session_restored = true
+
+  -- Post-restore sweep: opening the tree creates a scratch split first
+  -- (see chrome's view.open wrapper) and that empty buffer can survive
+  -- as a stray "empty file" tab until the next reload. The homescreen
+  -- buffer named "minimal" shows the same way when its filetype is not
+  -- set yet. Delete leftover empty buffers at once, not only hidden
+  -- ones. Width is set before the tree opens (see above) so the first
+  -- layout is already correct and does not jump wide then narrow.
+  local function sweep_and_fix(final_w)
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_valid(b) then
+        local nm = vim.api.nvim_buf_get_name(b)
+        local ft = vim.bo[b].filetype
+        local is_home = vim.b[b].is_homescreen or ft == "minimal_home"
+        local is_tree = ft == "NvimTree"
+        if not is_home and not is_tree and vim.bo[b].buftype == "" then
+          if nm == "" or nm == "minimal" then
+            local empty = true
+            if vim.api.nvim_buf_line_count(b) == 1 then
+              local lines = vim.api.nvim_buf_get_lines(b, 0, 1, false)
+              empty = (not lines[1] or lines[1] == "")
+            elseif vim.api.nvim_buf_line_count(b) > 1 then
+              empty = false
+            end
+            if empty and not vim.bo[b].modified then
+              local displayed = #vim.fn.win_findbuf(b) > 0
+              if not displayed then
+                vim.bo[b].buflisted = false
+                pcall(vim.api.nvim_buf_delete, b, { force = true })
+              elseif vim.bo[b].buflisted then
+                -- Displayed but shown as a tab: unlist it now so the
+                -- tab bar hides it, even if the window still shows it.
+                vim.bo[b].buflisted = false
+              end
+            end
+          end
+        end
+        -- Homescreen buffer must never appear as a file tab.
+        if is_home and vim.bo[b].buflisted then
+          vim.bo[b].buflisted = false
+        end
+      end
+    end
+    local ok_t2, t_api2 = pcall(require, "nvim-tree.api")
+    if ok_t2 and t_api2 and t_api2.tree then
+      local tw2 = t_api2.tree.winid()
+      if tw2 and vim.api.nvim_win_is_valid(tw2) then
+        local wfix = tonumber(final_w) or 24
+        if wfix < 16 then wfix = 16 end
+        if wfix > 90 then wfix = 90 end
+        local ch2 = get_chrome()
+        ch2.sidebar_width = wfix
+        pcall(function() vim.wo[tw2].winfixwidth = true end)
+        if vim.api.nvim_win_is_valid(tw2) and vim.api.nvim_win_get_width(tw2) ~= wfix then pcall(vim.api.nvim_win_set_width, tw2, wfix) end
+      end
+    end
+  end
+  local defer_w = (get_chrome().sidebar_width) or 24
+  pcall(sweep_and_fix, defer_w)
 
   if opened_any then
     local ed = find_editor_win()
     if ed and vim.api.nvim_win_is_valid(ed) then
       vim.api.nvim_set_current_win(ed)
       pcall(vim.cmd, "startinsert")
-    end
-    local chrome = get_chrome()
-    if chrome.reapply_all_icon_colors then
-      pcall(chrome.reapply_all_icon_colors)
     end
   else
     -- Workspace folder opened with no open files -> show Homescreen!
@@ -346,6 +655,8 @@ local function restore_session()
       homescreen.open_homescreen()
     end
   end
+
+  restore_terminal_from_session(data, was_reload)
 end
 
 -- Track active file and persist session safely (debounced to keep tab switches instant)
@@ -373,6 +684,21 @@ safe_autocmd({ "BufEnter", "BufWritePost", "FocusLost" }, {
       end
     end
     schedule_save_session()
+  end,
+})
+
+safe_autocmd("BufLeave", {
+  callback = function(args)
+    local b = args.buf
+    if not b or not vim.api.nvim_buf_is_valid(b) then return end
+    if vim.bo[b].buftype ~= "" then return end
+    local path = vim.api.nvim_buf_get_name(b)
+    if path == "" then return end
+    local win = vim.api.nvim_get_current_win()
+    if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == b then
+      local cur = vim.api.nvim_win_get_cursor(win)
+      if cur and cur[1] then last_cursors[path] = { cur[1], cur[2] or 0 } end
+    end
   end,
 })
 
@@ -435,16 +761,18 @@ safe_autocmd("VimEnter", {
     set_crash_flag()
     local _argc2 = 0
     for _, a in ipairs(vim.fn.argv()) do if a ~= "-p" then _argc2 = _argc2 + 1 end end
-    if _argc2 == 0 then
+    if _argc2 == 0 or reload_marker_exists() then
       restore_session()
       -- First-run onboarding: show tooling detection if no prior session
-      vim.schedule(function()
-        local session_file = vim.fn.stdpath("state") .. "/last_session.json"
-        if vim.fn.filereadable(session_file) ~= 1 then
-          local keys_mod = require("minimal_keys")
-          if keys_mod.minimal_onboard then pcall(keys_mod.minimal_onboard) end
-        end
-      end)
+      if _argc2 == 0 then
+        vim.schedule(function()
+          local session_file = vim.fn.stdpath("state") .. "/last_session.json"
+          if vim.fn.filereadable(session_file) ~= 1 then
+            local keys_mod = require("minimal_keys")
+            if keys_mod.minimal_onboard then pcall(keys_mod.minimal_onboard) end
+          end
+        end)
+      end
     else
       session_restored = true
     end

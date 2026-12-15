@@ -93,7 +93,12 @@ M.get_listed_editor_bufs = function()
       local bt = vim.bo[b].buftype
       local ft = vim.bo[b].filetype
       if bt == "" and ft ~= "NvimTree" and ft ~= "minimal_home" and not vim.b[b].is_homescreen then
-        table.insert(out, b)
+        -- The homescreen buffer is named "minimal" and has no file on
+        -- disk. Exclude it even if its filetype is not set yet.
+        local nm = vim.api.nvim_buf_get_name(b)
+        if nm ~= "" and nm ~= "minimal" then
+          table.insert(out, b)
+        end
       end
     end
   end

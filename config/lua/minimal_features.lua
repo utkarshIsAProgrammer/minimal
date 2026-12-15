@@ -591,6 +591,7 @@ local function run_current(is_test)
     return
   end
   notify((is_test and "Running tests: " or "Running file: ") .. cmd, vim.log.levels.INFO)
+  if M.note_run then pcall(M.note_run) end
   send_to_terminal(cmd)
 end
 
@@ -835,6 +836,7 @@ local calm_file = vim.fn.stdpath("state") .. "/calm_timer.json"
 local calm = {
   running = false, phase = "work", elapsed = 0, ticks = 0,
   date = os.date("%Y-%m-%d"), total_sec = 0, timer = nil,
+  edits_today = 0, runs_today = 0, longest_focus_sec = 0, focus_streak_sec = 0,
 }
 
 local function calm_save()
@@ -844,6 +846,9 @@ local function calm_save()
     f:write(vim.fn.json_encode({
       date = calm.date, total_sec = calm.total_sec, phase = calm.phase,
       elapsed = calm.elapsed, running = calm.running,
+      edits_today = calm.edits_today or 0,
+      runs_today = calm.runs_today or 0,
+      longest_focus_sec = calm.longest_focus_sec or 0,
     }))
     f:close()
   end
@@ -857,6 +862,9 @@ local function calm_load()
   if ok and type(data) == "table" then
     if data.date == calm.date then
       calm.total_sec = math.max(0, math.floor(tonumber(data.total_sec) or 0))
+      calm.edits_today = math.max(0, math.floor(tonumber(data.edits_today) or 0))
+      calm.runs_today = math.max(0, math.floor(tonumber(data.runs_today) or 0))
+      calm.longest_focus_sec = math.max(0, math.floor(tonumber(data.longest_focus_sec) or 0))
     end
     if data.phase == "break" or data.phase == "work" then calm.phase = data.phase end
     calm.elapsed = math.max(0, math.floor(tonumber(data.elapsed) or 0))
@@ -879,6 +887,10 @@ local function calm_roll_day()
   if calm.date ~= today then
     calm.date = today
     calm.total_sec = 0
+    calm.edits_today = 0
+    calm.runs_today = 0
+    calm.longest_focus_sec = 0
+    calm.focus_streak_sec = 0
   end
 end
 
@@ -906,11 +918,34 @@ local function _has_open_file()
   end
   return false
 end
+local function _focus_work_active()
+  local ok, ch = pcall(require, "minimal_chrome")
+  if ok and ch and ch._focus_state and ch._focus_state.active then
+    local st = ch._focus_state.pomo
+    if st and st.running and st.phase == "work" then return true end
+  end
+  return false
+end
+
 local function work_tick()
   calm_roll_day()
-  if _in_break() then return end
-  if not (_has_open_file() or calm.running) then return end
+  if _in_break() then
+    calm.focus_streak_sec = 0
+    return
+  end
+  if not (_has_open_file() or calm.running) then
+    calm.focus_streak_sec = 0
+    return
+  end
   calm.total_sec = calm.total_sec + 1
+  if _focus_work_active() then
+    calm.focus_streak_sec = (calm.focus_streak_sec or 0) + 1
+    if calm.focus_streak_sec > (calm.longest_focus_sec or 0) then
+      calm.longest_focus_sec = calm.focus_streak_sec
+    end
+  else
+    calm.focus_streak_sec = 0
+  end
   calm.ticks = calm.ticks + 1
   if (calm.ticks % 30) == 0 then calm_save() end
 end
@@ -996,6 +1031,29 @@ M.daily_total_str = function()
   return fmt_duration(calm.total_sec)
 end
 
+M.daily_stats = function()
+  calm_roll_day()
+  return {
+    work = fmt_duration(calm.total_sec or 0),
+    work_sec = calm.total_sec or 0,
+    edits = calm.edits_today or 0,
+    runs = calm.runs_today or 0,
+    longest_focus = fmt_duration(calm.longest_focus_sec or 0),
+    longest_focus_sec = calm.longest_focus_sec or 0,
+  }
+end
+
+M.note_edit = function()
+  calm_roll_day()
+  calm.edits_today = (calm.edits_today or 0) + 1
+end
+
+M.note_run = function()
+  calm_roll_day()
+  calm.runs_today = (calm.runs_today or 0) + 1
+  calm_save()
+end
+
 M.calm_state = calm
 
 -- =============================================================================
@@ -1023,6 +1081,21 @@ M.setup = function()
   vim.api.nvim_create_user_command("CalmTimerReset", function() M.reset_calm_timer() end, {})
   vim.api.nvim_create_autocmd("VimLeavePre", {
     callback = function() calm_save() end,
+  })
+  vim.api.nvim_create_autocmd("BufWritePost", {
+    callback = function() calm_save() end,
+  })
+  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+    callback = function(args)
+      local b = args.buf
+      if not b or not vim.api.nvim_buf_is_valid(b) then return end
+      local bt = vim.bo[b].buftype
+      local ft = vim.bo[b].filetype
+      if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or vim.b[b].is_homescreen or vim.b[b].is_picker then return end
+      if vim.api.nvim_buf_get_name(b) == "" then return end
+      calm_roll_day()
+      calm.edits_today = (calm.edits_today or 0) + 1
+    end,
   })
   return M
 end

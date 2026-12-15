@@ -94,8 +94,56 @@ function M.restore_editor_focus(ed)
   end)
 end
 
+local function _animations_on()
+  local ok, prefs = pcall(require, "minimal_prefs")
+  if not ok or not prefs or not prefs.prefs then return true end
+  local pr = prefs.prefs
+  if pr.animationsEnabled == false then return false end
+  if pr.reducedMotion == true then return false end
+  if pr.screenReaderMode == true then return false end
+  return true
+end
+
+-- Soft fade-in for a floating window: winblend steps down over ~160 ms.
+-- No slide, no grow. Skipped when animations are off in Settings.
+function M.fade_in_window(win, target)
+  if not win or not vim.api.nvim_win_is_valid(win) then return end
+  target = target or 6
+  -- Skip fade on reload restore. The editor window is not a float;
+  -- animating its blend makes the whole screen flicker and feel choppy.
+  if vim.g._minimal_reload_restore then
+    pcall(function() vim.wo[win].winblend = target end)
+    return
+  end
+  if not _animations_on() then
+    pcall(function() vim.wo[win].winblend = target end)
+    return
+  end
+  local uv = vim.uv or vim.loop
+  if not uv then return end
+  local steps = { 85, 60, 35, target }
+  local i = 1
+  pcall(function() vim.wo[win].winblend = steps[1] end)
+  local timer = uv.new_timer()
+  if not timer then return end
+  timer:start(40, 40, vim.schedule_wrap(function()
+    if not vim.api.nvim_win_is_valid(win) then
+      pcall(timer.stop, timer); pcall(timer.close, timer)
+      return
+    end
+    i = i + 1
+    if i > #steps then
+      pcall(function() vim.wo[win].winblend = target end)
+      pcall(timer.stop, timer); pcall(timer.close, timer)
+      return
+    end
+    pcall(function() vim.wo[win].winblend = steps[i] end)
+  end))
+end
+
 function M.open_float(opts)
   opts = opts or {}
+  if vim.g._minimal_reload_restore then opts.animate = false end
   local chrome = get_chrome()
   local ui_state = get_ui_state()
   local core_utils = require("minimal_core_utils")
@@ -146,6 +194,9 @@ function M.open_float(opts)
     style_fn(win, { winblend = opts.winblend, animate = opts.animate })
   else
     pcall(function() vim.wo[win].winblend = opts.winblend ~= nil and opts.winblend or 6 end)
+  end
+  if opts.animate ~= false then
+    M.fade_in_window(win, opts.winblend ~= nil and opts.winblend or 6)
   end
 
   local closed = false
