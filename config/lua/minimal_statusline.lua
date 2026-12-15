@@ -9,6 +9,13 @@
 local M = {}
 
 local _sl_mode_map = { n = "NORMAL", i = "INSERT", v = "VISUAL", V = "V-LINE", ["\22"] = "V-BLOCK", c = "COMMAND", t = "TERMINAL", R = "REPLACE", s = "SELECT" }
+local _ui_state_cache = nil
+local function _ui_state()
+  if _ui_state_cache ~= nil then return _ui_state_cache end
+  local ok_vs, vs = pcall(require, "minimal_ui_state")
+  _ui_state_cache = ok_vs and vs or false
+  return _ui_state_cache
+end
 _G.get_minimal_statusline = function()
   local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
   local win = (vim.g.statusline_winid and vim.g.statusline_winid ~= 0) and vim.g.statusline_winid or vim.api.nvim_get_current_win()
@@ -68,11 +75,11 @@ _G.get_minimal_statusline = function()
   local mode_str
   local vim_now = false
   do
-    local ok_vs, vs = pcall(require, "minimal_ui_state")
-    if ok_vs and vs.vim_mode_activeNow then
+    local vs = _ui_state()
+    if vs and vs.vim_mode_activeNow then
       local okNow, v = pcall(vs.vim_mode_activeNow)
       vim_now = okNow and v == true
-    elseif ok_vs then
+    elseif vs then
       vim_now = vs._vim_mode_was_active == true or vs.vim_mode_active == true
     end
     vim_now = vim_now or _G.vim_mode_active == true

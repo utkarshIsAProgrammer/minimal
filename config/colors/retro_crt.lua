@@ -1,45 +1,45 @@
 -- ===================================================================
--- Noctis Uva Theme for Minimal Code Editor
--- Noctis Uva - VS Code port
+-- Retro Amber Theme for Minimal Code Editor
+-- Colorful retro on dark brown
 -- Handcrafted by indiedev
 -- ===================================================================
 
 local c = {
-  bg = "#1f1d30",
-  bg_dark = "#141220",
-  bg_sidebar = "#1f1d30",
-  bg_status = "#2a2840",
-  bg_surface = "#302e48",
-  bg_float = "#302e48",
-  bg_highlight = "#3a3858",
-  bg_visual = "#7a70c2",
-  fg = "#c5c2d6",
-  fg_dark = "#a09dc0",
-  fg_muted = "#6b6888",
-  fg_gutter = "#302f3d",
-  border = "#2e2c44",
-  border_focus = "#df769b",
-  border_float = "#3a3858",
-  fn = "#9fa0e0",
-  type = "#df769b",
-  kw = "#df769b",
-  str = "#49e9a6",
-  const = "#e69533",
-  op = "#a09dc0",
-  preproc = "#49d6e9",
-  var = "#c5c2d6",
-  comment = "#6b6888",
-  git_add = "#49e9a6",
-  git_change = "#e69533",
-  git_delete = "#e97749",
-  error = "#e97749",
-  warn = "#e69533",
-  info = "#9fa0e0",
-  hint = "#49e9a6",
-  diag_err_bg = "#1f1418",
-  diag_warn_bg = "#1f1a10",
-  diag_info_bg = "#161428",
-  diag_hint_bg = "#101f18",
+  bg = "#191008",
+  bg_dark = "#110905",
+  bg_sidebar = "#191008",
+  bg_status = "#140c06",
+  bg_surface = "#221608",
+  bg_float = "#221608",
+  bg_highlight = "#2d1d0d",
+  bg_visual = "#452b14",
+  fg = "#eed9a8",
+  fg_dark = "#d3b578",
+  fg_muted = "#a68a5c",
+  fg_gutter = "#7d6440",
+  border = "#382612",
+  border_focus = "#e8b64c",
+  border_float = "#6b4e2e",
+  fn = "#e8b64c",
+  type = "#6aae9f",
+  kw = "#e0703a",
+  str = "#b5bd62",
+  const = "#d98a7a",
+  op = "#c9a06a",
+  preproc = "#a67aa0",
+  var = "#eed9a8",
+  comment = "#8a7a5c",
+  git_add = "#b5bd62",
+  git_change = "#e8b64c",
+  git_delete = "#c94f42",
+  error = "#c94f42",
+  warn = "#d9a441",
+  info = "#6aae9f",
+  hint = "#b5bd62",
+  diag_err_bg = "#2c130d",
+  diag_warn_bg = "#2c1e0c",
+  diag_info_bg = "#12201b",
+  diag_hint_bg = "#1d1f12",
 }
 
 vim.cmd("hi clear")
@@ -47,7 +47,7 @@ if vim.fn.exists("syntax_on") == 1 then
   vim.cmd("syntax reset")
 end
 
-vim.g.colors_name = "uva"
+vim.g.colors_name = "retro_crt"
 vim.o.termguicolors = true
 
 -- Background transparency configuration
@@ -55,7 +55,7 @@ local transparent
 if vim.g.minimal_transparent ~= nil then
   transparent = (vim.g.minimal_transparent == true)
 else
-  transparent = vim.g.uva_transparent ~= false
+  transparent = vim.g.retro_crt_transparent ~= false
 end
 local bg_main = transparent and "NONE" or c.bg
 local bg_sidebar = transparent and "NONE" or c.bg_sidebar
@@ -87,8 +87,8 @@ hl("FoldColumn", { fg = c.fg_gutter, bg = bg_main })
 hl("Folded", { fg = c.fg_muted, bg = c.bg_surface })
 hl("EndOfBuffer", { fg = c.border, bg = bg_main })
 
-hl("VertSplit", { fg = "#2d3139" })
-hl("WinSeparator", { fg = "#2d3139" })
+hl("VertSplit", { fg = "#3d2713" })
+hl("WinSeparator", { fg = "#3d2713" })
 
 hl("Visual", { bg = c.bg_visual })
 hl("VisualNOS", { bg = c.bg_visual })
@@ -105,7 +105,7 @@ hl("TabLineFill", { bg = bg_status })
 hl("TabLineSel", { fg = c.fn, bg = c.bg_surface, bold = true })
 
 hl("Pmenu", { fg = c.fg, bg = c.bg_surface })
-hl("PmenuSel", { fg = c.fn, bg = c.bg_visual, bold = true })
+hl("PmenuSel", { fg = c.bg, bg = c.fn, bold = true })
 hl("PmenuSbar", { bg = c.bg_surface })
 hl("PmenuThumb", { bg = c.border_float })
 
@@ -256,8 +256,8 @@ hl("@markup.link.url", { fg = c.type, underline = true })
 hl("@markup.list", { fg = c.kw, bold = true })
 hl("@markup.list.unchecked", { fg = c.const, bold = true })
 hl("@markup.list.checked", { fg = c.str, bold = true })
-hl("@markup.raw", { fg = c.str, bg = "#21161d" })
-hl("@markup.raw.markdown_inline", { fg = c.str, bg = "#21161d" })
+hl("@markup.raw", { fg = c.str, bg = "#201507" })
+hl("@markup.raw.markdown_inline", { fg = c.str, bg = "#201507" })
 hl("@markup.raw.block", { fg = c.fg })
 hl("@label.markdown", { fg = c.fn, bold = true })
 
@@ -338,7 +338,7 @@ hl("SnacksPickerDirectory", { fg = c.type, bold = true })
 hl("SnacksPickerDir", { fg = c.type, bold = true })
 hl("SnacksPickerFile", { fg = c.fg })
 hl("SnacksPickerTree", { fg = c.border })
-hl("SnacksPickerSelected", { fg = c.fn, bg = c.bg_visual, bold = true })
+hl("SnacksPickerSelected", { fg = c.bg, bg = c.fn, bold = true })
 hl("SnacksPickerMatch", { fg = c.const, bold = true })
 hl("SnacksPickerGitStatusAdded", { fg = c.git_add, bold = true })
 hl("SnacksPickerGitStatusModified", { fg = c.git_change, bold = true })
@@ -371,21 +371,21 @@ hl("StatusLineTermNC", { fg = c.fg_muted, bg = bg_main })
 -- Terminal ANSI Palette
 local term_bg = (bg_main ~= "NONE") and bg_main or c.bg
 vim.g.terminal_color_0 = term_bg
-vim.g.terminal_color_1 = c.kw
+vim.g.terminal_color_1 = c.error
 vim.g.terminal_color_2 = c.git_add
-vim.g.terminal_color_3 = c.const
-vim.g.terminal_color_4 = c.type
+vim.g.terminal_color_3 = c.warn
+vim.g.terminal_color_4 = c.fn
 vim.g.terminal_color_5 = c.preproc
-vim.g.terminal_color_6 = c.str
+vim.g.terminal_color_6 = c.info
 vim.g.terminal_color_7 = c.fg
 vim.g.terminal_color_8 = c.bg_highlight
 vim.g.terminal_color_9 = c.error
 vim.g.terminal_color_10 = c.git_add
-vim.g.terminal_color_11 = c.fn
-vim.g.terminal_color_12 = c.type
+vim.g.terminal_color_11 = c.const
+vim.g.terminal_color_12 = c.fn
 vim.g.terminal_color_13 = c.preproc
-vim.g.terminal_color_14 = c.str
-vim.g.terminal_color_15 = "#ffffff"
+vim.g.terminal_color_14 = c.info
+vim.g.terminal_color_15 = "#ffe9c4"
 
 -- ===================================================================
 -- NeoTree & NvimTree (Sidebar File Explorer)
@@ -408,7 +408,7 @@ hl("NeoTreeGitUntracked", { fg = c.const })
 hl("NvimTreeNormal", { fg = c.fg, bg = bg_main })
 hl("NvimTreeNormalNC", { fg = c.fg, bg = bg_main })
 hl("NvimTreeEndOfBuffer", { fg = c.border, bg = bg_main })
-hl("NvimTreeWinSeparator", { fg = "#2d3139" })
+hl("NvimTreeWinSeparator", { fg = "#3d2713" })
 
 -- ===================================================================
 -- Cmp / Blink Completion Menu
@@ -446,16 +446,16 @@ hl("BufferLineModifiedSelected", { fg = c.str, bg = c.bg })
 hl("BufferLineSeparator", { fg = c.bg_status, bg = c.bg_status })
 
 -- ===================================================================
--- Mini.icons (Vibrant Crimson Nocturne Palette)
+-- Mini.icons (Retro amber palette)
 -- ===================================================================
-hl("MiniIconsAzure", { fg = "#7eb6ff" })
-hl("MiniIconsBlue", { fg = "#5a98d6" })
-hl("MiniIconsCyan", { fg = c.str })
+hl("MiniIconsAzure", { fg = "#d69f5e" })
+hl("MiniIconsBlue", { fg = "#c79c5e" })
+hl("MiniIconsCyan", { fg = "#a8c0a0" })
 hl("MiniIconsGreen", { fg = c.git_add })
 hl("MiniIconsGrey", { fg = c.fg_dark })
-hl("MiniIconsOrange", { fg = c.const })
+hl("MiniIconsOrange", { fg = c.warn })
 hl("MiniIconsPurple", { fg = c.preproc })
-hl("MiniIconsRed", { fg = c.kw })
+hl("MiniIconsRed", { fg = c.error })
 hl("MiniIconsYellow", { fg = c.fn })
 
 -- Expose a compact main-color palette for theme selectors/previews
@@ -467,13 +467,13 @@ do
     return nil
   end
   vim.g.minimal_theme_palette = {
-    "#1f1d30",
-    "#c5c2d6",
-    "#9fa0e0",
-    "#df769b",
-    "#49e9a6",
-    "#e69533",
-    "#49d6e9",
-    "#6b6888",
+    "#191008",
+    "#eed9a8",
+    "#e8b64c",
+    "#e0703a",
+    "#b5bd62",
+    "#6aae9f",
+    "#a67aa0",
+    "#d98a7a",
   }
 end

@@ -30,22 +30,16 @@ ThemeEngine.themes = {
     palette = { "#0c0712", "#fce7f3", "#f472b6", "#ec4899", "#fbcfe8", "#c084fc", "#fbbf24", "#34d399" } },
   { id = "synthwave", name = "Synthwave", desc = "1984 Arcade Neon Fuchsia, Cyan & Sun Orange (#0d091a)", is_light = false, accent = "#ff00ff",
     palette = { "#0d091a", "#fdf4ff", "#00f0ff", "#ff2a85", "#05ffa1", "#ffaa00", "#ff7b00", "#ffee55" } },
-  { id = "warm_latte", name = "Warm Latte", desc = "Glare-Free Warm Parchment Cream & Espresso Ink (#f6f1e7)", is_light = true, accent = "#8a5a00",
-    palette = { "#f6f1e7", "#2a2118", "#6b4f2a", "#7a4f7a", "#5a7a3a", "#8a6a1f", "#a0522d", "#a83a3a" } },
   { id = "mint_breeze", name = "Mint Breeze", desc = "Airy Seafoam Porcelain Light & Ocean Cyan (#f3faf7)", is_light = true, accent = "#0f8b8d",
     palette = { "#f3faf7", "#1a2b26", "#1f7a8c", "#6a5a8a", "#2f8f6a", "#7a8a1f", "#a06a1a", "#b43a4a" } },
   { id = "bordo", name = "Noctis Bordo", desc = "Noctis dark warm rose (#272022)", is_light = false, accent = "#c93048",
     palette = { "#272022", "#cbbec2", "#e798b3", "#e66533", "#49e9a6", "#df769b", "#e69533", "#7a6a6f" } },
-  { id = "uva", name = "Noctis Uva", desc = "Noctis dark cold blue (#1f1d30)", is_light = false, accent = "#2468c8",
-    palette = { "#1f1d30", "#c5c2d6", "#9fa0e0", "#df769b", "#49e9a6", "#e69533", "#49d6e9", "#6b6888" } },
   { id = "noctis_lux", name = "Noctis Lux", desc = "Noctis light warm orange (#fef8ec)", is_light = true, accent = "#a06a1a",
     palette = { "#fef8ec", "#005661", "#0095a8", "#ff5792", "#00b368", "#f49725", "#b3694d", "#8ca6a6" } },
-  { id = "noctis_hibernus", name = "Noctis Hibernus", desc = "Noctis light cold bluish cyan (#f4f6f6)", is_light = true, accent = "#0f7b7a",
-    palette = { "#f4f6f6", "#005661", "#0095a8", "#ff5792", "#00b368", "#f49725", "#b3694d", "#8ca6a6" } },
-  { id = "noctis_lilac", name = "Noctis Lilac", desc = "Noctis light cold blue (#e9e7f3)", is_light = true, accent = "#7c47c2",
-    palette = { "#e9e7f3", "#0c006b", "#0094f0", "#ff5792", "#00b368", "#f49725", "#b3694d", "#9995b7" } },
   { id = "material_ocean", name = "Material Ocean", desc = "Material Ocean - Darker blue-black blend (#0b0e17)", is_light = false, accent = "#2468c8",
     palette = { "#0b0e17", "#7a83a8", "#82aaff", "#c792ea", "#c3e88d", "#ffcb6b", "#f78c6c", "#89ddff" } },
+  { id = "retro_crt", name = "Retro Amber", desc = "Colorful retro on dark brown (#191008)", is_light = false, accent = "#e8b64c",
+    palette = { "#191008", "#eed9a8", "#e8b64c", "#e0703a", "#b5bd62", "#6aae9f", "#a67aa0", "#d98a7a" } },
 }
 
 function ThemeEngine.is_light_theme(theme_id)
@@ -207,76 +201,85 @@ end
 local function apply_theme_picker_highlights()
   local is_light = (vim.o.background == "light")
 
-  -- Light-theme readability pass: ensure core UI text is never too faint.
-  -- (Distinct ink palette for all light themes; dark themes untouched.)
+  -- Light-theme readability pass: keep text readable but use each theme's
+  -- own accent colours so light themes do not all look the same.
   if is_light then
+    local function hx(group, key, fallback)
+      local ok, h = pcall(vim.api.nvim_get_hl, 0, { name = group, link = false })
+      if ok and h and h[key] then return string.format("#%06x", h[key]) end
+      return fallback
+    end
     local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
     local norm_fg = (norm and norm.fg) and string.format("#%06x", norm.fg) or "#1e2430"
     local norm_bg = (norm and norm.bg) and string.format("#%06x", norm.bg) or "#fafbfd"
     local float_hl = vim.api.nvim_get_hl(0, { name = "NormalFloat", link = false })
     local float_bg = (float_hl and float_hl.bg) and string.format("#%06x", float_hl.bg) or norm_bg
-    local muted = "#4f5968"
-    local dim = "#5f6b7a"
+    local muted = hx("Comment", "fg", "#4f5968")
+    local dim = hx("LineNr", "fg", "#5f6b7a")
+    local accent = hx("Function", "fg", hx("Title", "fg", "#1e5bb8"))
+    local accent2 = hx("Keyword", "fg", hx("Statement", "fg", "#7c47c2"))
+    local green = hx("String", "fg", "#2f7d4f")
+    local cyan = hx("Type", "fg", "#0f7b8a")
     -- Core text
     vim.api.nvim_set_hl(0, "Normal", { fg = norm_fg, bg = norm_bg })
     vim.api.nvim_set_hl(0, "NormalNC", { fg = norm_fg, bg = norm_bg })
     vim.api.nvim_set_hl(0, "NormalFloat", { fg = norm_fg, bg = float_bg })
     vim.api.nvim_set_hl(0, "MsgArea", { fg = norm_fg })
     vim.api.nvim_set_hl(0, "ModeMsg", { fg = norm_fg, bold = true })
-    vim.api.nvim_set_hl(0, "MoreMsg", { fg = "#1f6a45", bold = true })
-    vim.api.nvim_set_hl(0, "Question", { fg = "#1f6a45", bold = true })
-    vim.api.nvim_set_hl(0, "Title", { fg = "#1e5bb8", bold = true })
+    vim.api.nvim_set_hl(0, "MoreMsg", { fg = green, bold = true })
+    vim.api.nvim_set_hl(0, "Question", { fg = green, bold = true })
+    vim.api.nvim_set_hl(0, "Title", { fg = accent, bold = true })
     -- Secondary / UI chrome text
     vim.api.nvim_set_hl(0, "Comment", { fg = muted, italic = true })
     vim.api.nvim_set_hl(0, "LineNr", { fg = dim, bg = norm_bg })
-    vim.api.nvim_set_hl(0, "CursorLineNr", { fg = "#1e5bb8", bg = norm_bg, bold = true })
-    vim.api.nvim_set_hl(0, "NonText", { fg = "#7a8696" })
-    vim.api.nvim_set_hl(0, "SpecialKey", { fg = "#7a8696" })
-    vim.api.nvim_set_hl(0, "Whitespace", { fg = "#9aa5b5" })
-    vim.api.nvim_set_hl(0, "EndOfBuffer", { fg = "#9aa5b5" })
-    vim.api.nvim_set_hl(0, "Folded", { fg = "#3f4958", bg = float_bg })
+    vim.api.nvim_set_hl(0, "CursorLineNr", { fg = accent, bg = norm_bg, bold = true })
+    vim.api.nvim_set_hl(0, "NonText", { fg = dim })
+    vim.api.nvim_set_hl(0, "SpecialKey", { fg = dim })
+    vim.api.nvim_set_hl(0, "Whitespace", { fg = dim })
+    vim.api.nvim_set_hl(0, "EndOfBuffer", { fg = dim })
+    vim.api.nvim_set_hl(0, "Folded", { fg = muted, bg = float_bg })
     vim.api.nvim_set_hl(0, "StatusLine", { fg = norm_fg, bg = float_bg })
     vim.api.nvim_set_hl(0, "StatusLineNC", { fg = muted, bg = float_bg })
     vim.api.nvim_set_hl(0, "StatusLineSep", { fg = muted, bg = float_bg })
-    vim.api.nvim_set_hl(0, "StatusLineAccent", { fg = "#1e5bb8", bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "StatusLineModeInsert", { fg = "#0090b8", bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "StatusLineModeNormal", { fg = "#1e5bb8", bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineAccent", { fg = accent, bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineModeInsert", { fg = cyan, bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineModeNormal", { fg = accent, bg = float_bg, bold = true })
     vim.api.nvim_set_hl(0, "StatusLineFileName", { fg = norm_fg, bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "StatusLineLang", { fg = "#7c47c2", bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "StatusLineMuted", { fg = "#7a8696", bg = float_bg })
-    vim.api.nvim_set_hl(0, "StatusLineGit", { fg = "#e5c07b", bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "StatusLineModified", { fg = "#fab387", bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineLang", { fg = accent2, bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineMuted", { fg = dim, bg = float_bg })
+    vim.api.nvim_set_hl(0, "StatusLineGit", { fg = "#d29b2a", bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "StatusLineModified", { fg = "#c46a2a", bg = float_bg, bold = true })
     vim.api.nvim_set_hl(0, "TabLine", { fg = muted, bg = float_bg })
     vim.api.nvim_set_hl(0, "TabLineSel", { fg = norm_fg, bg = norm_bg, bold = true })
     vim.api.nvim_set_hl(0, "TabLineFill", { bg = float_bg })
     vim.api.nvim_set_hl(0, "WinBar", { fg = norm_fg, bg = norm_bg, bold = true })
     vim.api.nvim_set_hl(0, "WinBarNC", { fg = muted, bg = norm_bg })
     vim.api.nvim_set_hl(0, "Pmenu", { fg = norm_fg, bg = float_bg })
-    vim.api.nvim_set_hl(0, "PmenuSel", { fg = norm_fg, bg = "#c8d8ee", bold = true })
-    vim.api.nvim_set_hl(0, "PmenuKind", { fg = "#1e5bb8", bg = float_bg })
-    vim.api.nvim_set_hl(0, "PmenuKindSel", { fg = "#1e5bb8", bg = "#c8d8ee", bold = true })
+    vim.api.nvim_set_hl(0, "PmenuSel", { fg = norm_fg, bg = float_bg, bold = true })
+    vim.api.nvim_set_hl(0, "PmenuKind", { fg = accent, bg = float_bg })
+    vim.api.nvim_set_hl(0, "PmenuKindSel", { fg = accent, bg = float_bg, bold = true })
     vim.api.nvim_set_hl(0, "PmenuExtra", { fg = muted, bg = float_bg })
-    vim.api.nvim_set_hl(0, "PmenuExtraSel", { fg = "#3f4754", bg = "#c8d8ee" })
+    vim.api.nvim_set_hl(0, "PmenuExtraSel", { fg = muted, bg = float_bg })
     -- Sidebar / explorer text
     vim.api.nvim_set_hl(0, "NvimTreeNormal", { fg = norm_fg, bg = "NONE" })
     vim.api.nvim_set_hl(0, "NvimTreeNormalNC", { fg = norm_fg, bg = "NONE" })
-    vim.api.nvim_set_hl(0, "NvimTreeRootFolder", { fg = "#1e5bb8", bold = true })
-    vim.api.nvim_set_hl(0, "NvimTreeFolderName", { fg = "#1e5bb8" })
-    vim.api.nvim_set_hl(0, "NvimTreeOpenedFolderName", { fg = "#1e5bb8", bold = true })
+    vim.api.nvim_set_hl(0, "NvimTreeRootFolder", { fg = accent, bold = true })
+    vim.api.nvim_set_hl(0, "NvimTreeFolderName", { fg = accent })
+    vim.api.nvim_set_hl(0, "NvimTreeOpenedFolderName", { fg = accent, bold = true })
     vim.api.nvim_set_hl(0, "NvimTreeEmptyFolderName", { fg = muted })
-    vim.api.nvim_set_hl(0, "NvimTreeSymlink", { fg = "#0f7b8a" })
-    vim.api.nvim_set_hl(0, "NvimTreeIndentMarker", { fg = "#6b7280" })
-    vim.api.nvim_set_hl(0, "NvimTreeGitIgnored", { fg = "#7a8696" })
+    vim.api.nvim_set_hl(0, "NvimTreeSymlink", { fg = cyan })
+    vim.api.nvim_set_hl(0, "NvimTreeIndentMarker", { fg = dim })
+    vim.api.nvim_set_hl(0, "NvimTreeGitIgnored", { fg = dim })
     vim.api.nvim_set_hl(0, "NvimTreeFileName", { fg = norm_fg })
     vim.api.nvim_set_hl(0, "NvimTreeOpenedFile", { fg = norm_fg, bold = true })
     -- Diagnostics virtual text & virtual lines (keep readable on light bg)
-    vim.api.nvim_set_hl(0, "DiagnosticVirtualTextError", { fg = "#b42334", bg = "#fdebec" })
+    vim.api.nvim_set_hl(0, "DiagnosticVirtualTextError", { fg = hx("DiagnosticError", "fg", "#b42334"), bg = "#fdebec" })
     vim.api.nvim_set_hl(0, "DiagnosticVirtualTextWarn", { fg = "#8a5a00", bg = "#fbf3d5" })
-    vim.api.nvim_set_hl(0, "DiagnosticVirtualTextInfo", { fg = "#1e5bb8", bg = "#eaf1fb" })
+    vim.api.nvim_set_hl(0, "DiagnosticVirtualTextInfo", { fg = accent, bg = float_bg })
     vim.api.nvim_set_hl(0, "DiagnosticVirtualTextHint", { fg = "#0f7b7a", bg = "#e8f6f5" })
     vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesError", { fg = "#b42334", bg = "NONE" })
     vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesWarn", { fg = "#8a5a00", bg = "NONE" })
-    vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesInfo", { fg = "#1e5bb8", bg = "NONE" })
+    vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesInfo", { fg = accent, bg = "NONE" })
     vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesHint", { fg = "#0f7b7a", bg = "NONE" })
   end
   -- Statusline highlights (apply to both light and dark themes)
@@ -1204,7 +1207,12 @@ function FontEngine.apply_config(cfg, opts)
     local get_tw = _G.get_term_win or _G.minimal_get_term_win
     local tw = get_tw and get_tw() or nil
     if tw and vim.api.nvim_win_is_valid(tw) then
-      pcall(vim.api.nvim_win_set_height, tw, th)
+      local cur_h = vim.api.nvim_win_get_height(tw)
+      -- Never shrink the drawer to a stale config value. Reload re-applies
+      -- config, and a stale 24 was resetting a taller drawer every time.
+      if th >= 12 and th >= cur_h then
+        pcall(vim.api.nvim_win_set_height, tw, th)
+      end
     end
   end
 end

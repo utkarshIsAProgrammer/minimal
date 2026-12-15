@@ -798,9 +798,10 @@ end
 -- Deliberately NOT scheduled at boot: every entry point (<C-d>, <C-S-l>, Alt+Click)
 -- calls ensure_multicursor() first, so the plugin + its ~85 maps load on first use.
 
--- Periodic watchdog: every 3s, check for wedged multicursor state and auto-recover
+-- Periodic watchdog: every 10s, check for wedged multicursor state and auto-recover.
+-- It returns at once when the plugin is not loaded, so cost is near zero.
 local mc_watchdog_timer = vim.uv.new_timer()
-mc_watchdog_timer:start(3000, 3000, function()
+mc_watchdog_timer:start(10000, 10000, function()
   vim.schedule(function()
     if not package.loaded["multiple-cursors"] then return end
     local ok_mc, mc_mod = pcall(require, "multiple-cursors")
@@ -874,21 +875,6 @@ local function step_back_one_char(lnum, col)
   return 1
 end
 
-local function step_forward_one_char(lnum, col)
-  local line = vim.api.nvim_buf_get_lines(0, lnum - 1, lnum, false)[1] or ""
-  if #line == 0 then return col end
-  local char_idx = vim.fn.charidx(line, col - 1)
-  local next_idx = vim.fn.byteidx(line, char_idx + 1) + 1
-  if next_idx <= col then
-    next_idx = col + 1
-  end
-  if next_idx > #line + 1 then next_idx = #line + 1 end
-  return next_idx
-end
-
--- Convert an exclusive visual selection to an inclusive one WITHOUT leaving
--- visual mode. Leaving/re-entering visual mode (Esc + v) desyncs the
--- multiple-cursors plugin, which reads the selection synchronously.
 local function step_forward_one_char(lnum, col)
   local line = vim.api.nvim_buf_get_lines(0, lnum - 1, lnum, false)[1] or ""
   if #line == 0 then return col end
@@ -1568,6 +1554,15 @@ local function _schedule_format_after_paste()
     end)
   end)
 end
+
+-- Ctrl-prefix chords must not leak into text in Insert mode.
+-- Neovim treats Insert-mode <C-k> as a digraph prefix: a lone or repeated
+-- key (long press) that times out inserts the literal control char as
+-- "␋" (U+240B) into the buffer. Muse-style apps swallow these chords.
+-- Keep the feature chords (Ctrl+K Ctrl+T etc.) in Normal/Visual only (done
+-- below) and swallow every Ctrl+K press in Insert mode so no junk is typed.
+map({ "i", "s" }, "<C-k>", "<Nop>", { desc = "Swallow Ctrl+K in insert" })
+map({ "i", "s" }, "<C-l>", "<Nop>", { desc = "Swallow stray Ctrl+L in insert" })
 
 map("i", "<C-v>", function()
   if is_editable_buffer(0) then
@@ -2641,19 +2636,19 @@ end, { desc = "Reload App" })
 map({ "i", "n", "v", "s", "t" }, "<F11>", function() get_chrome().toggle_zen_mode() end, { desc = "Toggle Zen Mode" })
 
 -- In-Editor Markdown Live Preview (Ctrl+K Ctrl+V)
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-v>", function() get_markdown().toggle_markdown_preview() end, { desc = "Markdown Live Preview" })
+map({ "n", "v" }, "<C-k><C-v>", function() get_markdown().toggle_markdown_preview() end, { desc = "Markdown Live Preview" })
 
 -- Theme Picker (Ctrl+K Ctrl+T)
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-t>", function() if get_themes().open_theme_picker then get_themes().open_theme_picker() end end, { desc = "Color Theme Picker" })
+map({ "n", "v" }, "<C-k><C-t>", function() if get_themes().open_theme_picker then get_themes().open_theme_picker() end end, { desc = "Color Theme Picker" })
 
 -- Desktop Fonts Picker (Ctrl+K Ctrl+Shift+T; also Ctrl+Shift+K Ctrl+Shift+T for users who press all modifiers)
 local function open_font_picker_now() if get_themes().open_font_picker then get_themes().open_font_picker() end end
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
-map({ "i", "n", "v", "s", "t" }, "<C-S-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
-map({ "i", "n", "v", "s", "t" }, "<C-S-k>t", open_font_picker_now, { desc = "Desktop Font Picker" })
+map({ "n", "v" }, "<C-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
+map({ "n", "v" }, "<C-S-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
+map({ "n", "v" }, "<C-S-k>t", open_font_picker_now, { desc = "Desktop Font Picker" })
 
 -- Open Folder (Ctrl+K Ctrl+O)
-map({ "i", "n", "v", "s", "t" }, "<C-k><C-o>", get_pickers().open_folder_picker, { desc = "Open Folder" })
+map({ "n", "v" }, "<C-k><C-o>", get_pickers().open_folder_picker, { desc = "Open Folder" })
 
 -- Keyboard Shortcuts Panel (Ctrl+Shift+P is now Command Palette; shortcuts sheet available via :Keybindings or Command Palette)
 vim.api.nvim_create_user_command("Keybindings", function() get_pickers().open_keybindings_panel() end, {})
@@ -2871,11 +2866,11 @@ M.surround_with = function()
     end
   end)
 end
-map({ "i", "n", "v", "s" }, "<C-k>s", M.surround_with, { desc = "Surround With..." })
+map({ "n", "v" }, "<C-k>s", M.surround_with, { desc = "Surround With..." })
 
 -- Bookmarks (Ctrl+K Ctrl+B toggle / Ctrl+K b list)
-map({ "i", "n", "v", "s" }, "<C-k><C-b>", function() if _G.toggle_bookmark then _G.toggle_bookmark() end end, { desc = "Toggle Bookmark" })
-map({ "i", "n", "v", "s" }, "<C-k>b", function() if _G.open_bookmarks_picker then _G.open_bookmarks_picker() end end, { desc = "Open Bookmarks" })
+map({ "n", "v" }, "<C-k><C-b>", function() if _G.toggle_bookmark then _G.toggle_bookmark() end end, { desc = "Toggle Bookmark" })
+map({ "n", "v" }, "<C-k>b", function() if _G.open_bookmarks_picker then _G.open_bookmarks_picker() end end, { desc = "Open Bookmarks" })
 
 -- Multiple Terminal Instances: Alt+N T creates a new terminal instance
 map({ "i", "n", "v", "s", "t" }, "<M-n>t", get_terminal().new_terminal, { desc = "New Terminal Instance" })
@@ -2918,7 +2913,7 @@ end, { desc = "Add Cursor Above" })
 
 map({ "n", "i", "s", "v" }, "<C-d>", M.multicursor_add_next, { desc = "Add Selection to Next Match (Multi-Select)" })
 map({ "n", "i", "s", "v" }, "<C-S-l>", M.multicursor_select_all, { desc = "Select All Occurrences (Multi-Edit)" })
-map({ "n", "i", "s", "v" }, "<C-k><C-d>", function()
+map({ "n", "v" }, "<C-k><C-d>", function()
   ensure_multicursor()
   vim.cmd("MultipleCursorsJumpNextMatch")
 end, { desc = "Skip Match and Jump to Next" })

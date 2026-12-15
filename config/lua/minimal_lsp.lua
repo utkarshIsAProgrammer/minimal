@@ -740,7 +740,21 @@ local function setup_lsp()
   vim.lsp.config["html"] = { capabilities = lsp_capabilities }
   vim.lsp.config["cssls"] = { capabilities = lsp_capabilities }
   vim.lsp.config["svelte"] = { capabilities = lsp_capabilities }
-  vim.lsp.config["tailwindcss"] = { capabilities = lsp_capabilities }
+  -- Tailwind must attach only inside a real project. With the default
+  -- root markers it rooted at $HOME and scanned every CSS file under it
+  -- (~800 MB, minutes of CPU), which made the app hang.
+  vim.lsp.config["tailwindcss"] = {
+    capabilities = lsp_capabilities,
+    root_dir = function(bufnr, on_dir)
+      local fname = vim.api.nvim_buf_get_name(bufnr)
+      if fname == "" then return end
+      local markers = vim.fs.find(
+        { "tailwind.config.js", "tailwind.config.ts", "tailwind.config.mjs", "tailwind.config.cjs", "postcss.config.js", "package.json" },
+        { path = vim.fs.dirname(fname), upward = true, stop = vim.fn.expand("~"), limit = 1 }
+      )
+      if markers[1] then on_dir(vim.fs.dirname(markers[1])) end
+    end,
+  }
 
   local lsp_servers = {
     -- JVM Languages

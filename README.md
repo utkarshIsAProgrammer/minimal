@@ -19,7 +19,7 @@
   <a href="https://github.com/utkarshIsAProgrammer/minimal/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-c792ea?style=for-the-badge&labelColor=07070f" alt="License MIT" /></a>
   <img src="https://img.shields.io/badge/Neovim-0.10%2B-00d9ff?style=for-the-badge&labelColor=07070f" alt="Neovim 0.10 plus" />
   <img src="https://img.shields.io/badge/Linux%20%7C%20macOS%20%7C%20Windows-00d9ff?style=for-the-badge&labelColor=07070f" alt="Linux, macOS, Windows" />
-  <img src="https://img.shields.io/badge/Themes-13%20built%20in-c792ea?style=for-the-badge&labelColor=07070f" alt="13 themes" />
+  <img src="https://img.shields.io/badge/Themes-10%20built%20in-c792ea?style=for-the-badge&labelColor=07070f" alt="10 themes" />
   <img src="https://img.shields.io/badge/Plugins-30%20lazy%20loaded-2468c8?style=for-the-badge&labelColor=07070f" alt="30 plugins" />
 </p>
 
@@ -417,7 +417,7 @@ Uninstall removes the app, its launcher, and its icon entry. Your project files 
 | Sidebar toggle | `Ctrl+B` | Show or hide the file tree |
 | Sidebar focus | `Ctrl+Shift+E` | Move focus between tree and editor |
 | Settings | `Ctrl+,` | Searchable settings screen |
-| Themes | `Ctrl+K Ctrl+T` | Pick one of 13 themes |
+| Themes | `Ctrl+K Ctrl+T` | Pick one of 10 themes |
 | Reload app | `Ctrl+Shift+R` | Restart the app, keep your session |
 | Home screen | `Ctrl+Alt+H` (or `:Home`) | Show the start screen |
 | Vim mode toggle | `Alt+;` | Switch Insert-first and full Vim Normal mode |
@@ -525,14 +525,11 @@ Press `Ctrl+K Ctrl+T`. The change is live, with no restart.
 | Nocturne (`nocturne`) | Dark | Ruby `#c93048` | Black velvet and mahogany. |
 | Sakura (`sakura`) | Dark | Pink `#c96aee` | Plum night with cherry neon. |
 | Synthwave (`synthwave`) | Dark | Fuchsia `#ff00ff` | 1984 arcade neon. |
-| Warm Latte (`warm_latte`) | Light | Brown `#8a5a00` | Warm parchment, low glare. |
 | Mint Breeze (`mint_breeze`) | Light | Teal `#0f8b8d` | Seafoam porcelain, ocean cyan. |
 | Noctis Bordo (`bordo`) | Dark | Rose `#c93048` | Warm rose dark. |
-| Noctis Uva (`uva`) | Dark | Blue `#2468c8` | Cold blue dark. |
 | Noctis Lux (`noctis_lux`) | Light | Amber `#a06a1a` | Warm orange light. |
-| Noctis Hibernus (`noctis_hibernus`) | Light | Cyan `#0f7b7a` | Cold bluish cyan light. |
-| Noctis Lilac (`noctis_lilac`) | Light | Purple `#7c47c2` | Cold lilac light. |
 | Material Ocean (`material_ocean`) | Dark | Blue `#2468c8` | Blue-black Material blend. Purple `#c792ea` and cyan `#89ddff` accents. |
+| Retro Amber (`retro_crt`) | Dark | Mustard `#e8b64c` | Colorful retro only. Mustard, burnt orange, avocado, dusty teal, and dusty rose on dark brown. |
 
 The status bar follows your theme. The mode word is cyan in Insert mode and blue in Normal mode. The file name and language get their own colours. In the **Minimal** status-bar preset, only the mode and the stopwatch show.
 
@@ -553,7 +550,7 @@ Minimal starts fast because heavy parts load only when you need them.
   - `minimal_panels.lua` — Git, Problems, TODO, and Ship Check panels.
   - `minimal_pickers.lua` — file and symbol pickers.
   - `minimal_terminal.lua` + `minimal_terminal_colors.lua` — terminal drawer and its colours.
-  - `minimal_themes.lua` — 13 themes and theme engine.
+  - `minimal_themes.lua` — 10 themes and theme engine.
   - `minimal_statusline.lua` — bottom status bar.
   - `minimal_lsp.lua` — language servers, format, hover, rename.
   - `minimal_homescreen.lua` — start screen.

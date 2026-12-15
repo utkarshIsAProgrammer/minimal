@@ -23,9 +23,15 @@ local function flush_saved_folds(sync)
   end
 end
 
-folds_flush_timer:start(2000, 2000, function()
-  vim.schedule(function() flush_saved_folds(false) end)
-end)
+local folds_flush_cb = vim.schedule_wrap(function() flush_saved_folds(false) end)
+local function schedule_flush()
+  if folds_flush_timer then
+    pcall(folds_flush_timer.stop, folds_flush_timer)
+    pcall(folds_flush_timer.start, folds_flush_timer, 5000, 0, folds_flush_cb)
+  end
+end
+
+-- Timer is one-shot and only starts when folds become dirty.
 
 M.save_fold_view = function(bufnr, sync)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
@@ -54,7 +60,7 @@ M.save_fold_view = function(bufnr, sync)
   if #closed > 0 or view.lnum ~= 1 or view.col ~= 0 then
     saved_folds_map[name] = { cursor = { view.lnum, view.col }, closed = closed }
     folds_dirty = true
-    if sync then flush_saved_folds(true) end
+    if sync then flush_saved_folds(true) else schedule_flush() end
   end
 end
 

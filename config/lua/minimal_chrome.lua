@@ -115,7 +115,7 @@ vim.defer_fn(function()
 
     ibl.setup({
       enabled = minimal_prefs.prefs.indent_guides ~= false,
-      debounce = 150,
+      debounce = 250,
       viewport_buffer = {
         min = 20,
         max = 120,
@@ -197,7 +197,7 @@ M.ensure_gitsigns = function()
       numhl = false,
       linehl = false,
       word_diff = false,
-      watch_gitdir = { interval = 1000, follow_files = true },
+      watch_gitdir = { interval = 3000, follow_files = true },
       attach_to_untracked = true,
       current_line_blame = ((minimal_prefs.prefs or {}).gitBlameInline == true),
       current_line_blame_opts = {
@@ -919,14 +919,29 @@ M.ensure_ui_chrome = function()
     if not node or node.name == ".." then
       return
     end
-    api.node.open.edit()
-    if node.type ~= "directory" then
+    local path = node.absolute_path
+    local is_dir = (node.type == "directory")
+    local ok_open = pcall(api.node.open.edit)
+    if not ok_open and path and path ~= "" and not is_dir then
+      local ed = find_editor_win()
+      if ed and vim.api.nvim_win_is_valid(ed) then
+        vim.api.nvim_set_current_win(ed)
+      end
+      pcall(vim.cmd, "stopinsert")
+      pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(path))
+    end
+    if not is_dir then
       vim.schedule(function()
         local ed = find_editor_win()
         if ed and vim.api.nvim_win_is_valid(ed) then
           vim.api.nvim_set_current_win(ed)
         end
-        pcall(vim.cmd, "startinsert")
+        local b = vim.api.nvim_get_current_buf()
+        local bt = vim.bo[b].buftype
+        local ft = vim.bo[b].filetype
+        if bt == "" and ft ~= "NvimTree" and ft ~= "minimal_home" and not vim.b[b].is_homescreen and not vim.b[b].is_picker then
+          pcall(vim.cmd, "startinsert")
+        end
       end)
     end
   end
@@ -962,55 +977,75 @@ M.ensure_ui_chrome = function()
         vim.keymap.set({ "n", "i", "v", "s" }, ch, "<nop>", { buffer = bufnr, nowait = true, silent = true })
       end
     end
-    for _, blk in ipairs({ "<BS>", "<S-BS>", "<S-BackSpace>", "<S-Del>", "<S-Delete>", "<Insert>", "<C-a>", "<C-r>", "<C-u>", "<C-v>", "<C-x>", "<C-y>", "<C-z>", "<CR>" }) do
+    for _, blk in ipairs({ "<BS>", "<S-BS>", "<S-BackSpace>", "<S-Del>", "<S-Delete>", "<Insert>", "<C-a>", "<C-r>", "<C-u>", "<C-v>", "<C-x>", "<C-y>", "<C-z>", "<CR>", "<Tab>" }) do
       vim.keymap.set({ "n", "i", "v", "s" }, blk, "<nop>", { buffer = bufnr, nowait = true, silent = true })
     end
 
-    -- Navigation & Expand/Collapse
-    vim.keymap.set("n", "<Up>", "k", { buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "<Down>", "j", { buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "h", api.node.navigate.parent_close, { desc = "Collapse Directory", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "<Left>", api.node.navigate.parent_close, { desc = "Collapse Directory", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "l", sidebar_open_item, { desc = "Open File or Expand Folder", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "<Right>", sidebar_open_item, { desc = "Open File or Expand Folder", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "o", sidebar_open_item, { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "<Space>", sidebar_open_item, { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true })
+    local function _sb_stopinsert_then(fn)
+      return function()
+        if vim.fn.mode() ~= "n" then pcall(vim.cmd, "stopinsert") end
+        fn()
+      end
+    end
 
-    -- Click & Enter to open files / toggle folders
-    vim.keymap.set("n", "<CR>", sidebar_open_item, { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "<2-LeftMouse>", sidebar_open_item, { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "<LeftRelease>", sidebar_single_click, { desc = "Select in Sidebar", buffer = bufnr, noremap = true, silent = true })
+    local function _sb_norm(cmd)
+      return function()
+        if vim.fn.mode() ~= "n" then pcall(vim.cmd, "stopinsert") end
+        vim.cmd("normal! " .. cmd)
+      end
+    end
+
+    -- Navigation & Expand/Collapse (work in Normal and Insert/select modes).
+    for _, m in ipairs({ "n", "i", "v", "s" }) do
+      vim.keymap.set(m, "<Up>", _sb_norm("k"), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Move Up" })
+      vim.keymap.set(m, "<Down>", _sb_norm("j"), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Move Down" })
+      vim.keymap.set(m, "<Left>", _sb_stopinsert_then(api.node.navigate.parent_close), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Collapse Directory" })
+      vim.keymap.set(m, "<Right>", _sb_stopinsert_then(sidebar_open_item), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Expand Folder" })
+      vim.keymap.set(m, "<CR>", _sb_stopinsert_then(sidebar_open_item), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
+      vim.keymap.set(m, "<Space>", _sb_stopinsert_then(sidebar_open_item), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
+      vim.keymap.set(m, "<Tab>", _sb_stopinsert_then(sidebar_open_item), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
+    end
+
+    vim.keymap.set("n", "h", _sb_stopinsert_then(api.node.navigate.parent_close), { desc = "Collapse Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "l", _sb_stopinsert_then(sidebar_open_item), { desc = "Open File or Expand Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "o", _sb_stopinsert_then(sidebar_open_item), { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "j", "j", { buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "k", "k", { buffer = bufnr, noremap = true, silent = true, nowait = true })
+
+    -- Click to open files / toggle folders
+    vim.keymap.set("n", "<2-LeftMouse>", _sb_stopinsert_then(sidebar_open_item), { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "<LeftRelease>", sidebar_single_click, { desc = "Select in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
 
     -- File operations (create, rename, delete, copy, cut, paste, refresh)
-    vim.keymap.set("n", "a", api.fs.create, { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "n", api.fs.create, { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "r", M.inline_rename, { desc = "Inline Rename File or Folder", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "d", M.sidebar_delete_node, { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "D", M.sidebar_delete_node, { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "<Del>", M.sidebar_delete_node, { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "c", api.fs.copy.node, { desc = "Copy File or Folder", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "x", api.fs.cut, { desc = "Cut File or Folder", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "p", api.fs.paste, { desc = "Paste File or Folder", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "y", api.fs.copy.filename, { desc = "Copy Filename", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "Y", api.fs.copy.relative_path, { desc = "Copy Relative Path", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "R", api.tree.reload, { desc = "Refresh Explorer", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "H", api.tree.toggle_hidden_filter, { desc = "Toggle Hidden Files", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "W", api.tree.collapse_all, { desc = "Collapse All Folders", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "E", api.tree.expand_all, { desc = "Expand All Folders", buffer = bufnr, noremap = true, silent = true })
+    vim.keymap.set("n", "a", api.fs.create, { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "n", api.fs.create, { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "r", M.inline_rename, { desc = "Inline Rename File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "d", M.sidebar_delete_node, { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "D", M.sidebar_delete_node, { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "<Del>", M.sidebar_delete_node, { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "c", api.fs.copy.node, { desc = "Copy File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "x", api.fs.cut, { desc = "Cut File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "p", api.fs.paste, { desc = "Paste File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "y", api.fs.copy.filename, { desc = "Copy Filename", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "Y", api.fs.copy.relative_path, { desc = "Copy Relative Path", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "R", api.tree.reload, { desc = "Refresh Explorer", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "H", api.tree.toggle_hidden_filter, { desc = "Toggle Hidden Files", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "W", api.tree.collapse_all, { desc = "Collapse All Folders", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "E", api.tree.expand_all, { desc = "Expand All Folders", buffer = bufnr, noremap = true, silent = true, nowait = true })
 
     -- Searchbar / Live Filter for Sidebar Files (/ or f or Ctrl+F to filter, F to clear)
-    vim.keymap.set("n", "/", function() api.live_filter.start() end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "f", function() api.live_filter.start() end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "<C-f>", function() api.live_filter.start() end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "F", function() api.live_filter.clear() end, { desc = "Clear Filter in Sidebar", buffer = bufnr, noremap = true, silent = true })
-    vim.keymap.set("n", "<Esc>", function()
+    vim.keymap.set("n", "/", function() pcall(vim.cmd, "stopinsert"); api.live_filter.start() end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "f", function() pcall(vim.cmd, "stopinsert"); api.live_filter.start() end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "<C-f>", function() pcall(vim.cmd, "stopinsert"); api.live_filter.start() end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set("n", "F", function() api.live_filter.clear() end, { desc = "Clear Filter in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
+    vim.keymap.set({ "n", "i", "v", "s" }, "<Esc>", function()
       pcall(api.live_filter.clear)
       local ed = find_editor_win()
       if ed and vim.api.nvim_win_is_valid(ed) then
         vim.api.nvim_set_current_win(ed)
         pcall(vim.cmd, "startinsert")
       end
-    end, { desc = "Clear Filter & Return to Editor", buffer = bufnr, noremap = true, silent = true })
+    end, { desc = "Clear Filter & Return to Editor", buffer = bufnr, noremap = true, silent = true, nowait = true })
 
     -- Resize Sidebar with Alt+Left / Alt+Right
     local function shrink_sb() get_terminal().resize_sidebar(-2) end
@@ -1052,7 +1087,7 @@ M.ensure_ui_chrome = function()
     },
     filesystem_watchers = {
       enable = true,
-      debounce_delay = 250,
+      debounce_delay = 600,
       ignore_dirs = {
         "node_modules",
         "%.git$",
@@ -1072,15 +1107,15 @@ M.ensure_ui_chrome = function()
       ignore = true,
       show_on_dirs = true,
       show_on_open_dirs = false,
-      timeout = 200,
+      timeout = 400,
     },
     diagnostics = {
       enable = true,
-      show_on_dirs = true,
-      show_on_open_dirs = true,
-      debounce_delay = 50,
+      show_on_dirs = false,
+      show_on_open_dirs = false,
+      debounce_delay = 250,
       severity = {
-        min = vim.diagnostic.severity.HINT,
+        min = vim.diagnostic.severity.WARN,
         max = vim.diagnostic.severity.ERROR,
       },
       icons = {
@@ -1116,7 +1151,7 @@ M.ensure_ui_chrome = function()
         "Cut",
       } or nil,
       indent_markers = {
-        enable = true,
+        enable = false,
         inline_arrows = false,
         icons = {
           corner = "└",
@@ -1657,7 +1692,7 @@ if ok_bufferline then
   -- Git header probe without blocking the UI thread: async vim.system + TTL cache.
   local git_header_cache = {}
   local git_probe_inflight = {}
-  local git_cache_ttl = (vim.fn.has("win32") == 1) and 10 or 5
+  local git_cache_ttl = (vim.fn.has("win32") == 1) and 15 or 10
   local last_sidebar_header_text = nil
   local last_sidebar_is_git = nil
 
@@ -1914,7 +1949,7 @@ if ok_bufferline then
   -- Refresh sidebar header (cwd basename + git branch) on directory/focus changes
   local header_refresh_timer = (vim.uv or vim.loop).new_timer()
   local header_refresh_cb = vim.schedule_wrap(function() M.refresh_sidebar_header() end)
-  M.safe_autocmd({ "DirChanged", "VimEnter", "BufEnter", "FocusGained" }, {
+  M.safe_autocmd({ "DirChanged", "VimEnter", "FocusGained" }, {
     callback = function(args)
       if args and args.event == "DirChanged" and M.invalidate_git_header_cache then
         M.invalidate_git_header_cache()
@@ -1989,8 +2024,7 @@ safe_autocmd({ "BufReadPost", "BufWritePost" }, {
   end,
 })
 
--- Auto-sync open buffers when returning to editor or switching buffers
--- Schedule on BufEnter so wiping deleted buffers never invalidates event.buf for downstream BufEnter hooks (e.g. nvim-tree)
+-- Auto-sync open buffers when returning to editor or switching buffers.
 safe_autocmd({ "FocusGained", "TermLeave", "TermClose" }, {
   callback = function()
     if not vim.g.minimal_is_quitting and M.sync_buffers_with_disk then
@@ -1998,10 +2032,10 @@ safe_autocmd({ "FocusGained", "TermLeave", "TermClose" }, {
     end
   end,
 })
--- Continuous background sync timer (3s interval, non-blocking check of open buffers only)
+-- Slow background check. This only scans open editor buffers.
 local disk_sync_timer = (vim.uv or vim.loop).new_timer()
 if disk_sync_timer then
-  disk_sync_timer:start(2000, 3000, vim.schedule_wrap(function()
+  disk_sync_timer:start(15000, 15000, vim.schedule_wrap(function()
     if not vim.g.minimal_is_quitting and M.sync_buffers_with_disk then
       M.sync_buffers_with_disk()
     end

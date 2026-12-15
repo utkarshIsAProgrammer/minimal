@@ -8,20 +8,20 @@ vim.g.colors_name = "noctis_lux"
 
 local c = {
   bg = "#fef8ec",
-  bg2 = "#f0f3f8",
-  bg3 = "#e6ebf2",
-  fg = "#005661",
-  muted = "#4f5968",
-  blue = "#2468c8",
-  cyan = "#0f8b8d",
-  green = "#2f7d4f",
-  orange = "#b06a1a",
-  red = "#c03545",
-  purple = "#7c47c2",
+  bg2 = "#f7ecd7",
+  bg3 = "#efe0c3",
+  fg = "#5c3a1a",
+  muted = "#6a5a48",
+  blue = "#b46a1f",
+  cyan = "#8a7a2a",
+  green = "#5f7a2f",
+  orange = "#c25a1a",
+  red = "#a83a2f",
+  purple = "#8a5a7a",
   yellow = "#9a7b1f",
-  sel = "#dce6f5",
-  cursorline = "#eef2f8",
-  border = "#d5dbe6",
+  sel = "#f0dfbc",
+  cursorline = "#f7ecd2",
+  border = "#dcc9a3",
 }
 
 vim.api.nvim_set_hl(0, "Normal", { fg = c.fg, bg = c.bg })

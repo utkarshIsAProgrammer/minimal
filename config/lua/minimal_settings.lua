@@ -15,6 +15,80 @@ local core_utils = require("minimal_core_utils")
 
 local _minimal_settings_applying = false
 
+-- Coalesced apply: every Left/Right press used to save the prefs file and
+-- run the full apply (all windows/buffers, font, tree reload) at once.
+-- Holding a key queued dozens of heavy applies and the panel froze.
+-- Now the value updates in memory at once, the file save writes at most
+-- once per 300ms, and heavy applies run once after a 120ms pause.
+-- Closing the panel flushes anything pending so no change is lost.
+local _uv = vim.uv or vim.loop
+local _apply_timer, _save_timer = nil, nil
+local _pending_apply_opts, _pending_font, _pending_theme = nil, false, nil
+local _pending_prefs = false
+local _save_pending = false
+local schedule_prefs_save, schedule_apply, flush_pending_apply, flush_pending_all
+
+local function _restart_timer(timer, ms, fn)
+  if not timer then timer = _uv.new_timer() end
+  timer:stop()
+  timer:start(ms, 0, vim.schedule_wrap(fn))
+  return timer
+end
+
+local function _do_pending_apply()
+  local o, do_font, th, do_prefs = _pending_apply_opts, _pending_font, _pending_theme, _pending_prefs
+  _pending_apply_opts, _pending_font, _pending_theme, _pending_prefs = nil, false, nil, false
+  if do_prefs and core.apply_minimal_prefs then
+    pcall(core.apply_minimal_prefs, o or {})
+  end
+  if do_font and themes.FontEngine and themes.FontEngine.apply_config
+    and themes.FontEngine.get_config then
+    pcall(themes.FontEngine.apply_config, themes.FontEngine.get_config())
+  end
+  if th and themes.ThemeEngine then
+    if themes.ThemeEngine.apply_theme then pcall(themes.ThemeEngine.apply_theme, th) end
+    if themes.ThemeEngine.save_active_theme then pcall(themes.ThemeEngine.save_active_theme, th) end
+  end
+end
+
+schedule_prefs_save = function()
+  if not prefs.save then return end
+  _save_pending = true
+  _save_timer = _restart_timer(_save_timer, 300, function()
+    _save_pending = false
+    pcall(prefs.save)
+  end)
+end
+
+schedule_apply = function(opts, is_prefs)
+  if is_prefs then _pending_prefs = true end
+  if opts then
+    for k, v in pairs(opts) do
+      if v and k ~= "font" and k ~= "theme" then
+        _pending_apply_opts = _pending_apply_opts or {}
+        _pending_apply_opts[k] = true
+      end
+    end
+    if opts.font then _pending_font = true end
+    if opts.theme then _pending_theme = opts.theme end
+  end
+  _apply_timer = _restart_timer(_apply_timer, 120, _do_pending_apply)
+end
+
+flush_pending_apply = function()
+  if _apply_timer then _apply_timer:stop() end
+  pcall(_do_pending_apply)
+end
+
+flush_pending_all = function()
+  if _save_timer then _save_timer:stop() end
+  if _save_pending then
+    _save_pending = false
+    pcall(prefs.save)
+  end
+  flush_pending_apply()
+end
+
 local CATEGORIES = {
   "Editor",
   "Formatting",
@@ -82,8 +156,8 @@ local function pref_item(spec)
       if key == "lineNumbers" then
         prefs.prefs.relativenumber = (val == "relative")
       end
-      prefs.save()
-      if core.apply_minimal_prefs then core.apply_minimal_prefs(apply_opts) end
+      schedule_prefs_save()
+      schedule_apply(apply_opts, true)
       local msg_val = val
       if type(val) == "boolean" then msg_val = val and "ON" or "OFF" end
       vim.notify(string.format("%s: %s", spec.label or key, tostring(msg_val)), vim.log.levels.INFO)
@@ -118,12 +192,15 @@ end
 
 local function save_font_cfg(cfg)
   if not themes.FontEngine then return end
+  -- Only the file write is synchronous now. The heavy apply (font
+  -- re-shape, tree reload, terminal resize) is coalesced so Esc stays
+  -- alive and held keys do not queue dozens of applies.
   _minimal_settings_applying = true
   pcall(function()
     if themes.FontEngine.save_config then themes.FontEngine.save_config(cfg) end
-    if themes.FontEngine.apply_config then themes.FontEngine.apply_config(cfg) end
   end)
   _minimal_settings_applying = false
+  schedule_apply({ font = true })
 end
 
 local function build_schema()
@@ -1008,10 +1085,7 @@ local function build_schema()
         return vim.g.colors_name or "onedark"
       end,
       set = function(val)
-        if themes.ThemeEngine then
-          if themes.ThemeEngine.apply_theme then pcall(themes.ThemeEngine.apply_theme, val) end
-          if themes.ThemeEngine.save_active_theme then pcall(themes.ThemeEngine.save_active_theme, val) end
-        end
+        schedule_apply({ theme = val })
       end,
       open_picker = function()
         if themes.open_theme_picker then themes.open_theme_picker() end
@@ -1628,6 +1702,7 @@ function M.open(initial_cat)
       return
     end
     closed = true
+    pcall(flush_pending_all)
     active_close_fn = nil
     if ui_state.clear_active_menu then ui_state.clear_active_menu(close_fn) end
     if ui_state.restore_picker_cursor then pcall(ui_state.restore_picker_cursor) end

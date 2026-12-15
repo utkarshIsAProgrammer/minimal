@@ -146,9 +146,17 @@ local function sync_statusline_with_terminal()
 end
 
 local function persist_terminal_height(h)
-  if not h or h < 4 then return end
+  -- Only a real terminal-drawer height may be saved. At boot/reload the
+  -- window is briefly tiny (or a non-terminal buffer fills it); saving
+  -- those moments was wiping the stored height after every reload.
+  if not is_valid_win(term_win) then return end
+  if not h or h < 12 or h > 80 then return end
+  local okbuf, tb = pcall(vim.api.nvim_win_get_buf, term_win)
+  if not okbuf or not tb or not is_valid_buf(tb) then return end
+  if vim.bo[tb].buftype ~= "terminal" then return end
   term_height = h
   M.term_height = h
+  _setting_height = h
   if themes.FontEngine and themes.FontEngine.get_config and themes.FontEngine.save_config then
     local ok, cfg = pcall(themes.FontEngine.get_config)
     if ok and cfg then
@@ -1132,6 +1140,10 @@ end
 
 local _term_resize_timer = (vim.uv or vim.loop).new_timer()
 local _term_resize_cb = vim.schedule_wrap(function()
+  -- Reload/boot: skip until the app has painted. vlm_ready_time is set at
+  -- boot; heights read before that are layout noise, not user intent.
+  local ready_at = tonumber(vim.g.vlm_ready_time) or 0
+  if ready_at > 0 and (vim.uv.now() - ready_at) < 1200 then return end
   if is_valid_win(term_win) then
     local h = vim.api.nvim_win_get_height(term_win)
     if h and h > 2 and h ~= term_height then
@@ -1151,6 +1163,15 @@ safe_autocmd("WinResized", {
 safe_autocmd("WinClosed", {
   callback = function()
     vim.schedule(sync_statusline_with_terminal)
+  end,
+})
+
+safe_autocmd("VimLeavePre", {
+  callback = function()
+    if is_valid_win(term_win) then
+      local h = vim.api.nvim_win_get_height(term_win)
+      if h and h > 2 then persist_terminal_height(h) end
+    end
   end,
 })
 

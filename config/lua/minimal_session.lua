@@ -358,7 +358,7 @@ end)
 local function schedule_save_session()
   if session_save_timer then
     pcall(session_save_timer.stop, session_save_timer)
-    pcall(session_save_timer.start, session_save_timer, 150, 0, session_save_cb)
+    pcall(session_save_timer.start, session_save_timer, 1500, 0, session_save_cb)
   end
 end
 

@@ -109,7 +109,7 @@ vim.opt.mousescroll = "ver:1,hor:3"
 vim.opt.lazyredraw = false
 pcall(function() vim.opt.completeopt = { "menu", "menuone", "noselect" } end)
 vim.opt.showcmd = false
-vim.opt.updatetime = 350
+vim.opt.updatetime = 750
 vim.opt.ttimeoutlen = 50
 vim.opt.timeoutlen = 1000
 vim.opt.redrawtime = 1500
@@ -149,7 +149,7 @@ do
     end
     _G._minimal_boot_theme_applied = true
   else
-    local light_themes = { daylight = true, warm_latte = true, mint_breeze = true, noctis_lux = true, noctis_hibernus = true, noctis_lilac = true }
+    local light_themes = { daylight = true, mint_breeze = true, noctis_lux = true }
     vim.o.background = light_themes[active_id] and "light" or "dark"
     pcall(vim.cmd, "colorscheme " .. active_id)
   end
