@@ -100,7 +100,6 @@ local function _animations_on()
   local pr = prefs.prefs
   if pr.animationsEnabled == false then return false end
   if pr.reducedMotion == true then return false end
-  if pr.screenReaderMode == true then return false end
   return true
 end
 
@@ -547,27 +546,32 @@ function M.ui_select(items, opts, on_choice)
   end)
   get_pickers().bind_searchbar_keys(f.buf, sb)
 
+  local function step(delta)
+    if #filtered > 0 then
+      sel = ((sel - 1 + delta) % #filtered) + 1
+      render()
+    end
+  end
+
   local modes = { "n", "i", "s", "v" }
-  vim.keymap.set(modes, "<Up>", function()
-    if #filtered > 0 then
-      sel = ((sel - 2) % #filtered) + 1
-      render()
-    end
-  end, { buffer = f.buf, nowait = true })
-  vim.keymap.set(modes, "<Down>", function()
-    if #filtered > 0 then
-      sel = (sel % #filtered) + 1
-      render()
-    end
-  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<Up>", function() step(-1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<Down>", function() step(1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-p>", function() step(-1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-n>", function() step(1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelUp>", function() step(-1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelDown>", function() step(1) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelLeft>", "<nop>", { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelRight>", "<nop>", { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<CR>", function() finish(filtered[sel]) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<Esc>", function() finish(nil) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-c>", function() finish(nil) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<LeftMouse>", function()
     local ok_m, mp = pcall(vim.fn.getmousepos)
-    if ok_m and mp and mp.winid == f.win and row_map[mp.line] then
-      sel = row_map[mp.line]
-      finish(filtered[sel])
+    if ok_m and mp and mp.winid == f.win then
+      if row_map[mp.line] then
+        sel = row_map[mp.line]
+        finish(filtered[sel])
+      end
     else
       finish(nil)
     end

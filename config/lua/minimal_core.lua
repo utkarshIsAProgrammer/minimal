@@ -644,7 +644,7 @@ _G.apply_neovide_instant_settings = function()
   vim.g.neovide_light_radius = 5
 
   -- Reduced motion / instant mode: disable all cursor animation and VFX
-  if cursor_smooth == "instant" then
+  if p.reducedMotion == true or cursor_smooth == "instant" then
     vim.g.neovide_cursor_animation_length = 0
     vim.g.neovide_cursor_short_animation_length = 0
     vim.g.neovide_cursor_trail_size = 0
@@ -679,7 +679,7 @@ _G.apply_neovide_instant_settings = function()
   -- scrolling). Keep a short glide at every strength; only Reduced Motion /
   -- Smooth Motion off may zero it. far_lines huge at instant so flings
   -- always take the animated (decoupled) path instead of far-jump redraws.
-  if p.reducedMotion == true or p.smoothMotion == false then
+  if p.reducedMotion == true then
     vim.g.neovide_scroll_animation_length = 0
     vim.g.neovide_scroll_animation_far_lines = 0
   elseif cursor_smooth == "instant" then
@@ -1003,10 +1003,11 @@ end
 safe_autocmd("FileChangedShell", {
   callback = function(args)
     local buf = args.buf
-    if vim.bo[buf].modified then
+    if buf and vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].modified then
+      vim.v.fcs_choice = ""
       vim.notify("File changed on disk", vim.log.levels.WARN)
     else
-      vim.cmd("edit!")
+      vim.v.fcs_choice = "reload"
     end
   end,
 })
@@ -1243,22 +1244,28 @@ vim.api.nvim_create_user_command("MinimalDoctor", function() _G.run_minimal_chec
 _G.run_project_grep = _G.run_project_grep or function(q)
   local pickers = require("minimal_pickers")
   if pickers.run_project_grep then return pickers.run_project_grep(q) end
-  q = q or vim.fn.input("Grep: ")
-  if q == "" then return end
-  vim.fn.setqflist({}, " ")
-  vim.fn.jobstart({ "rg", "--vimgrep", "--smart-case", q }, {
-    stdout_buffered = true,
-    on_stdout = function(_, data)
-      if not data then return end
-      local items = {}
-      for _, line in ipairs(data) do
-        local f, l, c, text = line:match("^(.+):(%d+):(%d+):(.*)$")
-        if f then table.insert(items, { filename = f, lnum = tonumber(l), col = tonumber(c), text = text }) end
-      end
-      if #items > 0 then vim.fn.setqflist(items, "a") end
-    end,
-    on_exit = function() vim.schedule(function() pcall(vim.cmd, "copen") end) end,
-  })
+  local function start_grep(query)
+    if not query or query == "" then return end
+    vim.fn.setqflist({}, " ")
+    vim.fn.jobstart({ "rg", "--vimgrep", "--smart-case", query }, {
+      stdout_buffered = true,
+      on_stdout = function(_, data)
+        if not data then return end
+        local items = {}
+        for _, line in ipairs(data) do
+          local f, l, c, text = line:match("^(.+):(%d+):(%d+):(.*)$")
+          if f then table.insert(items, { filename = f, lnum = tonumber(l), col = tonumber(c), text = text }) end
+        end
+        if #items > 0 then vim.fn.setqflist(items, "a") end
+      end,
+      on_exit = function() vim.schedule(function() pcall(vim.cmd, "copen") end) end,
+    })
+  end
+  if q and q ~= "" then
+    start_grep(q)
+  else
+    vim.ui.input({ prompt = "Grep: " }, start_grep)
+  end
 end
 vim.api.nvim_create_user_command("Grep", function(opts) _G.run_project_grep(opts.args) end, { nargs = "?" })
 

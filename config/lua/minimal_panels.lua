@@ -1590,6 +1590,8 @@ function M.open_font_family_picker()
   local selected = 1
   local scroll_top = 1
   local sb = nil
+  local row_map = {}
+  local _preview_timer = nil
 
   local prev_font = nil
   if minimal_themes.FontEngine then
@@ -1602,6 +1604,11 @@ function M.open_font_family_picker()
       return
     end
     closed = true
+    if _preview_timer then
+      pcall(_preview_timer.stop, _preview_timer)
+      pcall(_preview_timer.close, _preview_timer)
+      _preview_timer = nil
+    end
     if not confirmed and prev_font and minimal_themes.FontEngine then
       pcall(minimal_themes.FontEngine.save_config, prev_font)
       pcall(minimal_themes.FontEngine.apply_config, prev_font)
@@ -1682,6 +1689,7 @@ function M.open_font_family_picker()
     table.insert(lines, "")
 
     -- Font list
+    row_map = {}
     local last_i = math.min(#filtered, scroll_top + list_slots - 1)
     if #filtered == 0 then
       local msg = margin .. "No matching fonts"
@@ -1699,6 +1707,7 @@ function M.open_font_family_picker()
           row_txt = vim.fn.strcharpart(row_txt, 0, max_row_w - 2) .. "..."
         end
         table.insert(lines, margin .. row_txt)
+        row_map[#lines] = i
         if is_sel then
           table.insert(spans, { #lines, pad_side + 1, pad_side + 1 + #row_txt, "FolderPickerSelected" })
         end
@@ -1721,7 +1730,7 @@ function M.open_font_family_picker()
     end
   end
 
-  local _preview_timer = (vim.uv or vim.loop).new_timer()
+  _preview_timer = (vim.uv or vim.loop).new_timer()
   local _preview_pending_fam = nil
   local function apply_preview()
     local fam = filtered[selected]
@@ -1824,6 +1833,27 @@ function M.open_font_family_picker()
   vim.keymap.set(modes, "<ScrollWheelDown>", function() step_sel(1) end, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelLeft>", "<nop>", { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelRight>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<LeftMouse>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == win then
+      if row_map[mp.line] then
+        selected = row_map[mp.line]
+        confirmed = true
+        apply_current()
+        close_fn()
+        local fam = filtered[selected]
+        if fam and minimal_themes.FontEngine then
+          vim.notify("Font set to " .. fam, vim.log.levels.INFO)
+        end
+      end
+    else
+      if prev_font and minimal_themes.FontEngine then
+        pcall(minimal_themes.FontEngine.save_config, prev_font)
+        pcall(minimal_themes.FontEngine.apply_config, prev_font)
+      end
+      close_fn()
+    end
+  end, { buffer = buf, nowait = true })
 
   vim.keymap.set(modes, "<CR>", function()
     confirmed = true
@@ -1994,6 +2024,7 @@ M.open_todo_panel = function()
     end)
     _todo_dirty = false
   end
+  local todo_row_map = {}
   local function render()
     if closed or not vim.api.nvim_buf_is_valid(buf) then
       return
@@ -2013,6 +2044,7 @@ M.open_todo_panel = function()
 
     local lines = {}
     local spans = {}
+    todo_row_map = {}
     table.insert(lines, "  Tag   File:Line  Preview")
     table.insert(spans, { #lines, 0, #"  Tag   File:Line  Preview", "Comment" })
 
@@ -2033,6 +2065,7 @@ M.open_todo_panel = function()
         end
         table.insert(lines, row_txt)
         local l_idx = #lines
+        todo_row_map[l_idx] = i
         if is_sel then
           table.insert(spans, { l_idx, 1, #row_txt, "FolderPickerSelected" })
         end
@@ -2081,7 +2114,7 @@ M.open_todo_panel = function()
     step_sel(1)
   end, { buffer = buf, nowait = true })
 
-  vim.keymap.set(modes, "<CR>", function()
+  local function jump_selected()
     local it = items[selected]
     if not it then
       return
@@ -2091,13 +2124,26 @@ M.open_todo_panel = function()
     pcall(vim.api.nvim_win_set_cursor, 0, { it.lnum, math.max(0, it.col - 1) })
     pcall(vim.cmd, "normal! zz")
     vim.notify("Jumped to " .. it.tag .. " in " .. vim.fn.fnamemodify(it.path, ":t"), vim.log.levels.INFO)
-  end, { buffer = buf, nowait = true })
+  end
+
+  vim.keymap.set(modes, "<CR>", jump_selected, { buffer = buf, nowait = true })
 
   vim.keymap.set(modes, "<Esc>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelUp>", function() step_sel(-1) end, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelDown>", function() step_sel(1) end, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelLeft>", "<nop>", { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<ScrollWheelRight>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<LeftMouse>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == win then
+      if todo_row_map[mp.line] then
+        selected = todo_row_map[mp.line]
+        jump_selected()
+      end
+    else
+      close_fn()
+    end
+  end, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<PageUp>", function() step_sel(-math.max(1, list_slots)) end, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<PageDown>", function() step_sel(math.max(1, list_slots)) end, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<C-c>", close_fn, { buffer = buf, nowait = true })
@@ -2354,6 +2400,25 @@ function M.open_ship_check()
     move(1)
   end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<CR>", run, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelUp>", function()
+    move(-1)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelDown>", function()
+    move(1)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelLeft>", "<nop>", { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelRight>", "<nop>", { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<LeftMouse>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == f.win then
+      if row_map[mp.line] then
+        selected = row_map[mp.line]
+        run()
+      end
+    else
+      f.close()
+    end
+  end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "r", function()
     items = collect()
     selected = math.max(1, math.min(selected, #items))

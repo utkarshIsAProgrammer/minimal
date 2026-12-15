@@ -567,10 +567,12 @@ vim.wo[win].wrap = false
 vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
 
 local active_idx = 1
+local row_map = {}
 
 local function render()
   local lines = {}
   local sep_row = nil
+  row_map = {}
   for i, a in ipairs(actions) do
     if a.kind == "dict_add" and top_count > 0 then
       table.insert(lines, string.rep("─", width))
@@ -578,6 +580,7 @@ local function render()
     end
     local prefix = (i == active_idx) and " > " or "   "
     table.insert(lines, prefix .. a.label)
+    row_map[#lines] = i
   end
   vim.bo[buf].modifiable = true
   set_buf_lines_diff(buf, lines)
@@ -698,6 +701,19 @@ vim.keymap.set({ "n", "i", "s", "v" }, "<Down>", move_down, { buffer = buf, nowa
 vim.keymap.set({ "n", "i", "s", "v" }, "<C-n>", move_down, { buffer = buf, nowait = true })
 vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelUp>", move_up, { buffer = buf, nowait = true })
 vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelDown>", move_down, { buffer = buf, nowait = true })
+vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelLeft>", "<nop>", { buffer = buf, nowait = true })
+vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelRight>", "<nop>", { buffer = buf, nowait = true })
+vim.keymap.set({ "n", "i", "s", "v" }, "<LeftMouse>", function()
+  local ok_m, mp = pcall(vim.fn.getmousepos)
+  if ok_m and mp and mp.winid == win then
+    if row_map[mp.line] then
+      active_idx = row_map[mp.line]
+      confirm_selected()
+    end
+  else
+    close_popup()
+  end
+end, { buffer = buf, nowait = true })
 
 vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", confirm_selected, { buffer = buf, nowait = true })
 vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_popup, { buffer = buf, nowait = true })
@@ -830,7 +846,7 @@ M.open_keybindings_panel = function()
     { cat = "PALETTES", key = "Ctrl + Shift + G", desc = "Quick Git panel (s stage, A stage all, c commit, o split)" },
     { cat = "PALETTES", key = "Ctrl + Shift + T", desc = "Todo comments panel" },
     { cat = "PALETTES", key = "Ctrl+K Ctrl+B / C-K b", desc = "Toggle bookmark / Bookmarks" },
-    { cat = "PALETTES", key = "F11", desc = "Toggle Zen / Focus mode" },
+    { cat = "PALETTES", key = "F11", desc = "Toggle Zen mode" },
   }
 
   local col2_data = {
@@ -871,7 +887,7 @@ M.open_keybindings_panel = function()
     { cat = "SPLITS", key = "Leader vo", desc = "Only this split" },
     { cat = "SPLITS", key = "Leader ve", desc = "Equalize splits" },
     { cat = "SPLITS", key = "Leader vH / vJ / vK / vL", desc = "Move split to far edge" },
-    { cat = "SPLITS", key = "Ctrl+Alt+Arrows", desc = "Resize split" },
+    { cat = "SPLITS", key = "Ctrl+Alt+Left/Right", desc = "Resize split width" },
     { cat = "SPLITS", key = "Ctrl+W h/j/k/l (Normal)", desc = "Move between splits" },
     { type = "head", text = "FOLDING" },
     { cat = "FOLDING", key = "Ctrl + Shift + [ / ]", desc = "Fold / Unfold block (any mode)" },
@@ -887,7 +903,7 @@ M.open_keybindings_panel = function()
     { cat = "SIDEBAR", key = "Alt + Left / Right", desc = "Resize sidebar width" },
     { cat = "SIDEBAR", key = "Ctrl + K Ctrl + O", desc = "Open folder / switch drives" },
     { cat = "SIDEBAR", key = "/ or f", desc = "(Sidebar) Filter files live" },
-    { cat = "SIDEBAR", key = "a / n", desc = "(Sidebar) New file or folder" },
+    { cat = "SIDEBAR", key = "a", desc = "(Sidebar) New file or folder" },
     { cat = "SIDEBAR", key = "r / d or Del", desc = "(Sidebar) Rename / Delete" },
     { cat = "SIDEBAR", key = "c / x / p", desc = "(Sidebar) Copy / Cut / Paste" },
     { cat = "SIDEBAR", key = "H / R", desc = "(Sidebar) Hidden files / Refresh" },

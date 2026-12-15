@@ -5,23 +5,32 @@
 -- timer settings that the editor already has.
 -- =============================================================================
 local M = {}
-if _G._minimal_features_loaded then return M end
+if _G._minimal_features_loaded then
+  return M
+end
 _G._minimal_features_loaded = true
 
-local function cu() return require("minimal_core_utils") end
-local function notify(msg, level) vim.notify(msg, level or vim.log.levels.INFO) end
+local function cu()
+  return require("minimal_core_utils")
+end
+local function notify(msg, level)
+  vim.notify(msg, level or vim.log.levels.INFO)
+end
 
 local function editor_win()
   local ok, u = pcall(cu)
   if ok and u and u.find_editor_win then
     local w = u.find_editor_win()
-    if w and vim.api.nvim_win_is_valid(w) then return w end
+    if w and vim.api.nvim_win_is_valid(w) then
+      return w
+    end
   end
   local cur = vim.api.nvim_get_current_win()
-  if cur and vim.api.nvim_win_is_valid(cur)
-    and vim.api.nvim_win_get_config(cur).relative == "" then
+  if cur and vim.api.nvim_win_is_valid(cur) and vim.api.nvim_win_get_config(cur).relative == "" then
     local b = vim.api.nvim_win_get_buf(cur)
-    if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then return cur end
+    if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
+      return cur
+    end
   end
   return cur
 end
@@ -31,22 +40,32 @@ local function restore_focus(ed)
   if win and vim.api.nvim_win_is_valid(win) then
     pcall(vim.api.nvim_set_current_win, win)
     local b = vim.api.nvim_win_get_buf(win)
-    if vim.bo[b].buftype == "" and vim.bo[b].modifiable and not vim.bo[b].readonly
-      and vim.bo[b].filetype ~= "NvimTree" and vim.bo[b].filetype ~= "minimal_home"
-      and not vim.b[b].is_homescreen and not vim.b[b].is_picker then
+    if
+      vim.bo[b].buftype == ""
+      and vim.bo[b].modifiable
+      and not vim.bo[b].readonly
+      and vim.bo[b].filetype ~= "NvimTree"
+      and vim.bo[b].filetype ~= "minimal_home"
+      and not vim.b[b].is_homescreen
+      and not vim.b[b].is_picker
+    then
       pcall(vim.cmd, "startinsert")
     end
   end
 end
 
 local function open_in_split(path, lnum, col0, ed)
-  if not path or path == "" then return end
+  if not path or path == "" then
+    return
+  end
   local win = (ed and vim.api.nvim_win_is_valid(ed)) and ed or editor_win()
   if win and vim.api.nvim_win_is_valid(win) then
     pcall(vim.api.nvim_set_current_win, win)
   end
   local ok = pcall(vim.cmd, "silent! rightbelow vsplit " .. vim.fn.fnameescape(path))
-  if not ok then pcall(vim.cmd, "edit " .. vim.fn.fnameescape(path)) end
+  if not ok then
+    pcall(vim.cmd, "edit " .. vim.fn.fnameescape(path))
+  end
   if lnum then
     local total = vim.api.nvim_buf_line_count(0)
     local r = math.max(1, math.min(total, tonumber(lnum) or 1))
@@ -58,14 +77,18 @@ local function open_in_split(path, lnum, col0, ed)
 end
 
 local function open_in_editor(path, lnum, col0, ed)
-  if not path or path == "" then return end
+  if not path or path == "" then
+    return
+  end
   local win = (ed and vim.api.nvim_win_is_valid(ed)) and ed or editor_win()
   if not win or not vim.api.nvim_win_is_valid(win) then
     pcall(vim.cmd, "edit " .. vim.fn.fnameescape(path))
   else
     pcall(vim.api.nvim_set_current_win, win)
     local ok = pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(path))
-    if not ok then pcall(vim.cmd, "edit " .. vim.fn.fnameescape(path)) end
+    if not ok then
+      pcall(vim.cmd, "edit " .. vim.fn.fnameescape(path))
+    end
   end
   if lnum then
     local total = vim.api.nvim_buf_line_count(0)
@@ -80,15 +103,21 @@ end
 
 -- Fuzzy score: plain text match wins, then letters in order.
 local function fuzzy_score(text, q)
-  if q == "" then return 0 end
+  if q == "" then
+    return 0
+  end
   local t = text:lower()
   local needle = q:lower()
   local plain = t:find(needle, 1, true)
-  if plain then return 1000 - plain end
+  if plain then
+    return 1000 - plain
+  end
   local ti, score = 1, 0
   for i = 1, #needle do
     local found = t:find(needle:sub(i, i), ti, true)
-    if not found then return nil end
+    if not found then
+      return nil
+    end
     score = score + (found - ti)
     ti = found + 1
   end
@@ -112,10 +141,16 @@ local function open_list(opts)
   local row = math.max(1, math.floor((ui.height - height) / 3))
   local col = math.max(1, math.floor((ui.width - width) / 2))
   local win = vim.api.nvim_open_win(buf, true, {
-    relative = "editor", row = row, col = col, width = width, height = height,
-    style = "minimal", border = "rounded",
+    relative = "editor",
+    row = row,
+    col = col,
+    width = width,
+    height = height,
+    style = "minimal",
+    border = "rounded",
     title = " " .. (opts.title or "List") .. " ",
-    title_pos = "center", zindex = 60,
+    title_pos = "center",
+    zindex = 60,
   })
   vim.cmd("stopinsert")
   vim.wo[win].cursorline = false
@@ -125,7 +160,9 @@ local function open_list(opts)
   if ok_ch and chrome and chrome.style_minimal_float_win then
     pcall(chrome.style_minimal_float_win, win)
   else
-    pcall(function() vim.wo[win].winblend = 6 end)
+    pcall(function()
+      vim.wo[win].winblend = 6
+    end)
   end
 
   local items = {}
@@ -137,12 +174,18 @@ local function open_list(opts)
 
   local function refresh()
     items = opts.get_items(sb and sb.get_text() or "")
-    if sel > #items then sel = math.max(1, #items) end
-    if sel < 1 then sel = 1 end
+    if sel > #items then
+      sel = math.max(1, #items)
+    end
+    if sel < 1 then
+      sel = 1
+    end
   end
 
   render = function()
-    if not vim.api.nvim_buf_is_valid(buf) then return end
+    if not vim.api.nvim_buf_is_valid(buf) then
+      return
+    end
     local lines = { sb.get_display_line(" ", opts.placeholder or "Type to filter") }
     table.insert(lines, "")
     if #items == 0 then
@@ -154,7 +197,9 @@ local function open_list(opts)
       for i = start_i, end_i do
         local pfx = (i == sel) and ">" or " "
         local text = pfx .. " " .. items[i].display
-        if #text > width - 1 then text = text:sub(1, width - 4) .. "..." end
+        if #text > width - 1 then
+          text = text:sub(1, width - 4) .. "..."
+        end
         table.insert(lines, text)
       end
     end
@@ -175,22 +220,34 @@ local function open_list(opts)
   end
 
   close_fn = function()
-    if ui_state and ui_state.clear_active_menu then pcall(ui_state.clear_active_menu, close_fn) end
-    if win and vim.api.nvim_win_is_valid(win) then pcall(vim.api.nvim_win_close, win, true) end
+    if ui_state and ui_state.clear_active_menu then
+      pcall(ui_state.clear_active_menu, close_fn)
+    end
+    if win and vim.api.nvim_win_is_valid(win) then
+      pcall(vim.api.nvim_win_close, win, true)
+    end
     restore_focus(ed)
   end
-  if ui_state and ui_state.register_active_menu then pcall(ui_state.register_active_menu, close_fn, win) end
+  if ui_state and ui_state.register_active_menu then
+    pcall(ui_state.register_active_menu, close_fn, win)
+  end
 
   accept = function(idx)
     local item = items[idx or sel]
-    if not item then return end
+    if not item then
+      return
+    end
     close_fn()
-    if opts.on_accept then opts.on_accept(item, ed) end
+    if opts.on_accept then
+      opts.on_accept(item, ed)
+    end
   end
 
   local accept_split = function(idx)
     local item = items[idx or sel]
-    if not item then return end
+    if not item then
+      return
+    end
     close_fn()
     if opts.on_accept_split then
       opts.on_accept_split(item, ed)
@@ -200,7 +257,10 @@ local function open_list(opts)
   end
 
   sb = pickers.make_searchbar(opts.initial or "", function(_, cursor_only)
-    if not cursor_only then sel = 1; refresh() end
+    if not cursor_only then
+      sel = 1
+      refresh()
+    end
     render()
   end)
   pickers.bind_searchbar_keys(buf, sb)
@@ -208,19 +268,47 @@ local function open_list(opts)
   render()
 
   local function move(delta)
-    if #items == 0 then return end
+    if #items == 0 then
+      return
+    end
     sel = ((sel - 1 + delta) % #items) + 1
     render()
   end
-  vim.keymap.set({ "n", "i", "s", "v" }, "<Down>", function() move(1) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<C-n>", function() move(1) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<Tab>", function() move(1) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<Up>", function() move(-1) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<C-p>", function() move(-1) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<S-Tab>", function() move(-1) end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", function() accept() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<M-CR>", function() accept_split() end, { buffer = buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<C-S-CR>", function() accept_split() end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Down>", function()
+    move(1)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-n>", function()
+    move(1)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Tab>", function()
+    move(1)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Up>", function()
+    move(-1)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-p>", function()
+    move(-1)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<S-Tab>", function()
+    move(-1)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", function()
+    accept()
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<M-CR>", function()
+    accept_split()
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-S-CR>", function()
+    accept_split()
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelDown>", function()
+    move(1)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelUp>", function()
+    move(-1)
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelLeft>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelRight>", "<nop>", { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<LeftMouse>", function()
@@ -229,7 +317,9 @@ local function open_list(opts)
       local idx2 = m.line - 2
       local start_i = math.max(1, sel - math.max(1, (opts.height or 16) - 2) + 1)
       local real_idx = start_i + idx2 - 1
-      if real_idx >= 1 and real_idx <= #items then accept(real_idx) end
+      if real_idx >= 1 and real_idx <= #items then
+        accept(real_idx)
+      end
     elseif m and m.winid and m.winid ~= win then
       close_fn()
     end
@@ -244,9 +334,18 @@ end
 -- 1. Fast Open - type part of a name, open the file. Recent files first.
 -- =============================================================================
 local ignore_dirs = {
-  [".git"] = true, ["node_modules"] = true, [".venv"] = true, ["venv"] = true,
-  ["__pycache__"] = true, [".cache"] = true, ["target"] = true, ["dist"] = true,
-  ["build"] = true, [".next"] = true, [".cargo"] = true, [".rustup"] = true,
+  [".git"] = true,
+  ["node_modules"] = true,
+  [".venv"] = true,
+  ["venv"] = true,
+  ["__pycache__"] = true,
+  [".cache"] = true,
+  ["target"] = true,
+  ["dist"] = true,
+  ["build"] = true,
+  [".next"] = true,
+  [".cargo"] = true,
+  [".rustup"] = true,
   [".pytest_cache"] = true,
 }
 
@@ -275,17 +374,38 @@ local function project_files(cwd)
   end
   local ok_s, sess = pcall(require, "minimal_session")
   if ok_s and sess and type(sess.recent_files_mru) == "table" then
-    for _, p in ipairs(sess.recent_files_mru) do add(p, "recent") end
+    for _, p in ipairs(sess.recent_files_mru) do
+      add(p, "recent")
+    end
   end
   if vim.fn.executable("rg") == 1 then
     local out = vim.fn.systemlist({
-      "rg", "--files", "--hidden",
-      "-g", "!.git", "-g", "!node_modules", "-g", "!.venv", "-g", "!__pycache__",
-      "-g", "!target", "-g", "!dist", "-g", "!build", "-g", "!.cache", cwd,
+      "rg",
+      "--files",
+      "--hidden",
+      "-g",
+      "!.git",
+      "-g",
+      "!node_modules",
+      "-g",
+      "!.venv",
+      "-g",
+      "!__pycache__",
+      "-g",
+      "!target",
+      "-g",
+      "!dist",
+      "-g",
+      "!build",
+      "-g",
+      "!.cache",
+      cwd,
     })
     if vim.v.shell_error == 0 and type(out) == "table" then
       for _, p in ipairs(out) do
-        if #files >= 2000 then break end
+        if #files >= 2000 then
+          break
+        end
         add(p)
       end
       return files
@@ -295,16 +415,21 @@ local function project_files(cwd)
   local queue = { { path = cwd, rel = "", depth = 0 } }
   local qi = 1
   while qi <= #queue and #files < 1500 do
-    local cur = queue[qi]; qi = qi + 1
+    local cur = queue[qi]
+    qi = qi + 1
     local ok_sc, handle = pcall(uv.fs_scandir, cur.path)
     if ok_sc and handle then
       while #files < 1500 do
         local name, t = uv.fs_scandir_next(handle)
-        if not name then break end
+        if not name then
+          break
+        end
         if not ignore_dirs[name] and name:sub(1, 1) ~= "." then
           local full = cur.path .. "/" .. name
           if t == "directory" or (t == "link" and vim.fn.isdirectory(full) == 1) then
-            if cur.depth < 6 then table.insert(queue, { path = full, depth = cur.depth + 1 }) end
+            if cur.depth < 6 then
+              table.insert(queue, { path = full, depth = cur.depth + 1 })
+            end
           elseif t == "file" or (t == "link" and vim.fn.filereadable(full) == 1) then
             add(full)
           end
@@ -319,20 +444,30 @@ local function filter_files(all, q)
   q = vim.trim(q or "")
   if q == "" then
     local out = {}
-    for _, f in ipairs(all) do table.insert(out, { path = f.path, rel = f.rel, tag = f.tag }) end
+    for _, f in ipairs(all) do
+      table.insert(out, { path = f.path, rel = f.rel, tag = f.tag })
+    end
     return out
   end
   local scored = {}
   for i, f in ipairs(all) do
     local s = fuzzy_score(f.rel, q)
-    if not s then s = fuzzy_score(vim.fn.fnamemodify(f.path, ":t"), q) end
+    if not s then
+      s = fuzzy_score(vim.fn.fnamemodify(f.path, ":t"), q)
+    end
     if s then
-      if f.tag == "open" then s = s + 50 elseif f.tag == "recent" then s = s + 25 end
+      if f.tag == "open" then
+        s = s + 50
+      elseif f.tag == "recent" then
+        s = s + 25
+      end
       table.insert(scored, { path = f.path, rel = f.rel, tag = f.tag, score = s, order = i })
     end
   end
   table.sort(scored, function(a, b)
-    if a.score ~= b.score then return a.score > b.score end
+    if a.score ~= b.score then
+      return a.score > b.score
+    end
     return a.order < b.order
   end)
   return scored
@@ -341,7 +476,10 @@ end
 M.open_fast_open = function()
   local cwd = vim.fn.getcwd()
   local all = project_files(cwd)
-  if #all == 0 then notify("No files found", vim.log.levels.WARN); return end
+  if #all == 0 then
+    notify("No files found", vim.log.levels.WARN)
+    return
+  end
   open_list({
     title = "Fast Open",
     placeholder = "Type a file name",
@@ -349,16 +487,23 @@ M.open_fast_open = function()
     get_items = function(q)
       local out = {}
       for _, f in ipairs(filter_files(all, q)) do
-        if #out >= 200 then break end
+        if #out >= 200 then
+          break
+        end
         local tag = f.tag == "open" and "  open" or (f.tag == "recent" and "  recent" or "")
         table.insert(out, {
-          display = f.rel .. tag, path = f.path,
+          display = f.rel .. tag,
+          path = f.path,
         })
       end
       return out
     end,
-    on_accept = function(item, ed) open_in_editor(item.path, nil, nil, ed) end,
-    on_accept_split = function(item, ed) open_in_split(item.path, nil, nil, ed) end,
+    on_accept = function(item, ed)
+      open_in_editor(item.path, nil, nil, ed)
+    end,
+    on_accept_split = function(item, ed)
+      open_in_split(item.path, nil, nil, ed)
+    end,
   })
 end
 
@@ -366,8 +511,14 @@ end
 -- 2. File Outline - functions and headings in one list. Click jumps there.
 -- =============================================================================
 local lsp_kinds = {
-  [5] = "Class", [6] = "Method", [9] = "Constructor", [10] = "Enum",
-  [11] = "Interface", [12] = "Function", [13] = "Variable", [14] = "Constant",
+  [5] = "Class",
+  [6] = "Method",
+  [9] = "Constructor",
+  [10] = "Enum",
+  [11] = "Interface",
+  [12] = "Function",
+  [13] = "Variable",
+  [14] = "Constant",
   [23] = "Struct",
 }
 
@@ -386,7 +537,9 @@ end
 
 local function collect_fallback(buf)
   local results = {}
-  if not buf or not vim.api.nvim_buf_is_valid(buf) then return results end
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then
+    return results
+  end
   local total = vim.api.nvim_buf_line_count(buf)
   local lines = vim.api.nvim_buf_get_lines(buf, 0, math.min(5000, total), false)
   for idx, l in ipairs(lines) do
@@ -422,8 +575,7 @@ M.collect_symbols = collect_fallback
 
 M.open_outline = function()
   local ed = editor_win()
-  local buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed)
-    or vim.api.nvim_get_current_buf()
+  local buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed) or vim.api.nvim_get_current_buf()
   if not buf or not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then
     notify("Open a file first", vim.log.levels.WARN)
     return
@@ -433,7 +585,9 @@ M.open_outline = function()
   -- LSP symbols replace the fast list when they arrive.
   local list_win_close = nil
   local function show(list)
-    if list_win_close then pcall(list_win_close) end
+    if list_win_close then
+      pcall(list_win_close)
+    end
     list_win_close = open_list({
       title = "File Outline",
       placeholder = "Type to filter",
@@ -445,7 +599,8 @@ M.open_outline = function()
           if ql == "" or s.name:lower():find(ql, 1, true) or s.kind:lower():find(ql, 1, true) then
             table.insert(out, {
               display = string.format("%s (%s, Ln %d)", s.name, s.kind, s.lnum),
-              lnum = s.lnum, col0 = s.col0 or 0,
+              lnum = s.lnum,
+              col0 = s.col0 or 0,
             })
           end
         end
@@ -474,26 +629,41 @@ M.open_outline = function()
   show(syms)
   local client = nil
   for _, c in ipairs(vim.lsp.get_clients({ bufnr = buf })) do
-    if c:supports_method("textDocument/documentSymbol") then client = c break end
+    if c:supports_method("textDocument/documentSymbol") then
+      client = c
+      break
+    end
   end
   if client then
     local params = { textDocument = vim.lsp.util.make_text_document_params(buf) }
     local done = false
     local function finish(res)
-      if done then return end
+      if done then
+        return
+      end
       done = true
       if type(res) == "table" and #res > 0 then
         local flat = {}
         flatten_syms(res, "", flat)
-        if #flat > 0 then vim.schedule(function() show(flat) end) end
+        if #flat > 0 then
+          vim.schedule(function()
+            show(flat)
+          end)
+        end
       end
     end
     pcall(function()
       client:request("textDocument/documentSymbol", params, function(err, res)
-        vim.schedule(function() if not err then finish(res and res.result) end end)
+        vim.schedule(function()
+          if not err then
+            finish(res and res.result)
+          end
+        end)
       end, buf)
     end)
-    vim.defer_fn(function() finish(nil) end, 900)
+    vim.defer_fn(function()
+      finish(nil)
+    end, 900)
   end
 end
 
@@ -509,16 +679,24 @@ local function run_command_for(ft, path, is_test)
     if not has_mod then
       -- Walk up to find go.mod (simple module root check).
       local up = vim.fn.findfile("go.mod", dir .. ";")
-      if up ~= "" then has_mod = true end
+      if up ~= "" then
+        has_mod = true
+      end
     end
     if is_test then
-      if has_mod then return "cd " .. qdir .. " && go test ./..." end
+      if has_mod then
+        return "cd " .. qdir .. " && go test ./..."
+      end
       return "echo 'No go.mod found. Run this from a Go module folder, or run the file with F9.'"
     end
-    if has_mod then return "cd " .. qdir .. " && go run ." end
+    if has_mod then
+      return "cd " .. qdir .. " && go run ."
+    end
     return "go run " .. q
   elseif ft == "python" then
-    if is_test then return "cd " .. qdir .. " && python3 -m pytest -q" end
+    if is_test then
+      return "cd " .. qdir .. " && python3 -m pytest -q"
+    end
     return "python3 " .. q
   elseif ft == "javascript" or ft == "typescript" or ft == "javascriptreact" or ft == "typescriptreact" then
     local runner = (ft:sub(1, 4) == "type") and "npx ts-node" or "node"
@@ -550,22 +728,32 @@ local function send_to_terminal(cmd)
   if term.get_term_win then
     local tw = nil
     local ok_tw, twv = pcall(term.get_term_win)
-    if ok_tw then tw = twv end
-    if tw and vim.api.nvim_win_is_valid(tw) then already_open = true end
+    if ok_tw then
+      tw = twv
+    end
+    if tw and vim.api.nvim_win_is_valid(tw) then
+      already_open = true
+    end
   end
-  if not already_open then pcall(term.toggle_terminal) end
+  if not already_open then
+    pcall(term.toggle_terminal)
+  end
   -- Retry send: a fresh terminal shell needs time to start. Old code tried
   -- once at 450ms; if the channel was not ready, the command was lost.
   local tries = 0
   local function try_send()
     tries = tries + 1
     local inst = term.term_instances and term.term_instances[term.active_term_idx or 1]
-    if not inst and term.term_instances then inst = term.term_instances[1] end
+    if not inst and term.term_instances then
+      inst = term.term_instances[1]
+    end
     if inst and vim.api.nvim_buf_is_valid(inst.buf) then
       local chan = vim.bo[inst.buf].channel
       if chan and chan > 0 then
         local ok_s = pcall(vim.api.nvim_chan_send, chan, cmd .. "\r")
-        if ok_s then return end
+        if ok_s then
+          return
+        end
       end
     end
     if tries < 6 then
@@ -586,19 +774,27 @@ local function run_current(is_test)
     notify(is_test and "Save the file first" or "Save the file first", vim.log.levels.WARN)
     return
   end
-  if vim.bo[buf].modified then pcall(vim.cmd, "silent! write") end
+  if vim.bo[buf].modified then
+    pcall(vim.cmd, "silent! write")
+  end
   local cmd = run_command_for(ft, path, is_test)
   if not cmd then
     notify(is_test and "No test command for this file" or "No run command for this file", vim.log.levels.WARN)
     return
   end
   notify((is_test and "Running tests: " or "Running file: ") .. cmd, vim.log.levels.INFO)
-  if M.note_run then pcall(M.note_run) end
+  if M.note_run then
+    pcall(M.note_run)
+  end
   send_to_terminal(cmd)
 end
 
-M.run_current_file = function() run_current(false) end
-M.run_tests = function() run_current(true) end
+M.run_current_file = function()
+  run_current(false)
+end
+M.run_tests = function()
+  run_current(true)
+end
 
 -- =============================================================================
 -- 4. Snippets - type a short word, press Tab, full code appears.
@@ -612,7 +808,7 @@ local builtins = {
     for_ = "for ${1:i} := 0; $1 < ${2:n}; $1++ {\n\t$0\n}",
     if_ = "if ${1:cond} {\n\t$0\n}",
     func = "func ${1:name}(${2}) ${3} {\n\t$0\n}",
-    main = "package main\n\nimport \"fmt\"\n\nfunc main() {\n\t$0\n}",
+    main = 'package main\n\nimport "fmt"\n\nfunc main() {\n\t$0\n}',
     pf = "fmt.Println($1)$0",
     pr = "fmt.Printf($1)$0",
   },
@@ -645,12 +841,12 @@ local builtins = {
     pr = "print(${1})$0",
   },
   sh = {
-    for_ = "for ${1:item} in ${2:\"$@\"}; do\n\t$0\ndone",
+    for_ = 'for ${1:item} in ${2:"$@"}; do\n\t$0\ndone',
     if_ = "if [ ${1:cond} ]; then\n\t$0\nfi",
     func = "${1:name}() {\n\t$0\n}",
   },
   bash = {
-    for_ = "for ${1:item} in ${2:\"$@\"}; do\n\t$0\ndone",
+    for_ = 'for ${1:item} in ${2:"$@"}; do\n\t$0\ndone',
     if_ = "if [ ${1:cond} ]; then\n\t$0\nfi",
     func = "${1:name}() {\n\t$0\n}",
   },
@@ -659,7 +855,7 @@ local builtins = {
     if_ = "if ${1:cond} {\n\t$0\n}",
     fn = "fn ${1:name}(${2}) {\n\t$0\n}",
     main = "fn main() {\n\t$0\n}",
-    pf = "println!(\"$1\");$0",
+    pf = 'println!("$1");$0',
   },
   c = {
     for_ = "for (int ${1:i} = 0; $1 < ${2:n}; $1++) {\n\t$0\n}",
@@ -692,7 +888,9 @@ local function user_snippets(ft)
         for name, info in pairs(data) do
           if type(info) == "table" then
             local body = info.body
-            if type(body) == "table" then body = table.concat(body, "\n") end
+            if type(body) == "table" then
+              body = table.concat(body, "\n")
+            end
             local prefix = info.prefix or name
             if type(prefix) == "string" and type(body) == "string" and body ~= "" then
               out[prefix] = body
@@ -707,17 +905,25 @@ end
 
 local function snippet_body_for(ft, trigger)
   local users = user_snippets(ft)
-  if users[trigger] then return users[trigger] end
+  if users[trigger] then
+    return users[trigger]
+  end
   local by_ft = builtins[ft]
   if by_ft then
     for key, body in pairs(by_ft) do
-      if (trigger_alias[key] or key) == trigger then return body end
+      if (trigger_alias[key] or key) == trigger then
+        return body
+      end
     end
   end
   local g = user_snippets(ft) -- already checked above; global built-in last
-  if g[trigger] then return g[trigger] end
+  if g[trigger] then
+    return g[trigger]
+  end
   for key, body in pairs(builtins.global) do
-    if (trigger_alias[key] or key) == trigger then return body end
+    if (trigger_alias[key] or key) == trigger then
+      return body
+    end
   end
   return nil
 end
@@ -726,19 +932,31 @@ local function word_before_cursor()
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
   local line = vim.api.nvim_get_current_line()
   local s = col
-  while s > 0 and line:sub(s, s):match("[%w_]") do s = s - 1 end
+  while s > 0 and line:sub(s, s):match("[%w_]") do
+    s = s - 1
+  end
   return line:sub(s + 1, col), row, s, col
 end
 
 M.try_expand_snippet = function()
   local buf = vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then return false end
-  if vim.b[buf].minimal_notes_buf then return false end
-  if vim.fn.pumvisible() == 1 then return false end
+  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then
+    return false
+  end
+  if vim.b[buf].minimal_notes_buf then
+    return false
+  end
+  if vim.fn.pumvisible() == 1 then
+    return false
+  end
   local trigger, row, scol, ecol = word_before_cursor()
-  if not trigger or trigger == "" then return false end
+  if not trigger or trigger == "" then
+    return false
+  end
   local body = snippet_body_for(vim.bo[buf].filetype, trigger)
-  if not body then return false end
+  if not body then
+    return false
+  end
   pcall(vim.api.nvim_buf_set_text, buf, row - 1, scol, row - 1, ecol, { "" })
   pcall(vim.api.nvim_win_set_cursor, 0, { row, scol })
   local ok_snip = pcall(vim.snippet.expand, body)
@@ -762,11 +980,15 @@ local function notes_file_for(cwd)
 end
 
 local function save_notes()
-  if not notes_buf or not vim.api.nvim_buf_is_valid(notes_buf) or not notes_path_buf then return end
+  if not notes_buf or not vim.api.nvim_buf_is_valid(notes_buf) or not notes_path_buf then
+    return
+  end
   pcall(vim.fn.mkdir, vim.fn.fnamemodify(notes_path_buf, ":p:h"), "p")
   local lines = vim.api.nvim_buf_get_lines(notes_buf, 0, -1, false)
   pcall(vim.fn.writefile, lines, notes_path_buf)
-  pcall(function() vim.bo[notes_buf].modified = false end)
+  pcall(function()
+    vim.bo[notes_buf].modified = false
+  end)
 end
 
 local function close_notes()
@@ -798,22 +1020,35 @@ M.toggle_notes = function()
   vim.b[notes_buf].minimal_notes_buf = true
   if vim.fn.filereadable(path) == 1 then
     local lines = vim.fn.readfile(path)
-    if #lines > 0 then vim.api.nvim_buf_set_lines(notes_buf, 0, -1, false, lines) end
+    if #lines > 0 then
+      vim.api.nvim_buf_set_lines(notes_buf, 0, -1, false, lines)
+    end
   end
   local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
   local width = math.min(52, math.max(30, math.floor(ui.width * 0.35)))
   local height = math.max(8, ui.height - 4)
   notes_win = vim.api.nvim_open_win(notes_buf, true, {
-    relative = "editor", row = 2, col = math.max(0, ui.width - width - 1),
-    width = width, height = height, style = "minimal", border = "rounded",
-    title = " Notes ", title_pos = "center", zindex = 55,
+    relative = "editor",
+    row = 2,
+    col = math.max(0, ui.width - width - 1),
+    width = width,
+    height = height,
+    style = "minimal",
+    border = "rounded",
+    title = " Notes ",
+    title_pos = "center",
+    zindex = 55,
   })
   vim.wo[notes_win].wrap = true
   vim.wo[notes_win].conceallevel = 0
   vim.wo[notes_win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   local ok_ch, chrome = pcall(require, "minimal_chrome")
-  if ok_ch and chrome and chrome.style_minimal_float_win then pcall(chrome.style_minimal_float_win, notes_win) end
-  if not notes_save_timer then notes_save_timer = (vim.uv or vim.loop).new_timer() end
+  if ok_ch and chrome and chrome.style_minimal_float_win then
+    pcall(chrome.style_minimal_float_win, notes_win)
+  end
+  if not notes_save_timer then
+    notes_save_timer = (vim.uv or vim.loop).new_timer()
+  end
   local cb = vim.schedule_wrap(save_notes)
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
     buffer = notes_buf,
@@ -826,12 +1061,19 @@ M.toggle_notes = function()
       end
     end,
   })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<leader>nn", function() M.toggle_notes() end, { buffer = notes_buf, nowait = true })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", function() close_notes(); restore_focus(ed) end, { buffer = notes_buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<leader>nn", function()
+    M.toggle_notes()
+  end, { buffer = notes_buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", function()
+    close_notes()
+    restore_focus(ed)
+  end, { buffer = notes_buf, nowait = true })
   vim.api.nvim_create_autocmd("WinLeave", {
     buffer = notes_buf,
     once = true,
-    callback = function() close_notes() end,
+    callback = function()
+      close_notes()
+    end,
   })
   pcall(vim.cmd, "startinsert")
 end
@@ -841,9 +1083,17 @@ end
 -- =============================================================================
 local calm_file = vim.fn.stdpath("state") .. "/calm_timer.json"
 local calm = {
-  running = false, phase = "work", elapsed = 0, ticks = 0,
-  date = os.date("%Y-%m-%d"), total_sec = 0, timer = nil,
-  edits_today = 0, runs_today = 0, longest_focus_sec = 0, focus_streak_sec = 0,
+  running = false,
+  phase = "work",
+  elapsed = 0,
+  ticks = 0,
+  date = os.date("%Y-%m-%d"),
+  total_sec = 0,
+  timer = nil,
+  edits_today = 0,
+  runs_today = 0,
+  longest_focus_sec = 0,
+  focus_streak_sec = 0,
 }
 
 local function calm_save()
@@ -851,8 +1101,11 @@ local function calm_save()
   local f = io.open(calm_file, "w")
   if f then
     f:write(vim.fn.json_encode({
-      date = calm.date, total_sec = calm.total_sec, phase = calm.phase,
-      elapsed = calm.elapsed, running = calm.running,
+      date = calm.date,
+      total_sec = calm.total_sec,
+      phase = calm.phase,
+      elapsed = calm.elapsed,
+      running = calm.running,
       edits_today = calm.edits_today or 0,
       runs_today = calm.runs_today or 0,
       longest_focus_sec = calm.longest_focus_sec or 0,
@@ -863,8 +1116,11 @@ end
 
 local function calm_load()
   local f = io.open(calm_file, "r")
-  if not f then return end
-  local raw = f:read("*a"); f:close()
+  if not f then
+    return
+  end
+  local raw = f:read("*a")
+  f:close()
   local ok, data = pcall(vim.fn.json_decode, raw)
   if ok and type(data) == "table" then
     if data.date == calm.date then
@@ -873,7 +1129,9 @@ local function calm_load()
       calm.runs_today = math.max(0, math.floor(tonumber(data.runs_today) or 0))
       calm.longest_focus_sec = math.max(0, math.floor(tonumber(data.longest_focus_sec) or 0))
     end
-    if data.phase == "break" or data.phase == "work" then calm.phase = data.phase end
+    if data.phase == "break" or data.phase == "work" then
+      calm.phase = data.phase
+    end
     calm.elapsed = math.max(0, math.floor(tonumber(data.elapsed) or 0))
     calm.running = false
   end
@@ -882,7 +1140,9 @@ end
 local function calm_phase_seconds()
   local p = {}
   local ok, prefs = pcall(require, "minimal_prefs")
-  if ok and prefs then p = prefs.prefs or prefs.defaults or {} end
+  if ok and prefs then
+    p = prefs.prefs or prefs.defaults or {}
+  end
   if calm.phase == "break" then
     return math.max(60, math.floor((tonumber(p.focusBreakMinutes) or 5) * 60))
   end
@@ -906,20 +1166,29 @@ end
 -- is the only time that does not count.
 local _work_timer = nil
 local function _in_break()
-  if calm.running and calm.phase == "break" then return true end
+  if calm.running and calm.phase == "break" then
+    return true
+  end
   local ok, ch = pcall(require, "minimal_chrome")
   if ok and ch and ch._focus_state and ch._focus_state.active then
     local st = ch._focus_state.pomo
-    if st and st.running and st.phase == "break" then return true end
+    if st and st.running and st.phase == "break" then
+      return true
+    end
   end
   return false
 end
 local function _has_open_file()
   for _, b in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == ""
-      and vim.bo[b].filetype ~= "NvimTree" and vim.bo[b].filetype ~= "minimal_home"
-      and not vim.b[b].is_homescreen and not vim.b[b].is_picker
-      and vim.api.nvim_buf_get_name(b) ~= "" then
+    if
+      vim.api.nvim_buf_is_valid(b)
+      and vim.bo[b].buftype == ""
+      and vim.bo[b].filetype ~= "NvimTree"
+      and vim.bo[b].filetype ~= "minimal_home"
+      and not vim.b[b].is_homescreen
+      and not vim.b[b].is_picker
+      and vim.api.nvim_buf_get_name(b) ~= ""
+    then
       return true
     end
   end
@@ -929,7 +1198,9 @@ local function _focus_work_active()
   local ok, ch = pcall(require, "minimal_chrome")
   if ok and ch and ch._focus_state and ch._focus_state.active then
     local st = ch._focus_state.pomo
-    if st and st.running and st.phase == "work" then return true end
+    if st and st.running and st.phase == "work" then
+      return true
+    end
   end
   return false
 end
@@ -954,20 +1225,28 @@ local function work_tick()
     calm.focus_streak_sec = 0
   end
   calm.ticks = calm.ticks + 1
-  if (calm.ticks % 30) == 0 then calm_save() end
+  if (calm.ticks % 30) == 0 then
+    calm_save()
+  end
 end
 local function _ensure_work_timer()
-  if _work_timer then return end
+  if _work_timer then
+    return
+  end
   _work_timer = (vim.uv or vim.loop).new_timer()
   local cb = vim.schedule_wrap(work_tick)
   pcall(_work_timer.start, _work_timer, 1000, 1000, cb)
 end
 
 local function calm_tick()
-  if not calm.running then return end
+  if not calm.running then
+    return
+  end
   calm_roll_day()
   calm.elapsed = calm.elapsed + 1
-  if (calm.ticks % 30) == 0 then calm_save() end
+  if (calm.ticks % 30) == 0 then
+    calm_save()
+  end
   if calm.elapsed >= calm_phase_seconds() then
     if calm.phase == "work" then
       calm.phase = "break"
@@ -983,7 +1262,9 @@ local function calm_tick()
 end
 
 local function calm_ensure_timer()
-  if calm.timer then return end
+  if calm.timer then
+    return
+  end
   calm.timer = (vim.uv or vim.loop).new_timer()
   local cb = vim.schedule_wrap(calm_tick)
   pcall(calm.timer.start, calm.timer, 1000, 1000, cb)
@@ -1012,14 +1293,19 @@ M.reset_calm_timer = function()
 end
 
 M.pause_calm_timer = function()
-  if calm.running then calm.running = false; calm_save() end
+  if calm.running then
+    calm.running = false
+    calm_save()
+  end
 end
 
 local function fmt_duration(sec)
   sec = math.max(0, math.floor(tonumber(sec) or 0))
   local h = math.floor(sec / 3600)
   local m = math.floor((sec % 3600) / 60)
-  if h > 0 then return string.format("%dh %dm", h, m) end
+  if h > 0 then
+    return string.format("%dh %dm", h, m)
+  end
   return string.format("%dm", m)
 end
 
@@ -1034,7 +1320,9 @@ end
 
 M.daily_total_str = function()
   calm_roll_day()
-  if calm.total_sec <= 0 then return "" end
+  if calm.total_sec <= 0 then
+    return ""
+  end
   return fmt_duration(calm.total_sec)
 end
 
@@ -1067,39 +1355,81 @@ M.calm_state = calm
 -- Setup: keys and commands (one place, run once).
 -- =============================================================================
 M.setup = function()
-  if _G._minimal_features_setup then return M end
+  if _G._minimal_features_setup then
+    return M
+  end
   _G._minimal_features_setup = true
   calm_load()
   _ensure_work_timer()
-  vim.keymap.set({ "n", "i", "s", "v" }, "<C-S-n>", function() M.open_fast_open() end, { desc = "Fast Open" })
-  vim.keymap.set("n", "<leader>ff", function() M.open_fast_open() end, { desc = "Fast Open" })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<leader>oo", function() M.open_outline() end, { desc = "File Outline" })
-  vim.keymap.set({ "n", "i" }, "<F9>", function() M.run_current_file() end, { desc = "Run Current File" })
-  vim.keymap.set("n", "<leader>rf", function() M.run_current_file() end, { desc = "Run Current File" })
-  vim.keymap.set("n", "<leader>rt", function() M.run_tests() end, { desc = "Run Tests" })
-  vim.keymap.set({ "n", "i" }, "<leader>nn", function() M.toggle_notes() end, { desc = "Quick Notes Pad" })
-  vim.keymap.set("n", "<leader>ct", function() M.toggle_calm_timer() end, { desc = "Calm Timer Toggle" })
-  vim.api.nvim_create_user_command("FastOpen", function() M.open_fast_open() end, {})
-  vim.api.nvim_create_user_command("Outline", function() M.open_outline() end, {})
-  vim.api.nvim_create_user_command("RunFile", function() M.run_current_file() end, {})
-  vim.api.nvim_create_user_command("RunTests", function() M.run_tests() end, {})
-  vim.api.nvim_create_user_command("QuickNotes", function() M.toggle_notes() end, {})
-  vim.api.nvim_create_user_command("CalmTimer", function() M.toggle_calm_timer() end, {})
-  vim.api.nvim_create_user_command("CalmTimerReset", function() M.reset_calm_timer() end, {})
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-S-n>", function()
+    M.open_fast_open()
+  end, { desc = "Fast Open" })
+  vim.keymap.set("n", "<leader>ff", function()
+    M.open_fast_open()
+  end, { desc = "Fast Open" })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<leader>oo", function()
+    M.open_outline()
+  end, { desc = "File Outline" })
+  vim.keymap.set({ "n", "i" }, "<F9>", function()
+    M.run_current_file()
+  end, { desc = "Run Current File" })
+  vim.keymap.set("n", "<leader>rf", function()
+    M.run_current_file()
+  end, { desc = "Run Current File" })
+  vim.keymap.set("n", "<leader>rt", function()
+    M.run_tests()
+  end, { desc = "Run Tests" })
+  vim.keymap.set({ "n", "i" }, "<leader>nn", function()
+    M.toggle_notes()
+  end, { desc = "Quick Notes Pad" })
+  vim.keymap.set("n", "<leader>ct", function()
+    M.toggle_calm_timer()
+  end, { desc = "Calm Timer Toggle" })
+  vim.api.nvim_create_user_command("FastOpen", function()
+    M.open_fast_open()
+  end, {})
+  vim.api.nvim_create_user_command("Outline", function()
+    M.open_outline()
+  end, {})
+  vim.api.nvim_create_user_command("RunFile", function()
+    M.run_current_file()
+  end, {})
+  vim.api.nvim_create_user_command("RunTests", function()
+    M.run_tests()
+  end, {})
+  vim.api.nvim_create_user_command("QuickNotes", function()
+    M.toggle_notes()
+  end, {})
+  vim.api.nvim_create_user_command("CalmTimer", function()
+    M.toggle_calm_timer()
+  end, {})
+  vim.api.nvim_create_user_command("CalmTimerReset", function()
+    M.reset_calm_timer()
+  end, {})
   vim.api.nvim_create_autocmd("VimLeavePre", {
-    callback = function() calm_save() end,
+    callback = function()
+      calm_save()
+    end,
   })
   vim.api.nvim_create_autocmd("BufWritePost", {
-    callback = function() calm_save() end,
+    callback = function()
+      calm_save()
+    end,
   })
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
     callback = function(args)
       local b = args.buf
-      if not b or not vim.api.nvim_buf_is_valid(b) then return end
+      if not b or not vim.api.nvim_buf_is_valid(b) then
+        return
+      end
       local bt = vim.bo[b].buftype
       local ft = vim.bo[b].filetype
-      if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or vim.b[b].is_homescreen or vim.b[b].is_picker then return end
-      if vim.api.nvim_buf_get_name(b) == "" then return end
+      if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or vim.b[b].is_homescreen or vim.b[b].is_picker then
+        return
+      end
+      if vim.api.nvim_buf_get_name(b) == "" then
+        return
+      end
       calm_roll_day()
       calm.edits_today = (calm.edits_today or 0) + 1
     end,

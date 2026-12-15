@@ -889,6 +889,22 @@ M.open_markdown_outline = function()
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-p>", move_up, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Down>", move_down, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-n>", move_down, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelUp>", move_up, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelDown>", move_down, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelLeft>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelRight>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<LeftMouse>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == win then
+      local idx = mp.line - 3
+      if idx >= 1 and idx <= #filtered then
+        selected_idx = idx
+        jump_selected()
+      end
+    else
+      close_outline()
+    end
+  end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", jump_selected, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_outline, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_outline, { buffer = buf, nowait = true })

@@ -1406,6 +1406,7 @@ M.close_terminal_drawer = function()
     end
     local closed_win = term_win
     term_win = nil
+    sync_statusline_with_terminal()
     local ed = find_editor_win()
     if ed and vim.api.nvim_win_is_valid(ed) then
       pcall(vim.api.nvim_set_current_win, ed)

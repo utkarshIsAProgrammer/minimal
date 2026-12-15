@@ -87,13 +87,9 @@ M.defaults = {
   statusBarItems = "all",
   cursorVfxMode = "",
   iconTheme = "signature",
-  smoothMotion = true,
-  smoothMotionStrength = "flowing",
   reducedMotion = false,
   animationsEnabled = true,
-  screenReaderMode = false,
   oledBlack = false,
-  instantPickerScroll = false,
   disableAltShortcuts = false,
   -- Productivity
   focusMode = false,

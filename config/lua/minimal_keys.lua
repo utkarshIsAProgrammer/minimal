@@ -641,14 +641,6 @@ local function mc_set_fast_ui(active, buf)
     if p.inlayHints == true and vim.lsp and vim.lsp.inlay_hint then
       pcall(vim.lsp.inlay_hint.enable, false)
     end
-    if vim.g.neovide then
-      -- No trail during multi-cursor. Neovide animates only the real
-      -- cursor; virtual cursors are extmark highlights and never trail.
-      -- Forcing trail here made the real cursor look like the only one.
-      vim.g.neovide_cursor_trail_size = 0
-      vim.g.neovide_cursor_animation_length = 0
-      vim.g.neovide_cursor_short_animation_length = 0
-    end
   else
     if vim.g.neovide and _G.apply_neovide_instant_settings then
       pcall(_G.apply_neovide_instant_settings)
@@ -775,6 +767,7 @@ local function ensure_multicursor()
         vim.g.minimal_mc_active = false
         vim.opt.selection = "exclusive"
         set_autopairs_enabled(true)
+        if M._mc_trail_clear then M._mc_trail_clear(vim.api.nvim_get_current_buf()) end
         mc_set_fast_ui(false, vim.api.nvim_get_current_buf())
       end,
       custom_key_maps = mc_custom_maps,
@@ -867,10 +860,213 @@ local function clear_multicursor_state(target_buf)
   M._mc_undo_snapshot = nil
   vim.opt.selection = "exclusive"
   set_autopairs_enabled(true)
+  if M._mc_trail_clear then
+    M._mc_trail_clear(target_buf)
+  end
   if was_active then
     mc_set_fast_ui(false, target_buf)
   end
 end
+
+-- Virtual & Multi-Cursor Ghost Trails: renders short fading extmark trails
+-- behind every virtual cursor (and real cursor outside Neovide) so all
+-- cursors animate together smoothly instead of only the primary cursor.
+local mc_trail_ns = vim.api.nvim_create_namespace("minimal_mc_trails")
+local mc_trail_timer = nil
+local mc_trail_prev = {}
+local mc_trail_marks = {}
+local mc_trail_hls_ready = false
+
+local function _mc_blend_hex(fg_int, bg_int, alpha)
+  local fr, fg_g, fb = math.floor(fg_int / 65536) % 256, math.floor(fg_int / 256) % 256, fg_int % 256
+  local br, bg_g, bb = math.floor(bg_int / 65536) % 256, math.floor(bg_int / 256) % 256, bg_int % 256
+  local r = math.floor(br + (fr - br) * alpha + 0.5)
+  local g = math.floor(bg_g + (fg_g - bg_g) * alpha + 0.5)
+  local b = math.floor(bb + (fb - bb) * alpha + 0.5)
+  return string.format("#%02x%02x%02x", r, g, b)
+end
+
+local function _mc_trail_ensure_hls()
+  if mc_trail_hls_ready then return end
+  mc_trail_hls_ready = true
+  local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
+  local cur_hl = vim.api.nvim_get_hl(0, { name = "Cursor", link = false }) or {}
+  local vis_hl = vim.api.nvim_get_hl(0, { name = "Visual", link = false }) or {}
+  local accent_bg = cur_hl.bg or vis_hl.bg or 0x61afef
+  local norm_bg = norm.bg or ((vim.o.background == "light") and 0xfafafa or 0x1e1e2e)
+  local norm_fg = norm.fg
+  local alphas = { 0.55, 0.34, 0.18 }
+  for i, a in ipairs(alphas) do
+    local spec = { bg = _mc_blend_hex(accent_bg, norm_bg, a) }
+    if norm_fg then spec.fg = norm_fg end
+    pcall(vim.api.nvim_set_hl, 0, "MinimalMcTrail" .. i, spec)
+  end
+end
+
+local function _mc_trail_clear(target_buf)
+  if mc_trail_timer then
+    pcall(mc_trail_timer.stop, mc_trail_timer)
+    pcall(mc_trail_timer.close, mc_trail_timer)
+    mc_trail_timer = nil
+  end
+  mc_trail_marks = {}
+  mc_trail_prev = {}
+  if target_buf and vim.api.nvim_buf_is_valid(target_buf) then
+    pcall(vim.api.nvim_buf_clear_namespace, target_buf, mc_trail_ns, 0, -1)
+  else
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_valid(b) then
+        pcall(vim.api.nvim_buf_clear_namespace, b, mc_trail_ns, 0, -1)
+      end
+    end
+  end
+end
+M._mc_trail_clear = _mc_trail_clear
+
+local function _mc_trail_tick()
+  local now = vim.uv.now()
+  local keep = {}
+  for _, entry in ipairs(mc_trail_marks) do
+    if entry.buf and vim.api.nvim_buf_is_valid(entry.buf) then
+      if now >= entry.expires_at then
+        pcall(vim.api.nvim_buf_del_extmark, entry.buf, mc_trail_ns, entry.id)
+      else
+        keep[#keep + 1] = entry
+      end
+    end
+  end
+  mc_trail_marks = keep
+  if #mc_trail_marks == 0 and mc_trail_timer then
+    pcall(mc_trail_timer.stop, mc_trail_timer)
+    pcall(mc_trail_timer.close, mc_trail_timer)
+    mc_trail_timer = nil
+  end
+end
+
+local function _mc_trail_add_step(buf, lnum, col, hl_group, ttl)
+  local max_lines = vim.api.nvim_buf_line_count(buf)
+  if lnum < 1 or lnum > max_lines then return end
+  local line = vim.api.nvim_buf_get_lines(buf, lnum - 1, lnum, false)[1] or ""
+  local len = #line
+  local ok_id, id
+  if len == 0 or col > len then
+    ok_id, id = pcall(vim.api.nvim_buf_set_extmark, buf, mc_trail_ns, lnum - 1, len, {
+      virt_text = { { " ", hl_group } },
+      virt_text_pos = "overlay",
+      hl_mode = "combine",
+      priority = 180,
+    })
+  else
+    local start0 = math.max(0, col - 1)
+    local end0 = math.min(len, start0 + 1)
+    ok_id, id = pcall(vim.api.nvim_buf_set_extmark, buf, mc_trail_ns, lnum - 1, start0, {
+      end_col = end0,
+      hl_group = hl_group,
+      priority = 180,
+    })
+  end
+  if ok_id and id then
+    mc_trail_marks[#mc_trail_marks + 1] = {
+      id = id,
+      buf = buf,
+      expires_at = vim.uv.now() + ttl,
+    }
+  end
+end
+
+local function _mc_trail_emit(buf, l0, c0, l1, c1, base_ttl)
+  if l0 == l1 and c0 == c1 then return end
+  local dl = math.abs(l1 - l0)
+  local dc = math.abs(c1 - c0)
+  if dl > 4 or dc > 32 then return end
+  local steps = math.min(6, math.max(dl, dc))
+  if steps <= 0 then return end
+  for s = 0, steps - 1 do
+    local t = s / steps
+    local rl = math.floor(l0 + (l1 - l0) * t + 0.5)
+    local rc = math.floor(c0 + (c1 - c0) * t + 0.5)
+    if not (rl == l1 and rc == c1) then
+      local ratio = (steps - s) / math.max(1, steps)
+      local tier = ratio >= 0.66 and 1 or (ratio >= 0.33 and 2 or 3)
+      local ttl = math.max(45, math.floor(base_ttl * (0.45 + 0.55 * (1 - ratio * 0.5))))
+      _mc_trail_add_step(buf, rl, math.max(1, rc), "MinimalMcTrail" .. tier, ttl)
+    end
+  end
+end
+
+local function _mc_trail_update()
+  if not vim.g.minimal_mc_active then return end
+  local buf = vim.api.nvim_get_current_buf()
+  if not buf or not vim.api.nvim_buf_is_valid(buf) or not is_editable_buffer(buf) then return end
+  local p = get_prefs().prefs or get_prefs().defaults or {}
+  if p.cursorTrail == false or p.reducedMotion == true or p.cursorSmoothness == "instant" then
+    if #mc_trail_marks > 0 or next(mc_trail_prev) ~= nil then
+      _mc_trail_clear(buf)
+    end
+    return
+  end
+  local ok_vc, vc_mod = pcall(require, "multiple-cursors.virtual_cursors")
+  if not ok_vc or not vc_mod then return end
+
+  _mc_trail_ensure_hls()
+  local cur_list = {}
+  if vc_mod.visit_all_ignore_lock then
+    vc_mod.visit_all_ignore_lock(function(vc)
+      cur_list[#cur_list + 1] = { lnum = vc.lnum, col = vc.col }
+    end)
+  elseif vc_mod.visit_all then
+    vc_mod.visit_all(function(vc)
+      cur_list[#cur_list + 1] = { lnum = vc.lnum, col = vc.col }
+    end)
+  end
+  if not vim.g.neovide then
+    local mc_cur = vim.api.nvim_win_get_cursor(0)
+    cur_list[#cur_list + 1] = { lnum = mc_cur[1], col = mc_cur[2] + 1 }
+  end
+
+  local base_ttl = (p.cursorSmoothness == "subtle") and 95 or 160
+  local prev = mc_trail_prev[buf]
+  if prev and #prev > 0 then
+    local used = {}
+    for _, curp in ipairs(cur_list) do
+      local best_idx, best_d = nil, 999999
+      for idx, pp in ipairs(prev) do
+        if not used[idx] then
+          local d = math.abs(curp.lnum - pp.lnum) * 20 + math.abs(curp.col - pp.col)
+          if d < best_d then
+            best_d = d
+            best_idx = idx
+          end
+        end
+      end
+      if best_idx and best_d > 0 and best_d <= 80 then
+        used[best_idx] = true
+        local pp = prev[best_idx]
+        _mc_trail_emit(buf, pp.lnum, pp.col, curp.lnum, curp.col, base_ttl)
+      end
+    end
+  end
+  mc_trail_prev = { [buf] = cur_list }
+
+  if #mc_trail_marks > 0 and not mc_trail_timer then
+    mc_trail_timer = vim.uv.new_timer()
+    mc_trail_timer:start(35, 35, vim.schedule_wrap(_mc_trail_tick))
+  end
+end
+M._mc_trail_update = _mc_trail_update
+
+safe_autocmd("ColorScheme", {
+  callback = function()
+    mc_trail_hls_ready = false
+  end,
+})
+safe_autocmd({ "CursorMoved", "CursorMovedI", "TextChanged", "TextChangedI" }, {
+  callback = function()
+    if vim.g.minimal_mc_active then
+      pcall(_mc_trail_update)
+    end
+  end,
+})
 
 safe_autocmd("BufLeave", {
   callback = function(args)
@@ -2872,18 +3068,25 @@ map("t", "<C-`>", "<C-\\><C-n><cmd>lua _G.toggle_terminal()<cr>", { desc = "Togg
 
 -- Duplicate line / selection (Ctrl+Shift+D)
 M.duplicate_line_or_selection = function()
+  local buf = vim.api.nvim_get_current_buf()
+  if not is_editable_buffer(buf) then return end
   local mode = vim.fn.mode()
-  if mode:match("[vV]") or mode == "\22" then
-    local s = vim.fn.line("'<")
-    local e = vim.fn.line("'>")
-    if s <= 0 or e < s then s = vim.fn.line("."); e = s end
-    local lines = vim.api.nvim_buf_get_lines(0, s - 1, e, false)
-    vim.api.nvim_buf_set_lines(0, e, e, false, lines)
+  if mode:match("^[vV\22sS\19]") then
+    local s = vim.fn.line("v")
+    local e = vim.fn.line(".")
+    if s <= 0 or e <= 0 then
+      s = vim.fn.line("'<")
+      e = vim.fn.line("'>")
+    end
+    if s > e then s, e = e, s end
+    if s <= 0 then s = vim.fn.line("."); e = s end
+    local lines = vim.api.nvim_buf_get_lines(buf, s - 1, e, false)
+    vim.api.nvim_buf_set_lines(buf, e, e, false, lines)
   else
     local row = vim.api.nvim_win_get_cursor(0)[1]
     local col = vim.api.nvim_win_get_cursor(0)[2]
-    local line = vim.api.nvim_buf_get_lines(0, row - 1, row, false)[1] or ""
-    vim.api.nvim_buf_set_lines(0, row, row, false, { line })
+    local line = vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
+    vim.api.nvim_buf_set_lines(buf, row, row, false, { line })
     pcall(vim.api.nvim_win_set_cursor, 0, { row + 1, col })
   end
 end
@@ -2891,48 +3094,50 @@ map({ "i", "n", "v", "s" }, "<C-S-d>", M.duplicate_line_or_selection, { desc = "
 
 -- Surround with... picker (Ctrl+K S)
 M.surround_with = function()
-  local pairs = {
+  local buf = vim.api.nvim_get_current_buf()
+  if not is_editable_buffer(buf) then return end
+  local pairs_tbl = {
     { "(", ")" }, { "[", "]" }, { "{", "}" },
     { "<", ">" }, { '"', '"' }, { "'", "'" }, { "`", "`" },
   }
   local labels = { "() Parentheses", "[] Brackets", "{} Braces", "<> Angles", '"" Double quotes', "'' Single quotes", "`` Backticks" }
-  vim.ui.select(labels, { prompt = "Surround with..." }, function(choice, idx)
-    if not choice then return end
-    local open, close = pairs[idx][1], pairs[idx][2]
-    local mode = vim.fn.mode()
-    if mode:match("[vV]") or mode == "\22" then
-      local startpos = vim.fn.getpos("'<")
-      local endpos = vim.fn.getpos("'>")
-      local sr, sc = startpos[2] - 1, math.max(0, startpos[3] - 1)
-      local er, ec = endpos[2] - 1, endpos[3] - 1
-      if sr < 0 or er < 0 then return end
-      if er < sr or (er == sr and ec < sc) then sr, er, sc, ec = er, sr, ec, sc end
-      local line = vim.api.nvim_buf_get_lines(0, er, er + 1, false)[1] or ""
-      local after = math.min(ec + 1, #line)
-      if #line == 0 then after = 0 end
-      vim.api.nvim_buf_set_text(0, er, after, er, after, { close })
-      vim.api.nvim_buf_set_text(0, sr, sc, sr, sc, { open })
-      vim.cmd("startinsert")
-    else
-      local row = vim.api.nvim_win_get_cursor(0)[1]
-      local col = vim.api.nvim_win_get_cursor(0)[2]
-      local line = vim.api.nvim_get_current_line()
-      local left = line:sub(1, col)
-      local s, e = left:find("[%w_]+$"), col
-      local right = line:sub(col + 1)
-      local _, re = right:find("^[%w_]+")
-      if s then
-        local ws = s - 1
-        local we = col + (re or 0)
-        local word = line:sub(s, we)
-        vim.api.nvim_buf_set_text(0, row - 1, ws, row - 1, we, { open .. word .. close })
-        pcall(vim.api.nvim_win_set_cursor, 0, { row, we + #open })
-      end
-      vim.cmd("startinsert")
+
+  local mode = vim.fn.mode()
+  local sel_range = nil
+  local word_range = nil
+  if mode:match("^[vV\22sS\19]") then
+    local sr, sc, er, ec = get_selection_range(buf, mode)
+    if sr and not (sr == er and sc == ec) then
+      sel_range = { sr, sc, er, ec }
     end
+  end
+  if not sel_range then
+    local wr, ws, we = find_word_bounds_at_cursor()
+    if wr then
+      word_range = { wr, ws, we }
+    end
+  end
+
+  vim.ui.select(labels, { prompt = "Surround with..." }, function(choice, idx)
+    if not choice or not idx or not pairs_tbl[idx] then return end
+    if not vim.api.nvim_buf_is_valid(buf) then return end
+    local open, close = pairs_tbl[idx][1], pairs_tbl[idx][2]
+    if sel_range then
+      local sr, sc, er, ec = sel_range[1], sel_range[2], sel_range[3], sel_range[4]
+      pcall(vim.api.nvim_buf_set_text, buf, er, ec, er, ec, { close })
+      pcall(vim.api.nvim_buf_set_text, buf, sr, sc, sr, sc, { open })
+      pcall(vim.api.nvim_win_set_cursor, 0, { er + 1, ec + (sr == er and (#open + #close) or #close) })
+    elseif word_range then
+      local wr, ws, we = word_range[1], word_range[2], word_range[3]
+      local line = vim.api.nvim_buf_get_lines(buf, wr - 1, wr, false)[1] or ""
+      local word = line:sub(ws, we)
+      pcall(vim.api.nvim_buf_set_text, buf, wr - 1, ws - 1, wr - 1, we, { open .. word .. close })
+      pcall(vim.api.nvim_win_set_cursor, 0, { wr, we + #open + #close })
+    end
+    vim.cmd("startinsert")
   end)
 end
-map({ "n", "v" }, "<C-k>s", M.surround_with, { desc = "Surround With..." })
+map({ "n", "v", "s" }, "<C-k>s", M.surround_with, { desc = "Surround With..." })
 
 -- Bookmarks (Ctrl+K Ctrl+B toggle / Ctrl+K b list)
 map({ "n", "v" }, "<C-k><C-b>", function() if _G.toggle_bookmark then _G.toggle_bookmark() end end, { desc = "Toggle Bookmark" })
@@ -3097,10 +3302,22 @@ end
 map({ "n", "i", "s", "v" }, "<M-LeftMouse>", M.mc_mouse_add_cursor, { desc = "Alt+Click: Add/Remove Cursor" })
 map({ "n", "i", "s", "v" }, "<C-LeftMouse>", ctrl_click_goto_definition, { desc = "Ctrl+Click: Go to Definition" })
 
-map({ "n", "v", "s", "x" }, "<M-S-i>", function()
+M.multicursor_visual_ends = function()
   ensure_multicursor()
-  vim.cmd("MultipleCursorsAddVisualArea")
-end, { desc = "Add Cursors to Ends of Selected Lines" })
+  local m = vim.fn.mode()
+  if m == "s" or m == "S" or m == "\19" then
+    local seq = vim.api.nvim_replace_termcodes("<C-g><Cmd>lua _G._minimal_mc_visual_ends()<CR>", true, false, true)
+    vim.api.nvim_feedkeys(seq, "ni", false)
+    return
+  elseif m == "v" or m == "V" then
+    normalize_to_inclusive_visual()
+  end
+  vim.g.minimal_mc_active = true
+  pcall(vim.cmd, "MultipleCursorsAddVisualArea")
+end
+_G._minimal_mc_visual_ends = M.multicursor_visual_ends
+
+map({ "n", "v", "s", "x" }, "<M-S-i>", M.multicursor_visual_ends, { desc = "Add Cursors to Ends of Selected Lines" })
 
 -- Vim Relative Line Jumping (Alt+k / Alt+j) & Go to Line (Ctrl+G / Alt+G)
 map({ "i", "n", "v", "s" }, "<M-k>", function() get_pickers().relative_jump("up") end, { desc = "Jump Relative Lines Up" })
@@ -3252,8 +3469,6 @@ map("n", "<leader>vK", function() win_cmd("wincmd K") end, { desc = "Move Split 
 map("n", "<leader>vL", function() win_cmd("wincmd L") end, { desc = "Move Split Far Right" })
 map("n", "<C-A-Left>", function() pcall(vim.cmd, "silent! vertical resize -2") end, { desc = "Shrink Split Width" })
 map("n", "<C-A-Right>", function() pcall(vim.cmd, "silent! vertical resize +2") end, { desc = "Grow Split Width" })
-map("n", "<C-A-Up>", function() pcall(vim.cmd, "silent! resize -2") end, { desc = "Shrink Split Height" })
-map("n", "<C-A-Down>", function() pcall(vim.cmd, "silent! resize +2") end, { desc = "Grow Split Height" })
 map("n", "]d", function() M.next_diagnostic() end, { desc = "Next Problem" })
 map("n", "[d", function() M.prev_diagnostic() end, { desc = "Previous Problem" })
 vim.api.nvim_create_user_command("SplitRight", function() M.split_right() end, {})
@@ -4397,7 +4612,14 @@ map("n", "<leader>db", function() local d=_dap(); if d then d.toggle_breakpoint(
 map("n", "<leader>dB", function() local d=_dap(); if d and _G.dap_conditional_breakpoint then _G.dap_conditional_breakpoint() else vim.notify("DAP not ready",vim.log.levels.WARN) end end, { desc = "DAP Conditional Breakpoint" })
 map("n", "<leader>dL", function() local d=_dap(); if d and _G.dap_logpoint then _G.dap_logpoint() else vim.notify("DAP not ready",vim.log.levels.WARN) end end, { desc = "DAP Logpoint" })
 map("n", "<leader>dr", function() local d=_dap(); if d then d.run_last() end end, { desc = "DAP Run Last" })
-map("n", "<leader>du", function() if _G.dapui then _G.dapui.toggle() end end, { desc = "DAP UI Toggle" })
+map("n", "<leader>du", function()
+  _dap()
+  if _G.dapui then
+    _G.dapui.toggle()
+  else
+    vim.notify("DAP UI not ready", vim.log.levels.WARN)
+  end
+end, { desc = "DAP UI Toggle" })
 
 vim.api.nvim_create_user_command("DapStatus", function()
   if _G.dap_available then
@@ -4410,26 +4632,28 @@ end, {})
 
 -- Export / Import keybind overrides (VS Code parity)
 M.export_keybindings = function()
-  local path = vim.fn.input("Export path: ", vim.fn.getcwd() .. "/keybindings.json", "file")
-  if path == "" then return end
-  local ok = pcall(function()
-    local f = io.open(path, "w")
-    f:write(vim.fn.json_encode(M.keybind_overrides or {}))
-    f:close()
+  vim.ui.input({ prompt = "Export path: ", default = vim.fn.getcwd() .. "/keybindings.json", completion = "file" }, function(path)
+    if not path or path == "" then return end
+    local ok = pcall(function()
+      local f = assert(io.open(path, "w"))
+      f:write(vim.fn.json_encode(M.keybind_overrides or {}))
+      f:close()
+    end)
+    if ok then vim.notify("Exported keybindings to " .. path, vim.log.levels.INFO)
+    else vim.notify("Export failed", vim.log.levels.ERROR) end
   end)
-  if ok then vim.notify("Exported keybindings to " .. path, vim.log.levels.INFO)
-  else vim.notify("Export failed", vim.log.levels.ERROR) end
 end
 
 M.import_keybindings = function()
-  local path = vim.fn.input("Import path: ", vim.fn.getcwd() .. "/keybindings.json", "file")
-  if path == "" or vim.fn.filereadable(path) ~= 1 then vim.notify("File not found", vim.log.levels.WARN) return end
-  local ok, data = pcall(vim.fn.json_decode, table.concat(vim.fn.readfile(path), "\n"))
-  if not ok or type(data) ~= "table" then vim.notify("Invalid JSON", vim.log.levels.ERROR) return end
-  M.keybind_overrides = data
-  save_keybind_overrides()
-  if M.apply_keybind_overrides then pcall(M.apply_keybind_overrides) end
-  vim.notify("Imported " .. #data .. " keybinding overrides", vim.log.levels.INFO)
+  vim.ui.input({ prompt = "Import path: ", default = vim.fn.getcwd() .. "/keybindings.json", completion = "file" }, function(path)
+    if not path or path == "" or vim.fn.filereadable(path) ~= 1 then vim.notify("File not found", vim.log.levels.WARN) return end
+    local ok, data = pcall(vim.fn.json_decode, table.concat(vim.fn.readfile(path), "\n"))
+    if not ok or type(data) ~= "table" then vim.notify("Invalid JSON", vim.log.levels.ERROR) return end
+    M.keybind_overrides = data
+    save_keybind_overrides()
+    if M.apply_keybind_overrides then pcall(M.apply_keybind_overrides) end
+    vim.notify("Imported " .. vim.tbl_count(data) .. " keybinding overrides", vim.log.levels.INFO)
+  end)
 end
 vim.api.nvim_create_user_command("ExportKeybindings", function() M.export_keybindings() end, {})
 vim.api.nvim_create_user_command("ImportKeybindings", function() if M.import_keybindings then M.import_keybindings() end end, {})
@@ -4463,25 +4687,30 @@ M.snippets_list = function()
 end
 
 M.snippet_new = function()
-  local prefix = vim.fn.input("Snippet prefix (trigger): ")
-  if prefix == "" then return end
-  local body = vim.fn.input("Snippet body (use $1, $2 for tab stops): ")
-  if body == "" then return end
-  local desc = vim.fn.input("Description (optional): ")
-  local f = M.snippet_file_for_ft()
-  local data = {}
-  if vim.fn.filereadable(f) == 1 then
-    local ok, d = pcall(vim.fn.json_decode, table.concat(vim.fn.readfile(f), "\n"))
-    if ok and type(d) == "table" then data = d end
-  end
-  data[prefix] = { prefix = prefix, body = { body }, description = desc }
-  local okw = pcall(function()
-    local fh = io.open(f, "w")
-    fh:write(vim.fn.json_encode(data))
-    fh:close()
+  local target_ft = vim.bo.filetype
+  vim.ui.input({ prompt = "Snippet prefix (trigger): " }, function(prefix)
+    if not prefix or prefix == "" then return end
+    vim.ui.input({ prompt = "Snippet body (use $1, $2 for tab stops): " }, function(body)
+      if not body or body == "" then return end
+      vim.ui.input({ prompt = "Description (optional): " }, function(desc)
+        if desc == nil then return end
+        local f = M.snippet_file_for_ft(target_ft)
+        local data = {}
+        if vim.fn.filereadable(f) == 1 then
+          local ok, d = pcall(vim.fn.json_decode, table.concat(vim.fn.readfile(f), "\n"))
+          if ok and type(d) == "table" then data = d end
+        end
+        data[prefix] = { prefix = prefix, body = { body }, description = desc }
+        local okw = pcall(function()
+          local fh = assert(io.open(f, "w"))
+          fh:write(vim.fn.json_encode(data))
+          fh:close()
+        end)
+        if okw then vim.notify("Snippet '" .. prefix .. "' saved", vim.log.levels.INFO)
+        else vim.notify("Failed to save snippet", vim.log.levels.ERROR) end
+      end)
+    end)
   end)
-  if okw then vim.notify("Snippet '" .. prefix .. "' saved", vim.log.levels.INFO)
-  else vim.notify("Failed to save snippet", vim.log.levels.ERROR) end
 end
 
 M.snippet_edit = function()
@@ -4597,13 +4826,19 @@ end
 load_workspaces()
 
 M.workspace_add = function(path)
-  path = path or vim.fn.input("Add folder: ", vim.fn.getcwd(), "dir")
-  if path == "" then return end
-  path = core_utils.normalize_dir_path and core_utils.normalize_dir_path(path) or vim.fn.fnamemodify(path, ":p"):gsub("/+$", "")
-  for _, f in ipairs(M.workspace_folders) do if f == path then vim.notify("Already in workspace", vim.log.levels.INFO) return end end
-  table.insert(M.workspace_folders, path)
-  save_workspaces()
-  vim.notify("Added workspace folder: " .. path, vim.log.levels.INFO)
+  local function do_add(chosen)
+    if not chosen or chosen == "" then return end
+    local norm = core_utils.normalize_dir_path and core_utils.normalize_dir_path(chosen) or vim.fn.fnamemodify(chosen, ":p"):gsub("/+$", "")
+    for _, f in ipairs(M.workspace_folders) do if f == norm then vim.notify("Already in workspace", vim.log.levels.INFO) return end end
+    table.insert(M.workspace_folders, norm)
+    save_workspaces()
+    vim.notify("Added workspace folder: " .. norm, vim.log.levels.INFO)
+  end
+  if path and path ~= "" then
+    do_add(path)
+  else
+    vim.ui.input({ prompt = "Add folder: ", default = vim.fn.getcwd(), completion = "dir" }, do_add)
+  end
 end
 M.workspace_remove = function()
   if #M.workspace_folders == 0 then vim.notify("No workspace folders", vim.log.levels.INFO) return end

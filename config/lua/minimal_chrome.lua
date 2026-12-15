@@ -2,7 +2,9 @@
 -- MINIMAL CODE EDITOR - UI CHROME (SIDEBAR TREE, TABS, RAINBOW, GIT, SESSION)
 -- =============================================================================
 local M = {}
-if _G._minimal_chrome_loaded then return M end
+if _G._minimal_chrome_loaded then
+  return M
+end
 _G._minimal_chrome_loaded = true
 
 local core_utils = require("minimal_core_utils")
@@ -21,11 +23,21 @@ local minimal_tree_sort = core_utils.minimal_tree_sort
 local resolve_input_path = core_utils.resolve_input_path
 
 -- Lazy requires to avoid circular dependency
-local function get_homescreen() return require("minimal_homescreen") end
-local function get_ui_state() return require("minimal_ui_state") end
-local function get_themes() return require("minimal_themes") end
-local function get_core() return require("minimal_core") end
-local function get_terminal() return require("minimal_terminal") end
+local function get_homescreen()
+  return require("minimal_homescreen")
+end
+local function get_ui_state()
+  return require("minimal_ui_state")
+end
+local function get_themes()
+  return require("minimal_themes")
+end
+local function get_core()
+  return require("minimal_core")
+end
+local function get_terminal()
+  return require("minimal_terminal")
+end
 local safe_getcwd = core_utils.safe_getcwd
 local safe_autocmd = core_utils.safe_autocmd
 local minimal_natural_name_less = core_utils.minimal_natural_name_less
@@ -61,7 +73,15 @@ local function apply_rainbow_hls()
     end
   else
     local mono = is_light and "#c9ced6" or "#353b45"
-    for _, name in ipairs({ "RainbowRed", "RainbowYellow", "RainbowBlue", "RainbowOrange", "RainbowGreen", "RainbowViolet", "RainbowCyan" }) do
+    for _, name in ipairs({
+      "RainbowRed",
+      "RainbowYellow",
+      "RainbowBlue",
+      "RainbowOrange",
+      "RainbowGreen",
+      "RainbowViolet",
+      "RainbowCyan",
+    }) do
       vim.api.nvim_set_hl(0, name, { fg = mono })
     end
   end
@@ -171,7 +191,9 @@ end, 10)
 
 -- Modern Git Gutter Signs (loaded on-demand when opening a file in a git repo)
 M.ensure_gitsigns = function()
-  if _G._gitsigns_loaded then return end
+  if _G._gitsigns_loaded then
+    return
+  end
   _G._gitsigns_loaded = true
   packadd_safe("gitsigns.nvim")
   local ok_gs, gs = pcall(require, "gitsigns")
@@ -226,20 +248,30 @@ M.ensure_gitsigns = function()
   end
 end
 safe_autocmd({ "BufReadPost", "BufNewFile" }, {
-  group = vim.api.nvim_create_augroup('MinimalLazyGitsigns', { clear = true }),
+  group = vim.api.nvim_create_augroup("MinimalLazyGitsigns", { clear = true }),
   callback = function(args)
-    if _G._gitsigns_loaded then return end
+    if _G._gitsigns_loaded then
+      return
+    end
     local function attach_gs()
-      if _G._gitsigns_loaded then return end
-      if not args.buf or not vim.api.nvim_buf_is_valid(args.buf) then return end
+      if _G._gitsigns_loaded then
+        return
+      end
+      if not args.buf or not vim.api.nvim_buf_is_valid(args.buf) then
+        return
+      end
       local name = vim.api.nvim_buf_get_name(args.buf)
-      if name == '' then return end
-      local dir = vim.fn.fnamemodify(name, ':h')
+      if name == "" then
+        return
+      end
+      local dir = vim.fn.fnamemodify(name, ":h")
       local cached = _G._minimal_git_dir_cache and _G._minimal_git_dir_cache[dir]
       if cached == nil then
-        cached = (vim.fn.finddir('.git', dir .. ';') ~= '' or vim.fn.findfile('.git', dir .. ';') ~= '')
+        cached = (vim.fn.finddir(".git", dir .. ";") ~= "" or vim.fn.findfile(".git", dir .. ";") ~= "")
         _G._minimal_git_dir_cache = _G._minimal_git_dir_cache or {}
-        if #_G._minimal_git_dir_cache > 128 then _G._minimal_git_dir_cache = {} end
+        if #_G._minimal_git_dir_cache > 128 then
+          _G._minimal_git_dir_cache = {}
+        end
         _G._minimal_git_dir_cache[dir] = cached
       end
       if cached then
@@ -256,9 +288,15 @@ safe_autocmd({ "BufReadPost", "BufNewFile" }, {
 
 -- DAP + DAP UI (loaded on-demand, gated by pref)
 M.ensure_dap = function()
-  if M.dap_available then return M.dap end
-  if M._dap_loading then return M.dap end
-  if minimal_prefs.prefs and minimal_prefs.prefs.debugAdapter == false then return nil end
+  if M.dap_available then
+    return M.dap
+  end
+  if M._dap_loading then
+    return M.dap
+  end
+  if minimal_prefs.prefs and minimal_prefs.prefs.debugAdapter == false then
+    return nil
+  end
   M._dap_loading = true
   packadd_safe("nvim-dap")
   packadd_safe("nvim-nio")
@@ -266,59 +304,74 @@ M.ensure_dap = function()
   local ok_dap, dap = pcall(require, "dap")
   local ok_ui, dapui = pcall(require, "dapui")
   if not ok_dap then
-    M._dap_loading = false; return nil
+    M._dap_loading = false
+    return nil
   end
   M.dap = dap
   M.dap_available = true
   _G.dap_available = true
   _G.dap = dap
-  if M.dapui then _G.dapui = M.dapui end
   if ok_ui then
     M.dapui = dapui
+    _G.dapui = dapui
     dapui.setup({})
-    dap.listeners.after.event_initialized["dapui_config"] = function() dapui.open() end
-    dap.listeners.before.event_terminated["dapui_config"] = function() dapui.close() end
-    dap.listeners.before.event_exited["dapui_config"] = function() dapui.close() end
+    dap.listeners.after.event_initialized["dapui_config"] = function()
+      dapui.open()
+    end
+    dap.listeners.before.event_terminated["dapui_config"] = function()
+      dapui.close()
+    end
+    dap.listeners.before.event_exited["dapui_config"] = function()
+      dapui.close()
+    end
   end
 
   -- Python (debugpy)
   dap.adapters.python = { type = "executable", command = "python3", args = { "-m", "debugpy.adapter" } }
-  dap.configurations.python = { {
-    type = "python",
-    request = "launch",
-    name = "Launch file",
-    program = "${file}",
-    pythonPath = function()
-      return
-      "python3"
-    end
-  } }
+  dap.configurations.python = {
+    {
+      type = "python",
+      request = "launch",
+      name = "Launch file",
+      program = "${file}",
+      pythonPath = function()
+        return "python3"
+      end,
+    },
+  }
 
   -- Go (delve)
-  dap.adapters.delve = { type = "server", port = "${port}", executable = { command = "dlv", args = { "dap", "-l", "127.0.0.1:${port}" } } }
+  dap.adapters.delve =
+    { type = "server", port = "${port}", executable = { command = "dlv", args = { "dap", "-l", "127.0.0.1:${port}" } } }
   dap.configurations.go = {
-    { type = "delve", name = "Debug",        request = "launch", program = "${file}" },
-    { type = "delve", name = "Debug (test)", request = "launch", mode = "test",      program = "${file}" },
+    { type = "delve", name = "Debug", request = "launch", program = "${file}" },
+    { type = "delve", name = "Debug (test)", request = "launch", mode = "test", program = "${file}" },
   }
 
   -- C / C++ (gdb)
   dap.adapters.gdb = { type = "executable", command = "gdb", args = { "--interpreter=dap" } }
-  dap.configurations.c = { {
-    name = "Launch",
-    type = "gdb",
-    request = "launch",
-    program = function()
-      return vim.fn.input(
-        "Path to executable: ", vim.fn.getcwd() .. "/", "file")
-    end,
-    cwd = "${workspaceFolder}"
-  } }
+  dap.configurations.c = {
+    {
+      name = "Launch",
+      type = "gdb",
+      request = "launch",
+      program = function()
+        return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/", "file")
+      end,
+      cwd = "${workspaceFolder}",
+    },
+  }
   dap.configurations.cpp = dap.configurations.c
   dap.configurations.rust = dap.configurations.c
 
   -- Node.js
-  dap.adapters.node2 = { type = "executable", command = "node", args = { vim.fn.stdpath("data") .. "/dap/vscode-node-debug2/out/src/nodeDebug.js" } }
-  dap.configurations.javascript = { { type = "node2", request = "launch", name = "Launch file", program = "${file}", cwd = vim.fn.getcwd() } }
+  dap.adapters.node2 = {
+    type = "executable",
+    command = "node",
+    args = { vim.fn.stdpath("data") .. "/dap/vscode-node-debug2/out/src/nodeDebug.js" },
+  }
+  dap.configurations.javascript =
+    { { type = "node2", request = "launch", name = "Launch file", program = "${file}", cwd = vim.fn.getcwd() } }
   dap.configurations.typescript = dap.configurations.javascript
 
   -- PHP (Xdebug)
@@ -331,7 +384,9 @@ M.ensure_dap = function()
     callback = function()
       packadd_safe("nvim-jdtls")
       local ok_jdt, jdtls = pcall(require, "jdtls")
-      if not ok_jdt then return end
+      if not ok_jdt then
+        return
+      end
       local root_dir = vim.fn.getcwd()
       local ok_setup, jdtls_setup = pcall(require, "jdtls.setup")
       if ok_setup and jdtls_setup.find_root then
@@ -343,7 +398,9 @@ M.ensure_dap = function()
         local ok_dapmod, jdtls_dap = pcall(require, "jdtls.dap")
         if ok_dapmod then
           jdtls_dap.setup_dap()
-          if jdtls_dap.setup_dap_main_class_configs then jdtls_dap.setup_dap_main_class_configs() end
+          if jdtls_dap.setup_dap_main_class_configs then
+            jdtls_dap.setup_dap_main_class_configs()
+          end
         end
       end, 2000)
     end,
@@ -351,9 +408,13 @@ M.ensure_dap = function()
 
   local function load_launch_json()
     local path = vim.fn.getcwd() .. "/.vscode/launch.json"
-    if vim.fn.filereadable(path) ~= 1 then return end
+    if vim.fn.filereadable(path) ~= 1 then
+      return
+    end
     local ok, data = pcall(vim.fn.json_decode, table.concat(vim.fn.readfile(path), "\n"))
-    if not ok or type(data) ~= "table" or type(data.configurations) ~= "table" then return end
+    if not ok or type(data) ~= "table" or type(data.configurations) ~= "table" then
+      return
+    end
     for _, cfg in ipairs(data.configurations) do
       if type(cfg) == "table" and cfg.type and cfg.name then
         local ft_list = {}
@@ -377,12 +438,18 @@ M.ensure_dap = function()
   M.dap_load_launch_json = load_launch_json
 
   M.dap_conditional_breakpoint = function()
-    local cond = vim.fn.input("Breakpoint condition: ")
-    if cond ~= "" then dap.set_breakpoint(cond) end
+    vim.ui.input({ prompt = "Breakpoint condition: " }, function(cond)
+      if cond and cond ~= "" then
+        dap.set_breakpoint(cond)
+      end
+    end)
   end
   M.dap_logpoint = function()
-    local msg = vim.fn.input("Log message: ")
-    if msg ~= "" then dap.set_breakpoint(nil, nil, msg) end
+    vim.ui.input({ prompt = "Log message: " }, function(msg)
+      if msg and msg ~= "" then
+        dap.set_breakpoint(nil, nil, msg)
+      end
+    end)
   end
   _G.dap_conditional_breakpoint = M.dap_conditional_breakpoint
   _G.dap_logpoint = M.dap_logpoint
@@ -393,14 +460,18 @@ end
 -- 14. INLINE FILE/FOLDER RENAME (Seamless VS Code-style Rename on 'r')
 M.inline_rename = function()
   local ok_t, api = pcall(require, "nvim-tree.api")
-  if not ok_t then return end
+  if not ok_t then
+    return
+  end
 
   local node = api.tree.get_node_under_cursor()
-  if not node or node.name == ".." then return end
+  if not node or node.name == ".." then
+    return
+  end
 
   local tree_win = vim.api.nvim_get_current_win()
   local win_row = (_G.win_inline_float_row and _G.win_inline_float_row(tree_win))
-      or math.max(0, vim.api.nvim_win_get_cursor(tree_win)[1] - 2)
+    or math.max(0, vim.api.nvim_win_get_cursor(tree_win)[1] - 2)
 
   local buf = vim.api.nvim_create_buf(false, true)
   vim.b[buf].is_renaming = true
@@ -428,7 +499,9 @@ M.inline_rename = function()
   vim.wo[float_win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   vim.wo[float_win].sidescrolloff = 0
   vim.wo[float_win].wrap = false
-  if get_ui_state().restore_sidebar_cursor then get_ui_state().restore_sidebar_cursor() end
+  if get_ui_state().restore_sidebar_cursor then
+    get_ui_state().restore_sidebar_cursor()
+  end
   pcall(vim.api.nvim_win_set_cursor, float_win, { 1, #node.name })
 
   local function commit_rename()
@@ -436,7 +509,9 @@ M.inline_rename = function()
     pcall(vim.api.nvim_win_close, float_win, true)
     if tree_win and vim.api.nvim_win_is_valid(tree_win) then
       vim.api.nvim_set_current_win(tree_win)
-      if get_ui_state().hide_sidebar_cursor then get_ui_state().hide_sidebar_cursor() end
+      if get_ui_state().hide_sidebar_cursor then
+        get_ui_state().hide_sidebar_cursor()
+      end
     end
     if text == "" or text == node.name then
       return
@@ -484,7 +559,9 @@ M.inline_rename = function()
     pcall(vim.api.nvim_win_close, float_win, true)
     if tree_win and vim.api.nvim_win_is_valid(tree_win) then
       vim.api.nvim_set_current_win(tree_win)
-      if get_ui_state().hide_sidebar_cursor then get_ui_state().hide_sidebar_cursor() end
+      if get_ui_state().hide_sidebar_cursor then
+        get_ui_state().hide_sidebar_cursor()
+      end
     end
   end
 
@@ -532,7 +609,9 @@ end
 -- Uses Minimal's bespoke Signature Icon Theme (config/lua/minimal_icons.lua)
 M.reapply_all_icon_colors = function()
   local _now = (vim.uv or vim.loop).now()
-  if M._minimal_icon_reapply_at and (_now - M._minimal_icon_reapply_at) < 50 then return end
+  if M._minimal_icon_reapply_at and (_now - M._minimal_icon_reapply_at) < 50 then
+    return
+  end
   M._minimal_icon_reapply_at = _now
   local ok_icons, minimal_icons = pcall(require, "minimal_icons")
   local ok_dev, dev = pcall(require, "nvim-web-devicons")
@@ -566,14 +645,18 @@ M.minimal_icons_set_theme = function(name)
     -- Refresh the side file list and tabs so new signs show at once.
     pcall(function()
       local ok_tree, t_api = pcall(require, "nvim-tree.api")
-      if ok_tree and t_api.tree.is_visible() then pcall(t_api.tree.reload) end
+      if ok_tree and t_api.tree.is_visible() then
+        pcall(t_api.tree.reload)
+      end
       pcall(vim.cmd, "redrawtabline")
     end)
   end
 end
 
 M.notify_lsp_watched_file = function(filepath, change_type)
-  if not filepath or filepath == "" then return end
+  if not filepath or filepath == "" then
+    return
+  end
   local uri = vim.uri_from_fname(filepath)
   local params = {
     changes = {
@@ -591,7 +674,9 @@ M.notify_lsp_watched_file = function(filepath, change_type)
 end
 
 M.notify_lsp_file_deleted = function(filepath)
-  if not filepath or filepath == "" then return end
+  if not filepath or filepath == "" then
+    return
+  end
   M.notify_lsp_watched_file(filepath, 3)
 
   -- Clear stale diagnostics and trigger re-check for open buffers in the same directory
@@ -615,7 +700,9 @@ M.notify_lsp_file_deleted = function(filepath)
 end
 
 M.wipe_buffer_for_path = function(path, is_dir)
-  if not path or path == "" then return end
+  if not path or path == "" then
+    return
+  end
   local norm_path = vim.fs.normalize(path):gsub("/+$", "")
   local uv = vim.uv or vim.loop
 
@@ -674,9 +761,8 @@ M.wipe_buffer_for_path = function(path, is_dir)
                 end
                 if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == b then
                   local hs = get_homescreen().Homescreen
-                  local fallback_buf = (hs and hs.buf and vim.api.nvim_buf_is_valid(hs.buf))
-                      and hs.buf
-                      or vim.api.nvim_create_buf(true, false)
+                  local fallback_buf = (hs and hs.buf and vim.api.nvim_buf_is_valid(hs.buf)) and hs.buf
+                    or vim.api.nvim_create_buf(true, false)
                   pcall(vim.api.nvim_win_set_buf, w, fallback_buf)
                 end
               end
@@ -696,15 +782,18 @@ end
 
 -- Recover gracefully if the opened workspace directory is deleted from terminal or externally
 M.recover_from_deleted_workspace = function(deleted_dir)
-  if vim.g.minimal_is_quitting then return false end
-  local target = (type(deleted_dir) == "string" and deleted_dir ~= "")
-      and deleted_dir
-      or (M.minimal_last_valid_cwd or "")
+  if vim.g.minimal_is_quitting then
+    return false
+  end
+  local target = (type(deleted_dir) == "string" and deleted_dir ~= "") and deleted_dir
+    or (M.minimal_last_valid_cwd or "")
   if target == "" or vim.fn.isdirectory(target) == 1 then
     return false
   end
   if M._handled_deleted_workspace == target then
-    if ensure_valid_cwd then ensure_valid_cwd() end
+    if ensure_valid_cwd then
+      ensure_valid_cwd()
+    end
     return true
   end
   M._handled_deleted_workspace = target
@@ -731,15 +820,23 @@ M.recover_from_deleted_workspace = function(deleted_dir)
     end
   end
 
-  if M.invalidate_git_header_cache then pcall(M.invalidate_git_header_cache) end
-  if M.refresh_sidebar_header then pcall(M.refresh_sidebar_header) end
+  if M.invalidate_git_header_cache then
+    pcall(M.invalidate_git_header_cache)
+  end
+  if M.refresh_sidebar_header then
+    pcall(M.refresh_sidebar_header)
+  end
   pcall(vim.cmd, "redrawtabline")
   pcall(vim.cmd, "redrawstatus!")
 
   local folder_name = vim.fn.fnamemodify(target, ":t")
-  if folder_name == "" then folder_name = target end
+  if folder_name == "" then
+    folder_name = target
+  end
   local short_fallback = vim.fn.fnamemodify(fallback, ":~")
-  if short_fallback == "" then short_fallback = fallback end
+  if short_fallback == "" then
+    short_fallback = fallback
+  end
 
   local uis = vim.api.nvim_list_uis()
   if not uis or #uis == 0 then
@@ -749,8 +846,11 @@ M.recover_from_deleted_workspace = function(deleted_dir)
   local mode = vim.fn.mode()
   if mode == "t" or get_ui_state().active_menu_close_fn ~= nil or not M.minimal_confirm then
     vim.notify(
-      string.format("Folder '%s' removed — workspace moved to %s (Ctrl+K Ctrl+O to open folder)", folder_name,
-        short_fallback),
+      string.format(
+        "Folder '%s' removed — workspace moved to %s (Ctrl+K Ctrl+O to open folder)",
+        folder_name,
+        short_fallback
+      ),
       vim.log.levels.INFO,
       { timeout = 4500 }
     )
@@ -758,7 +858,9 @@ M.recover_from_deleted_workspace = function(deleted_dir)
   end
 
   vim.schedule(function()
-    if vim.g.minimal_is_quitting or get_ui_state().active_menu_close_fn ~= nil then return end
+    if vim.g.minimal_is_quitting or get_ui_state().active_menu_close_fn ~= nil then
+      return
+    end
     M.minimal_confirm({
       title = "Workspace Folder Removed",
       message = string.format(
@@ -767,10 +869,10 @@ M.recover_from_deleted_workspace = function(deleted_dir)
         short_fallback
       ),
       choices = {
-        { label = "Open Folder...",  key = "o", hl = "Function" },
+        { label = "Open Folder...", key = "o", hl = "Function" },
         { label = "Recreate Folder", key = "r", hl = "DiagnosticOk" },
-        { label = "Homescreen",      key = "h", hl = "Title" },
-        { label = "Keep Working",    key = "k", hl = "Comment" },
+        { label = "Homescreen", key = "h", hl = "Title" },
+        { label = "Keep Working", key = "k", hl = "Comment" },
       },
       default_idx = 1,
     }, function(idx)
@@ -797,12 +899,18 @@ end
 -- Automatically sync open buffers with disk when files or folders are deleted outside
 local is_syncing_buffers_with_disk = false
 M.sync_buffers_with_disk = function()
-  if vim.g.minimal_is_quitting or is_syncing_buffers_with_disk then return end
+  if vim.g.minimal_is_quitting or is_syncing_buffers_with_disk then
+    return
+  end
   is_syncing_buffers_with_disk = true
   local ok_sync, err_sync = pcall(function()
     if M.get_valid_cwd and not M.get_valid_cwd() then
       M.recover_from_deleted_workspace(M.minimal_last_valid_cwd)
-    elseif M.minimal_last_valid_cwd and M.minimal_last_valid_cwd ~= "" and vim.fn.isdirectory(M.minimal_last_valid_cwd) ~= 1 then
+    elseif
+      M.minimal_last_valid_cwd
+      and M.minimal_last_valid_cwd ~= ""
+      and vim.fn.isdirectory(M.minimal_last_valid_cwd) ~= 1
+    then
       M.recover_from_deleted_workspace(M.minimal_last_valid_cwd)
     end
     local uv = vim.uv or vim.loop
@@ -857,7 +965,9 @@ end
 
 local ui_chrome_ready = false
 M.ensure_ui_chrome = function()
-  if ui_chrome_ready then return end
+  if ui_chrome_ready then
+    return
+  end
   ui_chrome_ready = true
 
   packadd_safe("nvim-web-devicons")
@@ -897,12 +1007,14 @@ M.ensure_ui_chrome = function()
 
     M.sidebar_delete_node = function()
       local node = api.tree.get_node_under_cursor()
-      if not node or node.name == ".." then return end
+      if not node or node.name == ".." then
+        return
+      end
 
       local path = node.absolute_path
       local is_dir = (node.type == "directory" or vim.fn.isdirectory(path) == 1)
-      local item_desc = is_dir and ("folder '" .. node.name .. "/' and all its contents") or
-          ("file '" .. node.name .. "'")
+      local item_desc = is_dir and ("folder '" .. node.name .. "/' and all its contents")
+        or ("file '" .. node.name .. "'")
 
       local function perform_delete()
         M.wipe_buffer_for_path(path, is_dir)
@@ -912,7 +1024,9 @@ M.ensure_ui_chrome = function()
         else
           ok_del, err = pcall(vim.fn.delete, path)
         end
-        if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(path) end
+        if M.notify_lsp_file_deleted then
+          M.notify_lsp_file_deleted(path)
+        end
         pcall(api.tree.reload)
         if ok_del and (err == 0 or err == nil) then
           vim.notify("Deleted " .. node.name, vim.log.levels.INFO)
@@ -931,11 +1045,15 @@ M.ensure_ui_chrome = function()
           },
           default_idx = 2,
         }, function(idx)
-          if idx == 1 then perform_delete() end
+          if idx == 1 then
+            perform_delete()
+          end
         end)
       else
         local choice = vim.fn.confirm("Are you sure you want to delete " .. item_desc .. "?", "&Yes\n&No", 2)
-        if choice == 1 then perform_delete() end
+        if choice == 1 then
+          perform_delete()
+        end
       end
     end
 
@@ -964,7 +1082,13 @@ M.ensure_ui_chrome = function()
           local b = vim.api.nvim_get_current_buf()
           local bt = vim.bo[b].buftype
           local ft = vim.bo[b].filetype
-          if bt == "" and ft ~= "NvimTree" and ft ~= "minimal_home" and not vim.b[b].is_homescreen and not vim.b[b].is_picker then
+          if
+            bt == ""
+            and ft ~= "NvimTree"
+            and ft ~= "minimal_home"
+            and not vim.b[b].is_homescreen
+            and not vim.b[b].is_picker
+          then
             pcall(vim.cmd, "startinsert")
           end
         end)
@@ -1002,101 +1126,251 @@ M.ensure_ui_chrome = function()
           vim.keymap.set({ "n", "i", "v", "s" }, ch, "<nop>", { buffer = bufnr, nowait = true, silent = true })
         end
       end
-      for _, blk in ipairs({ "<BS>", "<S-BS>", "<S-BackSpace>", "<S-Del>", "<S-Delete>", "<Insert>", "<C-a>", "<C-r>", "<C-u>", "<C-v>", "<C-x>", "<C-y>", "<C-z>", "<CR>", "<Tab>" }) do
+      for _, blk in ipairs({
+        "<BS>",
+        "<S-BS>",
+        "<S-BackSpace>",
+        "<S-Del>",
+        "<S-Delete>",
+        "<Insert>",
+        "<C-a>",
+        "<C-r>",
+        "<C-u>",
+        "<C-v>",
+        "<C-x>",
+        "<C-y>",
+        "<C-z>",
+        "<CR>",
+        "<Tab>",
+      }) do
         vim.keymap.set({ "n", "i", "v", "s" }, blk, "<nop>", { buffer = bufnr, nowait = true, silent = true })
       end
 
       local function _sb_stopinsert_then(fn)
         return function()
-          if vim.fn.mode() ~= "n" then pcall(vim.cmd, "stopinsert") end
+          if vim.fn.mode() ~= "n" then
+            pcall(vim.cmd, "stopinsert")
+          end
           fn()
         end
       end
 
       local function _sb_norm(cmd)
         return function()
-          if vim.fn.mode() ~= "n" then pcall(vim.cmd, "stopinsert") end
+          if vim.fn.mode() ~= "n" then
+            pcall(vim.cmd, "stopinsert")
+          end
           vim.cmd("normal! " .. cmd)
         end
       end
 
       -- Navigation & Expand/Collapse (work in Normal and Insert/select modes).
       for _, m in ipairs({ "n", "i", "v", "s" }) do
-        vim.keymap.set(m, "<Up>", _sb_norm("k"),
-          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Move Up" })
-        vim.keymap.set(m, "<Down>", _sb_norm("j"),
-          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Move Down" })
-        vim.keymap.set(m, "<Left>", _sb_stopinsert_then(api.node.navigate.parent_close),
-          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Collapse Directory" })
-        vim.keymap.set(m, "<Right>", _sb_stopinsert_then(sidebar_open_item),
-          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Expand Folder" })
-        vim.keymap.set(m, "<CR>", _sb_stopinsert_then(sidebar_open_item),
-          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
-        vim.keymap.set(m, "<Space>", _sb_stopinsert_then(sidebar_open_item),
-          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
-        vim.keymap.set(m, "<Tab>", _sb_stopinsert_then(sidebar_open_item),
-          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
+        vim.keymap.set(
+          m,
+          "<Up>",
+          _sb_norm("k"),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Move Up" }
+        )
+        vim.keymap.set(
+          m,
+          "<Down>",
+          _sb_norm("j"),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Move Down" }
+        )
+        vim.keymap.set(
+          m,
+          "<Left>",
+          _sb_stopinsert_then(api.node.navigate.parent_close),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Collapse Directory" }
+        )
+        vim.keymap.set(
+          m,
+          "<Right>",
+          _sb_stopinsert_then(sidebar_open_item),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Expand Folder" }
+        )
+        vim.keymap.set(
+          m,
+          "<CR>",
+          _sb_stopinsert_then(sidebar_open_item),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" }
+        )
+        vim.keymap.set(
+          m,
+          "<Space>",
+          _sb_stopinsert_then(sidebar_open_item),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" }
+        )
+        vim.keymap.set(
+          m,
+          "<Tab>",
+          _sb_stopinsert_then(sidebar_open_item),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" }
+        )
       end
 
-      vim.keymap.set("n", "h", _sb_stopinsert_then(api.node.navigate.parent_close),
-        { desc = "Collapse Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "l", _sb_stopinsert_then(sidebar_open_item),
-        { desc = "Open File or Expand Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "o", _sb_stopinsert_then(sidebar_open_item),
-        { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set(
+        "n",
+        "h",
+        _sb_stopinsert_then(api.node.navigate.parent_close),
+        { desc = "Collapse Directory", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "l",
+        _sb_stopinsert_then(sidebar_open_item),
+        { desc = "Open File or Expand Folder", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "o",
+        _sb_stopinsert_then(sidebar_open_item),
+        { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
       vim.keymap.set("n", "j", "j", { buffer = bufnr, noremap = true, silent = true, nowait = true })
       vim.keymap.set("n", "k", "k", { buffer = bufnr, noremap = true, silent = true, nowait = true })
 
       -- Click to open files / toggle folders
-      vim.keymap.set("n", "<2-LeftMouse>", _sb_stopinsert_then(sidebar_open_item),
-        { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "<LeftRelease>", sidebar_single_click,
-        { desc = "Select in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set(
+        "n",
+        "<2-LeftMouse>",
+        _sb_stopinsert_then(sidebar_open_item),
+        { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "<LeftRelease>",
+        sidebar_single_click,
+        { desc = "Select in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
 
       -- File operations (create, rename, delete, copy, cut, paste, refresh)
-      vim.keymap.set("n", "a", api.fs.create,
-        { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "n", api.fs.create,
-        { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "r", M.inline_rename,
-        { desc = "Inline Rename File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "d", M.sidebar_delete_node,
-        { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "D", M.sidebar_delete_node,
-        { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "<Del>", M.sidebar_delete_node,
-        { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "c", api.fs.copy.node,
-        { desc = "Copy File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "x", api.fs.cut,
-        { desc = "Cut File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "p", api.fs.paste,
-        { desc = "Paste File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "y", api.fs.copy.filename,
-        { desc = "Copy Filename", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "Y", api.fs.copy.relative_path,
-        { desc = "Copy Relative Path", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "R", api.tree.reload,
-        { desc = "Refresh Explorer", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "H", api.tree.toggle_hidden_filter,
-        { desc = "Toggle Hidden Files", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "W", api.tree.collapse_all,
-        { desc = "Collapse All Folders", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "E", api.tree.expand_all,
-        { desc = "Expand All Folders", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set(
+        "n",
+        "a",
+        api.fs.create,
+        { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "n",
+        api.fs.create,
+        { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "r",
+        M.inline_rename,
+        { desc = "Inline Rename File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "d",
+        M.sidebar_delete_node,
+        {
+          desc = "Delete File or Folder with Confirmation",
+          buffer = bufnr,
+          noremap = true,
+          silent = true,
+          nowait = true,
+        }
+      )
+      vim.keymap.set(
+        "n",
+        "D",
+        M.sidebar_delete_node,
+        {
+          desc = "Delete File or Folder with Confirmation",
+          buffer = bufnr,
+          noremap = true,
+          silent = true,
+          nowait = true,
+        }
+      )
+      vim.keymap.set(
+        "n",
+        "<Del>",
+        M.sidebar_delete_node,
+        {
+          desc = "Delete File or Folder with Confirmation",
+          buffer = bufnr,
+          noremap = true,
+          silent = true,
+          nowait = true,
+        }
+      )
+      vim.keymap.set(
+        "n",
+        "c",
+        api.fs.copy.node,
+        { desc = "Copy File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "x",
+        api.fs.cut,
+        { desc = "Cut File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "p",
+        api.fs.paste,
+        { desc = "Paste File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "y",
+        api.fs.copy.filename,
+        { desc = "Copy Filename", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "Y",
+        api.fs.copy.relative_path,
+        { desc = "Copy Relative Path", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "R",
+        api.tree.reload,
+        { desc = "Refresh Explorer", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "H",
+        api.tree.toggle_hidden_filter,
+        { desc = "Toggle Hidden Files", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "W",
+        api.tree.collapse_all,
+        { desc = "Collapse All Folders", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
+      vim.keymap.set(
+        "n",
+        "E",
+        api.tree.expand_all,
+        { desc = "Expand All Folders", buffer = bufnr, noremap = true, silent = true, nowait = true }
+      )
 
       -- Searchbar / Live Filter for Sidebar Files (/ or f or Ctrl+F to filter, F to clear)
       vim.keymap.set("n", "/", function()
-        pcall(vim.cmd, "stopinsert"); api.live_filter.start()
+        pcall(vim.cmd, "stopinsert")
+        api.live_filter.start()
       end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
       vim.keymap.set("n", "f", function()
-        pcall(vim.cmd, "stopinsert"); api.live_filter.start()
+        pcall(vim.cmd, "stopinsert")
+        api.live_filter.start()
       end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
       vim.keymap.set("n", "<C-f>", function()
-        pcall(vim.cmd, "stopinsert"); api.live_filter.start()
+        pcall(vim.cmd, "stopinsert")
+        api.live_filter.start()
       end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
-      vim.keymap.set("n", "F", function() api.live_filter.clear() end,
-        { desc = "Clear Filter in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "F", function()
+        api.live_filter.clear()
+      end, { desc = "Clear Filter in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
       vim.keymap.set({ "n", "i", "v", "s" }, "<Esc>", function()
         pcall(api.live_filter.clear)
         local ed = find_editor_win()
@@ -1104,28 +1378,52 @@ M.ensure_ui_chrome = function()
           vim.api.nvim_set_current_win(ed)
           pcall(vim.cmd, "startinsert")
         end
-      end, { desc = "Clear Filter & Return to Editor", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      end, {
+        desc = "Clear Filter & Return to Editor",
+        buffer = bufnr,
+        noremap = true,
+        silent = true,
+        nowait = true,
+      })
 
       -- Resize Sidebar with Alt+Left / Alt+Right
-      local function shrink_sb() get_terminal().resize_sidebar(-2) end
-      local function grow_sb() get_terminal().resize_sidebar(2) end
+      local function shrink_sb()
+        get_terminal().resize_sidebar(-2)
+      end
+      local function grow_sb()
+        get_terminal().resize_sidebar(2)
+      end
       for _, k in ipairs({ "<M-Left>", "<A-Left>" }) do
-        vim.keymap.set({ "n", "i", "v", "s" }, k, shrink_sb,
-          { desc = "Shrink Sidebar Width", buffer = bufnr, noremap = true, silent = true })
+        vim.keymap.set(
+          { "n", "i", "v", "s" },
+          k,
+          shrink_sb,
+          { desc = "Shrink Sidebar Width", buffer = bufnr, noremap = true, silent = true }
+        )
       end
       for _, k in ipairs({ "<M-Right>", "<A-Right>" }) do
-        vim.keymap.set({ "n", "i", "v", "s" }, k, grow_sb,
-          { desc = "Grow Sidebar Width", buffer = bufnr, noremap = true, silent = true })
+        vim.keymap.set(
+          { "n", "i", "v", "s" },
+          k,
+          grow_sb,
+          { desc = "Grow Sidebar Width", buffer = bufnr, noremap = true, silent = true }
+        )
       end
     end
 
     local initial_cfg = get_themes().FontEngine and get_themes().FontEngine.get_config() or {}
-    local sb_cfg = initial_cfg.sidebar or
-        { width = 24, icon_padding = " ", indent_width = 2, chevron_style = 1, git_badge = 1 }
-    local chev = (get_themes().FontEngine and get_themes().FontEngine.chevron_styles and get_themes().FontEngine.chevron_styles[sb_cfg.chevron_style]) or
-        { id = "sleek", closed = "›", open = "⌄" }
-    local git_opt = (get_themes().FontEngine and get_themes().FontEngine.git_badge_styles and get_themes().FontEngine.git_badge_styles[sb_cfg.git_badge]) or
-        { placement = "after", show = true, style = "dot" }
+    local sb_cfg = initial_cfg.sidebar
+      or { width = 24, icon_padding = " ", indent_width = 2, chevron_style = 1, git_badge = 1 }
+    local chev = (
+      get_themes().FontEngine
+      and get_themes().FontEngine.chevron_styles
+      and get_themes().FontEngine.chevron_styles[sb_cfg.chevron_style]
+    ) or { id = "sleek", closed = "›", open = "⌄" }
+    local git_opt = (
+      get_themes().FontEngine
+      and get_themes().FontEngine.git_badge_styles
+      and get_themes().FontEngine.git_badge_styles[sb_cfg.git_badge]
+    ) or { placement = "after", show = true, style = "dot" }
     local git_glyphs = {
       unstaged = (git_opt.style == "dot") and "●" or "M",
       staged = (git_opt.style == "dot") and "●" or "A",
@@ -1141,7 +1439,7 @@ M.ensure_ui_chrome = function()
       on_attach = sidebar_on_attach,
       disable_netrw = true,
       hijack_netrw = true,
-      hijack_cursor = false,     -- Standard block cursor in sidebar
+      hijack_cursor = false, -- Standard block cursor in sidebar
       sync_root_with_cwd = true, -- Only show files and folders of directory opened in editor
       respect_buf_cwd = true,
       sort = minimal_tree_sort,
@@ -1190,18 +1488,20 @@ M.ensure_ui_chrome = function()
         },
       },
       view = {
-        width = function() return M.sidebar_width or 24 end,
+        width = function()
+          return M.sidebar_width or 24
+        end,
         side = "left",
         signcolumn = "no",
         cursorline = true, -- Highlights row under block cursor
         preserve_window_proportions = true,
       },
       renderer = {
-        highlight_git = "name",         -- Highlights filename for git changes while preserving icon colors
+        highlight_git = "name", -- Highlights filename for git changes while preserving icon colors
         highlight_diagnostics = "name", -- Highlights filename with Red/Yellow/Blue while preserving authentic logo icon colors!
         highlight_opened_files = "name",
-        root_folder_label = false,      -- Hides '..' root line so Enter never executes cd ..
-        group_empty = (((minimal_prefs.prefs or {}).explorerGroupEmpty == true)),
+        root_folder_label = false, -- Hides '..' root line so Enter never executes cd ..
+        group_empty = ((minimal_prefs.prefs or {}).explorerGroupEmpty == true),
         indent_width = tonumber(sb_cfg.indent_width) or 2,
         decorators = minimal_icon_decorator and {
           "Git",
@@ -1293,14 +1593,18 @@ M.ensure_ui_chrome = function()
     api.events.subscribe(api.events.Event.FileRemoved, function(data)
       if data and data.fname then
         M.wipe_buffer_for_path(data.fname, false)
-        if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(data.fname) end
+        if M.notify_lsp_file_deleted then
+          M.notify_lsp_file_deleted(data.fname)
+        end
       end
     end)
 
     api.events.subscribe(api.events.Event.FolderRemoved, function(data)
       if data and data.folder_name then
         M.wipe_buffer_for_path(data.folder_name, true)
-        if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(data.folder_name) end
+        if M.notify_lsp_file_deleted then
+          M.notify_lsp_file_deleted(data.folder_name)
+        end
       end
     end)
 
@@ -1358,7 +1662,9 @@ M.ensure_ui_chrome = function()
       -- so it is never identical to the editor's Visual selection color.
       local function hex_to_rgb(h)
         h = (h or ""):gsub("#", "")
-        if #h ~= 6 then return nil end
+        if #h ~= 6 then
+          return nil
+        end
         return tonumber(h:sub(1, 2), 16), tonumber(h:sub(3, 4), 16), tonumber(h:sub(5, 6), 16)
       end
       local function rgb_to_hex(r, g, b)
@@ -1370,7 +1676,9 @@ M.ensure_ui_chrome = function()
       local function mix(h1, h2, t)
         local r1, g1, b1 = hex_to_rgb(h1)
         local r2, g2, b2 = hex_to_rgb(h2)
-        if not r1 or not r2 then return h1 end
+        if not r1 or not r2 then
+          return h1
+        end
         return rgb_to_hex(r1 * (1 - t) + r2 * t, g1 * (1 - t) + g2 * t, b1 * (1 - t) + b2 * t)
       end
 
@@ -1378,15 +1686,15 @@ M.ensure_ui_chrome = function()
       local norm_hl = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
       local fn_hl = vim.api.nvim_get_hl(0, { name = "Function", link = false })
       local kw_hl = vim.api.nvim_get_hl(0, { name = "Keyword", link = false })
-      local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg) or
-          (is_light and "#dce4f0" or "#3e4451")
-      local norm_bg = (norm_hl and norm_hl.bg) and string.format("#%06x", norm_hl.bg) or
-          (is_light and "#f6f4ef" or "#1e222a")
-      local norm_fg = (norm_hl and norm_hl.fg) and string.format("#%06x", norm_hl.fg) or
-          (is_light and "#1e2430" or "#e2ebf5")
+      local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg)
+        or (is_light and "#dce4f0" or "#3e4451")
+      local norm_bg = (norm_hl and norm_hl.bg) and string.format("#%06x", norm_hl.bg)
+        or (is_light and "#f6f4ef" or "#1e222a")
+      local norm_fg = (norm_hl and norm_hl.fg) and string.format("#%06x", norm_hl.fg)
+        or (is_light and "#1e2430" or "#e2ebf5")
       local accent = (fn_hl and fn_hl.fg) and string.format("#%06x", fn_hl.fg)
-          or (kw_hl and kw_hl.fg) and string.format("#%06x", kw_hl.fg)
-          or (is_light and "#2468c8" or "#61afef")
+        or (kw_hl and kw_hl.fg) and string.format("#%06x", kw_hl.fg)
+        or (is_light and "#2468c8" or "#61afef")
 
       -- Theme-aware tint: subtle when unfocused, distinct accent tint when focused
       -- so the user always knows whether focus is in the sidebar vs editor.
@@ -1434,7 +1742,9 @@ M.ensure_ui_chrome = function()
 
     -- Normalize external startup targets (file:// URIs, ~, quotes, C:\, relative)
     local function clean_startup_target(raw)
-      if raw == "-p" then return "" end
+      if raw == "-p" then
+        return ""
+      end
       if resolve_input_path then
         return resolve_input_path(raw)
       end
@@ -1444,7 +1754,9 @@ M.ensure_ui_chrome = function()
     local function startup_argv()
       local out = {}
       for _, a in ipairs(vim.fn.argv()) do
-        if a ~= "-p" then table.insert(out, a) end
+        if a ~= "-p" then
+          table.insert(out, a)
+        end
       end
       return out
     end
@@ -1455,7 +1767,9 @@ M.ensure_ui_chrome = function()
       local probe = fdir
       while probe and probe ~= "" and vim.fn.isdirectory(probe) ~= 1 do
         local parent = vim.fn.fnamemodify(probe, ":h")
-        if not parent or parent == "" or parent == probe then break end
+        if not parent or parent == "" or parent == probe then
+          break
+        end
         probe = parent
       end
       if vim.fn.isdirectory(probe) ~= 1 then
@@ -1469,9 +1783,13 @@ M.ensure_ui_chrome = function()
     end
 
     local function norm_buf_abs(buf)
-      if not buf or not vim.api.nvim_buf_is_valid(buf) then return "" end
+      if not buf or not vim.api.nvim_buf_is_valid(buf) then
+        return ""
+      end
       local n = vim.api.nvim_buf_get_name(buf)
-      if n == "" then return "" end
+      if n == "" then
+        return ""
+      end
       return clean_startup_target(n)
     end
 
@@ -1516,10 +1834,25 @@ M.ensure_ui_chrome = function()
         -- Find project entry file
         local entry = nil
         for _, cand in ipairs({
-          "index.html", "main.py", "app.py", "index.js", "index.ts",
-          "App.tsx", "App.jsx", "src/index.html", "src/main.py", "src/app.py",
-          "src/App.tsx", "src/App.jsx", "src/index.js", "src/index.ts",
-          "package.json", "README.md", "Cargo.toml", "go.mod", "Makefile"
+          "index.html",
+          "main.py",
+          "app.py",
+          "index.js",
+          "index.ts",
+          "App.tsx",
+          "App.jsx",
+          "src/index.html",
+          "src/main.py",
+          "src/app.py",
+          "src/App.tsx",
+          "src/App.jsx",
+          "src/index.js",
+          "src/index.ts",
+          "package.json",
+          "README.md",
+          "Cargo.toml",
+          "go.mod",
+          "Makefile",
         }) do
           local full = dir_path .. "/" .. cand
           if vim.fn.filereadable(full) == 1 then
@@ -1535,7 +1868,9 @@ M.ensure_ui_chrome = function()
             local cand_files = {}
             while true do
               local name, t = vim.uv.fs_scandir_next(handle)
-              if not name then break end
+              if not name then
+                break
+              end
               if t == "file" and not name:match("^%.") then
                 table.insert(cand_files, name)
               end
@@ -1561,7 +1896,9 @@ M.ensure_ui_chrome = function()
 
         if entry then
           vim.cmd("silent! edit " .. vim.fn.fnameescape(entry))
-          if vim.bo.filetype == "" then pcall(vim.cmd, "filetype detect") end
+          if vim.bo.filetype == "" then
+            pcall(vim.cmd, "filetype detect")
+          end
           pcall(vim.cmd, "startinsert")
         else
           if get_homescreen().open_homescreen then
@@ -1573,14 +1910,18 @@ M.ensure_ui_chrome = function()
         -- pop in and shift the editor (visible startup blink).
         local tree_win = api.tree.winid()
         if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-          if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then
+          if
+            vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24)
+          then
             pcall(vim.api.nvim_win_set_width, tree_win, M.sidebar_width or 24)
           end
         end
         local editor = find_editor_win()
         if editor and vim.api.nvim_win_is_valid(editor) then
           vim.api.nvim_set_current_win(editor)
-          if entry then pcall(vim.cmd, "startinsert") end
+          if entry then
+            pcall(vim.cmd, "startinsert")
+          end
         end
         return
       elseif #startup_argv() > 0 then
@@ -1608,7 +1949,9 @@ M.ensure_ui_chrome = function()
               pcall(vim.api.nvim_buf_delete, ed_buf, { force = true })
             end
           end
-          if vim.bo.filetype == "" then pcall(vim.cmd, "filetype detect") end
+          if vim.bo.filetype == "" then
+            pcall(vim.cmd, "filetype detect")
+          end
         end
         pcall(vim.cmd, "startinsert")
 
@@ -1637,7 +1980,9 @@ M.ensure_ui_chrome = function()
 
           local tree_win = api.tree.winid()
           if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-            pcall(function() vim.wo[tree_win].winfixwidth = true end)
+            pcall(function()
+              vim.wo[tree_win].winfixwidth = true
+            end)
             if vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then
               pcall(vim.api.nvim_win_set_width, tree_win, M.sidebar_width or 24)
             end
@@ -1646,9 +1991,14 @@ M.ensure_ui_chrome = function()
           if cur_ed and vim.api.nvim_win_is_valid(cur_ed) then
             vim.api.nvim_set_current_win(cur_ed)
             local cur_buf = vim.api.nvim_win_get_buf(cur_ed)
-            if vim.bo[cur_buf].buftype == "" and vim.bo[cur_buf].filetype ~= "NvimTree"
-                and not vim.b[cur_buf].is_renaming and not vim.b[cur_buf].is_picker
-                and vim.fn.mode() ~= "i" and vim.fn.mode() ~= "s" then
+            if
+              vim.bo[cur_buf].buftype == ""
+              and vim.bo[cur_buf].filetype ~= "NvimTree"
+              and not vim.b[cur_buf].is_renaming
+              and not vim.b[cur_buf].is_picker
+              and vim.fn.mode() ~= "i"
+              and vim.fn.mode() ~= "s"
+            then
               pcall(vim.cmd, "startinsert")
             end
           end
@@ -1697,12 +2047,18 @@ M.ensure_ui_chrome = function()
             pcall(sess.reapply_after_session_load)
           end
         end
-        if locking_sidebar_width then return end
-        if not api.tree.is_visible() then return end
+        if locking_sidebar_width then
+          return
+        end
+        if not api.tree.is_visible() then
+          return
+        end
         local tw = api.tree.winid()
         local target_w = M.sidebar_width or 24
         if tw and vim.api.nvim_win_is_valid(tw) then
-          pcall(function() vim.wo[tw].winfixwidth = true end)
+          pcall(function()
+            vim.wo[tw].winfixwidth = true
+          end)
           if vim.api.nvim_win_get_width(tw) ~= target_w then
             locking_sidebar_width = true
             pcall(vim.api.nvim_win_set_width, tw, target_w)
@@ -1774,7 +2130,13 @@ M.ensure_ui_chrome = function()
         fill = { bg = bar_bg },
         background = { fg = muted_fg, bg = "NONE" },
         buffer_visible = { fg = muted_fg, bg = "NONE" },
-        buffer_selected = { fg = is_light and norm_fg or "#ffffff", bg = "NONE", bold = true, italic = false, underline = false },
+        buffer_selected = {
+          fg = is_light and norm_fg or "#ffffff",
+          bg = "NONE",
+          bold = true,
+          italic = false,
+          underline = false,
+        },
         close_button = { fg = muted_fg, bg = "NONE" },
         close_button_visible = { fg = muted_fg, bg = "NONE" },
         close_button_selected = { fg = close_sel_fg, bg = "NONE" },
@@ -1803,15 +2165,17 @@ M.ensure_ui_chrome = function()
       end
       if is_git ~= last_sidebar_is_git then
         last_sidebar_is_git = is_git
-        local fg = is_git and ((vim.o.background == "light") and "#2f7d4f" or "#7ee787") or
-            ((vim.o.background == "light") and "#2c313c" or "#ffffff")
+        local fg = is_git and ((vim.o.background == "light") and "#2f7d4f" or "#7ee787")
+          or ((vim.o.background == "light") and "#2c313c" or "#ffffff")
         pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = fg, bold = true })
       end
     end
 
     local function format_sidebar_header(cwd, git_info)
       local name = vim.fn.fnamemodify(cwd, ":t")
-      if name == "" or name == "/" then name = cwd end
+      if name == "" or name == "/" then
+        name = cwd
+      end
       local branch = ""
       if git_info and git_info.is_git and git_info.branch and git_info.branch ~= "" then
         branch = "   " .. vim.trim(git_info.branch)
@@ -1853,41 +2217,64 @@ M.ensure_ui_chrome = function()
       -- the async probe populate; refresh_sidebar_header re-renders on ready.
       return hit or { is_git = false, branch = "", t = 0 }
     end
-    M.invalidate_git_header_cache = function() git_header_cache = {} end
+    M.invalidate_git_header_cache = function()
+      git_header_cache = {}
+    end
 
     M.sidebar_header_text = function()
       local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
-      return format_sidebar_header(cwd, git_header_info(cwd, function()
-        if M.refresh_sidebar_header then pcall(M.refresh_sidebar_header) end
-      end))
+      return format_sidebar_header(
+        cwd,
+        git_header_info(cwd, function()
+          if M.refresh_sidebar_header then
+            pcall(M.refresh_sidebar_header)
+          end
+        end)
+      )
     end
 
     M.setup_bufferline_with_header = function(header_text)
       bufferline.setup({
         options = {
           mode = "buffers",
-          style_preset = (((minimal_prefs.prefs or {}).tabBarStyle == "slim") and bufferline.style_preset.minimal or bufferline.style_preset.default),
+          style_preset = (
+            ((minimal_prefs.prefs or {}).tabBarStyle == "slim") and bufferline.style_preset.minimal
+            or bufferline.style_preset.default
+          ),
           themable = true,
           numbers = "none",
-          close_command = function(bufnr) M.close_buffer(bufnr) end,
+          close_command = function(bufnr)
+            M.close_buffer(bufnr)
+          end,
           right_mouse_command = nil,
           left_mouse_command = function(bufnr)
             local cur = vim.api.nvim_get_current_win()
             local ed = nil
             if cur and vim.api.nvim_win_is_valid(cur) and vim.api.nvim_win_get_config(cur).relative == "" then
               local b = vim.api.nvim_win_get_buf(cur)
-              if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" and vim.bo[b].filetype ~= "NvimTree" and vim.bo[b].filetype ~= "minimal_home" then
+              if
+                vim.api.nvim_buf_is_valid(b)
+                and vim.bo[b].buftype == ""
+                and vim.bo[b].filetype ~= "NvimTree"
+                and vim.bo[b].filetype ~= "minimal_home"
+              then
                 ed = cur
               end
             end
-            if not ed then ed = find_editor_win() end
-            if ed then vim.api.nvim_set_current_win(ed) end
+            if not ed then
+              ed = find_editor_win()
+            end
+            if ed then
+              vim.api.nvim_set_current_win(ed)
+            end
             if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
               pcall(vim.api.nvim_set_current_buf, bufnr)
               pcall(vim.cmd, "startinsert")
             end
           end,
-          middle_mouse_command = function(bufnr) M.close_buffer(bufnr) end,
+          middle_mouse_command = function(bufnr)
+            M.close_buffer(bufnr)
+          end,
           indicator = {
             style = "none",
           },
@@ -1918,7 +2305,9 @@ M.ensure_ui_chrome = function()
               return m_icons.resolve_file_icon(fname, ext, element.filetype)
             end
             local ok_d, d = pcall(require, "nvim-web-devicons")
-            if not ok_d then return end
+            if not ok_d then
+              return
+            end
             local icon, hl = d.get_icon(fname, ext, { default = true })
             return icon, hl or "DevIconDefault"
           end,
@@ -1934,16 +2323,32 @@ M.ensure_ui_chrome = function()
           custom_filter = function(buf_number)
             local ft = vim.bo[buf_number].filetype
             local bt = vim.bo[buf_number].buftype
-            if ft == "NvimTree" or ft == "minimal_home" or bt == "terminal" then return false end
-            if vim.b[buf_number].is_picker or vim.b[buf_number].is_homescreen then return false end
+            if ft == "NvimTree" or ft == "minimal_home" or bt == "terminal" then
+              return false
+            end
+            if vim.b[buf_number].is_picker or vim.b[buf_number].is_homescreen then
+              return false
+            end
             local name = vim.api.nvim_buf_get_name(buf_number)
-            if name:match("NvimTree_") then return false end
+            if name:match("NvimTree_") then
+              return false
+            end
             -- After reload the homescreen buffer (named "minimal") can lose
             -- its filetype for one frame and show as an empty "minimal"
             -- file tab. Never show a buffer with no real file on disk.
-            if name == "" or name == "minimal" or (vim.fn.fnamemodify(name, ":t") == "minimal" and vim.fn.filereadable(name) ~= 1) then return false end
-            if bt ~= "" and bt ~= "nofile" then return false end
-            if bt == "nofile" then return false end
+            if
+              name == ""
+              or name == "minimal"
+              or (vim.fn.fnamemodify(name, ":t") == "minimal" and vim.fn.filereadable(name) ~= 1)
+            then
+              return false
+            end
+            if bt ~= "" and bt ~= "nofile" then
+              return false
+            end
+            if bt == "nofile" then
+              return false
+            end
             return true
           end,
           hover = {
@@ -1969,11 +2374,16 @@ M.ensure_ui_chrome = function()
         tostring(pp.showFolderIcons ~= false),
         tostring(pp.explorerShowHidden ~= false),
         tostring(pp.explorerGroupEmpty == true),
-        tostring(_sb.width), tostring(_sb.indent_width), tostring(_sb.icon_padding), tostring(_sb.chevron_style),
+        tostring(_sb.width),
+        tostring(_sb.indent_width),
+        tostring(_sb.icon_padding),
+        tostring(_sb.chevron_style),
         tostring(_sb.git_badge),
         tostring(pp.compactIcons ~= false),
       }, "|")
-      if not force and M._last_explorer_sig == sig then return end
+      if not force and M._last_explorer_sig == sig then
+        return
+      end
       M._last_explorer_sig = sig
       if _explorer_applying then
         _explorer_queued = true
@@ -1987,28 +2397,43 @@ M.ensure_ui_chrome = function()
           local ok_th, th = pcall(require, "minimal_themes")
           local _cfg = (ok_th and th.FontEngine and th.FontEngine.get_config) and th.FontEngine.get_config() or {}
           local _sb = _cfg.sidebar or {}
-          local _chev = ((_cfg or {}).sidebar and th.FontEngine.chevron_styles and th.FontEngine.chevron_styles[_sb.chevron_style]) or
-              { id = "sleek", closed = ">", open = "v" }
-          local _git_opt = (th.FontEngine and th.FontEngine.git_badge_styles and th.FontEngine.git_badge_styles[_sb.git_badge]) or
-              { placement = "after", show = true, style = "dot" }
+          local _chev = (
+            (_cfg or {}).sidebar
+            and th.FontEngine.chevron_styles
+            and th.FontEngine.chevron_styles[_sb.chevron_style]
+          ) or { id = "sleek", closed = ">", open = "v" }
+          local _git_opt = (
+            th.FontEngine
+            and th.FontEngine.git_badge_styles
+            and th.FontEngine.git_badge_styles[_sb.git_badge]
+          ) or { placement = "after", show = true, style = "dot" }
           local _git_glyphs = {
             unstaged = (_git_opt.style == "dot") and "\226\151\143" or "M",
-            staged = (_git_opt.style == "dot") and
-                "\226\151\143" or "A",
+            staged = (_git_opt.style == "dot") and "\226\151\143" or "A",
             unmerged = "!",
             renamed = "R",
-            untracked = (_git_opt.style == "dot") and "\226\151\143" or
-                "U",
+            untracked = (_git_opt.style == "dot") and "\226\151\143" or "U",
             deleted = "D",
-            ignored = "\194\183"
+            ignored = "\194\183",
           }
           pcall(function()
             local ok_nc, nc = pcall(require, "nvim-tree.config")
             local prev = (ok_nc and nc.u_clone and nc.u_clone()) or {}
             tree.setup(vim.tbl_deep_extend("force", prev, {
               sort = minimal_tree_sort,
-              view = { width = function() return M.sidebar_width or (tonumber(_sb.width) or 24) end, side = "left", signcolumn = "no", cursorline = true, preserve_window_proportions = true },
-              filters = { dotfiles = not (pp.explorerShowHidden ~= false), custom = { "^\\.git$", "^node_modules$", "^\\.venv$", "^__pycache__$", "^\\.cache$" } },
+              view = {
+                width = function()
+                  return M.sidebar_width or (tonumber(_sb.width) or 24)
+                end,
+                side = "left",
+                signcolumn = "no",
+                cursorline = true,
+                preserve_window_proportions = true,
+              },
+              filters = {
+                dotfiles = not (pp.explorerShowHidden ~= false),
+                custom = { "^\\.git$", "^node_modules$", "^\\.venv$", "^__pycache__$", "^\\.cache$" },
+              },
               renderer = {
                 group_empty = (pp.explorerGroupEmpty == true),
                 root_folder_label = false,
@@ -2025,7 +2450,10 @@ M.ensure_ui_chrome = function()
                     modified = true,
                     diagnostics = true,
                   },
-                  glyphs = { folder = { arrow_closed = _chev.closed or ">", arrow_open = _chev.open or "v" }, git = _git_glyphs },
+                  glyphs = {
+                    folder = { arrow_closed = _chev.closed or ">", arrow_open = _chev.open or "v" },
+                    git = _git_glyphs,
+                  },
                 },
               },
               actions = { open_file = { quit_on_open = false, resize_window = false } },
@@ -2033,8 +2461,12 @@ M.ensure_ui_chrome = function()
             local ok_a, api = pcall(require, "nvim-tree.api")
             if ok_a and api and api.tree then
               if api.tree.is_visible and api.tree.is_visible() then
-                if api.tree.reload then pcall(api.tree.reload) end
-                if api.tree.resize and M.sidebar_width then pcall(api.tree.resize, { width = M.sidebar_width }) end
+                if api.tree.reload then
+                  pcall(api.tree.reload)
+                end
+                if api.tree.resize and M.sidebar_width then
+                  pcall(api.tree.resize, { width = M.sidebar_width })
+                end
               end
             end
           end)
@@ -2048,7 +2480,9 @@ M.ensure_ui_chrome = function()
       end
       if _explorer_queued then
         _explorer_queued = false
-        vim.schedule(function() M.apply_explorer_prefs() end)
+        vim.schedule(function()
+          M.apply_explorer_prefs()
+        end)
       end
     end
 
@@ -2068,7 +2502,9 @@ M.ensure_ui_chrome = function()
 
     -- Refresh sidebar header (cwd basename + git branch) on directory/focus changes
     local header_refresh_timer = (vim.uv or vim.loop).new_timer()
-    local header_refresh_cb = vim.schedule_wrap(function() M.refresh_sidebar_header() end)
+    local header_refresh_cb = vim.schedule_wrap(function()
+      M.refresh_sidebar_header()
+    end)
     M.safe_autocmd({ "DirChanged", "VimEnter", "FocusGained" }, {
       callback = function(args)
         if args and args.event == "DirChanged" and M.invalidate_git_header_cache then
@@ -2085,8 +2521,8 @@ M.ensure_ui_chrome = function()
     M.apply_bufferline_theme_highlights = function()
       local is_light = (vim.o.background == "light")
       local border_h = vim.api.nvim_get_hl(0, { name = "FloatBorder", link = false })
-      local sep_fg = (border_h and border_h.fg) and string.format("#%06x", border_h.fg) or
-          (is_light and "#dce2ec" or "#2c313c")
+      local sep_fg = (border_h and border_h.fg) and string.format("#%06x", border_h.fg)
+        or (is_light and "#dce2ec" or "#2c313c")
 
       local ok_bl_cfg, bl_cfg = pcall(require, "bufferline.config")
       if ok_bl_cfg and bl_cfg.update_highlights then
@@ -2156,11 +2592,15 @@ safe_autocmd({ "FocusGained", "TermLeave", "TermClose" }, {
 -- Slow background check. This only scans open editor buffers.
 local disk_sync_timer = (vim.uv or vim.loop).new_timer()
 if disk_sync_timer then
-  disk_sync_timer:start(15000, 15000, vim.schedule_wrap(function()
-    if not vim.g.minimal_is_quitting and M.sync_buffers_with_disk then
-      M.sync_buffers_with_disk()
-    end
-  end))
+  disk_sync_timer:start(
+    15000,
+    15000,
+    vim.schedule_wrap(function()
+      if not vim.g.minimal_is_quitting and M.sync_buffers_with_disk then
+        M.sync_buffers_with_disk()
+      end
+    end)
+  )
 end
 
 -- Tab Position Reordering (VS Code style) & User Commands
@@ -2180,23 +2620,33 @@ end
 
 M.move_tab_to = function(pos)
   local num = tonumber(pos)
-  if not num then return end
+  if not num then
+    return
+  end
   local ok, bl = pcall(require, "bufferline")
   if ok and bl.move_to then
     bl.move_to(num)
   end
 end
 
-vim.api.nvim_create_user_command("TabMoveLeft", function() M.move_tab_left() end, { desc = "Move active tab left" })
-vim.api.nvim_create_user_command("TabMoveRight", function() M.move_tab_right() end, { desc = "Move active tab right" })
-vim.api.nvim_create_user_command("TabMove", function(opts) M.move_tab_to(opts.args) end,
-  { nargs = 1, desc = "Move active tab to position n" })
-vim.api.nvim_create_user_command("BufferMove", function(opts) M.move_tab_to(opts.args) end,
-  { nargs = 1, desc = "Move active buffer to position n" })
-vim.api.nvim_create_user_command("BufferLineMovePrev", function() M.move_tab_left() end,
-  { desc = "Move active tab left" })
-vim.api.nvim_create_user_command("BufferLineMoveNext", function() M.move_tab_right() end,
-  { desc = "Move active tab right" })
+vim.api.nvim_create_user_command("TabMoveLeft", function()
+  M.move_tab_left()
+end, { desc = "Move active tab left" })
+vim.api.nvim_create_user_command("TabMoveRight", function()
+  M.move_tab_right()
+end, { desc = "Move active tab right" })
+vim.api.nvim_create_user_command("TabMove", function(opts)
+  M.move_tab_to(opts.args)
+end, { nargs = 1, desc = "Move active tab to position n" })
+vim.api.nvim_create_user_command("BufferMove", function(opts)
+  M.move_tab_to(opts.args)
+end, { nargs = 1, desc = "Move active buffer to position n" })
+vim.api.nvim_create_user_command("BufferLineMovePrev", function()
+  M.move_tab_left()
+end, { desc = "Move active tab left" })
+vim.api.nvim_create_user_command("BufferLineMoveNext", function()
+  M.move_tab_right()
+end, { desc = "Move active tab right" })
 
 -- Toggle opened files inside editor like VS Code (follows visual bufferline order)
 M.tab_next = function()
@@ -2209,7 +2659,9 @@ M.tab_next = function()
     return
   end
   local bufs = get_listed_editor_bufs()
-  if #bufs <= 1 then return end
+  if #bufs <= 1 then
+    return
+  end
   local cur = vim.api.nvim_get_current_buf()
   local idx = 1
   for i, b in ipairs(bufs) do
@@ -2236,7 +2688,9 @@ M.tab_prev = function()
     return
   end
   local bufs = get_listed_editor_bufs()
-  if #bufs <= 1 then return end
+  if #bufs <= 1 then
+    return
+  end
   local cur = vim.api.nvim_get_current_buf()
   local idx = 1
   for i, b in ipairs(bufs) do
@@ -2246,7 +2700,9 @@ M.tab_prev = function()
     end
   end
   local prev_idx = idx - 1
-  if prev_idx < 1 then prev_idx = #bufs end
+  if prev_idx < 1 then
+    prev_idx = #bufs
+  end
   local target = bufs[prev_idx]
   if target and vim.api.nvim_buf_is_valid(target) then
     pcall(vim.api.nvim_set_current_buf, target)
@@ -2255,9 +2711,15 @@ M.tab_prev = function()
 end
 
 M.is_unnamed_unsaved = function(bufnr)
-  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return false end
-  if vim.bo[bufnr].buftype ~= "" or not vim.bo[bufnr].modified then return false end
-  if vim.api.nvim_buf_get_name(bufnr) ~= "" then return false end
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
+    return false
+  end
+  if vim.bo[bufnr].buftype ~= "" or not vim.bo[bufnr].modified then
+    return false
+  end
+  if vim.api.nvim_buf_get_name(bufnr) ~= "" then
+    return false
+  end
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   return (#lines > 1) or (#lines == 1 and lines[1] ~= "")
 end
@@ -2266,8 +2728,12 @@ end
 M.close_buffer = function(bufnr, opts)
   opts = opts or {}
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if vim.bo[bufnr].filetype == "NvimTree" then return end
-  if vim.bo[bufnr].filetype == "minimal_home" or vim.b[bufnr].is_homescreen then return end
+  if vim.bo[bufnr].filetype == "NvimTree" then
+    return
+  end
+  if vim.bo[bufnr].filetype == "minimal_home" or vim.b[bufnr].is_homescreen then
+    return
+  end
   if vim.bo[bufnr].buftype == "terminal" then
     M.toggle_terminal()
     return
@@ -2279,13 +2745,15 @@ M.close_buffer = function(bufnr, opts)
       message = "Untitled buffer has unsaved changes.",
       choices = {
         { label = "Save As...", key = "s", hl = "DiagnosticOk" },
-        { label = "Discard",    key = "d", hl = "DiagnosticError" },
-        { label = "Cancel",     key = "c", hl = "Comment" },
+        { label = "Discard", key = "d", hl = "DiagnosticError" },
+        { label = "Cancel", key = "c", hl = "Comment" },
       },
       default_idx = 1,
     }, function(idx)
       if idx == 1 then
-        if M.save_file_as then M.save_file_as(bufnr) end
+        if M.save_file_as then
+          M.save_file_as(bufnr)
+        end
       elseif idx == 2 then
         M.close_buffer(bufnr, { force = true })
       end
@@ -2310,7 +2778,15 @@ M.close_buffer = function(bufnr, opts)
     vim.bo[bufnr].buflisted = false
     pcall(vim.cmd, "silent! bdelete! " .. bufnr)
     local _cb = vim.api.nvim_get_current_buf()
-    if _cb and vim.api.nvim_buf_is_valid(_cb) and vim.bo[_cb].buftype == "" and vim.bo[_cb].modifiable and vim.bo[_cb].filetype ~= "NvimTree" and vim.bo[_cb].filetype ~= "minimal_home" and not vim.b[_cb].is_homescreen then
+    if
+      _cb
+      and vim.api.nvim_buf_is_valid(_cb)
+      and vim.bo[_cb].buftype == ""
+      and vim.bo[_cb].modifiable
+      and vim.bo[_cb].filetype ~= "NvimTree"
+      and vim.bo[_cb].filetype ~= "minimal_home"
+      and not vim.b[_cb].is_homescreen
+    then
       pcall(vim.cmd, "startinsert")
     end
   else
@@ -2342,13 +2818,26 @@ M.toggle_zen_mode = function()
   local ok_t, api = pcall(require, "nvim-tree.api")
   if M.is_zen_active then
     M.is_zen_active = false
+    _G.is_zen_active = false
     local s = M.zen_saved_state or {}
     vim.opt.showtabline = s.showtabline or 2
     vim.opt.laststatus = (s.laststatus ~= nil) and s.laststatus or 0
-    if M.update_window_winbar and vim.api.nvim_win_is_valid(s.win) then
-      M.update_window_winbar(s.win)
-    elseif s.winbar and vim.api.nvim_win_is_valid(s.win) then
-      pcall(function() vim.wo[s.win].winbar = s.winbar end)
+    local saved_wb = s.winbars or {}
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_config(w).relative == "" then
+        if M.update_window_winbar then
+          M.update_window_winbar(w)
+        elseif saved_wb[w] then
+          pcall(function()
+            vim.wo[w].winbar = saved_wb[w]
+          end)
+        end
+      end
+    end
+    if not M.update_window_winbar and s.winbar and s.win and vim.api.nvim_win_is_valid(s.win) then
+      pcall(function()
+        vim.wo[s.win].winbar = s.winbar
+      end)
     end
     if s.was_tree_open and ok_t then
       pcall(api.tree.open, { focus = false })
@@ -2357,11 +2846,18 @@ M.toggle_zen_mode = function()
   else
     local cur_win = vim.api.nvim_get_current_win()
     local was_tree = (ok_t and api.tree.is_visible()) or false
+    local winbars = {}
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_config(w).relative == "" then
+        winbars[w] = vim.wo[w].winbar
+      end
+    end
     M.zen_saved_state = {
       showtabline = vim.o.showtabline,
       laststatus = vim.o.laststatus,
       winbar = vim.wo[cur_win].winbar,
       win = cur_win,
+      winbars = winbars,
       was_tree_open = was_tree,
     }
     M.is_zen_active = true
@@ -2371,24 +2867,33 @@ M.toggle_zen_mode = function()
     end
     vim.opt.showtabline = 0
     vim.opt.laststatus = 0
-    pcall(function() vim.wo[cur_win].winbar = nil end)
+    for w, _ in pairs(winbars) do
+      if vim.api.nvim_win_is_valid(w) then
+        pcall(function()
+          vim.wo[w].winbar = nil
+        end)
+      end
+    end
     vim.notify("Zen Mode on (F11 to exit)", vim.log.levels.INFO)
   end
 end
-vim.api.nvim_create_user_command("ZenMode", function() M.toggle_zen_mode() end, {})
+vim.api.nvim_create_user_command("ZenMode", function()
+  M.toggle_zen_mode()
+end, {})
 
 -- Focus Mode (backup only): task + custom Pomodoro + quiet view.
 -- Sidebar and terminal stay open so the user can switch files and make
 -- new ones. Tab bar hides; status bar stays (timer lives there).
 -- Everything added here turns off again when Focus Mode turns off.
 -- Stopwatch (backup): time spent coding, all modes. Independent of Focus.
-M._stopwatch_state = M._stopwatch_state or {
-  running = false,
-  started_at = 0,
-  accumulated = 0,
-  _timer = nil,
-  _timer_on = false,
-}
+M._stopwatch_state = M._stopwatch_state
+  or {
+    running = false,
+    started_at = 0,
+    accumulated = 0,
+    _timer = nil,
+    _timer_on = false,
+  }
 local _sw = M._stopwatch_state
 _G._minimal_stopwatch = _sw
 
@@ -2397,7 +2902,9 @@ local function _sw_fmt(sec)
   local h = math.floor(sec / 3600)
   local m = math.floor((sec % 3600) / 60)
   local s = sec % 60
-  if h > 0 then return string.format("%d:%02d:%02d", h, m, s) end
+  if h > 0 then
+    return string.format("%d:%02d:%02d", h, m, s)
+  end
   return string.format("%d:%02d", m, s)
 end
 
@@ -2405,21 +2912,29 @@ local _sw_save_state
 local function _sw_tick()
   if not _sw.running then
     if _sw._timer_on and _sw._timer then
-      pcall(function() _sw._timer:stop() end)
+      pcall(function()
+        _sw._timer:stop()
+      end)
       _sw._timer_on = false
     end
     return
   end
   local e = _sw.elapsed and _sw.elapsed() or 0
-  if e > 0 and (e % 30) == 0 then _sw_save_state() end
+  if e > 0 and (e % 30) == 0 then
+    _sw_save_state()
+  end
   pcall(vim.cmd, "redrawstatus")
 end
 
 local function _sw_ensure_tick()
-  if _sw._timer_on then return end
+  if _sw._timer_on then
+    return
+  end
   if not _sw._timer then
     local uv = vim.uv or vim.loop
-    if uv then _sw._timer = uv.new_timer() end
+    if uv then
+      _sw._timer = uv.new_timer()
+    end
   end
   if _sw._timer then
     _sw._timer:start(0, 1000, vim.schedule_wrap(_sw_tick))
@@ -2442,25 +2957,37 @@ local _sw_timer_icon = "\u{f2f2}"
 local function _sw_sync_bar()
   -- Show the bar while the stopwatch runs, but never over an open terminal:
   -- with the drawer open the line above it stays a clean separator.
-  if not (_sw.running == true) then return end
+  if not (_sw.running == true) then
+    return
+  end
   local tw = (_G.get_term_win and _G.get_term_win()) or nil
-  if tw and vim.api.nvim_win_is_valid(tw) then return end
+  if tw and vim.api.nvim_win_is_valid(tw) then
+    return
+  end
   vim.opt_global.laststatus = 2
   vim.opt.laststatus = 2
 end
 _sw_save_state = function()
   local p = (minimal_prefs and minimal_prefs.prefs) or nil
-  if not p then return end
+  if not p then
+    return
+  end
   p.stopwatchRunning = (_sw.running == true)
   p.stopwatchAccumulated = math.max(0, math.floor(_sw.elapsed and _sw.elapsed() or (_sw.accumulated or 0)))
-  if minimal_prefs.save then pcall(minimal_prefs.save) end
+  if minimal_prefs.save then
+    pcall(minimal_prefs.save)
+  end
 end
 
 local function _sw_restore_state()
-  if _sw._restored then return end
+  if _sw._restored then
+    return
+  end
   _sw._restored = true
   local p = (minimal_prefs and minimal_prefs.prefs) or nil
-  if not p then return end
+  if not p then
+    return
+  end
   local acc = math.max(0, math.floor(tonumber(p.stopwatchAccumulated) or 0))
   _sw.accumulated = acc
   _sw.started_at = 0
@@ -2479,7 +3006,9 @@ end
 _G.minimal_stopwatch_status_segment = M.stopwatch_status_segment
 
 M.start_stopwatch = function()
-  if _sw.running then return end
+  if _sw.running then
+    return
+  end
   _sw.running = true
   _sw_sync_bar()
   _sw.started_at = os.time()
@@ -2490,7 +3019,9 @@ M.start_stopwatch = function()
 end
 
 M.pause_stopwatch = function()
-  if not _sw.running then return end
+  if not _sw.running then
+    return
+  end
   _sw.accumulated = _sw.elapsed()
   _sw.started_at = 0
   _sw.running = false
@@ -2500,7 +3031,11 @@ M.pause_stopwatch = function()
 end
 
 M.toggle_stopwatch = function()
-  if _sw.running then M.pause_stopwatch() else M.start_stopwatch() end
+  if _sw.running then
+    M.pause_stopwatch()
+  else
+    M.start_stopwatch()
+  end
 end
 
 M.reset_stopwatch = function()
@@ -2518,44 +3053,71 @@ M.reset_stopwatch = function()
 end
 
 -- Click handlers (must be plain globals for %@v:lua._G...@)
-_G.stopwatch_start_click = function() M.start_stopwatch() end
-_G.stopwatch_pause_click = function() M.pause_stopwatch() end
-_G.stopwatch_reset_click = function() M.reset_stopwatch() end
+_G.stopwatch_start_click = function()
+  M.start_stopwatch()
+end
+_G.stopwatch_pause_click = function()
+  M.pause_stopwatch()
+end
+_G.stopwatch_reset_click = function()
+  M.reset_stopwatch()
+end
 -- One handler for the icon: left click toggles, right click resets.
 _G.stopwatch_click = function(_minwid, _clicks, button, _mods)
-  if button == "r" then M.reset_stopwatch() else M.toggle_stopwatch() end
+  if button == "r" then
+    M.reset_stopwatch()
+  else
+    M.toggle_stopwatch()
+  end
 end
-_G.stopwatch_toggle_click = function() M.toggle_stopwatch() end
+_G.stopwatch_toggle_click = function()
+  M.toggle_stopwatch()
+end
 
-vim.api.nvim_create_user_command("StopwatchStart", function() M.start_stopwatch() end, {})
-vim.api.nvim_create_user_command("StopwatchPause", function() M.pause_stopwatch() end, {})
-vim.api.nvim_create_user_command("StopwatchToggle", function() M.toggle_stopwatch() end, {})
-vim.api.nvim_create_user_command("StopwatchReset", function() M.reset_stopwatch() end, {})
-M.restore_stopwatch_state = function() _sw_restore_state() end
-M.save_stopwatch_state = function() _sw_save_state() end
+vim.api.nvim_create_user_command("StopwatchStart", function()
+  M.start_stopwatch()
+end, {})
+vim.api.nvim_create_user_command("StopwatchPause", function()
+  M.pause_stopwatch()
+end, {})
+vim.api.nvim_create_user_command("StopwatchToggle", function()
+  M.toggle_stopwatch()
+end, {})
+vim.api.nvim_create_user_command("StopwatchReset", function()
+  M.reset_stopwatch()
+end, {})
+M.restore_stopwatch_state = function()
+  _sw_restore_state()
+end
+M.save_stopwatch_state = function()
+  _sw_save_state()
+end
 
-M._focus_state = M._focus_state or {
-  active = false,
-  started_at = nil,
-  task = "",
-  completed = 0,
-  coded_sec = 0,
-  session_in_cycle = 0,
-  pomo = { phase = "idle", running = false, ends_at = 0, remaining = 0, total = 0 },
-  last_done = "",
-  _saved_wins = {},
-  _saved_bufs = {},
-  _saved_tree_open = nil,
-  _timer = nil,
-  _timer_on = false,
-}
+M._focus_state = M._focus_state
+  or {
+    active = false,
+    started_at = nil,
+    task = "",
+    completed = 0,
+    coded_sec = 0,
+    session_in_cycle = 0,
+    pomo = { phase = "idle", running = false, ends_at = 0, remaining = 0, total = 0 },
+    last_done = "",
+    _saved_wins = {},
+    _saved_bufs = {},
+    _saved_tree_open = nil,
+    _timer = nil,
+    _timer_on = false,
+  }
 local _focus = M._focus_state
 _G._minimal_focus = _focus
 
 local _focus_ensure_tick_fwd, _focus_work_sec_fwd
 local function _focus_save_state()
   local p = (minimal_prefs and minimal_prefs.prefs) or nil
-  if not p then return end
+  if not p then
+    return
+  end
   local st = _focus.pomo
   if st.running and st.ends_at and st.ends_at > 0 then
     st.remaining = math.max(0, st.ends_at - os.time())
@@ -2567,19 +3129,27 @@ local function _focus_save_state()
   p.focusTimerTotal = math.max(0, math.floor(tonumber(st.total) or 0))
   p.focusCompleted = math.max(0, math.floor(tonumber(_focus.completed) or 0))
   p.focusCodedSec = math.max(0, math.floor(tonumber(_focus.coded_sec) or 0))
-  if minimal_prefs.save then pcall(minimal_prefs.save) end
+  if minimal_prefs.save then
+    pcall(minimal_prefs.save)
+  end
 end
 
 local function _focus_restore_state()
   local p = (minimal_prefs and minimal_prefs.prefs) or nil
-  if not p then return end
+  if not p then
+    return
+  end
   local phase = p.focusTimerPhase
-  if type(phase) ~= "string" or phase == "" or phase == "idle" or phase == "done" then return end
-  if phase ~= "work" and phase ~= "break" then return end
+  if type(phase) ~= "string" or phase == "" or phase == "idle" or phase == "done" then
+    return
+  end
+  if phase ~= "work" and phase ~= "break" then
+    return
+  end
   local st = _focus.pomo
   st.phase = phase
-  st.total = math.max(1,
-    math.floor(tonumber(p.focusTimerTotal) or (_focus_work_sec_fwd and _focus_work_sec_fwd() or 1500)))
+  st.total =
+    math.max(1, math.floor(tonumber(p.focusTimerTotal) or (_focus_work_sec_fwd and _focus_work_sec_fwd() or 1500)))
   st.remaining = math.max(0, math.floor(tonumber(p.focusTimerRemaining) or 0))
   st.running = false
   st.ends_at = 0
@@ -2588,7 +3158,9 @@ local function _focus_restore_state()
   if p.focusTimerRunning == true then
     st.running = true
     st.ends_at = os.time() + st.remaining
-    if _focus_ensure_tick_fwd then _focus_ensure_tick_fwd() end
+    if _focus_ensure_tick_fwd then
+      _focus_ensure_tick_fwd()
+    end
   end
 end
 
@@ -2640,21 +3212,35 @@ local function _focus_elapsed_str(sec)
 end
 
 local function _focus_is_editor_win(w)
-  if not w or not vim.api.nvim_win_is_valid(w) then return false end
+  if not w or not vim.api.nvim_win_is_valid(w) then
+    return false
+  end
   local cfg = vim.api.nvim_win_get_config(w)
-  if cfg.relative ~= "" then return false end
-  if vim.wo[w].diff then return false end
+  if cfg.relative ~= "" then
+    return false
+  end
+  if vim.wo[w].diff then
+    return false
+  end
   local b = vim.api.nvim_win_get_buf(w)
-  if not b or not vim.api.nvim_buf_is_valid(b) then return false end
+  if not b or not vim.api.nvim_buf_is_valid(b) then
+    return false
+  end
   local bt = vim.bo[b].buftype
   local ft = vim.bo[b].filetype
-  if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or ft == "color-picker" then return false end
-  if vim.b[b].is_picker or vim.b[b].is_homescreen then return false end
+  if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or ft == "color-picker" then
+    return false
+  end
+  if vim.b[b].is_picker or vim.b[b].is_homescreen then
+    return false
+  end
   return true
 end
 
 local function _focus_apply_quiet(w)
-  if not _focus_is_editor_win(w) then return end
+  if not _focus_is_editor_win(w) then
+    return
+  end
   if not _focus._saved_wins[w] then
     _focus._saved_wins[w] = {
       list = vim.wo[w].list,
@@ -2674,7 +3260,9 @@ local function _focus_apply_quiet(w)
     vim.wo[w].signcolumn = "no"
   end)
   if b and vim.api.nvim_buf_is_valid(b) then
-    pcall(function() vim.b[b].ibl_disable = true end)
+    pcall(function()
+      vim.b[b].ibl_disable = true
+    end)
   end
 end
 
@@ -2697,7 +3285,9 @@ local function _focus_restore_quiet()
   end
   for b, saved in pairs(_focus._saved_bufs) do
     if vim.api.nvim_buf_is_valid(b) then
-      pcall(function() vim.b[b].ibl_disable = saved.ibl end)
+      pcall(function()
+        vim.b[b].ibl_disable = saved.ibl
+      end)
     end
   end
   _focus._saved_wins = {}
@@ -2708,7 +3298,9 @@ local function _focus_tick()
   local st = _focus.pomo
   if not (_focus.active and st.running) then
     if _focus._timer_on and _focus._timer then
-      pcall(function() _focus._timer:stop() end)
+      pcall(function()
+        _focus._timer:stop()
+      end)
       _focus._timer_on = false
     end
     return
@@ -2717,8 +3309,12 @@ local function _focus_tick()
   if st.phase == "work" then
     _focus.coded_sec = (_focus.coded_sec or 0) + 1
     local ok_f, feat = pcall(require, "minimal_features")
-    if ok_f and feat and feat.add_daily_seconds then pcall(feat.add_daily_seconds, 1) end
-    if (_focus.coded_sec % 30) == 0 then _focus_save_state() end
+    if ok_f and feat and feat.add_daily_seconds then
+      pcall(feat.add_daily_seconds, 1)
+    end
+    if (_focus.coded_sec % 30) == 0 then
+      _focus_save_state()
+    end
   end
   if st.ends_at > 0 and now >= st.ends_at then
     if st.phase == "work" then
@@ -2732,8 +3328,13 @@ local function _focus_tick()
       _focus_save_state()
       local kind = long and "long break" or "break"
       vim.notify(
-        string.format("Session %d done. Take a %s: %s. Coded: %s",
-          _focus.completed, kind, _focus_fmt(st.total), _focus_elapsed_str(_focus.coded_sec)),
+        string.format(
+          "Session %d done. Take a %s: %s. Coded: %s",
+          _focus.completed,
+          kind,
+          _focus_fmt(st.total),
+          _focus_elapsed_str(_focus.coded_sec)
+        ),
         vim.log.levels.INFO
       )
     elseif st.phase == "break" then
@@ -2744,8 +3345,11 @@ local function _focus_tick()
       st.ends_at = 0
       _focus_save_state()
       vim.notify(
-        string.format("Break over. Press Alt+Shift+T to start session %d (%s).",
-          _focus.completed + 1, _focus_fmt(st.total)),
+        string.format(
+          "Break over. Press Alt+Shift+T to start session %d (%s).",
+          _focus.completed + 1,
+          _focus_fmt(st.total)
+        ),
         vim.log.levels.INFO
       )
     end
@@ -2756,10 +3360,14 @@ local function _focus_tick()
 end
 
 local function _focus_ensure_tick()
-  if _focus._timer_on then return end
+  if _focus._timer_on then
+    return
+  end
   if not _focus._timer then
     local uv = vim.uv or vim.loop
-    if uv then _focus._timer = uv.new_timer() end
+    if uv then
+      _focus._timer = uv.new_timer()
+    end
   end
   if _focus._timer then
     _focus._timer:start(0, 1000, vim.schedule_wrap(_focus_tick))
@@ -2772,9 +3380,13 @@ _focus_ensure_tick_fwd = _focus_ensure_tick
 -- Hide sidebar for Focus Mode; restore it on exit. No clutter in Focus.
 local function _focus_hide_sidebar()
   local ok_t, api = pcall(require, "nvim-tree.api")
-  if not ok_t or not api.tree then return end
+  if not ok_t or not api.tree then
+    return
+  end
   local vis = false
-  pcall(function() vis = api.tree.is_visible() end)
+  pcall(function()
+    vis = api.tree.is_visible()
+  end)
   if _focus._saved_tree_open == nil then
     _focus._saved_tree_open = vis
   end
@@ -2791,12 +3403,20 @@ end
 local function _focus_restore_sidebar()
   local was = _focus._saved_tree_open
   _focus._saved_tree_open = nil
-  if was ~= true then return end
+  if was ~= true then
+    return
+  end
   local ok_t, api = pcall(require, "nvim-tree.api")
-  if not ok_t or not api.tree then return end
+  if not ok_t or not api.tree then
+    return
+  end
   local vis = false
-  pcall(function() vis = api.tree.is_visible() end)
-  if not vis then pcall(api.tree.open, { focus = false }) end
+  pcall(function()
+    vis = api.tree.is_visible()
+  end)
+  if not vis then
+    pcall(api.tree.open, { focus = false })
+  end
 end
 
 -- Idempotent: apply_minimal_prefs calls this on every Settings save.
@@ -2822,16 +3442,22 @@ M.apply_focus_mode = function(enabled)
       vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter", "BufEnter" }, {
         group = grp,
         callback = function()
-          if not _focus.active then return end
+          if not _focus.active then
+            return
+          end
           local w = vim.api.nvim_get_current_win()
-          if _focus_is_editor_win(w) then _focus_apply_quiet(w) end
+          if _focus_is_editor_win(w) then
+            _focus_apply_quiet(w)
+          end
         end,
       })
     end
     vim.opt_global.showtabline = 0
     do
       local tw2 = nil
-      pcall(function() tw2 = _G.get_term_win and _G.get_term_win() end)
+      pcall(function()
+        tw2 = _G.get_term_win and _G.get_term_win()
+      end)
       vim.opt_global.laststatus = (tw2 and vim.api.nvim_win_is_valid(tw2)) and 0 or 2
     end
     _focus_hide_sidebar()
@@ -2841,7 +3467,9 @@ M.apply_focus_mode = function(enabled)
   else
     local was = _focus.active
     local elapsed = 0
-    if _focus.started_at then elapsed = math.max(0, os.time() - _focus.started_at) end
+    if _focus.started_at then
+      elapsed = math.max(0, os.time() - _focus.started_at)
+    end
     _focus.active = false
     if _focus.pomo.running then
       _focus.pomo.remaining = math.max(0, _focus.pomo.ends_at - os.time())
@@ -2856,10 +3484,14 @@ M.apply_focus_mode = function(enabled)
     pcall(vim.cmd, "redrawstatus")
     if was then
       local task = _focus.task or ""
-      if #task > 48 then task = task:sub(1, 48) end
-      local msg = string.format("Focus off. %d sessions. %s coded.", _focus.completed,
-        _focus_elapsed_str(_focus.coded_sec or 0))
-      if task ~= "" then msg = msg .. " " .. task end
+      if #task > 48 then
+        task = task:sub(1, 48)
+      end
+      local msg =
+        string.format("Focus off. %d sessions. %s coded.", _focus.completed, _focus_elapsed_str(_focus.coded_sec or 0))
+      if task ~= "" then
+        msg = msg .. " " .. task
+      end
       vim.notify(msg, vim.log.levels.INFO)
     end
     _focus.started_at = nil
@@ -2880,7 +3512,9 @@ M.set_focus_task = function(text)
     return
   end
   vim.ui.input({ prompt = "Focus task: ", default = _focus.task or "" }, function(input)
-    if input == nil then return end
+    if input == nil then
+      return
+    end
     input = vim.trim(input)
     M.set_focus_task(input)
     vim.notify(input ~= "" and ("Task: " .. input) or "Task cleared", vim.log.levels.INFO)
@@ -2963,10 +3597,14 @@ end
 --   then %#StatusLineFocus# to restore the normal focus colour.
 -- Session N = current work round. Coded = total work time this Focus run.
 M.focus_status_segment = function()
-  if not _focus.active then return "" end
+  if not _focus.active then
+    return ""
+  end
   local st = _focus.pomo
   local task = (_focus.task or ""):gsub("^%s+", ""):gsub("%s+$", "")
-  if #task > 40 then task = task:sub(1, 40) end
+  if #task > 40 then
+    task = task:sub(1, 40)
+  end
   local icon = "\u{e003} "
   local pomo
   if st.phase == "work" then
@@ -2974,8 +3612,14 @@ M.focus_status_segment = function()
     local total = st.total and st.total > 0 and st.total or _focus_work_sec()
     local ratio = total > 0 and (rem / total) or 1
     local hl = "FocusTimerGood"
-    if ratio <= 0.15 then hl = "FocusTimerLow" elseif ratio <= 0.5 then hl = "FocusTimerMid" end
-    if not st.running then hl = "FocusTimerMid" end
+    if ratio <= 0.15 then
+      hl = "FocusTimerLow"
+    elseif ratio <= 0.5 then
+      hl = "FocusTimerMid"
+    end
+    if not st.running then
+      hl = "FocusTimerMid"
+    end
     pomo = "%#" .. hl .. "#" .. icon .. _focus_fmt(rem) .. (st.running and "" or " PAUSED") .. "%#StatusLineFocus#"
   elseif st.phase == "break" then
     local rem = st.running and math.max(0, st.ends_at - os.time()) or st.remaining
@@ -2989,27 +3633,49 @@ M.focus_status_segment = function()
 end
 _G.focus_timer_click = function(_minwid, _clicks, button, _mods)
   local ok, c = pcall(require, "minimal_chrome")
-  if not ok or not c then return end
-  if button == "r" then c.reset_focus_timer() else c.toggle_focus_timer() end
+  if not ok or not c then
+    return
+  end
+  if button == "r" then
+    c.reset_focus_timer()
+  else
+    c.toggle_focus_timer()
+  end
 end
 _G.minimal_focus_status_segment = M.focus_status_segment
 
 M.toggle_focus_mode = function()
   local p = minimal_prefs.prefs or {}
   p.focusMode = not (p.focusMode == true)
-  if minimal_prefs.save then minimal_prefs.save() end
-  if get_core().apply_minimal_prefs then pcall(get_core().apply_minimal_prefs) end
+  if minimal_prefs.save then
+    minimal_prefs.save()
+  end
+  if get_core().apply_minimal_prefs then
+    pcall(get_core().apply_minimal_prefs)
+  end
   M.apply_focus_mode(p.focusMode == true)
   if p.focusMode then
     vim.notify("Focus on", vim.log.levels.INFO)
   end
 end
-vim.api.nvim_create_user_command("FocusMode", function() M.toggle_focus_mode() end, {})
-vim.api.nvim_create_user_command("FocusTask", function() M.set_focus_task() end, {})
-vim.api.nvim_create_user_command("FocusTimer", function() M.toggle_focus_timer() end, {})
-vim.api.nvim_create_user_command("FocusTimerReset", function() M.reset_focus_timer() end, {})
-vim.api.nvim_create_user_command("FocusTaskDone", function() M.complete_focus_task() end, {})
-vim.api.nvim_create_user_command("FocusTaskClear", function() M.clear_focus_task() end, {})
+vim.api.nvim_create_user_command("FocusMode", function()
+  M.toggle_focus_mode()
+end, {})
+vim.api.nvim_create_user_command("FocusTask", function()
+  M.set_focus_task()
+end, {})
+vim.api.nvim_create_user_command("FocusTimer", function()
+  M.toggle_focus_timer()
+end, {})
+vim.api.nvim_create_user_command("FocusTimerReset", function()
+  M.reset_focus_timer()
+end, {})
+vim.api.nvim_create_user_command("FocusTaskDone", function()
+  M.complete_focus_task()
+end, {})
+vim.api.nvim_create_user_command("FocusTaskClear", function()
+  M.clear_focus_task()
+end, {})
 safe_autocmd({ "QuitPre", "VimLeavePre" }, {
   group = vim.api.nvim_create_augroup("MinimalTimerPersist", { clear = true }),
   callback = function()
@@ -3017,8 +3683,12 @@ safe_autocmd({ "QuitPre", "VimLeavePre" }, {
     _sw_save_state()
   end,
 })
-M.save_focus_state = function() _focus_save_state() end
-M.restore_focus_state = function() _focus_restore_state() end
+M.save_focus_state = function()
+  _focus_save_state()
+end
+M.restore_focus_state = function()
+  _focus_restore_state()
+end
 
 -- Zen Dim: dim inactive editor windows.
 M.apply_zen_dim = function(enabled)
@@ -3029,19 +3699,24 @@ M.apply_zen_dim = function(enabled)
     local bg = norm.bg
     local fg = norm.fg
     local function mixhex(h, t, toward)
-      if not h then return nil end
+      if not h then
+        return nil
+      end
       local r = math.floor(h / 65536) % 256
       local g = math.floor(h / 256) % 256
       local b = h % 256
       local tr, tg, tb = toward, toward, toward
-      return (math.floor(r * (1 - t) + tr * t) * 65536) + (math.floor(g * (1 - t) + tg * t) * 256) +
-          math.floor(b * (1 - t) + tb * t)
+      return (math.floor(r * (1 - t) + tr * t) * 65536)
+        + (math.floor(g * (1 - t) + tg * t) * 256)
+        + math.floor(b * (1 - t) + tb * t)
     end
     local toward = is_light and 255 or 0
     local dimbg = bg and mixhex(bg, 0.18, toward) or nil
     local dimfg = fg and mixhex(fg, 0.25, toward) or nil
     local ok = pcall(vim.api.nvim_set_hl, 0, "NormalNC", { bg = dimbg, fg = dimfg })
-    if not ok then pcall(vim.api.nvim_set_hl, 0, "NormalNC", { link = "Normal" }) end
+    if not ok then
+      pcall(vim.api.nvim_set_hl, 0, "NormalNC", { link = "Normal" })
+    end
   else
     pcall(vim.api.nvim_set_hl, 0, "NormalNC", { link = "Normal" })
   end
@@ -3060,30 +3735,62 @@ function M.init()
       session.mark_restored()
     end
   end
-  if M.apply_rainbow_hls then pcall(M.apply_rainbow_hls) end
+  if M.apply_rainbow_hls then
+    pcall(M.apply_rainbow_hls)
+  end
 end
 
 -- Compatibility exports: callers across the modular split expect these on
 -- minimal_chrome (main bundle had them as globals). Delegate to real owners.
 M.style_minimal_float_win = function(win, opts)
-  if _G.style_minimal_float_win then return _G.style_minimal_float_win(win, opts) end
-  if win and vim.api.nvim_win_is_valid(win) then pcall(function() vim.wo[win].winblend = 6 end) end
+  if _G.style_minimal_float_win then
+    return _G.style_minimal_float_win(win, opts)
+  end
+  if win and vim.api.nvim_win_is_valid(win) then
+    pcall(function()
+      vim.wo[win].winblend = 6
+    end)
+  end
 end
-M.update_window_winbar = function(win) if _G.update_window_winbar then _G.update_window_winbar(win) end end
-M.refresh_floating_window_border = function(win) M.style_minimal_float_win(win) end
-M.find_editor_win = function() return require("minimal_core_utils").find_editor_win() end
+M.update_window_winbar = function(win)
+  if _G.update_window_winbar then
+    _G.update_window_winbar(win)
+  end
+end
+M.refresh_floating_window_border = function(win)
+  M.style_minimal_float_win(win)
+end
+M.find_editor_win = function()
+  return require("minimal_core_utils").find_editor_win()
+end
 M.toggle_tree = function()
-  local k = require("minimal_keys"); if k.toggle_tree then k.toggle_tree() end
+  local k = require("minimal_keys")
+  if k.toggle_tree then
+    k.toggle_tree()
+  end
 end
 M.open_font_picker = function()
-  local pp = require("minimal_panels"); if pp.open_font_family_picker then pp.open_font_family_picker() end
+  local pp = require("minimal_panels")
+  if pp.open_font_family_picker then
+    pp.open_font_family_picker()
+  end
 end
-M.enforce_buffer_mode = function() if _G.enforce_buffer_mode then pcall(_G.enforce_buffer_mode) end end
+M.enforce_buffer_mode = function()
+  if _G.enforce_buffer_mode then
+    pcall(_G.enforce_buffer_mode)
+  end
+end
 M.minimal_confirm = function(opts, cb)
-  local pp = require("minimal_pickers"); if pp.minimal_confirm then return pp.minimal_confirm(opts, cb) end
+  local pp = require("minimal_pickers")
+  if pp.minimal_confirm then
+    return pp.minimal_confirm(opts, cb)
+  end
 end
 M.save_file_as = function(bufnr)
-  local cu = require("minimal_core_utils"); if cu.save_file_as then return cu.save_file_as(bufnr) end
+  local cu = require("minimal_core_utils")
+  if cu.save_file_as then
+    return cu.save_file_as(bufnr)
+  end
 end
 
 -- Main parity global

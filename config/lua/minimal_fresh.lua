@@ -398,16 +398,19 @@ function M.show_location_picker(title, items)
 
   local idx = 1
   local max_h = height
+  local row_map = {}
   local function render()
     if not vim.api.nvim_buf_is_valid(buf) then return end
     local start_i = math.max(1, idx - max_h + 1)
     local end_i = math.min(#entries, start_i + max_h - 1)
     local lines = {}
+    row_map = {}
     for i = start_i, end_i do
       local pfx = (i == idx) and " ❯" or "  "
       local line = pfx .. entries[i].display
       if #line > width - 1 then line = line:sub(1, width - 4) .. "..." end
       table.insert(lines, line)
+      row_map[#lines] = i
     end
     vim.bo[buf].modifiable = true
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
@@ -439,8 +442,24 @@ function M.show_location_picker(title, items)
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-n>", function() move(1) end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Up>", function() move(-1) end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-p>", function() move(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelDown>", function() move(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelUp>", function() move(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelLeft>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelRight>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<LeftMouse>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == win then
+      if row_map[mp.line] then
+        idx = row_map[mp.line]
+        accept()
+      end
+    else
+      close_fn()
+    end
+  end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", accept, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_fn, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "q", close_fn, { buffer = buf, nowait = true })
   safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
 end
@@ -1183,7 +1202,7 @@ local function build_command_list()
     { name = "File: Open Workspace Folder", hint = "Ctrl+K Ctrl+O", run = function() if minimal_pickers.open_folder_picker then minimal_pickers.open_folder_picker() end end },
     { name = "File: Recent Files", hint = "Ctrl+E", run = function() if minimal_session.open_recent_files_picker then minimal_session.open_recent_files_picker() end end },
     { name = "Search: Find in File", hint = "Ctrl+F", run = function() M.open_find_replace(false) end },
-    { name = "Search: Find and Replace in File", hint = "Ctrl+H", run = function() M.open_find_replace(true) end },
+    { name = "Search: Find and Replace in File", hint = ":FindReplace", run = function() M.open_find_replace(true) end },
     { name = "Search: Search in Project", hint = "Ctrl+Shift+F", run = function() if minimal_panels.open_project_search then minimal_panels.open_project_search() end end },
     { name = "Navigation: Go to Line", hint = "Ctrl+G", run = function() if minimal_pickers.goto_line then minimal_pickers.goto_line() end end },
     { name = "Navigation: Go to Symbol in File", hint = "Ctrl+Shift+O", run = function() M.open_palette("@") end },
@@ -1194,7 +1213,6 @@ local function build_command_list()
     { name = "Editor: Quick Notes Pad", hint = "Leader+nn", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.toggle_notes then f.toggle_notes() end end },
     { name = "Editor: Calm Timer", hint = "Leader+ct", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.toggle_calm_timer then f.toggle_calm_timer() end end },
     { name = "Navigation: Go to Definition", hint = "F12", run = function() M.goto_definition() end },
-    { name = "Editor: Keybindings Editor", hint = "", run = function() if get_keys().open_keybindings_editor then get_keys().open_keybindings_editor() end end },
     { name = "Editor: Run Nearest Test", hint = "Leader+tn", run = function() if get_keys().run_nearest_test then get_keys().run_nearest_test() end end },
     { name = "Editor: Run Nearest Test (inline)", hint = "Leader+tN", run = function() if get_keys().run_nearest_test_inline then get_keys().run_nearest_test_inline() end end },
     { name = "Editor: Keybindings Editor", hint = "Leader+kk", run = function() if get_keys().open_keybindings_editor then get_keys().open_keybindings_editor() end end },
@@ -1212,7 +1230,7 @@ local function build_command_list()
     { name = "Alt Shortcuts (sacrificed keys + fallbacks)", hint = ":AltShortcuts", run = function() if get_keys().list_alt_shortcuts then get_keys().list_alt_shortcuts() end end },
     { name = "Settings: Open Settings JSON", hint = ":OpenSettingsJson", run = function() if minimal_prefs.open_settings_json then minimal_prefs.open_settings_json() end end },
     { name = "Debug: Status", hint = "", run = function() vim.cmd("DapStatus") end },
-    { name = "Debug: Toggle UI", hint = "Leader+du", run = function() if _G.dapui then _G.dapui.toggle() end end },
+    { name = "Debug: Toggle UI", hint = "Leader+du", run = function() if not _G.dap_available and minimal_chrome.ensure_dap then pcall(minimal_chrome.ensure_dap) end; if _G.dapui then _G.dapui.toggle() end end },
     { name = "Git: Preview Hunk", hint = "gp", run = function() if get_keys().git_preview_hunk then get_keys().git_preview_hunk() end end },
     { name = "Git: Stage Hunk", hint = "gs", run = function() if get_keys().git_stage_hunk then get_keys().git_stage_hunk() end end },
     { name = "Git: Reset Hunk", hint = "gr", run = function() if get_keys().git_reset_hunk then get_keys().git_reset_hunk() end end },
@@ -1253,16 +1271,9 @@ local function build_command_list()
     { name = "View: Markdown Live Preview", hint = "Ctrl+K Ctrl+V", run = function() if minimal_markdown.toggle_markdown_preview then minimal_markdown.toggle_markdown_preview() end end },
     { name = "View: Color Theme Picker", hint = "Ctrl+K Ctrl+T", run = function() if minimal_themes.open_theme_picker then minimal_themes.open_theme_picker() end end },
     { name = "View: Font & Display Settings", hint = "Ctrl+Shift+K+T", run = function() if minimal_themes.open_font_picker then minimal_themes.open_font_picker() end end },
-    { name = "Help: Keyboard Shortcuts Reference", hint = "", run = function() if minimal_pickers.open_keybindings_panel then minimal_pickers.open_keybindings_panel() end end },
+    { name = "Help: Keyboard Shortcuts Reference", hint = "Ctrl+P", run = function() if minimal_pickers.open_keybindings_panel then minimal_pickers.open_keybindings_panel() end end },
     { name = "Help: Language & LSP Status", hint = "", run = function() pcall(vim.cmd, "MinimalLangStatus") end },
     { name = "Help: Developer Stack Status", hint = "", run = function() pcall(vim.cmd, "MinimalDevStack") end },
-    { name = "Git: Preview Hunk Diff", hint = "", run = function() M.git_action("preview") end },
-    { name = "Git: Stage Hunk", hint = "", run = function() M.git_action("stage") end },
-    { name = "Git: Revert Hunk", hint = "", run = function() M.git_action("reset") end },
-    { name = "Git: Next Change Hunk", hint = "", run = function() M.git_action("next") end },
-    { name = "Git: Previous Change Hunk", hint = "", run = function() M.git_action("prev") end },
-    { name = "Git: Toggle Line Blame", hint = "", run = function() M.git_action("blame") end },
-    { name = "Git: Diff Current File vs HEAD", hint = "", run = function() M.git_action("diff") end },
     { name = "Settings: Open Settings Menu", hint = "Ctrl+,", run = function() if minimal_settings.open then minimal_settings.open() end end },
     { name = "Settings: Reset All Settings to Defaults", hint = "", run = function() if minimal_settings.reset_all then minimal_settings.reset_all() end end },
     { name = "Settings: Toggle Spell Check (This File)", hint = "", run = function() M.toggle_spell_check() end },
@@ -1585,10 +1596,12 @@ function M.open_palette(initial_text, opts)
     selected_idx = 1
   end
 
+  local row_map = {}
   function render()
     if not vim.api.nvim_buf_is_valid(buf) then return end
     local search_line = sb.get_display_line(" ❯ ", "Exact path (/..., D:\\..., ~/...), Files, >Cmd, @Sym, :Line, ~Browse")
     local lines = { search_line, "" }
+    row_map = {}
     if #items == 0 then
       table.insert(lines, "   No matches")
     else
@@ -1599,6 +1612,7 @@ function M.open_palette(initial_text, opts)
         local text = pfx .. items[i].display
         if #text > width - 2 then text = text:sub(1, width - 5) .. "..." end
         table.insert(lines, text)
+        row_map[#lines] = i
       end
     end
 
@@ -1695,6 +1709,21 @@ function M.open_palette(initial_text, opts)
   vim.keymap.set({ "n", "i", "s", "v" }, "<Up>", function() move(-1) end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-p>", function() move(-1) end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<S-Tab>", function() move(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelDown>", function() move(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelUp>", function() move(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelLeft>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelRight>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<LeftMouse>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == win then
+      if row_map[mp.line] then
+        selected_idx = row_map[mp.line]
+        accept()
+      end
+    else
+      close_palette()
+    end
+  end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", accept, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_palette, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_palette, { buffer = buf, nowait = true })

@@ -2541,25 +2541,26 @@ M.rename_symbol = function()
   if not cword or cword == "" then return end
 
   local buf = vim.api.nvim_create_buf(false, true)
+  vim.b[buf].is_renaming = true
+  vim.b[buf].is_picker = true
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].swapfile = false
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { cword })
 
-  local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
-  local width = math.max(30, #cword + 14)
-  -- Anchor the rename box next to the symbol being renamed (inline, like the
-  -- sidebar/terminal-tab renames) instead of a centered floating prompt.
   local curwin = vim.api.nvim_get_current_win()
-  local cursor = vim.api.nvim_win_get_cursor(curwin)
-  local wpos = vim.api.nvim_win_get_position(curwin)
-  local row = wpos[1] + cursor[1] - 2
-  if row < 0 then row = 0 end
-  local col = wpos[2] + cursor[2]
-  if col + width > ui.width then col = math.max(0, ui.width - width - 2) end
-  if row > ui.height - 3 then row = math.max(0, ui.height - 3) end
+  local win_w = math.max(1, vim.api.nvim_win_get_width(curwin))
+  local width = math.min(math.max(30, #cword + 14), math.max(20, win_w - 2))
+  -- Anchor the rename box next to the visible cursor position inside curwin
+  -- using screen-relative coordinates rather than raw buffer line/byte offsets.
+  local row = (_G.win_inline_float_row and _G.win_inline_float_row(curwin))
+    or vim.api.nvim_win_call(curwin, function() return math.max(0, vim.fn.winline() - 2) end)
+  local win_col0 = vim.api.nvim_win_call(curwin, function() return math.max(0, vim.fn.wincol() - 1) end)
+  local col = math.min(win_col0, math.max(0, win_w - width - 2))
 
   local win = vim.api.nvim_open_win(buf, true, {
-    relative = "editor",
+    relative = "win",
+    win = curwin,
     row = row,
     col = col,
     width = width,
@@ -2571,12 +2572,18 @@ M.rename_symbol = function()
     zindex = 55,
   })
   if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
-
+  pcall(vim.api.nvim_win_set_cursor, win, { 1, #cword })
   vim.cmd("startinsert!")
 
+  local closed = false
   local function close_rename()
+    if closed then return end
+    closed = true
     if win and vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
+    end
+    if curwin and vim.api.nvim_win_is_valid(curwin) then
+      pcall(vim.api.nvim_set_current_win, curwin)
     end
   end
 
@@ -2599,13 +2606,19 @@ M.rename_symbol = function()
     if has_rename then
       vim.lsp.buf.rename(new_name)
     else
-      vim.cmd(string.format("silent! %%s/\\<%s\\>/%s/g", cword, new_name))
+      local view = vim.fn.winsaveview()
+      local pat = vim.fn.escape(cword, "\\/")
+      local rep = vim.fn.escape(new_name, "\\/&~")
+      pcall(vim.cmd, string.format("silent! %%s/\\V\\<%s\\>/%s/g", pat, rep))
+      pcall(vim.fn.winrestview, view)
       vim.notify(string.format("Renamed '%s' -> '%s' in file", cword, new_name), vim.log.levels.INFO)
     end
   end
 
+  safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_rename })
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", apply_rename, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_rename, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_rename, { buffer = buf, nowait = true })
 end
 vim.api.nvim_create_user_command("Rename", function() M.rename_symbol() end, {})
 
