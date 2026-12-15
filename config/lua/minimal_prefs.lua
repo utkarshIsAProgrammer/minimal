@@ -89,6 +89,9 @@ M.defaults = {
   iconTheme = "signature",
   reducedMotion = false,
   animationsEnabled = true,
+  panelAnimations = "flowing",
+  panelTrailVfx = true,
+  reloadAnimation = true,
   oledBlack = false,
   disableAltShortcuts = false,
   -- Productivity

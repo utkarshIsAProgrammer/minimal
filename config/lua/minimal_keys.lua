@@ -3739,15 +3739,22 @@ M.toggle_tree = function()
   local was_in_tree = vim.bo.filetype == "NvimTree"
   vim.g.minimal_ignore_tree_stopinsert = true
   if t.tree.is_visible() then
-    t.tree.close()
     if was_in_tree then
       local ed = find_editor_win()
       if ed and vim.api.nvim_win_is_valid(ed) then
         vim.api.nvim_set_current_win(ed)
       end
     end
+    t.tree.close()
   else
     t.tree.open({ focus = false })
+    local tw = t.tree.winid()
+    if tw and vim.api.nvim_win_is_valid(tw) and not vim.g._minimal_reload_restore then
+      local ok_u, ui_m = pcall(require, "minimal_ui")
+      if ok_u and ui_m and ui_m.pulse_sidebar_edge then
+        ui_m.pulse_sidebar_edge(tw)
+      end
+    end
   end
   vim.g.minimal_ignore_tree_stopinsert = false
   if vim.bo.buftype == "" and vim.bo.filetype ~= "NvimTree" then

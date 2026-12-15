@@ -903,7 +903,8 @@ M.new_terminal = function()
 
   vim.b[new_buf].is_picker = true
   local target_h = _apply_height()
-  if not is_valid_win(term_win) then
+  local newly_opened = not is_valid_win(term_win)
+  if newly_opened then
     if ed then
       vim.api.nvim_set_current_win(ed)
     end

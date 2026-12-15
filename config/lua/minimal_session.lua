@@ -458,6 +458,10 @@ local function restore_session()
       pcall(os.remove, reload_marker_file)
       vim.g._minimal_reload_restore = true
       vim.defer_fn(function() vim.g._minimal_reload_restore = false end, 2000)
+      vim.schedule(function()
+        local ok_u, ui_m = pcall(require, "minimal_ui")
+        if ok_u and ui_m and ui_m.animate_reload_in then pcall(ui_m.animate_reload_in) end
+      end)
       local data = read_session_table()
       if data then
         local sw = tonumber(data.sidebar_width)
@@ -520,6 +524,10 @@ local function restore_session()
   if was_reload then
     -- Clear after first paint window so normal fades still work later.
     vim.defer_fn(function() vim.g._minimal_reload_restore = false end, 2000)
+    vim.schedule(function()
+      local ok_u, ui_m = pcall(require, "minimal_ui")
+      if ok_u and ui_m and ui_m.animate_reload_in then pcall(ui_m.animate_reload_in) end
+    end)
   end
   -- Crash recovery: force restore if previous session crashed
   -- If user launched minimal from within a specific project directory (not home), or restoreSession is disabled, show Homescreen

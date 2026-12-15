@@ -236,59 +236,69 @@ if not _G._minimal_reload_registered then
     -- with the closed state after we tear down sidebar/terminal for :restart.
     vim.g.minimal_is_quitting = true
     vim.g._minimal_reloading = true
-    -- Close NvimTree and the terminal drawer before :restart so Neovim's
-    -- built-in mksession does not snapshot a ghost NvimTree_1 plain window
-    -- (which caused sidebar width to jump to 60 on Reload 1 and back to 24
-    -- on Reload 2) or an untracked dead terminal window.
-    if term_mod and term_mod.close_terminal_drawer and #vim.api.nvim_list_wins() > 1 then
-      pcall(term_mod.close_terminal_drawer)
-    end
-    local ok_t, t_api = pcall(require, "nvim-tree.api")
-    if ok_t and t_api and t_api.tree and pcall(t_api.tree.is_visible) and t_api.tree.is_visible() and #vim.api.nvim_list_wins() > 1 then
-      pcall(t_api.tree.close)
-    end
-    -- Also detach/wipe any Homescreen buffer named "minimal" before :restart so
-    -- mksession never writes `badd +0 minimal` / `edit minimal` (which spawns a
-    -- phantom empty "minimal" file buffer on alternating reloads).
-    for _, b in ipairs(vim.api.nvim_list_bufs()) do
-      if vim.api.nvim_buf_is_valid(b) then
-        local nm = vim.api.nvim_buf_get_name(b)
-        local is_home = vim.b[b].is_homescreen or vim.bo[b].filetype == "minimal_home"
-        if is_home or (vim.bo[b].buftype == "" and vim.fn.fnamemodify(nm, ":t") == "minimal" and vim.fn.filereadable(nm) ~= 1 and not vim.bo[b].modified) then
-          local wins_using = vim.fn.win_findbuf(b)
-          if #wins_using > 0 then
-            -- Prefer a real listed file buffer if one exists so mksession restores
-            -- the editor window with a real file rather than an empty unnamed buffer.
-            local replacement = nil
-            for _, rb in ipairs(vim.api.nvim_list_bufs()) do
-              if rb ~= b and vim.api.nvim_buf_is_valid(rb) and vim.bo[rb].buflisted and vim.bo[rb].buftype == "" then
-                local rnm = vim.api.nvim_buf_get_name(rb)
-                if rnm ~= "" and vim.fn.filereadable(rnm) == 1 then
-                  replacement = rb
-                  break
+
+    local function finish_restart()
+      -- Close NvimTree and the terminal drawer before :restart so Neovim's
+      -- built-in mksession does not snapshot a ghost NvimTree_1 plain window
+      -- (which caused sidebar width to jump to 60 on Reload 1 and back to 24
+      -- on Reload 2) or an untracked dead terminal window.
+      if term_mod and term_mod.close_terminal_drawer and #vim.api.nvim_list_wins() > 1 then
+        pcall(term_mod.close_terminal_drawer)
+      end
+      local ok_t, t_api = pcall(require, "nvim-tree.api")
+      if ok_t and t_api and t_api.tree and pcall(t_api.tree.is_visible) and t_api.tree.is_visible() and #vim.api.nvim_list_wins() > 1 then
+        pcall(t_api.tree.close)
+      end
+      -- Also detach/wipe any Homescreen buffer named "minimal" before :restart so
+      -- mksession never writes `badd +0 minimal` / `edit minimal` (which spawns a
+      -- phantom empty "minimal" file buffer on alternating reloads).
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_valid(b) then
+          local nm = vim.api.nvim_buf_get_name(b)
+          local is_home = vim.b[b].is_homescreen or vim.bo[b].filetype == "minimal_home"
+          if is_home or (vim.bo[b].buftype == "" and vim.fn.fnamemodify(nm, ":t") == "minimal" and vim.fn.filereadable(nm) ~= 1 and not vim.bo[b].modified) then
+            local wins_using = vim.fn.win_findbuf(b)
+            if #wins_using > 0 then
+              -- Prefer a real listed file buffer if one exists so mksession restores
+              -- the editor window with a real file rather than an empty unnamed buffer.
+              local replacement = nil
+              for _, rb in ipairs(vim.api.nvim_list_bufs()) do
+                if rb ~= b and vim.api.nvim_buf_is_valid(rb) and vim.bo[rb].buflisted and vim.bo[rb].buftype == "" then
+                  local rnm = vim.api.nvim_buf_get_name(rb)
+                  if rnm ~= "" and vim.fn.filereadable(rnm) == 1 then
+                    replacement = rb
+                    break
+                  end
+                end
+              end
+              if not replacement then
+                replacement = vim.api.nvim_create_buf(false, true)
+                vim.bo[replacement].buftype = "nofile"
+                vim.bo[replacement].bufhidden = "wipe"
+                vim.bo[replacement].buflisted = false
+              end
+              for _, w in ipairs(wins_using) do
+                if vim.api.nvim_win_is_valid(w) then
+                  pcall(vim.api.nvim_win_set_buf, w, replacement)
                 end
               end
             end
-            if not replacement then
-              replacement = vim.api.nvim_create_buf(false, true)
-              vim.bo[replacement].buftype = "nofile"
-              vim.bo[replacement].bufhidden = "wipe"
-              vim.bo[replacement].buflisted = false
-            end
-            for _, w in ipairs(wins_using) do
-              if vim.api.nvim_win_is_valid(w) then
-                pcall(vim.api.nvim_win_set_buf, w, replacement)
-              end
-            end
+            pcall(vim.api.nvim_buf_delete, b, { force = true })
           end
-          pcall(vim.api.nvim_buf_delete, b, { force = true })
         end
       end
+      if vim.fn.exists(":restart") == 2 then
+        vim.cmd("restart")
+      else
+        vim.cmd("qall")
+      end
     end
-    if vim.fn.exists(":restart") == 2 then
-      vim.cmd("restart")
+
+    local ok_u, ui_m = pcall(require, "minimal_ui")
+    if ok_u and ui_m and ui_m.animate_reload_out then
+      ui_m.animate_reload_out(finish_restart)
     else
-      vim.cmd("qall")
+      finish_restart()
     end
   end
   _G._minimal_reload_app = _minimal_reload_app
@@ -1484,6 +1494,10 @@ _G.style_minimal_float_win = function(win, opts)
   if not win or not vim.api.nvim_win_is_valid(win) then return end
   opts = opts or {}
   local wb = (opts.winblend ~= nil) and opts.winblend or 6
+  local ui_m = package.loaded["minimal_ui"]
+  if ui_m and ui_m.set_open_anim_target_blend and ui_m.set_open_anim_target_blend(win, wb, opts) then
+    return
+  end
   pcall(function() vim.wo[win].winblend = wb end)
 end
 if type(minimal_chrome) == "table" then

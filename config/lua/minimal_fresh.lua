@@ -1322,6 +1322,9 @@ local function build_command_list()
     })[p.inlineDiagnosticStyle or "virtual_lines"] or "Arrows & Multiline") .. ")", hint = "", run = function() M.cycle_inline_diagnostic_style() end },
     { name = "Settings: Toggle Word Wrap " .. flag(p.wrap ~= false), hint = "", run = function() M.toggle_word_wrap() end },
     { name = "Settings: Toggle Auto-Save " .. flag(minimal_prefs.prefs.autoSave ~= "off"), hint = "", run = function() pcall(vim.cmd, "AutoSaveToggle") end },
+    { name = "Settings: Toggle Reload Transition " .. flag(p.reloadAnimation ~= false), hint = "", run = function() M.toggle_pref("reloadAnimation", "Reload Transition") end },
+    { name = "Settings: Toggle Panel & Sidebar Accent Glow " .. flag(p.panelTrailVfx ~= false), hint = "", run = function() M.toggle_pref("panelTrailVfx", "Panel & Sidebar Accent Glow") end },
+    { name = "App: Reload App", hint = "Ctrl+Shift+R", run = function() if _G._minimal_reload_app then pcall(_G._minimal_reload_app) end end },
     { name = "App: Minimal Homescreen", hint = "Ctrl+Alt+H", run = function() if minimal_homescreen.open_homescreen then minimal_homescreen.open_homescreen() end end },
     { name = "App: Quit Minimal", hint = "Ctrl+Q", run = function() if get_keys().quit_minimal then get_keys().quit_minimal() end end },
   }
