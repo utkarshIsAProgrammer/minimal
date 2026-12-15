@@ -437,6 +437,20 @@ function M.open_problems(opts)
   vim.keymap.set(modes, "<Esc>", f.close, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-c>", f.close, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-S-m>", f.close, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelUp>", function()
+    move(-1)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelDown>", function()
+    move(1)
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelLeft>", "<nop>", { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelRight>", "<nop>", { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<PageUp>", function()
+    move(-math.max(1, list_slots))
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<PageDown>", function()
+    move(math.max(1, list_slots))
+  end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<LeftMouse>", function()
     local ok_m, mp = pcall(vim.fn.getmousepos)
     if ok_m and mp and mp.winid == f.win and row_map[mp.line] then
@@ -560,30 +574,49 @@ function M.open_git_panel()
   local scroll_top = 1
   local list_slots = math.max(3, total_h - 4)
   local row_map = {}
+  local force_commits = false
+  local showing_commits = false
 
   local function load_status()
     items = {}
     local b_res = vim.fn.systemlist({ "git", "-C", repo_root, "rev-parse", "--abbrev-ref", "HEAD" })
     branch = (b_res and b_res[1]) and vim.trim(b_res[1]) or "HEAD"
-    local raw = vim.fn.systemlist({ "git", "-C", repo_root, "status", "--porcelain=v1", "-uall" })
-    for _, line in ipairs(raw or {}) do
-      if #line >= 4 then
-        local xy = line:sub(1, 2)
-        local rel = line:sub(4)
-        local arrow = rel:find(" -> ", 1, true)
-        if arrow then
-          rel = rel:sub(arrow + 4)
+    if not force_commits then
+      local raw = vim.fn.systemlist({ "git", "-C", repo_root, "status", "--porcelain=v1", "-uall" })
+      for _, line in ipairs(raw or {}) do
+        if #line >= 4 then
+          local xy = line:sub(1, 2)
+          local rel = line:sub(4)
+          local arrow = rel:find(" -> ", 1, true)
+          if arrow then
+            rel = rel:sub(arrow + 4)
+          end
+          local staged = (xy:sub(1, 1) ~= " " and xy:sub(1, 1) ~= "?")
+          local unstaged = (xy:sub(2, 2) ~= " ")
+          table.insert(items, {
+            xy = xy,
+            rel = rel,
+            path = repo_root .. "/" .. rel,
+            staged = staged,
+            unstaged = unstaged,
+            untracked = (xy == "??"),
+          })
         end
-        local staged = (xy:sub(1, 1) ~= " " and xy:sub(1, 1) ~= "?")
-        local unstaged = (xy:sub(2, 2) ~= " ")
-        table.insert(items, {
-          xy = xy,
-          rel = rel,
-          path = repo_root .. "/" .. rel,
-          staged = staged,
-          unstaged = unstaged,
-          untracked = (xy == "??"),
-        })
+      end
+    end
+    showing_commits = (force_commits or #items == 0)
+    if showing_commits then
+      items = {}
+      local log_lines = vim.fn.systemlist({ "git", "-C", repo_root, "log", "-n", "20", "--format=%h %s" })
+      for _, ln in ipairs(log_lines or {}) do
+        local sha, subj = ln:match("^(%S+)%s+(.*)$")
+        if sha then
+          table.insert(items, {
+            xy = sha,
+            rel = subj,
+            commit_sha = sha,
+          })
+        end
       end
     end
     selected = math.max(1, math.min(#items, selected))
@@ -598,14 +631,14 @@ function M.open_git_panel()
     local it = items[selected]
     local plines = {}
     if not it then
-      plines = { "", "  Working tree is clean." }
+      plines = { "", "  Working tree is clean (no commits yet)." }
       vim.bo[pbuf].filetype = ""
       vim.bo[pbuf].modifiable = true
       set_buf_lines_diff(pbuf, plines)
       vim.bo[pbuf].modifiable = false
       return
     elseif it.untracked then
-      local ok_r, content = pcall(vim.fn.readfile, it.path, "", total_h)
+      local ok_r, content = pcall(vim.fn.readfile, it.path, "", total_h * 3)
       plines = (ok_r and type(content) == "table" and #content > 0) and content
         or { "  (Empty or binary untracked file)" }
       local ft = vim.filetype.match({ filename = it.path, buf = pbuf }) or ""
@@ -615,7 +648,8 @@ function M.open_git_panel()
       vim.bo[pbuf].modifiable = false
       return
     end
-    local cached = _git_diff_cache[it.rel]
+    local cache_key = it.commit_sha and ("commit:" .. it.commit_sha) or it.rel
+    local cached = _git_diff_cache[cache_key]
     local function set_plines(lines)
       if f.is_closed() or not vim.api.nvim_buf_is_valid(pbuf) then
         return
@@ -627,6 +661,11 @@ function M.open_git_panel()
       vim.bo[pbuf].modifiable = true
       set_buf_lines_diff(pbuf, lines)
       vim.bo[pbuf].modifiable = false
+      if pwin and vim.api.nvim_win_is_valid(pwin) then
+        vim.api.nvim_win_call(pwin, function()
+          pcall(vim.fn.winrestview, { topline = 1 })
+        end)
+      end
     end
     if cached and ((vim.uv or vim.loop).now() - cached.at) < 3000 then
       set_plines(cached.lines)
@@ -645,7 +684,7 @@ function M.open_git_panel()
         if not out or #out == 0 then
           out = { "  (No textual diff)" }
         end
-        _git_diff_cache[it.rel] = { lines = out, at = (vim.uv or vim.loop).now() }
+        _git_diff_cache[cache_key] = { lines = out, at = (vim.uv or vim.loop).now() }
         set_plines(out)
       end)
     end
@@ -661,15 +700,21 @@ function M.open_git_panel()
       end
       return out
     end
-    vim.system({ "git", "-C", repo_root, "diff", "HEAD", "--", it.rel }, { text = true }, function(obj)
-      if obj.code == 0 and obj.stdout and obj.stdout ~= "" then
-        on_done(split_lines(obj.stdout))
-      else
-        vim.system({ "git", "-C", repo_root, "diff", "--cached", "--", it.rel }, { text = true }, function(obj2)
-          on_done(split_lines(obj2.code == 0 and obj2.stdout or nil))
-        end)
-      end
-    end)
+    if it.commit_sha then
+      vim.system({ "git", "-C", repo_root, "show", "--stat", "--patch", it.commit_sha }, { text = true }, function(obj)
+        on_done(split_lines(obj.code == 0 and obj.stdout or nil))
+      end)
+    else
+      vim.system({ "git", "-C", repo_root, "diff", "HEAD", "--", it.rel }, { text = true }, function(obj)
+        if obj.code == 0 and obj.stdout and obj.stdout ~= "" then
+          on_done(split_lines(obj.stdout))
+        else
+          vim.system({ "git", "-C", repo_root, "diff", "--cached", "--", it.rel }, { text = true }, function(obj2)
+            on_done(split_lines(obj2.code == 0 and obj2.stdout or nil))
+          end)
+        end
+      end)
+    end
   end
 
   local function render()
@@ -686,7 +731,9 @@ function M.open_git_panel()
       end
     end
 
-    local head = string.format("  %s · %d changed", branch, #items)
+    local head = showing_commits
+      and string.format("  %s · clean (recent commits)", branch)
+      or string.format("  %s · %d changed", branch, #items)
     local lines = { head, "" }
     local spans = {
       { 1, 0, #head, "Comment" },
@@ -702,7 +749,8 @@ function M.open_git_panel()
         local it = items[i]
         local is_sel = (i == selected)
         local pfx = is_sel and " ▎ " or "   "
-        local st_hl = it.untracked and "DiagnosticInfo" or (it.staged and "DiagnosticOk" or "DiagnosticWarn")
+        local st_hl = it.commit_sha and "DiagnosticInfo"
+          or (it.untracked and "DiagnosticInfo" or (it.staged and "DiagnosticOk" or "DiagnosticWarn"))
         local txt = string.format("%s%s %s", pfx, it.xy, it.rel)
         if vim.fn.strdisplaywidth(txt) > list_w - 2 then
           txt = vim.fn.strcharpart(txt, 0, list_w - 5) .. "..."
@@ -718,7 +766,9 @@ function M.open_git_panel()
     end
 
     table.insert(lines, "")
-    local hint = " s stage  A all  c commit  r discard  Enter open  o split  d diff  S ship  Esc close"
+    local hint = showing_commits
+      and " ↑/↓ commit  J/K or wheel scroll diff  H changes  S ship  Esc close"
+      or " s stage  A all  c commit  r discard  o split  d diff  H commits  J/K scroll  Esc close"
     table.insert(lines, hint)
     table.insert(spans, { #lines, 0, #hint, "Comment" })
 
@@ -768,12 +818,39 @@ function M.open_git_panel()
   end
   vim.keymap.set(modes, "<C-d>", function() scroll_diff(math.max(4, math.floor(total_h / 2))) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-u>", function() scroll_diff(-math.max(4, math.floor(total_h / 2))) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "J", function() scroll_diff(3) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "K", function() scroll_diff(-3) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<PageDown>", function() scroll_diff(math.max(6, total_h - 3)) end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<PageUp>", function() scroll_diff(-math.max(6, total_h - 3)) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelDown>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == pwin then
+      scroll_diff(3)
+    else
+      move(1)
+    end
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelUp>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == pwin then
+      scroll_diff(-3)
+    else
+      move(-1)
+    end
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelLeft>", "<nop>", { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelRight>", "<nop>", { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "H", function()
+    force_commits = not force_commits
+    selected = 1
+    scroll_top = 1
+    load_status()
+    render()
+  end, { buffer = f.buf, nowait = true })
 
   vim.keymap.set(modes, "s", function()
     local it = items[selected]
-    if not it then
+    if not it or it.commit_sha then
       return
     end
     if it.staged and not it.unstaged then
@@ -787,7 +864,7 @@ function M.open_git_panel()
 
   vim.keymap.set(modes, "r", function()
     local it = items[selected]
-    if not it then
+    if not it or it.commit_sha then
       return
     end
     close_all()
@@ -845,6 +922,7 @@ function M.open_git_panel()
 
   local function open_split()
     local it = items[selected]
+    if it and it.commit_sha then return end
     close_all()
     if it then
       open_target_split(it.path, 1, 0, f.ed)
@@ -853,6 +931,7 @@ function M.open_git_panel()
   vim.keymap.set(modes, "o", open_split, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "d", function()
     local it = items[selected]
+    if it and it.commit_sha then return end
     close_all()
     if it then
       vim.schedule(function()
@@ -876,6 +955,10 @@ function M.open_git_panel()
   end, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<CR>", function()
     local it = items[selected]
+    if it and it.commit_sha then
+      scroll_diff(3)
+      return
+    end
     close_all()
     if it then
       open_target_location(it.path, 1, 0, f.ed)
@@ -1322,6 +1405,30 @@ function M.open_project_search(initial_query)
   vim.keymap.set(modes, "<M-r>", replace_one, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<Esc>", f.close, { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<C-c>", f.close, { buffer = f.buf, nowait = true })
+  local function scroll_search_prev(delta)
+    if pwin and vim.api.nvim_win_is_valid(pwin) then
+      vim.api.nvim_win_call(pwin, function()
+        local view = vim.fn.winsaveview()
+        local max_l = math.max(1, vim.api.nvim_buf_line_count(pbuf))
+        view.topline = math.max(1, math.min(max_l, (view.topline or 1) + delta))
+        pcall(vim.fn.winrestview, view)
+      end)
+    end
+  end
+  vim.keymap.set(modes, "<C-d>", function() scroll_search_prev(math.max(4, math.floor(total_h / 2))) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-u>", function() scroll_search_prev(-math.max(4, math.floor(total_h / 2))) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<PageDown>", function() move(math.max(1, list_slots)) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<PageUp>", function() move(-math.max(1, list_slots)) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelDown>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == pwin then scroll_search_prev(3) else move(1) end
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelUp>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == pwin then scroll_search_prev(-3) else move(-1) end
+  end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelLeft>", "<nop>", { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelRight>", "<nop>", { buffer = f.buf, nowait = true })
   vim.keymap.set(modes, "<LeftMouse>", function()
     local ok_m, mp = pcall(vim.fn.getmousepos)
     if ok_m and mp and mp.winid == f.win and row_map[mp.line] then
@@ -1713,6 +1820,10 @@ function M.open_font_family_picker()
     apply_preview()
     render()
   end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelUp>", function() step_sel(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelDown>", function() step_sel(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelLeft>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelRight>", "<nop>", { buffer = buf, nowait = true })
 
   vim.keymap.set(modes, "<CR>", function()
     confirmed = true
@@ -1983,6 +2094,12 @@ M.open_todo_panel = function()
   end, { buffer = buf, nowait = true })
 
   vim.keymap.set(modes, "<Esc>", close_fn, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelUp>", function() step_sel(-1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelDown>", function() step_sel(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelLeft>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<ScrollWheelRight>", "<nop>", { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<PageUp>", function() step_sel(-math.max(1, list_slots)) end, { buffer = buf, nowait = true })
+  vim.keymap.set(modes, "<PageDown>", function() step_sel(math.max(1, list_slots)) end, { buffer = buf, nowait = true })
   vim.keymap.set(modes, "<C-c>", close_fn, { buffer = buf, nowait = true })
 
   local _last_scan_sig = nil
