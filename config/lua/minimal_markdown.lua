@@ -1066,7 +1066,7 @@ M.apply_markdown_highlights()
 
 M.setup_markdown_buffer = function(b)
   if not b or not vim.api.nvim_buf_is_valid(b) or vim.bo[b].filetype ~= "markdown" then return end
-  if vim.b[b].minimal_notes_buf then return end
+  if vim.b[b].minimal_notes_buf or vim.b[b].is_md_preview then return end
   vim.bo[b].tabstop = 2
   vim.bo[b].shiftwidth = 2
   vim.bo[b].expandtab = true
@@ -1197,6 +1197,11 @@ local function render_preview_content(src_buf, target_buf)
 end
 
 M.toggle_markdown_preview = function()
+  if M.markdown_preview_timer then
+    pcall(M.markdown_preview_timer.stop, M.markdown_preview_timer)
+    pcall(M.markdown_preview_timer.close, M.markdown_preview_timer)
+    M.markdown_preview_timer = nil
+  end
   if M.markdown_preview_win and vim.api.nvim_win_is_valid(M.markdown_preview_win) then
     pcall(vim.api.nvim_win_close, M.markdown_preview_win, true)
     M.markdown_preview_win = nil
@@ -1212,6 +1217,7 @@ M.toggle_markdown_preview = function()
   end
 
   local pbuf = vim.api.nvim_create_buf(false, true)
+  vim.b[pbuf].is_md_preview = true
   vim.bo[pbuf].buftype = "nofile"
   vim.bo[pbuf].bufhidden = "wipe"
   vim.bo[pbuf].filetype = "markdown"
@@ -1234,6 +1240,7 @@ M.toggle_markdown_preview = function()
 
   local group = vim.api.nvim_create_augroup("MdLivePreview_" .. cur_buf, { clear = true })
   local _prev_timer = (vim.uv or vim.loop).new_timer()
+  M.markdown_preview_timer = _prev_timer
   local _prev_cb = vim.schedule_wrap(function()
     if M.markdown_preview_buf and vim.api.nvim_buf_is_valid(M.markdown_preview_buf) then
       render_preview_content(cur_buf, M.markdown_preview_buf)
@@ -1254,6 +1261,11 @@ M.toggle_markdown_preview = function()
     group = group,
     buffer = cur_buf,
     callback = function()
+      if M.markdown_preview_timer then
+        pcall(M.markdown_preview_timer.stop, M.markdown_preview_timer)
+        pcall(M.markdown_preview_timer.close, M.markdown_preview_timer)
+        M.markdown_preview_timer = nil
+      end
       if M.markdown_preview_win and vim.api.nvim_win_is_valid(M.markdown_preview_win) then
         pcall(vim.api.nvim_win_close, M.markdown_preview_win, true)
         M.markdown_preview_win = nil

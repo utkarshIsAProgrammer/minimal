@@ -12,35 +12,35 @@ local c = {
   bg_float = "#11111a",
   bg_highlight = "#181824",
   bg_visual = "#242438",
-  
+
   -- Hierarchy & Foreground
-  fg = "#e2ebf5",          -- Luminous Ice White
-  fg_dark = "#96a6c8",     -- Secondary / Muted labels
-  fg_muted = "#677399",    -- Muted elements
-  fg_gutter = "#3e4668",   -- Line numbers
-  
+  fg = "#e2ebf5", -- Luminous Ice White
+  fg_dark = "#96a6c8", -- Secondary / Muted labels
+  fg_muted = "#677399", -- Muted elements
+  fg_gutter = "#3e4668", -- Line numbers
+
   -- Borders
   border = "#20202e",
   border_focus = "#00e5ff",
   border_float = "#2c2c40",
-  
+
   -- Cyber Aurora Syntax Accents
-  cyan = "#00e5ff",        -- Functions, Methods, Calls, Active Cursor, Titles (Electric Cyan)
-  purple = "#bf7af0",      -- Keywords, Statements, Conditionals, Tags, Imports (Royal Orchid Violet)
-  pink = "#ff5ea0",        -- Strings, Characters, Regex Quotes (Vibrant Neon Rose)
-  gold = "#ffd166",        -- Types, Classes, Interfaces, Enums (Sunburst Amber/Gold)
-  mint = "#38ef7d",        -- Variables, Identifiers, Properties (Laser Emerald Mint)
-  orange = "#ff9f43",      -- Numbers, Booleans, Floats, Constants (Sunset Neon Amber)
-  coral = "#ff5370",       -- Operators, Special Characters, Exceptions (Electric Coral)
-  teal = "#2dd4bf",        -- Parameters, Builtins, Regex (Radiant Aqua Teal)
-  delim = "#94a3b8",       -- Delimiters, Brackets, Parentheses (Moonlit Slate)
-  comment = "#677399",     -- Comments (Twilight Slate, italic)
-  
+  cyan = "#00e5ff", -- Functions, Methods, Calls, Active Cursor, Titles (Electric Cyan)
+  purple = "#bf7af0", -- Keywords, Statements, Conditionals, Tags, Imports (Royal Orchid Violet)
+  pink = "#ff5ea0", -- Strings, Characters, Regex Quotes (Vibrant Neon Rose)
+  gold = "#ffd166", -- Types, Classes, Interfaces, Enums (Sunburst Amber/Gold)
+  mint = "#38ef7d", -- Variables, Identifiers, Properties (Laser Emerald Mint)
+  orange = "#ff9f43", -- Numbers, Booleans, Floats, Constants (Sunset Neon Amber)
+  coral = "#ff5370", -- Operators, Special Characters, Exceptions (Electric Coral)
+  teal = "#2dd4bf", -- Parameters, Builtins, Regex (Radiant Aqua Teal)
+  delim = "#94a3b8", -- Delimiters, Brackets, Parentheses (Moonlit Slate)
+  comment = "#677399", -- Comments (Twilight Slate, italic)
+
   -- Git
   git_add = "#38ef7d",
   git_change = "#00e5ff",
   git_delete = "#ff3860",
-  
+
   -- Diagnostics
   error = "#ff3860",
   warn = "#ffbe3b",
@@ -479,7 +479,9 @@ hl("NotificationError", { fg = c.error })
 do
   local function pick(keys)
     for _, k in ipairs(keys) do
-      if type(c[k]) == "string" then return c[k] end
+      if type(c[k]) == "string" then
+        return c[k]
+      end
     end
     return nil
   end

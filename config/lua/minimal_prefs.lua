@@ -248,10 +248,10 @@ M.get_default_guicursor = function()
   local style = p.cursorStyle or "line"
   local shape = "ver25"
   if style == "block" then shape = "block" elseif style == "underline" then shape = "hor25" end
-  -- No blink in guicursor: Neovide smooth-blink already blinks the real
+  -- No blink in editor guicursor: Neovide smooth-blink already blinks the real
   -- cursor, and double blink read as two cursors in search bars.
-  local tblink = "-blinkoff0"
-  return string.format("n-v-c-sm:%s-blinkoff0,i-ci-ve:%s-blinkoff0,r-cr-o:hor20,t:%s-blinkoff0", shape, shape, shape)
+  local term_blink = (p.terminalCursorBlink ~= false) and "blinkwait200-blinkon500-blinkoff400" or "blinkoff0"
+  return string.format("n-v-c-sm:%s-blinkoff0,i-ci-ve:%s-blinkoff0,r-cr-o:hor20,t:%s-%s", shape, shape, shape, term_blink)
 end
 
 -- Start hot-reload automatically

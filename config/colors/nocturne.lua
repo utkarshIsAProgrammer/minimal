@@ -475,7 +475,9 @@ hl("MiniIconsYellow", { fg = c.fn })
 do
   local function pick(keys)
     for _, k in ipairs(keys) do
-      if type(c[k]) == "string" then return c[k] end
+      if type(c[k]) == "string" then
+        return c[k]
+      end
     end
     return nil
   end

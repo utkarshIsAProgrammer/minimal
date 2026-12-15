@@ -14,10 +14,10 @@ local c = {
   bg_visual = "#3b2357",
 
   -- Hierarchy & Foreground
-  fg = "#fce7f3",          -- Pale cherry petal white
-  fg_dark = "#f472b6",     -- Vivid sakura pink
-  fg_muted = "#7e528a",    -- Withered plum
-  fg_gutter = "#46284f",   -- Twilight gutter
+  fg = "#fce7f3", -- Pale cherry petal white
+  fg_dark = "#f472b6", -- Vivid sakura pink
+  fg_muted = "#7e528a", -- Withered plum
+  fg_gutter = "#46284f", -- Twilight gutter
 
   -- Borders
   border = "#261533",
@@ -25,16 +25,16 @@ local c = {
   border_float = "#371f4a",
 
   -- Sakura Syntax Accents
-  sakura = "#f472b6",      -- Functions, Methods, Calls, Active Cursor (Neon Sakura)
-  magenta = "#ec4899",     -- Keywords, Statements, Conditionals, Imports (Electric Magenta)
-  wisteria = "#c084fc",    -- Types, Classes, Interfaces, Enums (Imperial Wisteria)
-  gold = "#fbbf24",        -- Numbers, Booleans, Floats (Cherry Stamen Gold)
-  petal = "#fbcfe8",       -- Strings, Characters, Regex (Soft Petal)
-  jade = "#34d399",        -- Variables, Identifiers, Properties (Bonsai Jade)
-  lilac = "#e879f9",       -- Constants, Builtins, Specials (Vivid Lilac)
-  peach = "#fda4af",       -- Parameters, Builtins, Tags (Blossom Peach)
-  delim = "#a3759e",       -- Delimiters, Brackets, Parentheses (Dusk Rose)
-  comment = "#6b4375",     -- Comments (Plum Shadow, italic)
+  sakura = "#f472b6", -- Functions, Methods, Calls, Active Cursor (Neon Sakura)
+  magenta = "#ec4899", -- Keywords, Statements, Conditionals, Imports (Electric Magenta)
+  wisteria = "#c084fc", -- Types, Classes, Interfaces, Enums (Imperial Wisteria)
+  gold = "#fbbf24", -- Numbers, Booleans, Floats (Cherry Stamen Gold)
+  petal = "#fbcfe8", -- Strings, Characters, Regex (Soft Petal)
+  jade = "#34d399", -- Variables, Identifiers, Properties (Bonsai Jade)
+  lilac = "#e879f9", -- Constants, Builtins, Specials (Vivid Lilac)
+  peach = "#fda4af", -- Parameters, Builtins, Tags (Blossom Peach)
+  delim = "#a3759e", -- Delimiters, Brackets, Parentheses (Dusk Rose)
+  comment = "#6b4375", -- Comments (Plum Shadow, italic)
 
   -- Git
   git_add = "#34d399",
@@ -321,7 +321,9 @@ hl("RainbowCyanBg", { bg = "#2b1219" })
 do
   local function pick(keys)
     for _, k in ipairs(keys) do
-      if type(c[k]) == "string" then return c[k] end
+      if type(c[k]) == "string" then
+        return c[k]
+      end
     end
     return nil
   end

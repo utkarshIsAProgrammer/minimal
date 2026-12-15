@@ -231,10 +231,6 @@ local function bind_searchbar_keys(buf, sb, is_active_fn)
   for _, bk in ipairs(block_keys) do
     vim.keymap.set({ "n", "i", "s", "v" }, bk, "<nop>", { buffer = buf, nowait = true })
   end
-
-  for _, wk in ipairs({ "<C-w>w", "<C-w>h", "<C-w>j", "<C-w>k", "<C-w>l", "<C-w><Up>", "<C-w><Down>", "<C-w><Left>", "<C-w><Right>" }) do
-    vim.keymap.set({ "n", "i", "s", "v" }, wk, "<nop>", { buffer = buf, nowait = true })
-  end
 end
 
 M.make_searchbar = make_searchbar

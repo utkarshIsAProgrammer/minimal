@@ -34,7 +34,7 @@ local function get_diag_win_metrics(bufnr)
       win = w; break
     end
   end
-  if win == 0 then return { width = 80, number = false, relativenumber = false, signcolumn = "yes:1" } end
+  if win == 0 then return { width = 80, number = false, relativenumber = false, signcolumn = 2, num_width = 0 } end
   local wc = vim.api.nvim_win_get_config(win)
   local has_num = vim.wo[win].number or vim.wo[win].relativenumber
   local sc = vim.wo[win].signcolumn or "yes:1"
@@ -94,20 +94,8 @@ end
 local function format_inline_diagnostic(diag)
   local sev = diag.severity or vim.diagnostic.severity.WARN
   local sev_char = ({ [1] = "E", [2] = "W", [3] = "I", [4] = "H" })[sev] or "?"
-  local hl = ({ [1] = "DiagnosticError", [2] = "DiagnosticWarn", [3] = "DiagnosticInfo", [4] = "DiagnosticHint" })[sev] or "DiagnosticWarn"
-  local d = diag
-  local wrapped = wrap_diagnostic_lines(d)
-  if #wrapped == 1 then
-    return { { " " .. sev_char .. " " .. wrapped[1], hl } }
-  else
-    local out = {}
-    for i, line in ipairs(wrapped) do
-      local prefix = (i == 1) and (" " .. sev_char .. " ") or string.rep(" ", 3)
-      table.insert(out, { prefix .. line, hl })
-      if i < #wrapped then table.insert(out, { "", "" }) end
-    end
-    return out
-  end
+  local wrapped = wrap_diagnostic_lines(diag)
+  return " " .. sev_char .. " " .. table.concat(wrapped, " ")
 end
 
 -- Main-bundle parity (signs/underline severity filtering, wrapped virtual

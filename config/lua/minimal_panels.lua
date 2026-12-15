@@ -447,13 +447,20 @@ function M.open_problems(opts)
     end
   end, { buffer = f.buf, nowait = true })
 
-  vim.api.nvim_create_autocmd("DiagnosticChanged", {
-    buffer = f.buf,
+  local diag_au_id = vim.api.nvim_create_autocmd("DiagnosticChanged", {
+    pattern = "*",
     callback = function()
       if f.is_closed() then
-        return
+        return true
       end
       vim.schedule(refresh)
+    end,
+  })
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    buffer = f.buf,
+    once = true,
+    callback = function()
+      pcall(vim.api.nvim_del_autocmd, diag_au_id)
     end,
   })
 
@@ -492,11 +499,11 @@ function M.open_git_panel()
   local repo_root = vim.trim(root_res[1])
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
-  local total_w = math.min(90, math.max(60, math.floor(ui.width * 0.72)))
-  local total_h = math.min(18, math.max(10, math.floor(ui.height * 0.56)))
-  local list_w = math.max(26, math.floor(total_w * 0.38))
-  local prev_w = total_w - list_w - 3
-  local start_row = math.max(1, math.floor((ui.height - total_h) / 2.5))
+  local total_w = math.max(76, math.min(ui.width - 4, math.floor(ui.width * 0.90)))
+  local total_h = math.max(16, math.min(ui.height - 4, math.floor(ui.height * 0.84)))
+  local list_w = math.max(26, math.min(44, math.floor(total_w * 0.30)))
+  local prev_w = math.max(36, total_w - list_w - 3)
+  local start_row = math.max(1, math.floor((ui.height - total_h - 2) / 2))
   local start_col = math.max(1, math.floor((ui.width - total_w) / 2))
 
   local f = ui_mod.open_float({
@@ -508,7 +515,7 @@ function M.open_git_panel()
     zindex = 55,
   })
 
-  -- Preview window beside the list window (clean separate float so selection never clashes)
+  -- Preview window beside the list window (spacious float for reading diffs)
   local pbuf = vim.api.nvim_create_buf(false, true)
   vim.b[pbuf].is_picker = true
   vim.bo[pbuf].buftype = "nofile"
@@ -528,7 +535,8 @@ function M.open_git_panel()
   })
   vim.wo[pwin].number = false
   vim.wo[pwin].relativenumber = false
-  vim.wo[pwin].wrap = false
+  vim.wo[pwin].wrap = true
+  vim.wo[pwin].linebreak = true
   vim.wo[pwin].cursorline = false
   vim.wo[pwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   if get_chrome().style_minimal_float_win then
@@ -748,6 +756,20 @@ function M.open_git_panel()
   vim.keymap.set(modes, "j", function()
     move(1)
   end, { buffer = f.buf, nowait = true })
+  local function scroll_diff(delta)
+    if pwin and vim.api.nvim_win_is_valid(pwin) then
+      vim.api.nvim_win_call(pwin, function()
+        local view = vim.fn.winsaveview()
+        local max_l = math.max(1, vim.api.nvim_buf_line_count(pbuf))
+        view.topline = math.max(1, math.min(max_l, (view.topline or 1) + delta))
+        pcall(vim.fn.winrestview, view)
+      end)
+    end
+  end
+  vim.keymap.set(modes, "<C-d>", function() scroll_diff(math.max(4, math.floor(total_h / 2))) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<C-u>", function() scroll_diff(-math.max(4, math.floor(total_h / 2))) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<PageDown>", function() scroll_diff(math.max(6, total_h - 3)) end, { buffer = f.buf, nowait = true })
+  vim.keymap.set(modes, "<PageUp>", function() scroll_diff(-math.max(6, total_h - 3)) end, { buffer = f.buf, nowait = true })
 
   vim.keymap.set(modes, "s", function()
     local it = items[selected]

@@ -750,12 +750,10 @@ M.apply_minimal_prefs = function(opts)
 
   local ts = math.max(1, math.min(16, tonumber(p.tabSize) or 2))
   local exp = (p.insertSpaces ~= false)
-  -- vim.opt (global + current buffer) like main: opt_global alone leaves
-  -- existing buffers stuck at their creation-time local tabstop (8).
-  vim.opt.tabstop = ts
-  vim.opt.shiftwidth = ts
-  vim.opt.softtabstop = ts
-  vim.opt.expandtab = exp
+  vim.opt_global.tabstop = ts
+  vim.opt_global.shiftwidth = ts
+  vim.opt_global.softtabstop = ts
+  vim.opt_global.expandtab = exp
   vim.opt_global.wrap = (p.wrap ~= false)
   vim.opt_global.number = (p.lineNumbers ~= "off")
   vim.opt_global.relativenumber = (p.lineNumbers == "relative")
@@ -801,9 +799,11 @@ M.apply_minimal_prefs = function(opts)
   pcall(vim.api.nvim_set_hl, 0, "SpotlightBackdrop", { bg = (vim.o.background == "light") and "#7d8aa0" or "#000000" })
   if _G.minimal_last_oled ~= nil then
     if (_G.minimal_last_oled ~= (p.oledBlack == true)) then
-      if _G.ThemeEngine and _G.ThemeEngine.apply_theme then
-        local t = (p.colorTheme) or "onedark"
-        pcall(_G.ThemeEngine.apply_theme, t)
+      local ok_th, th = pcall(require, "minimal_themes")
+      local te = (ok_th and th.ThemeEngine) or _G.ThemeEngine
+      if te and te.apply_theme then
+        local t = (te.get_active_theme and te.get_active_theme()) or p.colorTheme or vim.g.colors_name or "nocturne"
+        pcall(te.apply_theme, t)
       end
     end
   end
@@ -866,6 +866,17 @@ M.apply_minimal_prefs = function(opts)
     end
   end
   if _G.apply_terminal_ansi_colors then pcall(_G.apply_terminal_ansi_colors) end
+  pcall(function() require("minimal_diagnostics").apply_config() end)
+  pcall(function()
+    if vim.lsp and vim.lsp.inlay_hint and vim.lsp.inlay_hint.enable then
+      local want_ih = (p.inlayHints == true)
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
+          pcall(vim.lsp.inlay_hint.enable, want_ih, { bufnr = b })
+        end
+      end
+    end
+  end)
   if opts.apply_font then
     local _okf, _ft = pcall(require, "minimal_themes")
     if _okf and _ft.FontEngine and _ft.FontEngine.apply_config then
@@ -896,6 +907,17 @@ local function bootstrap_after_paint()
   pcall(_G.apply_minimal_prefs)
   if _G.apply_minimal_diagnostic_config then pcall(_G.apply_minimal_diagnostic_config) end
   if _G.apply_terminal_ansi_colors then pcall(_G.apply_terminal_ansi_colors) end
+  pcall(function() require("minimal_diagnostics").apply_config() end)
+  pcall(function()
+    if vim.lsp and vim.lsp.inlay_hint and vim.lsp.inlay_hint.enable then
+      local want_ih = (p.inlayHints == true)
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
+          pcall(vim.lsp.inlay_hint.enable, want_ih, { bufnr = b })
+        end
+      end
+    end
+  end)
 
   local is_win = (vim.fn.has("win32") == 1)
   safe_autocmd({ "UIEnter", "InsertEnter" }, {
@@ -1430,7 +1452,7 @@ for _, name in ipairs({ "create_new_folder" }) do lazy_global("minimal_pickers",
 for _, name in ipairs({ "_fallback_autopairs_setup", "_mc_undo_redo", "_minimal_fallback_autopairs_setup", "_minimal_keymap", "delete_word_backward_str", "minimal_onboard", "move_word_left", "move_word_right", "open_keybindings_editor", "quit_minimal", "run_nearest_test", "run_nearest_test_inline", "save_file", "select_word_left", "select_word_right", "set_autopairs_enabled", "smart_escape", "smart_page_down", "smart_page_up", "snippet_edit", "snippet_file_for_ft", "snippet_new", "snippet_picker", "snippets_list", "surround_with", "toggle_block_comment", "workspace_add", "workspace_list", "workspace_remove", "workspace_switch" }) do lazy_global("minimal_keys", name) end
 for _, name in ipairs({ "handle_alt_left", "handle_alt_right", "move_line_down", "move_line_up", "open_file_from_terminal", "persist_terminal_height", "rename_terminal_tab", "resize_sidebar", "resize_terminal", "set_term_height", "term_next", "term_prev" }) do lazy_global("minimal_terminal", name) end
 for _, name in ipairs({ "is_unnamed_unsaved", "minimal_icons_set_theme", "move_tab_left", "move_tab_right", "move_tab_to", "notify_lsp_file_deleted", "notify_lsp_watched_file", "reapply_all_icon_colors", "recover_from_deleted_workspace", "refresh_sidebar_header", "setup_bufferline_with_header", "sidebar_delete_node", "sidebar_header_text", "sync_buffers_with_disk", "tab_next", "tab_prev", "toggle_focus_mode", "set_focus_task", "toggle_focus_timer", "reset_focus_timer", "complete_focus_task", "clear_focus_task", "focus_status_segment", "focus_timer_click", "start_stopwatch", "pause_stopwatch", "toggle_stopwatch", "reset_stopwatch", "stopwatch_status_segment", "stopwatch_click", "toggle_zen_mode", "wipe_buffer_for_path" }) do lazy_global("minimal_chrome", name) end
-for _, name in ipairs({ "flush_mc_fold_refresh", "minimal_fold_click", "minimal_homescreen_statuscolumn", "refresh_folds_preserving_closed" }) do lazy_global("minimal_folding", name) end
+for _, name in ipairs({ "flush_mc_fold_refresh", "minimal_fold_click", "minimal_homescreen_statuscolumn", "minimal_indent_foldexpr", "minimal_statuscolumn", "refresh_folds_preserving_closed" }) do lazy_global("minimal_folding", name) end
 lazy_global("minimal_folding", "_minimal_save_fold_view", "save_fold_view")
 for _, name in ipairs({ "clear_crash_flag", "minimal_crash_flag_exists", "open_recent_files_picker", "save_session", "sync_tree_hidden_filter", "transparent_auto_save" }) do lazy_global("minimal_session", name) end
 for _, name in ipairs({ "organize_lsp_imports", "rename_symbol", "setup_lsp", "show_code_actions", "show_hover_doc" }) do lazy_global("minimal_lsp", name) end

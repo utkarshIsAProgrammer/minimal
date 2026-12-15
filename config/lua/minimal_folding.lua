@@ -13,7 +13,9 @@ local folds_dirty = false
 local folds_flush_timer = (vim.uv or vim.loop).new_timer()
 
 local function flush_saved_folds(sync)
-  if not folds_dirty then return end
+  if not folds_dirty then
+    return
+  end
   pcall(vim.fn.mkdir, vim.fn.fnamemodify(folds_state_file, ":p:h"), "p")
   local f = io.open(folds_state_file, "w")
   if f then
@@ -23,7 +25,9 @@ local function flush_saved_folds(sync)
   end
 end
 
-local folds_flush_cb = vim.schedule_wrap(function() flush_saved_folds(false) end)
+local folds_flush_cb = vim.schedule_wrap(function()
+  flush_saved_folds(false)
+end)
 local function schedule_flush()
   if folds_flush_timer then
     pcall(folds_flush_timer.stop, folds_flush_timer)
@@ -34,18 +38,29 @@ end
 -- Timer is one-shot and only starts when folds become dirty.
 
 M.save_fold_view = function(bufnr, sync)
-  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
   local name = vim.api.nvim_buf_get_name(bufnr)
-  if name == "" then return end
+  if name == "" then
+    return
+  end
   local wins = vim.fn.win_findbuf(bufnr)
-  if #wins == 0 then return end
+  if #wins == 0 then
+    return
+  end
   local win = wins[1]
-  if not vim.api.nvim_win_is_valid(win) then return end
-  if not vim.wo[win].foldenable then return end
-  local view = vim.fn.winsaveview()
+  if not vim.api.nvim_win_is_valid(win) then
+    return
+  end
+  if not vim.wo[win].foldenable then
+    return
+  end
+  local view
   local closed = {}
   local n = vim.api.nvim_buf_line_count(bufnr)
   vim.api.nvim_win_call(win, function()
+    view = vim.fn.winsaveview()
     local l = 1
     while l <= n do
       local fc = vim.fn.foldclosed(l)
@@ -57,22 +72,36 @@ M.save_fold_view = function(bufnr, sync)
       end
     end
   end)
-  if #closed > 0 or view.lnum ~= 1 or view.col ~= 0 then
+  if view and (#closed > 0 or view.lnum ~= 1 or view.col ~= 0) then
     saved_folds_map[name] = { cursor = { view.lnum, view.col }, closed = closed }
     folds_dirty = true
-    if sync then flush_saved_folds(true) else schedule_flush() end
+    if sync then
+      flush_saved_folds(true)
+    else
+      schedule_flush()
+    end
   end
 end
 
 local function restore_fold_view(win, bufnr)
-  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
   local name = vim.api.nvim_buf_get_name(bufnr)
   local state = saved_folds_map[name]
-  if not state then return end
-  if not win or not vim.api.nvim_win_is_valid(win) then return end
-  if not vim.wo[win].foldenable then return end
+  if not state then
+    return
+  end
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    return
+  end
+  if not vim.wo[win].foldenable then
+    return
+  end
   vim.defer_fn(function()
-    if not vim.api.nvim_win_is_valid(win) then return end
+    if not vim.api.nvim_win_is_valid(win) then
+      return
+    end
     local closed = state.closed or {}
     vim.api.nvim_win_call(win, function()
       for i = #closed, 1, -1 do
@@ -90,39 +119,43 @@ end
 
 -- Fold expression (indent-based with expr fallback)
 local _fold_expr_cache = {}
+_G._minimal_fold_expr_cache = _fold_expr_cache
 local _fold_edit_state = {}
 
 local function compute_line_indent_cols(line, ts)
-  local cols = {}
-  for m in line:gmatch("()\t") do table.insert(cols, m - 1) end
-  local s = 0
-  while s < #line do
-    local b = line:byte(s + 1)
+  local col = 0
+  for i = 1, #line do
+    local b = line:byte(i)
     if b == 32 then
-      s = s + 1
+      col = col + 1
+    elseif b == 9 then
+      col = col + (ts - (col % ts))
     else
       break
     end
   end
-  table.insert(cols, s)
-  return cols
+  return col
 end
 
 local function get_buf_fold_levels(buf, tick)
   local ent = _fold_expr_cache[buf]
-  if ent and ent.tick == tick then return ent.levels end
+  if ent and ent.tick == tick then
+    return ent.levels
+  end
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local ts = vim.bo[buf].tabstop
-  if ts <= 0 then ts = 8 end
+  if ts <= 0 then
+    ts = 8
+  end
   local levels = {}
-  local stack = { { level = 0, indent = -1 } }
+  -- Base sentinel indent=0 so top-level (unindented) lines have foldlevel 0.
+  local stack = { { level = 0, indent = 0 } }
   for i, line in ipairs(lines) do
     if line == "" or line:match("^%s*$") then
-      levels[i] = 0
+      levels[i] = -1
     else
-      local cols = compute_line_indent_cols(line, ts)
-      local curr_indent = cols[#cols]
-      while #stack > 0 and stack[#stack].indent >= curr_indent do
+      local curr_indent = compute_line_indent_cols(line, ts)
+      while #stack > 1 and stack[#stack].indent >= curr_indent do
         table.remove(stack)
       end
       local lvl = stack[#stack].level
@@ -131,6 +164,23 @@ local function get_buf_fold_levels(buf, tick)
         table.insert(stack, { level = lvl, indent = curr_indent })
       end
       levels[i] = lvl
+    end
+  end
+  -- Keep blank lines inside indented blocks at the surrounding block level.
+  local next_lvl = {}
+  local nxt = 0
+  for i = #lines, 1, -1 do
+    if levels[i] ~= -1 then
+      nxt = levels[i]
+    end
+    next_lvl[i] = nxt
+  end
+  local prev = 0
+  for i = 1, #lines do
+    if levels[i] == -1 then
+      levels[i] = math.min(prev, next_lvl[i] or 0)
+    else
+      prev = levels[i]
     end
   end
   _fold_expr_cache[buf] = { levels = levels, tick = tick }
@@ -144,24 +194,47 @@ M.minimal_indent_foldexpr = function(lnum)
   return levels[lnum] or 0
 end
 
--- Fold click handler
+-- Fold click handler: toggles fold at clicked line (or indented body under clicked header)
 M.minimal_fold_click = function(minwid, _clicks, _button, _mods)
-  local win = vim.fn.win_getid(minwid)
-  if not win or not vim.api.nvim_win_is_valid(win) then return end
-  local lnum = vim.fn.line(".")
-  local closed = vim.fn.foldclosed(lnum)
-  if closed ~= -1 then
-    vim.cmd("normal! zo")
-  else
-    vim.cmd("normal! zc")
+  local mp = vim.fn.getmousepos()
+  local win = (mp and mp.winid and mp.winid > 0 and mp.winid) or vim.fn.win_getid(minwid)
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    return
   end
+  local buf = vim.api.nvim_win_get_buf(win)
+  if not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
+  vim.api.nvim_win_call(win, function()
+    if not vim.wo[win].foldenable then
+      return
+    end
+    local lnum = (mp and mp.line and mp.line > 0) and mp.line or vim.fn.line(".")
+    local max_l = vim.api.nvim_buf_line_count(buf)
+    if lnum < 1 or lnum > max_l then
+      return
+    end
+    if vim.fn.foldclosed(lnum) ~= -1 then
+      pcall(vim.cmd, string.format("silent! %dfoldopen", lnum))
+    elseif vim.fn.foldlevel(lnum) > 0 then
+      pcall(vim.cmd, string.format("silent! %dfoldclose", lnum))
+    elseif lnum < max_l and vim.fn.foldlevel(lnum + 1) > 0 then
+      if vim.fn.foldclosed(lnum + 1) ~= -1 then
+        pcall(vim.cmd, string.format("silent! %dfoldopen", lnum + 1))
+      else
+        pcall(vim.cmd, string.format("silent! %dfoldclose", lnum + 1))
+      end
+    end
+  end)
 end
 
 -- Statuscolumn for editor windows
 M.minimal_statuscolumn = function()
   local win = vim.g.statusline_winid or vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_win_get_buf(win)
-  if not vim.api.nvim_buf_is_valid(buf) then return "" end
+  if not vim.api.nvim_buf_is_valid(buf) then
+    return ""
+  end
   local bt = vim.bo[buf].buftype
   local ft = vim.bo[buf].filetype
   if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or vim.b[buf].is_homescreen then
@@ -175,15 +248,31 @@ M.minimal_statuscolumn = function()
   local foldw = vim.wo[win].foldcolumn or "0"
   local foldw_num = tonumber(foldw:match("^(%d+)")) or 0
   local parts = {}
+  local lnum = vim.v.lnum
   if numw > 0 then
-    local lnum = vim.v.lnum
-    local rel = vim.wo[win].relativenumber
-    local num = rel and math.abs(lnum - vim.fn.line(".")) or lnum
-    if rel and num == 0 then num = lnum end
     table.insert(parts, "%" .. numw .. "l")
   end
-  if signw > 0 then table.insert(parts, "%s") end
-  if foldw_num > 0 then table.insert(parts, "%{" .. string.rep(" ", foldw_num) .. "}") end
+  if signw > 0 then
+    table.insert(parts, "%s")
+  end
+  if foldw_num > 0 then
+    local icon = " "
+    if vim.wo[win].foldenable and lnum and lnum >= 1 then
+      local line_count = vim.api.nvim_buf_line_count(buf)
+      local fc = vim.fn.foldclosed(lnum)
+      local fl = vim.fn.foldlevel(lnum)
+      local prev_fl = (lnum > 1) and vim.fn.foldlevel(lnum - 1) or 0
+      local next_fl = (lnum < line_count) and vim.fn.foldlevel(lnum + 1) or 0
+      local fc_next = (lnum < line_count) and vim.fn.foldclosed(lnum + 1) or -1
+      if fc == lnum or (fl == 0 and fc_next == lnum + 1) then
+        icon = "▶"
+      elseif (fl > prev_fl) or (fl == 0 and next_fl > 0) then
+        icon = "▼"
+      end
+    end
+    local pad = string.rep(" ", math.max(0, foldw_num - 1))
+    table.insert(parts, "%@v:lua.minimal_fold_click@%#FoldColumn#" .. icon .. "%*" .. pad .. "%X")
+  end
   return table.concat(parts, " ")
 end
 
@@ -194,9 +283,13 @@ end
 
 -- Sync window editor options
 M.sync_window_editor_options = function(w, opts)
-  if not w or not vim.api.nvim_win_is_valid(w) then return end
+  if not w or not vim.api.nvim_win_is_valid(w) then
+    return
+  end
   local b = vim.api.nvim_win_get_buf(w)
-  if not b or not vim.api.nvim_buf_is_valid(b) then return end
+  if not b or not vim.api.nvim_buf_is_valid(b) then
+    return
+  end
 
   local cfg = vim.api.nvim_win_get_config(w)
   local bt = vim.bo[b].buftype
@@ -247,7 +340,7 @@ M.sync_window_editor_options = function(w, opts)
   local pref_fm = p.foldMethod or "indent"
   local target_fm = vim.b[b].minimal_large_file and "manual" or (pref_fm == "indent" and "expr" or pref_fm)
   if target_fm == "expr" then
-    local expr = "v:lua._G.minimal_indent_foldexpr(v:lnum)"
+    local expr = "v:lua.minimal_indent_foldexpr(v:lnum)"
     if vim.wo[w].foldexpr ~= expr then
       vim.wo[w].foldexpr = expr
     end
@@ -261,12 +354,18 @@ M.sync_window_editor_options = function(w, opts)
   local fc_pref = tostring(p.foldColumn or "0")
   vim.wo[w].foldcolumn = fc_pref
   if target_fe and fc_pref ~= "0" then
-    vim.wo[w].statuscolumn = "%!v:lua._G.minimal_statuscolumn()"
+    vim.wo[w].statuscolumn = "%!v:lua.minimal_statuscolumn()"
   else
     vim.wo[w].statuscolumn = ""
   end
   vim.wo[w].smoothscroll = (p.smoothScroll ~= false)
 
+  if (opts and opts.apply_indent_open) or p.detectIndentation == false then
+    vim.bo[b].tabstop = ts
+    vim.bo[b].shiftwidth = ts
+    vim.bo[b].softtabstop = ts
+    vim.bo[b].expandtab = exp
+  end
   vim.bo[b].fixeol = (p.insertFinalNewline ~= false)
   vim.bo[b].autoindent = (p.autoIndent ~= false)
   vim.bo[b].smartindent = (p.smartIndent ~= false)
@@ -281,10 +380,16 @@ end
 -- Fold refresh preserving closed folds
 local _fold_pending_after_select = {}
 M.refresh_folds_preserving_closed = function(win, explicit_closed)
-  if not win or not vim.api.nvim_win_is_valid(win) then return end
-  if not vim.wo[win].foldenable or vim.wo[win].foldmethod ~= "expr" then return end
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    return
+  end
+  if not vim.wo[win].foldenable or vim.wo[win].foldmethod ~= "expr" then
+    return
+  end
   local buf = vim.api.nvim_win_get_buf(win)
-  if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
   if not is_safe_for_fold_normal() then
     _fold_pending_after_select[win] = true
     return
@@ -314,9 +419,13 @@ end
 
 -- Capture closed folds
 M.capture_closed_folds = function(win)
-  if not win or not vim.api.nvim_win_is_valid(win) or not vim.wo[win].foldenable then return {} end
+  if not win or not vim.api.nvim_win_is_valid(win) or not vim.wo[win].foldenable then
+    return {}
+  end
   local buf = vim.api.nvim_win_get_buf(win)
-  if not buf or not vim.api.nvim_buf_is_valid(buf) then return {} end
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then
+    return {}
+  end
   local closed = {}
   local n = vim.api.nvim_buf_line_count(buf)
   vim.api.nvim_win_call(win, function()
@@ -339,9 +448,13 @@ local _fold_refresh_timers = {}
 local _mc_fold_dirty = {}
 M.flush_mc_fold_refresh = function(buf)
   local target = buf or vim.api.nvim_get_current_buf()
-  if not _mc_fold_dirty[target] then return end
+  if not _mc_fold_dirty[target] then
+    return
+  end
   _mc_fold_dirty[target] = nil
-  if not vim.api.nvim_buf_is_valid(target) then return end
+  if not vim.api.nvim_buf_is_valid(target) then
+    return
+  end
   for _, w in ipairs(vim.fn.win_findbuf(target)) do
     M.refresh_folds_preserving_closed(w)
   end
@@ -363,5 +476,6 @@ apply_fold_highlights()
 -- (foldexpr/statuscolumn). Without them every redraw/fold eval errors.
 _G.minimal_statuscolumn = M.minimal_statuscolumn
 _G.minimal_indent_foldexpr = M.minimal_indent_foldexpr
+_G.minimal_fold_click = M.minimal_fold_click
 
 return M

@@ -225,11 +225,13 @@ local function open_list(opts)
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_fn, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<LeftMouse>", function()
     local m = vim.fn.getmousepos()
-    if m and m.line and m.line >= 3 then
+    if m and m.winid == win and m.line and m.line >= 3 then
       local idx2 = m.line - 2
       local start_i = math.max(1, sel - math.max(1, (opts.height or 16) - 2) + 1)
       local real_idx = start_i + idx2 - 1
       if real_idx >= 1 and real_idx <= #items then accept(real_idx) end
+    elseif m and m.winid and m.winid ~= win then
+      close_fn()
     end
   end, { buffer = buf, nowait = true })
   if ui_state then
@@ -825,7 +827,12 @@ M.toggle_notes = function()
     end,
   })
   vim.keymap.set({ "n", "i", "s", "v" }, "<leader>nn", function() M.toggle_notes() end, { buffer = notes_buf, nowait = true })
-  vim.keymap.set("i", "<Esc>", function() close_notes(); restore_focus(ed) end, { buffer = notes_buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", function() close_notes(); restore_focus(ed) end, { buffer = notes_buf, nowait = true })
+  vim.api.nvim_create_autocmd("WinLeave", {
+    buffer = notes_buf,
+    once = true,
+    callback = function() close_notes() end,
+  })
   pcall(vim.cmd, "startinsert")
 end
 

@@ -117,7 +117,7 @@ M.set_vim_mode = function(active, opts)
       vim.notify("Normal Mode", vim.log.levels.INFO, { timeout = 1500 })
     end
   else
-    vim.opt.selection = "inclusive"
+    vim.opt.selection = "exclusive"
     _block_ctrl_keys()
     pcall(vim.keymap.set, "n", ":", "<cmd>startinsert<cr>", {})
     if changed then

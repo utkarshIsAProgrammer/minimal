@@ -13,19 +13,28 @@ local M = {}
 -- (runtime boot -> keys/chrome never load), so substitute the current
 -- buffer/window and proceed instead of returning.
 local lifecycle_events = {
-  BufUnload = true, BufDelete = true, BufWipeout = true,
-  BufWinLeave = true, BufLeave = true,
-  WinClosed = true, WinLeave = true, WinUnload = true,
+  BufUnload = true,
+  BufDelete = true,
+  BufWipeout = true,
+  BufWinLeave = true,
+  BufLeave = true,
+  WinClosed = true,
+  WinLeave = true,
+  WinUnload = true,
 }
 M.safe_autocmd = function(events, opts)
   local cb = opts.callback
   opts.callback = function(args)
     if args.buf and not vim.api.nvim_buf_is_valid(args.buf) then
-      if lifecycle_events[args.event] then return end
+      if lifecycle_events[args.event] then
+        return
+      end
       args.buf = vim.api.nvim_get_current_buf()
     end
     if args.win and not vim.api.nvim_win_is_valid(args.win) then
-      if lifecycle_events[args.event] then return end
+      if lifecycle_events[args.event] then
+        return
+      end
       args.win = vim.api.nvim_get_current_win()
     end
     pcall(cb, args)
@@ -37,9 +46,13 @@ _G.safe_autocmd = M.safe_autocmd
 -- Packadd safe (idempotent plugin loading)
 local loaded_opt_plugins = {}
 M.packadd_safe = function(name)
-  if loaded_opt_plugins[name] then return end
+  if loaded_opt_plugins[name] then
+    return
+  end
   local ok = pcall(vim.cmd.packadd, name)
-  if ok then loaded_opt_plugins[name] = true end
+  if ok then
+    loaded_opt_plugins[name] = true
+  end
   return ok
 end
 _G.packadd_safe = M.packadd_safe
@@ -47,7 +60,9 @@ _G.packadd_safe = M.packadd_safe
 -- Check if buffer is editable (not a UI buffer)
 M.is_editable_buffer = function(buf)
   buf = (buf and buf ~= 0) and buf or vim.api.nvim_get_current_buf()
-  if not buf or not vim.api.nvim_buf_is_valid(buf) then return false end
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then
+    return false
+  end
   local bt = vim.bo[buf].buftype
   local ft = vim.bo[buf].filetype
   local notes = vim.b[buf].minimal_notes_buf == true
@@ -75,7 +90,12 @@ M.find_editor_win = function()
         local name = vim.api.nvim_buf_get_name(b)
         -- Main parity (core:2351): homescreen IS a valid editor win (files
         -- open into it). Exclude only tree/terminal/drawer.
-        if ft ~= "NvimTree" and bt ~= "terminal" and not vim.w[w].minimal_terminal_drawer and not name:match("NvimTree") then
+        if
+          ft ~= "NvimTree"
+          and bt ~= "terminal"
+          and not vim.w[w].minimal_terminal_drawer
+          and not name:match("NvimTree")
+        then
           return w
         end
       end
@@ -111,7 +131,9 @@ local _fresh_mod = nil
 M.fresh = function()
   if not _fresh_mod then
     local ok, mod = pcall(require, "minimal_fresh")
-    if ok then _fresh_mod = mod end
+    if ok then
+      _fresh_mod = mod
+    end
   end
   return _fresh_mod
 end
@@ -137,7 +159,9 @@ _G.save_file_as = M.save_file_as
 
 -- Natural name comparator (serial: 01_main < 02_main < 010_main)
 M.minimal_natural_name_less = function(a, b)
-  if a == b then return false end
+  if a == b then
+    return false
+  end
   local ia, ib = 1, 1
   local la, lb = #a, #b
   while ia <= la and ib <= lb do
@@ -149,8 +173,12 @@ M.minimal_natural_name_less = function(a, b)
       local eb = jb and (jb - 1) or lb
       local na = a:sub(ia, ea):match("^0*(.*)$")
       local nb = b:sub(ib, eb):match("^0*(.*)$")
-      if #na ~= #nb then return #na < #nb end
-      if na ~= nb then return na < nb end
+      if #na ~= #nb then
+        return #na < #nb
+      end
+      if na ~= nb then
+        return na < nb
+      end
       ia, ib = ea + 1, eb + 1
     elseif da ~= db then
       local non_digit = da and b:sub(ib, ib):lower() or a:sub(ia, ia):lower()
@@ -163,11 +191,15 @@ M.minimal_natural_name_less = function(a, b)
       local len = math.min(ea - ia + 1, eb - ib + 1)
       local sa = a:sub(ia, ia + len - 1):lower()
       local sb = b:sub(ib, ib + len - 1):lower()
-      if sa ~= sb then return sa < sb end
+      if sa ~= sb then
+        return sa < sb
+      end
       ia, ib = ia + len, ib + len
     end
   end
-  if ia <= la or ib <= lb then return ia > la end
+  if ia <= la or ib <= lb then
+    return ia > la
+  end
   return a < b
 end
 _G.minimal_natural_name_less = M.minimal_natural_name_less
@@ -177,9 +209,15 @@ M.minimal_tree_sort = {
   folders_first = true,
   sorter = function(a, b)
     -- nvim-tree may call the user sorter with a nil node during explore
-    if not a or not b then return false end
-    if a.type == "directory" and b.type ~= "directory" then return true end
-    if a.type ~= "directory" and b.type == "directory" then return false end
+    if not a or not b then
+      return false
+    end
+    if a.type == "directory" and b.type ~= "directory" then
+      return true
+    end
+    if a.type ~= "directory" and b.type == "directory" then
+      return false
+    end
     return M.minimal_natural_name_less(a.name or "", b.name or "")
   end,
 }
@@ -189,7 +227,9 @@ _G.minimal_tree_sort = M.minimal_tree_sort
 -- Compute the 0-indexed row inside `win` so a 1-line bordered float aligns
 -- over the cursor line (main-bundle parity; chrome/keys probe this _G).
 M.win_inline_float_row = function(win)
-  if not win or not vim.api.nvim_win_is_valid(win) then return 0 end
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    return 0
+  end
   local screen_row_0 = vim.api.nvim_win_call(win, function()
     return math.max(0, vim.fn.winline() - 1)
   end)
@@ -200,11 +240,15 @@ _G.win_inline_float_row = M.win_inline_float_row
 
 -- Normalize any user/external path (quotes, file:// URIs, ~, relative, C:\, UNC)
 M.resolve_input_path = function(raw)
-  if not raw or raw == "" then return "" end
-  local p = raw:gsub('^["\']+', ''):gsub('["\']+$', '')
+  if not raw or raw == "" then
+    return ""
+  end
+  local p = raw:gsub("^[\"']+", ""):gsub("[\"']+$", "")
   if p:match("^file://") then
     p = p:sub(8)
-    p = p:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+    p = p:gsub("%%(%x%x)", function(h)
+      return string.char(tonumber(h, 16))
+    end)
   end
   if p:match("^~") then
     p = vim.fn.expand(p)
@@ -222,7 +266,9 @@ _G.resolve_input_path = M.resolve_input_path
 
 -- Normalize directory path (remove trailing slash)
 M.normalize_dir_path = function(dir)
-  if not dir or dir == "" then return "" end
+  if not dir or dir == "" then
+    return ""
+  end
   local uv = vim.uv or vim.loop
   local full = uv.fs_realpath(dir) or dir
   return (full:gsub("/+$", ""))
@@ -254,7 +300,9 @@ M.find_nearest_existing_dir = function(path)
       return cur
     end
     local parent = M.normalize_dir_path(vim.fn.fnamemodify(cur, ":h"))
-    if parent == cur then break end
+    if parent == cur then
+      break
+    end
     cur = parent
   end
   return home
@@ -302,24 +350,26 @@ M.safe_autocmd("DirChanged", {
 -- Shared TODO marker patterns (single source for panels/themes/core).
 -- Only CAPITALIZED terms are highlighted (TODO, FIXME, HACK, ...).
 M.TODO_PATTERNS = {
-  { tag = "TODO",      pat = "\\<TODO\\>",      hl = "TodoTodo",   fg = "#61afef", bg = "#1e3a5a" },
-  { tag = "FIXME",     pat = "\\<FIXME\\>",     hl = "TodoFixme",  fg = "#e06c75", bg = "#3a1e23" },
-  { tag = "HACK",      pat = "\\<HACK\\>",      hl = "TodoHack",   fg = "#d19a66", bg = "#3a2c1e" },
-  { tag = "XXX",       pat = "\\<XXX\\>",       hl = "TodoXxx",    fg = "#c678dd", bg = "#2e1e3a" },
-  { tag = "BUG",       pat = "\\<BUG\\>",       hl = "TodoBug",    fg = "#c678dd", bg = "#3a1e23" },
-  { tag = "NOTE",      pat = "\\<NOTE\\>",      hl = "TodoNote",   fg = "#56b6c2", bg = "#1e3a3a" },
+  { tag = "TODO", pat = "\\<TODO\\>", hl = "TodoTodo", fg = "#61afef", bg = "#1e3a5a" },
+  { tag = "FIXME", pat = "\\<FIXME\\>", hl = "TodoFixme", fg = "#e06c75", bg = "#3a1e23" },
+  { tag = "HACK", pat = "\\<HACK\\>", hl = "TodoHack", fg = "#d19a66", bg = "#3a2c1e" },
+  { tag = "XXX", pat = "\\<XXX\\>", hl = "TodoXxx", fg = "#c678dd", bg = "#2e1e3a" },
+  { tag = "BUG", pat = "\\<BUG\\>", hl = "TodoBug", fg = "#c678dd", bg = "#3a1e23" },
+  { tag = "NOTE", pat = "\\<NOTE\\>", hl = "TodoNote", fg = "#56b6c2", bg = "#1e3a3a" },
   { tag = "IMPORTANT", pat = "\\<IMPORTANT\\>", hl = "TodoImportant", fg = "#e5c07b", bg = "#3a321e" },
-  { tag = "README",    pat = "\\<README\\>",    hl = "TodoReadme", fg = "#98c379", bg = "#1e3a2e" },
-  { tag = "OPTIMIZE",  pat = "\\<OPTIMIZE\\>",  hl = "TodoOptimize", fg = "#c678dd", bg = "#2e1e3a" },
-  { tag = "REVIEW",    pat = "\\<REVIEW\\>",    hl = "TodoReview", fg = "#61afef", bg = "#1e2e3a" },
-  { tag = "SECURITY",  pat = "\\<SECURITY\\>",  hl = "TodoSecurity", fg = "#e06c75", bg = "#3a1e23" },
-  { tag = "WARN",      pat = "\\<WARN\\>",      hl = "TodoWarn", fg = "#d19a66", bg = "#3a2c1e" },
+  { tag = "README", pat = "\\<README\\>", hl = "TodoReadme", fg = "#98c379", bg = "#1e3a2e" },
+  { tag = "OPTIMIZE", pat = "\\<OPTIMIZE\\>", hl = "TodoOptimize", fg = "#c678dd", bg = "#2e1e3a" },
+  { tag = "REVIEW", pat = "\\<REVIEW\\>", hl = "TodoReview", fg = "#61afef", bg = "#1e2e3a" },
+  { tag = "SECURITY", pat = "\\<SECURITY\\>", hl = "TodoSecurity", fg = "#e06c75", bg = "#3a1e23" },
+  { tag = "WARN", pat = "\\<WARN\\>", hl = "TodoWarn", fg = "#d19a66", bg = "#3a2c1e" },
 }
 
 -- Incremental buffer-line patching: renders only rewrite the changed slice
 local _sld_cache = {}
 M.set_buf_lines_diff = function(buf, new_lines)
-  if not vim.api.nvim_buf_is_valid(buf) then return end
+  if not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
   local ent = _sld_cache[buf]
   local old = ent and ent.lines or nil
   if old then
@@ -332,7 +382,9 @@ M.set_buf_lines_diff = function(buf, new_lines)
       local tail = vim.api.nvim_buf_get_lines(buf, -2, -1, false)
       tail_ok = tail[1] == old[#old]
     end
-    if not (tick_ok and count_ok and head_ok and tail_ok) then old = nil end
+    if not (tick_ok and count_ok and head_ok and tail_ok) then
+      old = nil
+    end
   end
   if old then
     local first = 1
@@ -348,7 +400,9 @@ M.set_buf_lines_diff = function(buf, new_lines)
       last_new = last_new - 1
     end
     local slice = {}
-    for i = first, last_new do slice[#slice + 1] = new_lines[i] end
+    for i = first, last_new do
+      slice[#slice + 1] = new_lines[i]
+    end
     vim.api.nvim_buf_set_lines(buf, first - 1, last_old, false, slice)
   else
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, new_lines)
@@ -359,6 +413,5 @@ M.set_buf_lines_diff = function(buf, new_lines)
     count = vim.api.nvim_buf_line_count(buf),
   }
 end
-
 
 return M

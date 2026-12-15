@@ -225,7 +225,7 @@ M.ensure_gitsigns = function()
     pcall(gs.refresh)
   end
 end
-safe_autocmd({"BufReadPost", "BufNewFile"}, {
+safe_autocmd({ "BufReadPost", "BufNewFile" }, {
   group = vim.api.nvim_create_augroup('MinimalLazyGitsigns', { clear = true }),
   callback = function(args)
     if _G._gitsigns_loaded then return end
@@ -254,7 +254,6 @@ safe_autocmd({"BufReadPost", "BufNewFile"}, {
   end,
 })
 
-
 -- DAP + DAP UI (loaded on-demand, gated by pref)
 M.ensure_dap = function()
   if M.dap_available then return M.dap end
@@ -266,7 +265,9 @@ M.ensure_dap = function()
   packadd_safe("nvim-dap-ui")
   local ok_dap, dap = pcall(require, "dap")
   local ok_ui, dapui = pcall(require, "dapui")
-  if not ok_dap then M._dap_loading = false; return nil end
+  if not ok_dap then
+    M._dap_loading = false; return nil
+  end
   M.dap = dap
   M.dap_available = true
   _G.dap_available = true
@@ -282,18 +283,36 @@ M.ensure_dap = function()
 
   -- Python (debugpy)
   dap.adapters.python = { type = "executable", command = "python3", args = { "-m", "debugpy.adapter" } }
-  dap.configurations.python = { { type = "python", request = "launch", name = "Launch file", program = "${file}", pythonPath = function() return "python3" end } }
+  dap.configurations.python = { {
+    type = "python",
+    request = "launch",
+    name = "Launch file",
+    program = "${file}",
+    pythonPath = function()
+      return
+      "python3"
+    end
+  } }
 
   -- Go (delve)
   dap.adapters.delve = { type = "server", port = "${port}", executable = { command = "dlv", args = { "dap", "-l", "127.0.0.1:${port}" } } }
   dap.configurations.go = {
-    { type = "delve", name = "Debug", request = "launch", program = "${file}" },
-    { type = "delve", name = "Debug (test)", request = "launch", mode = "test", program = "${file}" },
+    { type = "delve", name = "Debug",        request = "launch", program = "${file}" },
+    { type = "delve", name = "Debug (test)", request = "launch", mode = "test",      program = "${file}" },
   }
 
   -- C / C++ (gdb)
   dap.adapters.gdb = { type = "executable", command = "gdb", args = { "--interpreter=dap" } }
-  dap.configurations.c = { { name = "Launch", type = "gdb", request = "launch", program = function() return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/", "file") end, cwd = "${workspaceFolder}" } }
+  dap.configurations.c = { {
+    name = "Launch",
+    type = "gdb",
+    request = "launch",
+    program = function()
+      return vim.fn.input(
+        "Path to executable: ", vim.fn.getcwd() .. "/", "file")
+    end,
+    cwd = "${workspaceFolder}"
+  } }
   dap.configurations.cpp = dap.configurations.c
   dap.configurations.rust = dap.configurations.c
 
@@ -338,10 +357,15 @@ M.ensure_dap = function()
     for _, cfg in ipairs(data.configurations) do
       if type(cfg) == "table" and cfg.type and cfg.name then
         local ft_list = {}
-        if cfg.type == "python" then ft_list = { "python" }
-        elseif cfg.type == "go" or cfg.type == "delve" then ft_list = { "go" }
-        elseif cfg.type == "gdb" or cfg.type == "cppdbg" then ft_list = { "c", "cpp", "rust" }
-        elseif cfg.type == "node" or cfg.type == "node2" or cfg.type == "pwa-node" then ft_list = { "javascript", "typescript", "javascriptreact", "typescriptreact" } end
+        if cfg.type == "python" then
+          ft_list = { "python" }
+        elseif cfg.type == "go" or cfg.type == "delve" then
+          ft_list = { "go" }
+        elseif cfg.type == "gdb" or cfg.type == "cppdbg" then
+          ft_list = { "c", "cpp", "rust" }
+        elseif cfg.type == "node" or cfg.type == "node2" or cfg.type == "pwa-node" then
+          ft_list = { "javascript", "typescript", "javascriptreact", "typescriptreact" }
+        end
         for _, ft in ipairs(ft_list) do
           dap.configurations[ft] = dap.configurations[ft] or {}
           table.insert(dap.configurations[ft], cfg)
@@ -376,7 +400,7 @@ M.inline_rename = function()
 
   local tree_win = vim.api.nvim_get_current_win()
   local win_row = (_G.win_inline_float_row and _G.win_inline_float_row(tree_win))
-    or math.max(0, vim.api.nvim_win_get_cursor(tree_win)[1] - 2)
+      or math.max(0, vim.api.nvim_win_get_cursor(tree_win)[1] - 2)
 
   local buf = vim.api.nvim_create_buf(false, true)
   vim.b[buf].is_renaming = true
@@ -503,7 +527,6 @@ M.inline_rename = function()
   -- Auto-select filename in Select mode so typing immediately replaces it
   vim.cmd("normal! 0v$" .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
 end
-
 
 -- 15. Code Editor Sidebar & Tabline (deferred 1ms after first frame so startup completes in ~27ms)
 -- Uses Minimal's bespoke Signature Icon Theme (config/lua/minimal_icons.lua)
@@ -652,8 +675,8 @@ M.wipe_buffer_for_path = function(path, is_dir)
                 if vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == b then
                   local hs = get_homescreen().Homescreen
                   local fallback_buf = (hs and hs.buf and vim.api.nvim_buf_is_valid(hs.buf))
-                    and hs.buf
-                    or vim.api.nvim_create_buf(true, false)
+                      and hs.buf
+                      or vim.api.nvim_create_buf(true, false)
                   pcall(vim.api.nvim_win_set_buf, w, fallback_buf)
                 end
               end
@@ -675,8 +698,8 @@ end
 M.recover_from_deleted_workspace = function(deleted_dir)
   if vim.g.minimal_is_quitting then return false end
   local target = (type(deleted_dir) == "string" and deleted_dir ~= "")
-    and deleted_dir
-    or (M.minimal_last_valid_cwd or "")
+      and deleted_dir
+      or (M.minimal_last_valid_cwd or "")
   if target == "" or vim.fn.isdirectory(target) == 1 then
     return false
   end
@@ -726,7 +749,8 @@ M.recover_from_deleted_workspace = function(deleted_dir)
   local mode = vim.fn.mode()
   if mode == "t" or get_ui_state().active_menu_close_fn ~= nil or not M.minimal_confirm then
     vim.notify(
-      string.format("Folder '%s' removed — workspace moved to %s (Ctrl+K Ctrl+O to open folder)", folder_name, short_fallback),
+      string.format("Folder '%s' removed — workspace moved to %s (Ctrl+K Ctrl+O to open folder)", folder_name,
+        short_fallback),
       vim.log.levels.INFO,
       { timeout = 4500 }
     )
@@ -743,10 +767,10 @@ M.recover_from_deleted_workspace = function(deleted_dir)
         short_fallback
       ),
       choices = {
-        { label = "Open Folder...", key = "o", hl = "Function" },
+        { label = "Open Folder...",  key = "o", hl = "Function" },
         { label = "Recreate Folder", key = "r", hl = "DiagnosticOk" },
-        { label = "Homescreen", key = "h", hl = "Title" },
-        { label = "Keep Working", key = "k", hl = "Comment" },
+        { label = "Homescreen",      key = "h", hl = "Title" },
+        { label = "Keep Working",    key = "k", hl = "Comment" },
       },
       default_idx = 1,
     }, function(idx)
@@ -871,1173 +895,1233 @@ M.ensure_ui_chrome = function()
     local minimal_icon_decorator = ok_icons and minimal_icons.create_decorator(api) or nil
     M.minimal_icon_decorator = minimal_icon_decorator
 
-  M.sidebar_delete_node = function()
-    local node = api.tree.get_node_under_cursor()
-    if not node or node.name == ".." then return end
+    M.sidebar_delete_node = function()
+      local node = api.tree.get_node_under_cursor()
+      if not node or node.name == ".." then return end
 
-    local path = node.absolute_path
-    local is_dir = (node.type == "directory" or vim.fn.isdirectory(path) == 1)
-    local item_desc = is_dir and ("folder '" .. node.name .. "/' and all its contents") or ("file '" .. node.name .. "'")
+      local path = node.absolute_path
+      local is_dir = (node.type == "directory" or vim.fn.isdirectory(path) == 1)
+      local item_desc = is_dir and ("folder '" .. node.name .. "/' and all its contents") or
+          ("file '" .. node.name .. "'")
 
-    local function perform_delete()
-      M.wipe_buffer_for_path(path, is_dir)
-      local ok_del, err
-      if is_dir then
-        ok_del, err = pcall(vim.fn.delete, path, "rf")
+      local function perform_delete()
+        M.wipe_buffer_for_path(path, is_dir)
+        local ok_del, err
+        if is_dir then
+          ok_del, err = pcall(vim.fn.delete, path, "rf")
+        else
+          ok_del, err = pcall(vim.fn.delete, path)
+        end
+        if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(path) end
+        pcall(api.tree.reload)
+        if ok_del and (err == 0 or err == nil) then
+          vim.notify("Deleted " .. node.name, vim.log.levels.INFO)
+        else
+          vim.notify("Failed to delete " .. node.name, vim.log.levels.WARN)
+        end
+      end
+
+      if M.minimal_confirm then
+        M.minimal_confirm({
+          title = "Delete " .. (is_dir and "Folder" or "File"),
+          message = "Delete " .. item_desc .. "?",
+          choices = {
+            { label = "Delete", key = "y", hl = "DiagnosticError" },
+            { label = "Cancel", key = "n", hl = "Comment" },
+          },
+          default_idx = 2,
+        }, function(idx)
+          if idx == 1 then perform_delete() end
+        end)
       else
-        ok_del, err = pcall(vim.fn.delete, path)
-      end
-      if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(path) end
-      pcall(api.tree.reload)
-      if ok_del and (err == 0 or err == nil) then
-        vim.notify("Deleted " .. node.name, vim.log.levels.INFO)
-      else
-        vim.notify("Failed to delete " .. node.name, vim.log.levels.WARN)
+        local choice = vim.fn.confirm("Are you sure you want to delete " .. item_desc .. "?", "&Yes\n&No", 2)
+        if choice == 1 then perform_delete() end
       end
     end
 
-    if M.minimal_confirm then
-      M.minimal_confirm({
-        title = "Delete " .. (is_dir and "Folder" or "File"),
-        message = "Delete " .. item_desc .. "?",
-        choices = {
-          { label = "Delete", key = "y", hl = "DiagnosticError" },
-          { label = "Cancel", key = "n", hl = "Comment" },
-        },
-        default_idx = 2,
-      }, function(idx)
-        if idx == 1 then perform_delete() end
-      end)
-    else
-      local choice = vim.fn.confirm("Are you sure you want to delete " .. item_desc .. "?", "&Yes\n&No", 2)
-      if choice == 1 then perform_delete() end
-    end
-  end
-
-  local function sidebar_open_item()
-    local node = api.tree.get_node_under_cursor()
-    if not node or node.name == ".." then
-      return
-    end
-    local path = node.absolute_path
-    local is_dir = (node.type == "directory")
-    local ok_open = pcall(api.node.open.edit)
-    if not ok_open and path and path ~= "" and not is_dir then
-      local ed = find_editor_win()
-      if ed and vim.api.nvim_win_is_valid(ed) then
-        vim.api.nvim_set_current_win(ed)
+    local function sidebar_open_item()
+      local node = api.tree.get_node_under_cursor()
+      if not node or node.name == ".." then
+        return
       end
-      pcall(vim.cmd, "stopinsert")
-      pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(path))
-    end
-    if not is_dir then
-      vim.schedule(function()
+      local path = node.absolute_path
+      local is_dir = (node.type == "directory")
+      local ok_open = pcall(api.node.open.edit)
+      if not ok_open and path and path ~= "" and not is_dir then
         local ed = find_editor_win()
         if ed and vim.api.nvim_win_is_valid(ed) then
           vim.api.nvim_set_current_win(ed)
         end
-        local b = vim.api.nvim_get_current_buf()
-        local bt = vim.bo[b].buftype
-        local ft = vim.bo[b].filetype
-        if bt == "" and ft ~= "NvimTree" and ft ~= "minimal_home" and not vim.b[b].is_homescreen and not vim.b[b].is_picker then
-          pcall(vim.cmd, "startinsert")
-        end
-      end)
-    end
-  end
-
-  local function sidebar_single_click()
-    local node = api.tree.get_node_under_cursor()
-    if not node or node.name == ".." then
-      return
-    end
-    if node.type == "directory" then
-      api.node.open.edit()
-    elseif minimal_prefs.prefs and minimal_prefs.prefs.explorerOpenOnSingleClick then
-      sidebar_open_item()
-    end
-  end
-
-  local function sidebar_on_attach(bufnr)
-    local cur_win = vim.api.nvim_get_current_win()
-    if cur_win and vim.api.nvim_win_is_valid(cur_win) then
-      pcall(function()
-        vim.wo[cur_win].winbar = ""
-        vim.wo[cur_win].cursorline = true
-        vim.wo[cur_win].number = false
-        vim.wo[cur_win].relativenumber = false
-      end)
-    end
-
-    -- Never allow unmapped keys or built-in Vim edit operators (i, a, o, c, s, x, p, u, etc.)
-    -- to trigger E21 "Cannot make changes, 'modifiable' is off" inside NvimTree.
-    for c = 32, 126 do
-      local ch = string.char(c)
-      if ch ~= "j" and ch ~= "k" and ch ~= "g" and ch ~= "G" then
-        vim.keymap.set({ "n", "i", "v", "s" }, ch, "<nop>", { buffer = bufnr, nowait = true, silent = true })
+        pcall(vim.cmd, "stopinsert")
+        pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(path))
       end
-    end
-    for _, blk in ipairs({ "<BS>", "<S-BS>", "<S-BackSpace>", "<S-Del>", "<S-Delete>", "<Insert>", "<C-a>", "<C-r>", "<C-u>", "<C-v>", "<C-x>", "<C-y>", "<C-z>", "<CR>", "<Tab>" }) do
-      vim.keymap.set({ "n", "i", "v", "s" }, blk, "<nop>", { buffer = bufnr, nowait = true, silent = true })
-    end
-
-    local function _sb_stopinsert_then(fn)
-      return function()
-        if vim.fn.mode() ~= "n" then pcall(vim.cmd, "stopinsert") end
-        fn()
-      end
-    end
-
-    local function _sb_norm(cmd)
-      return function()
-        if vim.fn.mode() ~= "n" then pcall(vim.cmd, "stopinsert") end
-        vim.cmd("normal! " .. cmd)
-      end
-    end
-
-    -- Navigation & Expand/Collapse (work in Normal and Insert/select modes).
-    for _, m in ipairs({ "n", "i", "v", "s" }) do
-      vim.keymap.set(m, "<Up>", _sb_norm("k"), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Move Up" })
-      vim.keymap.set(m, "<Down>", _sb_norm("j"), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Move Down" })
-      vim.keymap.set(m, "<Left>", _sb_stopinsert_then(api.node.navigate.parent_close), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Collapse Directory" })
-      vim.keymap.set(m, "<Right>", _sb_stopinsert_then(sidebar_open_item), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Expand Folder" })
-      vim.keymap.set(m, "<CR>", _sb_stopinsert_then(sidebar_open_item), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
-      vim.keymap.set(m, "<Space>", _sb_stopinsert_then(sidebar_open_item), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
-      vim.keymap.set(m, "<Tab>", _sb_stopinsert_then(sidebar_open_item), { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
-    end
-
-    vim.keymap.set("n", "h", _sb_stopinsert_then(api.node.navigate.parent_close), { desc = "Collapse Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "l", _sb_stopinsert_then(sidebar_open_item), { desc = "Open File or Expand Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "o", _sb_stopinsert_then(sidebar_open_item), { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "j", "j", { buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "k", "k", { buffer = bufnr, noremap = true, silent = true, nowait = true })
-
-    -- Click to open files / toggle folders
-    vim.keymap.set("n", "<2-LeftMouse>", _sb_stopinsert_then(sidebar_open_item), { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "<LeftRelease>", sidebar_single_click, { desc = "Select in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
-
-    -- File operations (create, rename, delete, copy, cut, paste, refresh)
-    vim.keymap.set("n", "a", api.fs.create, { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "n", api.fs.create, { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "r", M.inline_rename, { desc = "Inline Rename File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "d", M.sidebar_delete_node, { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "D", M.sidebar_delete_node, { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "<Del>", M.sidebar_delete_node, { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "c", api.fs.copy.node, { desc = "Copy File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "x", api.fs.cut, { desc = "Cut File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "p", api.fs.paste, { desc = "Paste File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "y", api.fs.copy.filename, { desc = "Copy Filename", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "Y", api.fs.copy.relative_path, { desc = "Copy Relative Path", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "R", api.tree.reload, { desc = "Refresh Explorer", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "H", api.tree.toggle_hidden_filter, { desc = "Toggle Hidden Files", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "W", api.tree.collapse_all, { desc = "Collapse All Folders", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "E", api.tree.expand_all, { desc = "Expand All Folders", buffer = bufnr, noremap = true, silent = true, nowait = true })
-
-    -- Searchbar / Live Filter for Sidebar Files (/ or f or Ctrl+F to filter, F to clear)
-    vim.keymap.set("n", "/", function() pcall(vim.cmd, "stopinsert"); api.live_filter.start() end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "f", function() pcall(vim.cmd, "stopinsert"); api.live_filter.start() end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "<C-f>", function() pcall(vim.cmd, "stopinsert"); api.live_filter.start() end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set("n", "F", function() api.live_filter.clear() end, { desc = "Clear Filter in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
-    vim.keymap.set({ "n", "i", "v", "s" }, "<Esc>", function()
-      pcall(api.live_filter.clear)
-      local ed = find_editor_win()
-      if ed and vim.api.nvim_win_is_valid(ed) then
-        vim.api.nvim_set_current_win(ed)
-        pcall(vim.cmd, "startinsert")
-      end
-    end, { desc = "Clear Filter & Return to Editor", buffer = bufnr, noremap = true, silent = true, nowait = true })
-
-    -- Resize Sidebar with Alt+Left / Alt+Right
-    local function shrink_sb() get_terminal().resize_sidebar(-2) end
-    local function grow_sb() get_terminal().resize_sidebar(2) end
-    for _, k in ipairs({ "<M-Left>", "<A-Left>" }) do
-      vim.keymap.set({ "n", "i", "v", "s" }, k, shrink_sb, { desc = "Shrink Sidebar Width", buffer = bufnr, noremap = true, silent = true })
-    end
-    for _, k in ipairs({ "<M-Right>", "<A-Right>" }) do
-      vim.keymap.set({ "n", "i", "v", "s" }, k, grow_sb, { desc = "Grow Sidebar Width", buffer = bufnr, noremap = true, silent = true })
-    end
-  end
-
-  local initial_cfg = get_themes().FontEngine and get_themes().FontEngine.get_config() or {}
-  local sb_cfg = initial_cfg.sidebar or { width = 24, icon_padding = " ", indent_width = 2, chevron_style = 1, git_badge = 1 }
-  local chev = (get_themes().FontEngine and get_themes().FontEngine.chevron_styles and get_themes().FontEngine.chevron_styles[sb_cfg.chevron_style]) or { id = "sleek", closed = "›", open = "⌄" }
-  local git_opt = (get_themes().FontEngine and get_themes().FontEngine.git_badge_styles and get_themes().FontEngine.git_badge_styles[sb_cfg.git_badge]) or { placement = "after", show = true, style = "dot" }
-  local git_glyphs = {
-    unstaged = (git_opt.style == "dot") and "●" or "M",
-    staged = (git_opt.style == "dot") and "●" or "A",
-    unmerged = "!",
-    renamed = "R",
-    untracked = (git_opt.style == "dot") and "●" or "U",
-    deleted = "D",
-    ignored = "·",
-  }
-  M.sidebar_width = tonumber(vim.g._minimal_saved_sidebar_width) or tonumber(sb_cfg.width) or M.sidebar_width or 24
-
-  tree.setup({
-    on_attach = sidebar_on_attach,
-    disable_netrw = true,
-    hijack_netrw = true,
-    hijack_cursor = false,         -- Standard block cursor in sidebar
-    sync_root_with_cwd = true,     -- Only show files and folders of directory opened in editor
-    respect_buf_cwd = true,
-    sort = minimal_tree_sort,
-    update_focused_file = {
-      enable = true,
-      update_root = false,
-    },
-    filesystem_watchers = {
-      enable = true,
-      debounce_delay = 600,
-      ignore_dirs = {
-        "node_modules",
-        "%.git$",
-        "%.venv$",
-        "venv",
-        "target",
-        "build",
-        "dist",
-        "%.cache",
-        "__pycache__",
-        "%.idea",
-        "%.vscode",
-      },
-    },
-    git = {
-      enable = true,
-      ignore = true,
-      show_on_dirs = true,
-      show_on_open_dirs = false,
-      timeout = 400,
-    },
-    diagnostics = {
-      enable = true,
-      show_on_dirs = false,
-      show_on_open_dirs = false,
-      debounce_delay = 250,
-      severity = {
-        min = vim.diagnostic.severity.WARN,
-        max = vim.diagnostic.severity.ERROR,
-      },
-      icons = {
-        hint = "󰌶",
-        info = "󰋽",
-        warning = "󰀪",
-        error = "󰅚",
-      },
-    },
-    view = {
-      width = function() return M.sidebar_width or 24 end,
-      side = "left",
-      signcolumn = "no",
-      cursorline = true,           -- Highlights row under block cursor
-      preserve_window_proportions = true,
-    },
-    renderer = {
-      highlight_git = "name",         -- Highlights filename for git changes while preserving icon colors
-      highlight_diagnostics = "name", -- Highlights filename with Red/Yellow/Blue while preserving authentic logo icon colors!
-      highlight_opened_files = "name",
-      root_folder_label = false,     -- Hides '..' root line so Enter never executes cd ..
-      group_empty = (((minimal_prefs.prefs or {}).explorerGroupEmpty == true)),
-      indent_width = tonumber(sb_cfg.indent_width) or 2,
-      decorators = minimal_icon_decorator and {
-        "Git",
-        "Open",
-        "Hidden",
-        "Modified",
-        "Bookmark",
-        "Diagnostics",
-        "Copied",
-        minimal_icon_decorator,
-        "Cut",
-      } or nil,
-      indent_markers = {
-        enable = false,
-        inline_arrows = false,
-        icons = {
-          corner = "└",
-          edge = "│",
-          item = "│",
-          bottom = "─",
-          none = " ",
-        },
-      },
-      icons = {
-        web_devicons = {
-          file = {
-            enable = true,
-            color = true,
-          },
-          folder = {
-            enable = false,
-            color = true,
-          },
-        },
-        git_placement = git_opt.placement or "after",
-        modified_placement = "after",
-        padding = sb_cfg.icon_padding or " ",
-        symlink_arrow = " 󰁔 ",
-        show = {
-          file = ((minimal_prefs.prefs or {}).showFileIcons ~= false),
-          folder = ((minimal_prefs.prefs or {}).showFolderIcons ~= false),
-          folder_arrow = (chev.id ~= "hidden"),
-          git = git_opt.show,
-          modified = true,
-          diagnostics = true,
-        },
-        glyphs = {
-          default = "",
-          symlink = "",
-          bookmark = "󰆤",
-          modified = "●",
-          folder = {
-            arrow_closed = chev.closed or "›",
-            arrow_open = chev.open or "⌄",
-            default = "",
-            open = "",
-            empty = "",
-            empty_open = "",
-            symlink = "",
-            symlink_open = "",
-          },
-          git = git_glyphs,
-        },
-      },
-    },
-    filters = {
-      dotfiles = not (minimal_prefs.prefs.explorerShowHidden ~= false),
-      custom = { "^\\.git$", "^node_modules$", "^\\.venv$", "^__pycache__$", "^\\.cache$" },
-    },
-    actions = {
-      change_dir = {
-        enable = false,            -- Prevent accidental cd ..
-      },
-      open_file = {
-        quit_on_open = false,
-        resize_window = false,     -- Keep window size stable
-        window_picker = {
-          enable = false,
-          exclude = {
-            filetype = { "terminal", "NvimTree", "minimal_home" },
-            buftype = { "terminal", "nofile" },
-          },
-        },
-      },
-    },
-  })
-
-  -- Automatically wipe buffers and notify LSP when files or folders are removed
-  api.events.subscribe(api.events.Event.FileRemoved, function(data)
-    if data and data.fname then
-      M.wipe_buffer_for_path(data.fname, false)
-      if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(data.fname) end
-    end
-  end)
-
-  api.events.subscribe(api.events.Event.FolderRemoved, function(data)
-    if data and data.folder_name then
-      M.wipe_buffer_for_path(data.folder_name, true)
-      if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(data.folder_name) end
-    end
-  end)
-
-  -- Refresh sidebar tree and notify LSP when a new file is created
-  local _filecreated_reload_pending = false
-  api.events.subscribe(api.events.Event.FileCreated, function(data)
-    if data and data.fname then
-      if not _filecreated_reload_pending then
-        _filecreated_reload_pending = true
+      if not is_dir then
         vim.schedule(function()
-          _filecreated_reload_pending = false
-          pcall(api.tree.reload)
+          local ed = find_editor_win()
+          if ed and vim.api.nvim_win_is_valid(ed) then
+            vim.api.nvim_set_current_win(ed)
+          end
+          local b = vim.api.nvim_get_current_buf()
+          local bt = vim.bo[b].buftype
+          local ft = vim.bo[b].filetype
+          if bt == "" and ft ~= "NvimTree" and ft ~= "minimal_home" and not vim.b[b].is_homescreen and not vim.b[b].is_picker then
+            pcall(vim.cmd, "startinsert")
+          end
         end)
       end
-      if M.notify_lsp_watched_file then
-        M.notify_lsp_watched_file(data.fname, 1)
+    end
+
+    local function sidebar_single_click()
+      local node = api.tree.get_node_under_cursor()
+      if not node or node.name == ".." then
+        return
+      end
+      if node.type == "directory" then
+        api.node.open.edit()
+      elseif minimal_prefs.prefs and minimal_prefs.prefs.explorerOpenOnSingleClick then
+        sidebar_open_item()
       end
     end
-  end)
 
-  -- Sidebar Git & Diagnostics colors (respect active light/dark theme)
-  M.apply_nvimtree_theme_highlights = function()
-    local is_light = (vim.o.background == "light")
-    local function diag_fg(group, fallback)
-      local h = vim.api.nvim_get_hl(0, { name = group, link = false })
-      return (h and h.fg) and string.format("#%06x", h.fg) or fallback
-    end
-    local err_c = diag_fg("DiagnosticError", is_light and "#c93048" or "#f38ba8")
-    local warn_c = diag_fg("DiagnosticWarn", is_light and "#b06d09" or "#fab387")
-    local info_c = diag_fg("DiagnosticInfo", is_light and "#2468c8" or "#61afef")
-    local hint_c = diag_fg("DiagnosticHint", is_light and "#177d78" or "#89dceb")
-    local add_c = diag_fg("GitSignsAdd", is_light and "#2d7d46" or "#a6e3a1")
-    local ren_c = diag_fg("Keyword", is_light and "#7c47c2" or "#cba6f7")
+    local function sidebar_on_attach(bufnr)
+      local cur_win = vim.api.nvim_get_current_win()
+      if cur_win and vim.api.nvim_win_is_valid(cur_win) then
+        pcall(function()
+          vim.wo[cur_win].winbar = ""
+          vim.wo[cur_win].cursorline = true
+          vim.wo[cur_win].number = false
+          vim.wo[cur_win].relativenumber = false
+        end)
+      end
 
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticErrorFileHLGroup", { fg = err_c, bold = true })
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticWarnFileHLGroup", { fg = warn_c, bold = true })
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticInfoFileHLGroup", { fg = info_c, bold = true })
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticHintFileHLGroup", { fg = hint_c, bold = true })
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticErrorIconHLGroup", { fg = err_c })
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticWarnIconHLGroup", { fg = warn_c })
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticInfoIconHLGroup", { fg = info_c })
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticHintIconHLGroup", { fg = hint_c })
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticError", { fg = err_c })
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticWarn", { fg = warn_c })
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticInfo", { fg = info_c })
-    vim.api.nvim_set_hl(0, "NvimTreeDiagnosticHint", { fg = hint_c })
-    vim.api.nvim_set_hl(0, "NvimTreeGitDirty", { fg = warn_c, bold = true })
-    vim.api.nvim_set_hl(0, "NvimTreeGitStaged", { fg = add_c, bold = true })
-    vim.api.nvim_set_hl(0, "NvimTreeGitNew", { fg = add_c, bold = true })
-    vim.api.nvim_set_hl(0, "NvimTreeGitDeleted", { fg = err_c })
-    vim.api.nvim_set_hl(0, "NvimTreeGitRenamed", { fg = ren_c })
-
-    -- Sidebar selection/cursor line: derived from the active theme (mix of
-    -- Normal background and an accent) so it changes per theme, but shifted
-    -- so it is never identical to the editor's Visual selection color.
-    local function hex_to_rgb(h)
-      h = (h or ""):gsub("#", "")
-      if #h ~= 6 then return nil end
-      return tonumber(h:sub(1,2),16), tonumber(h:sub(3,4),16), tonumber(h:sub(5,6),16)
-    end
-    local function rgb_to_hex(r,g,b)
-      r = math.max(0, math.min(255, math.floor(r+0.5)))
-      g = math.max(0, math.min(255, math.floor(g+0.5)))
-      b = math.max(0, math.min(255, math.floor(b+0.5)))
-      return string.format("#%02x%02x%02x", r, g, b)
-    end
-    local function mix(h1, h2, t)
-      local r1,g1,b1 = hex_to_rgb(h1)
-      local r2,g2,b2 = hex_to_rgb(h2)
-      if not r1 or not r2 then return h1 end
-      return rgb_to_hex(r1*(1-t)+r2*t, g1*(1-t)+g2*t, b1*(1-t)+b2*t)
-    end
-
-    local vis_hl = vim.api.nvim_get_hl(0, { name = "Visual", link = false })
-    local norm_hl = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
-    local fn_hl = vim.api.nvim_get_hl(0, { name = "Function", link = false })
-    local kw_hl = vim.api.nvim_get_hl(0, { name = "Keyword", link = false })
-    local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg) or (is_light and "#dce4f0" or "#3e4451")
-    local norm_bg = (norm_hl and norm_hl.bg) and string.format("#%06x", norm_hl.bg) or (is_light and "#f6f4ef" or "#1e222a")
-    local norm_fg = (norm_hl and norm_hl.fg) and string.format("#%06x", norm_hl.fg) or (is_light and "#1e2430" or "#e2ebf5")
-    local accent = (fn_hl and fn_hl.fg) and string.format("#%06x", fn_hl.fg)
-      or (kw_hl and kw_hl.fg) and string.format("#%06x", kw_hl.fg)
-      or (is_light and "#2468c8" or "#61afef")
-
-    -- Theme-aware tint: subtle when unfocused, distinct accent tint when focused
-    -- so the user always knows whether focus is in the sidebar vs editor.
-    local sidebar_sel_bg_unfocused = mix(norm_bg, accent, is_light and 0.05 or 0.07)
-    if sidebar_sel_bg_unfocused:lower() == vis_bg:lower() then
-      sidebar_sel_bg_unfocused = mix(norm_bg, accent, is_light and 0.10 or 0.12)
-    end
-    if sidebar_sel_bg_unfocused:lower() == vis_bg:lower() then
-      sidebar_sel_bg_unfocused = is_light and "#eef2f7" or "#252a33"
-    end
-    local sidebar_sel_bg_focused = mix(norm_bg, accent, is_light and 0.17 or 0.22)
-    if sidebar_sel_bg_focused:lower() == vis_bg:lower() then
-      sidebar_sel_bg_focused = mix(norm_bg, accent, is_light and 0.24 or 0.28)
-    end
-    _G._sidebar_sel_bg_unfocused = sidebar_sel_bg_unfocused
-    _G._sidebar_sel_bg_focused = sidebar_sel_bg_focused
-    _G._sidebar_accent_fg = accent
-    local is_sb_focused = (vim.bo.filetype == "NvimTree")
-    local sidebar_sel_bg = is_sb_focused and sidebar_sel_bg_focused or sidebar_sel_bg_unfocused
-
-    vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = sidebar_sel_bg })
-    vim.api.nvim_set_hl(0, "NvimTreeCursorLineNr", { bg = sidebar_sel_bg })
-    pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursor", { bg = sidebar_sel_bg })
-    pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFile", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
-    pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFileHL", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
-
-    -- Terminal tab winbar highlights (theme-aware, distinct from editor selection).
-    local term_sel_bg = mix(norm_bg, accent, is_light and 0.22 or 0.30)
-    local term_bg = mix(norm_bg, norm_fg, is_light and 0.06 or 0.10)
-    local term_fg = is_light and "#354052" or "#a0aab8"
-    local term_sel_fg = is_light and "#111827" or "#f0f4f8"
-    -- keep selected terminal tab clearly different from editor Visual
-    if term_sel_bg:lower() == vis_bg:lower() then
-      term_sel_bg = mix(norm_bg, accent, is_light and 0.34 or 0.42)
-    end
-    vim.api.nvim_set_hl(0, "MinimalTermTabSelected", { bg = term_sel_bg, fg = term_sel_fg, bold = true })
-    vim.api.nvim_set_hl(0, "MinimalTermTab", { bg = term_bg, fg = term_fg })
-    vim.api.nvim_set_hl(0, "MinimalTermTabCloseSel", { bg = term_sel_bg, fg = is_light and "#b42334" or "#f38ba8" })
-    vim.api.nvim_set_hl(0, "MinimalTermTabClose", { bg = term_bg, fg = term_fg })
-  end
-  M.apply_nvimtree_theme_highlights()
-  if M.reapply_all_icon_colors then
-    M.reapply_all_icon_colors()
-  end
-
-  -- Normalize external startup targets (file:// URIs, ~, quotes, C:\, relative)
-  local function clean_startup_target(raw)
-    if raw == "-p" then return "" end
-    if resolve_input_path then
-      return resolve_input_path(raw)
-    end
-    return raw or ""
-  end
-
-  local function startup_argv()
-    local out = {}
-    for _, a in ipairs(vim.fn.argv()) do
-      if a ~= "-p" then table.insert(out, a) end
-    end
-    return out
-  end
-
-  local function find_root_for_file(abs_file)
-    local fdir = vim.fn.fnamemodify(abs_file, ":h")
-    -- Climb to nearest existing ancestor directory when creating a new nested path
-    local probe = fdir
-    while probe and probe ~= "" and vim.fn.isdirectory(probe) ~= 1 do
-      local parent = vim.fn.fnamemodify(probe, ":h")
-      if not parent or parent == "" or parent == probe then break end
-      probe = parent
-    end
-    if vim.fn.isdirectory(probe) ~= 1 then
-      return normalize_dir_path and normalize_dir_path(vim.fn.getcwd()) or vim.fn.getcwd()
-    end
-    local git_hit = vim.fs.find(".git", { path = probe, upward = true })[1]
-    if git_hit then
-      return vim.fn.fnamemodify(git_hit, ":h")
-    end
-    return normalize_dir_path and normalize_dir_path(probe) or probe
-  end
-
-  local function norm_buf_abs(buf)
-    if not buf or not vim.api.nvim_buf_is_valid(buf) then return "" end
-    local n = vim.api.nvim_buf_get_name(buf)
-    if n == "" then return "" end
-    return clean_startup_target(n)
-  end
-
-  -- Automatically open sidebar on startup
-  local function open_sidebar_on_startup(data)
-    local target = clean_startup_target((data and data.file) or "")
-    if (target == "" or target:match("NvimTree")) and #startup_argv() > 0 then
-      target = clean_startup_target(startup_argv()[1] or "")
-    end
-
-    local is_dir = false
-    local dir_path = nil
-
-    if target ~= "" and vim.fn.isdirectory(target) == 1 then
-      is_dir = true
-      dir_path = normalize_dir_path and normalize_dir_path(target) or vim.fn.fnamemodify(target, ":p"):gsub("/+$", "")
-    elseif target == "." then
-      is_dir = true
-      dir_path = vim.fn.getcwd()
-    elseif target:match("NvimTree") or (vim.bo and vim.bo.filetype == "NvimTree") then
-      if #startup_argv() > 0 then
-        local arg0 = clean_startup_target(startup_argv()[1] or "")
-        if arg0 ~= "" and vim.fn.isdirectory(arg0) == 1 then
-          is_dir = true
-          dir_path = normalize_dir_path and normalize_dir_path(arg0) or vim.fn.fnamemodify(arg0, ":p"):gsub("/+$", "")
-        elseif arg0 == "" then
-          is_dir = true
-          dir_path = vim.fn.getcwd()
-        else
-          target = arg0
+      -- Never allow unmapped keys or built-in Vim edit operators (i, a, o, c, s, x, p, u, etc.)
+      -- to trigger E21 "Cannot make changes, 'modifiable' is off" inside NvimTree.
+      for c = 32, 126 do
+        local ch = string.char(c)
+        if ch ~= "j" and ch ~= "k" and ch ~= "g" and ch ~= "G" then
+          vim.keymap.set({ "n", "i", "v", "s" }, ch, "<nop>", { buffer = bufnr, nowait = true, silent = true })
         end
-      else
+      end
+      for _, blk in ipairs({ "<BS>", "<S-BS>", "<S-BackSpace>", "<S-Del>", "<S-Delete>", "<Insert>", "<C-a>", "<C-r>", "<C-u>", "<C-v>", "<C-x>", "<C-y>", "<C-z>", "<CR>", "<Tab>" }) do
+        vim.keymap.set({ "n", "i", "v", "s" }, blk, "<nop>", { buffer = bufnr, nowait = true, silent = true })
+      end
+
+      local function _sb_stopinsert_then(fn)
+        return function()
+          if vim.fn.mode() ~= "n" then pcall(vim.cmd, "stopinsert") end
+          fn()
+        end
+      end
+
+      local function _sb_norm(cmd)
+        return function()
+          if vim.fn.mode() ~= "n" then pcall(vim.cmd, "stopinsert") end
+          vim.cmd("normal! " .. cmd)
+        end
+      end
+
+      -- Navigation & Expand/Collapse (work in Normal and Insert/select modes).
+      for _, m in ipairs({ "n", "i", "v", "s" }) do
+        vim.keymap.set(m, "<Up>", _sb_norm("k"),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Move Up" })
+        vim.keymap.set(m, "<Down>", _sb_norm("j"),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Move Down" })
+        vim.keymap.set(m, "<Left>", _sb_stopinsert_then(api.node.navigate.parent_close),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Collapse Directory" })
+        vim.keymap.set(m, "<Right>", _sb_stopinsert_then(sidebar_open_item),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Expand Folder" })
+        vim.keymap.set(m, "<CR>", _sb_stopinsert_then(sidebar_open_item),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
+        vim.keymap.set(m, "<Space>", _sb_stopinsert_then(sidebar_open_item),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
+        vim.keymap.set(m, "<Tab>", _sb_stopinsert_then(sidebar_open_item),
+          { buffer = bufnr, noremap = true, silent = true, nowait = true, desc = "Open File or Toggle Folder" })
+      end
+
+      vim.keymap.set("n", "h", _sb_stopinsert_then(api.node.navigate.parent_close),
+        { desc = "Collapse Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "l", _sb_stopinsert_then(sidebar_open_item),
+        { desc = "Open File or Expand Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "o", _sb_stopinsert_then(sidebar_open_item),
+        { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "j", "j", { buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "k", "k", { buffer = bufnr, noremap = true, silent = true, nowait = true })
+
+      -- Click to open files / toggle folders
+      vim.keymap.set("n", "<2-LeftMouse>", _sb_stopinsert_then(sidebar_open_item),
+        { desc = "Open File or Toggle Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "<LeftRelease>", sidebar_single_click,
+        { desc = "Select in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
+
+      -- File operations (create, rename, delete, copy, cut, paste, refresh)
+      vim.keymap.set("n", "a", api.fs.create,
+        { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "n", api.fs.create,
+        { desc = "Create File or Directory", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "r", M.inline_rename,
+        { desc = "Inline Rename File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "d", M.sidebar_delete_node,
+        { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "D", M.sidebar_delete_node,
+        { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "<Del>", M.sidebar_delete_node,
+        { desc = "Delete File or Folder with Confirmation", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "c", api.fs.copy.node,
+        { desc = "Copy File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "x", api.fs.cut,
+        { desc = "Cut File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "p", api.fs.paste,
+        { desc = "Paste File or Folder", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "y", api.fs.copy.filename,
+        { desc = "Copy Filename", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "Y", api.fs.copy.relative_path,
+        { desc = "Copy Relative Path", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "R", api.tree.reload,
+        { desc = "Refresh Explorer", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "H", api.tree.toggle_hidden_filter,
+        { desc = "Toggle Hidden Files", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "W", api.tree.collapse_all,
+        { desc = "Collapse All Folders", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "E", api.tree.expand_all,
+        { desc = "Expand All Folders", buffer = bufnr, noremap = true, silent = true, nowait = true })
+
+      -- Searchbar / Live Filter for Sidebar Files (/ or f or Ctrl+F to filter, F to clear)
+      vim.keymap.set("n", "/", function()
+        pcall(vim.cmd, "stopinsert"); api.live_filter.start()
+      end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "f", function()
+        pcall(vim.cmd, "stopinsert"); api.live_filter.start()
+      end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "<C-f>", function()
+        pcall(vim.cmd, "stopinsert"); api.live_filter.start()
+      end, { desc = "Filter Files in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set("n", "F", function() api.live_filter.clear() end,
+        { desc = "Clear Filter in Sidebar", buffer = bufnr, noremap = true, silent = true, nowait = true })
+      vim.keymap.set({ "n", "i", "v", "s" }, "<Esc>", function()
+        pcall(api.live_filter.clear)
+        local ed = find_editor_win()
+        if ed and vim.api.nvim_win_is_valid(ed) then
+          vim.api.nvim_set_current_win(ed)
+          pcall(vim.cmd, "startinsert")
+        end
+      end, { desc = "Clear Filter & Return to Editor", buffer = bufnr, noremap = true, silent = true, nowait = true })
+
+      -- Resize Sidebar with Alt+Left / Alt+Right
+      local function shrink_sb() get_terminal().resize_sidebar(-2) end
+      local function grow_sb() get_terminal().resize_sidebar(2) end
+      for _, k in ipairs({ "<M-Left>", "<A-Left>" }) do
+        vim.keymap.set({ "n", "i", "v", "s" }, k, shrink_sb,
+          { desc = "Shrink Sidebar Width", buffer = bufnr, noremap = true, silent = true })
+      end
+      for _, k in ipairs({ "<M-Right>", "<A-Right>" }) do
+        vim.keymap.set({ "n", "i", "v", "s" }, k, grow_sb,
+          { desc = "Grow Sidebar Width", buffer = bufnr, noremap = true, silent = true })
+      end
+    end
+
+    local initial_cfg = get_themes().FontEngine and get_themes().FontEngine.get_config() or {}
+    local sb_cfg = initial_cfg.sidebar or
+        { width = 24, icon_padding = " ", indent_width = 2, chevron_style = 1, git_badge = 1 }
+    local chev = (get_themes().FontEngine and get_themes().FontEngine.chevron_styles and get_themes().FontEngine.chevron_styles[sb_cfg.chevron_style]) or
+        { id = "sleek", closed = "›", open = "⌄" }
+    local git_opt = (get_themes().FontEngine and get_themes().FontEngine.git_badge_styles and get_themes().FontEngine.git_badge_styles[sb_cfg.git_badge]) or
+        { placement = "after", show = true, style = "dot" }
+    local git_glyphs = {
+      unstaged = (git_opt.style == "dot") and "●" or "M",
+      staged = (git_opt.style == "dot") and "●" or "A",
+      unmerged = "!",
+      renamed = "R",
+      untracked = (git_opt.style == "dot") and "●" or "U",
+      deleted = "D",
+      ignored = "·",
+    }
+    M.sidebar_width = tonumber(vim.g._minimal_saved_sidebar_width) or tonumber(sb_cfg.width) or M.sidebar_width or 24
+
+    tree.setup({
+      on_attach = sidebar_on_attach,
+      disable_netrw = true,
+      hijack_netrw = true,
+      hijack_cursor = false,     -- Standard block cursor in sidebar
+      sync_root_with_cwd = true, -- Only show files and folders of directory opened in editor
+      respect_buf_cwd = true,
+      sort = minimal_tree_sort,
+      update_focused_file = {
+        enable = true,
+        update_root = false,
+      },
+      filesystem_watchers = {
+        enable = true,
+        debounce_delay = 600,
+        ignore_dirs = {
+          "node_modules",
+          "%.git$",
+          "%.venv$",
+          "venv",
+          "target",
+          "build",
+          "dist",
+          "%.cache",
+          "__pycache__",
+          "%.idea",
+          "%.vscode",
+        },
+      },
+      git = {
+        enable = true,
+        ignore = true,
+        show_on_dirs = true,
+        show_on_open_dirs = false,
+        timeout = 400,
+      },
+      diagnostics = {
+        enable = true,
+        show_on_dirs = false,
+        show_on_open_dirs = false,
+        debounce_delay = 250,
+        severity = {
+          min = vim.diagnostic.severity.WARN,
+          max = vim.diagnostic.severity.ERROR,
+        },
+        icons = {
+          hint = "󰌶",
+          info = "󰋽",
+          warning = "󰀪",
+          error = "󰅚",
+        },
+      },
+      view = {
+        width = function() return M.sidebar_width or 24 end,
+        side = "left",
+        signcolumn = "no",
+        cursorline = true, -- Highlights row under block cursor
+        preserve_window_proportions = true,
+      },
+      renderer = {
+        highlight_git = "name",         -- Highlights filename for git changes while preserving icon colors
+        highlight_diagnostics = "name", -- Highlights filename with Red/Yellow/Blue while preserving authentic logo icon colors!
+        highlight_opened_files = "name",
+        root_folder_label = false,      -- Hides '..' root line so Enter never executes cd ..
+        group_empty = (((minimal_prefs.prefs or {}).explorerGroupEmpty == true)),
+        indent_width = tonumber(sb_cfg.indent_width) or 2,
+        decorators = minimal_icon_decorator and {
+          "Git",
+          "Open",
+          "Hidden",
+          "Modified",
+          "Bookmark",
+          "Diagnostics",
+          "Copied",
+          minimal_icon_decorator,
+          "Cut",
+        } or nil,
+        indent_markers = {
+          enable = false,
+          inline_arrows = false,
+          icons = {
+            corner = "└",
+            edge = "│",
+            item = "│",
+            bottom = "─",
+            none = " ",
+          },
+        },
+        icons = {
+          web_devicons = {
+            file = {
+              enable = true,
+              color = true,
+            },
+            folder = {
+              enable = false,
+              color = true,
+            },
+          },
+          git_placement = git_opt.placement or "after",
+          modified_placement = "after",
+          padding = sb_cfg.icon_padding or " ",
+          symlink_arrow = " 󰁔 ",
+          show = {
+            file = ((minimal_prefs.prefs or {}).showFileIcons ~= false),
+            folder = ((minimal_prefs.prefs or {}).showFolderIcons ~= false),
+            folder_arrow = (chev.id ~= "hidden"),
+            git = git_opt.show,
+            modified = true,
+            diagnostics = true,
+          },
+          glyphs = {
+            default = "",
+            symlink = "",
+            bookmark = "󰆤",
+            modified = "●",
+            folder = {
+              arrow_closed = chev.closed or "›",
+              arrow_open = chev.open or "⌄",
+              default = "",
+              open = "",
+              empty = "",
+              empty_open = "",
+              symlink = "",
+              symlink_open = "",
+            },
+            git = git_glyphs,
+          },
+        },
+      },
+      filters = {
+        dotfiles = not (minimal_prefs.prefs.explorerShowHidden ~= false),
+        custom = { "^\\.git$", "^node_modules$", "^\\.venv$", "^__pycache__$", "^\\.cache$" },
+      },
+      actions = {
+        change_dir = {
+          enable = false, -- Prevent accidental cd ..
+        },
+        open_file = {
+          quit_on_open = false,
+          resize_window = false, -- Keep window size stable
+          window_picker = {
+            enable = false,
+            exclude = {
+              filetype = { "terminal", "NvimTree", "minimal_home" },
+              buftype = { "terminal", "nofile" },
+            },
+          },
+        },
+      },
+    })
+
+    -- Automatically wipe buffers and notify LSP when files or folders are removed
+    api.events.subscribe(api.events.Event.FileRemoved, function(data)
+      if data and data.fname then
+        M.wipe_buffer_for_path(data.fname, false)
+        if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(data.fname) end
+      end
+    end)
+
+    api.events.subscribe(api.events.Event.FolderRemoved, function(data)
+      if data and data.folder_name then
+        M.wipe_buffer_for_path(data.folder_name, true)
+        if M.notify_lsp_file_deleted then M.notify_lsp_file_deleted(data.folder_name) end
+      end
+    end)
+
+    -- Refresh sidebar tree and notify LSP when a new file is created
+    local _filecreated_reload_pending = false
+    api.events.subscribe(api.events.Event.FileCreated, function(data)
+      if data and data.fname then
+        if not _filecreated_reload_pending then
+          _filecreated_reload_pending = true
+          vim.schedule(function()
+            _filecreated_reload_pending = false
+            pcall(api.tree.reload)
+          end)
+        end
+        if M.notify_lsp_watched_file then
+          M.notify_lsp_watched_file(data.fname, 1)
+        end
+      end
+    end)
+
+    -- Sidebar Git & Diagnostics colors (respect active light/dark theme)
+    M.apply_nvimtree_theme_highlights = function()
+      local is_light = (vim.o.background == "light")
+      local function diag_fg(group, fallback)
+        local h = vim.api.nvim_get_hl(0, { name = group, link = false })
+        return (h and h.fg) and string.format("#%06x", h.fg) or fallback
+      end
+      local err_c = diag_fg("DiagnosticError", is_light and "#c93048" or "#f38ba8")
+      local warn_c = diag_fg("DiagnosticWarn", is_light and "#b06d09" or "#fab387")
+      local info_c = diag_fg("DiagnosticInfo", is_light and "#2468c8" or "#61afef")
+      local hint_c = diag_fg("DiagnosticHint", is_light and "#177d78" or "#89dceb")
+      local add_c = diag_fg("GitSignsAdd", is_light and "#2d7d46" or "#a6e3a1")
+      local ren_c = diag_fg("Keyword", is_light and "#7c47c2" or "#cba6f7")
+
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticErrorFileHLGroup", { fg = err_c, bold = true })
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticWarnFileHLGroup", { fg = warn_c, bold = true })
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticInfoFileHLGroup", { fg = info_c, bold = true })
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticHintFileHLGroup", { fg = hint_c, bold = true })
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticErrorIconHLGroup", { fg = err_c })
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticWarnIconHLGroup", { fg = warn_c })
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticInfoIconHLGroup", { fg = info_c })
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticHintIconHLGroup", { fg = hint_c })
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticError", { fg = err_c })
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticWarn", { fg = warn_c })
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticInfo", { fg = info_c })
+      vim.api.nvim_set_hl(0, "NvimTreeDiagnosticHint", { fg = hint_c })
+      vim.api.nvim_set_hl(0, "NvimTreeGitDirty", { fg = warn_c, bold = true })
+      vim.api.nvim_set_hl(0, "NvimTreeGitStaged", { fg = add_c, bold = true })
+      vim.api.nvim_set_hl(0, "NvimTreeGitNew", { fg = add_c, bold = true })
+      vim.api.nvim_set_hl(0, "NvimTreeGitDeleted", { fg = err_c })
+      vim.api.nvim_set_hl(0, "NvimTreeGitRenamed", { fg = ren_c })
+
+      -- Sidebar selection/cursor line: derived from the active theme (mix of
+      -- Normal background and an accent) so it changes per theme, but shifted
+      -- so it is never identical to the editor's Visual selection color.
+      local function hex_to_rgb(h)
+        h = (h or ""):gsub("#", "")
+        if #h ~= 6 then return nil end
+        return tonumber(h:sub(1, 2), 16), tonumber(h:sub(3, 4), 16), tonumber(h:sub(5, 6), 16)
+      end
+      local function rgb_to_hex(r, g, b)
+        r = math.max(0, math.min(255, math.floor(r + 0.5)))
+        g = math.max(0, math.min(255, math.floor(g + 0.5)))
+        b = math.max(0, math.min(255, math.floor(b + 0.5)))
+        return string.format("#%02x%02x%02x", r, g, b)
+      end
+      local function mix(h1, h2, t)
+        local r1, g1, b1 = hex_to_rgb(h1)
+        local r2, g2, b2 = hex_to_rgb(h2)
+        if not r1 or not r2 then return h1 end
+        return rgb_to_hex(r1 * (1 - t) + r2 * t, g1 * (1 - t) + g2 * t, b1 * (1 - t) + b2 * t)
+      end
+
+      local vis_hl = vim.api.nvim_get_hl(0, { name = "Visual", link = false })
+      local norm_hl = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+      local fn_hl = vim.api.nvim_get_hl(0, { name = "Function", link = false })
+      local kw_hl = vim.api.nvim_get_hl(0, { name = "Keyword", link = false })
+      local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg) or
+          (is_light and "#dce4f0" or "#3e4451")
+      local norm_bg = (norm_hl and norm_hl.bg) and string.format("#%06x", norm_hl.bg) or
+          (is_light and "#f6f4ef" or "#1e222a")
+      local norm_fg = (norm_hl and norm_hl.fg) and string.format("#%06x", norm_hl.fg) or
+          (is_light and "#1e2430" or "#e2ebf5")
+      local accent = (fn_hl and fn_hl.fg) and string.format("#%06x", fn_hl.fg)
+          or (kw_hl and kw_hl.fg) and string.format("#%06x", kw_hl.fg)
+          or (is_light and "#2468c8" or "#61afef")
+
+      -- Theme-aware tint: subtle when unfocused, distinct accent tint when focused
+      -- so the user always knows whether focus is in the sidebar vs editor.
+      local sidebar_sel_bg_unfocused = mix(norm_bg, accent, is_light and 0.05 or 0.07)
+      if sidebar_sel_bg_unfocused:lower() == vis_bg:lower() then
+        sidebar_sel_bg_unfocused = mix(norm_bg, accent, is_light and 0.10 or 0.12)
+      end
+      if sidebar_sel_bg_unfocused:lower() == vis_bg:lower() then
+        sidebar_sel_bg_unfocused = is_light and "#eef2f7" or "#252a33"
+      end
+      local sidebar_sel_bg_focused = mix(norm_bg, accent, is_light and 0.17 or 0.22)
+      if sidebar_sel_bg_focused:lower() == vis_bg:lower() then
+        sidebar_sel_bg_focused = mix(norm_bg, accent, is_light and 0.24 or 0.28)
+      end
+      _G._sidebar_sel_bg_unfocused = sidebar_sel_bg_unfocused
+      _G._sidebar_sel_bg_focused = sidebar_sel_bg_focused
+      _G._sidebar_accent_fg = accent
+      local is_sb_focused = (vim.bo.filetype == "NvimTree")
+      local sidebar_sel_bg = is_sb_focused and sidebar_sel_bg_focused or sidebar_sel_bg_unfocused
+
+      vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = sidebar_sel_bg })
+      vim.api.nvim_set_hl(0, "NvimTreeCursorLineNr", { bg = sidebar_sel_bg })
+      pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursor", { bg = sidebar_sel_bg })
+      pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFile", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
+      pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFileHL", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
+
+      -- Terminal tab winbar highlights (theme-aware, distinct from editor selection).
+      local term_sel_bg = mix(norm_bg, accent, is_light and 0.22 or 0.30)
+      local term_bg = mix(norm_bg, norm_fg, is_light and 0.06 or 0.10)
+      local term_fg = is_light and "#354052" or "#a0aab8"
+      local term_sel_fg = is_light and "#111827" or "#f0f4f8"
+      -- keep selected terminal tab clearly different from editor Visual
+      if term_sel_bg:lower() == vis_bg:lower() then
+        term_sel_bg = mix(norm_bg, accent, is_light and 0.34 or 0.42)
+      end
+      vim.api.nvim_set_hl(0, "MinimalTermTabSelected", { bg = term_sel_bg, fg = term_sel_fg, bold = true })
+      vim.api.nvim_set_hl(0, "MinimalTermTab", { bg = term_bg, fg = term_fg })
+      vim.api.nvim_set_hl(0, "MinimalTermTabCloseSel", { bg = term_sel_bg, fg = is_light and "#b42334" or "#f38ba8" })
+      vim.api.nvim_set_hl(0, "MinimalTermTabClose", { bg = term_bg, fg = term_fg })
+    end
+    M.apply_nvimtree_theme_highlights()
+    if M.reapply_all_icon_colors then
+      M.reapply_all_icon_colors()
+    end
+
+    -- Normalize external startup targets (file:// URIs, ~, quotes, C:\, relative)
+    local function clean_startup_target(raw)
+      if raw == "-p" then return "" end
+      if resolve_input_path then
+        return resolve_input_path(raw)
+      end
+      return raw or ""
+    end
+
+    local function startup_argv()
+      local out = {}
+      for _, a in ipairs(vim.fn.argv()) do
+        if a ~= "-p" then table.insert(out, a) end
+      end
+      return out
+    end
+
+    local function find_root_for_file(abs_file)
+      local fdir = vim.fn.fnamemodify(abs_file, ":h")
+      -- Climb to nearest existing ancestor directory when creating a new nested path
+      local probe = fdir
+      while probe and probe ~= "" and vim.fn.isdirectory(probe) ~= 1 do
+        local parent = vim.fn.fnamemodify(probe, ":h")
+        if not parent or parent == "" or parent == probe then break end
+        probe = parent
+      end
+      if vim.fn.isdirectory(probe) ~= 1 then
+        return normalize_dir_path and normalize_dir_path(vim.fn.getcwd()) or vim.fn.getcwd()
+      end
+      local git_hit = vim.fs.find(".git", { path = probe, upward = true })[1]
+      if git_hit then
+        return vim.fn.fnamemodify(git_hit, ":h")
+      end
+      return normalize_dir_path and normalize_dir_path(probe) or probe
+    end
+
+    local function norm_buf_abs(buf)
+      if not buf or not vim.api.nvim_buf_is_valid(buf) then return "" end
+      local n = vim.api.nvim_buf_get_name(buf)
+      if n == "" then return "" end
+      return clean_startup_target(n)
+    end
+
+    -- Automatically open sidebar on startup
+    local function open_sidebar_on_startup(data)
+      local target = clean_startup_target((data and data.file) or "")
+      if (target == "" or target:match("NvimTree")) and #startup_argv() > 0 then
+        target = clean_startup_target(startup_argv()[1] or "")
+      end
+
+      local is_dir = false
+      local dir_path = nil
+
+      if target ~= "" and vim.fn.isdirectory(target) == 1 then
+        is_dir = true
+        dir_path = normalize_dir_path and normalize_dir_path(target) or vim.fn.fnamemodify(target, ":p"):gsub("/+$", "")
+      elseif target == "." then
         is_dir = true
         dir_path = vim.fn.getcwd()
-      end
-    end
-
-    if is_dir and dir_path then
-      vim.g.explicit_workspace_opened = true
-      pcall(vim.cmd.cd, dir_path)
-
-      -- Find project entry file
-      local entry = nil
-      for _, cand in ipairs({
-        "index.html", "main.py", "app.py", "index.js", "index.ts",
-        "App.tsx", "App.jsx", "src/index.html", "src/main.py", "src/app.py",
-        "src/App.tsx", "src/App.jsx", "src/index.js", "src/index.ts",
-        "package.json", "README.md", "Cargo.toml", "go.mod", "Makefile"
-      }) do
-        local full = dir_path .. "/" .. cand
-        if vim.fn.filereadable(full) == 1 then
-          entry = full
-          break
+      elseif target:match("NvimTree") or (vim.bo and vim.bo.filetype == "NvimTree") then
+        if #startup_argv() > 0 then
+          local arg0 = clean_startup_target(startup_argv()[1] or "")
+          if arg0 ~= "" and vim.fn.isdirectory(arg0) == 1 then
+            is_dir = true
+            dir_path = normalize_dir_path and normalize_dir_path(arg0) or vim.fn.fnamemodify(arg0, ":p"):gsub("/+$", "")
+          elseif arg0 == "" then
+            is_dir = true
+            dir_path = vim.fn.getcwd()
+          else
+            target = arg0
+          end
+        else
+          is_dir = true
+          dir_path = vim.fn.getcwd()
         end
       end
 
-      -- If no standard entry file, check for top-level non-hidden files
-      if not entry then
-        local ok_scan, handle = pcall(vim.uv.fs_scandir, dir_path)
-        if ok_scan and handle then
-          local cand_files = {}
-          while true do
-            local name, t = vim.uv.fs_scandir_next(handle)
-            if not name then break end
-            if t == "file" and not name:match("^%.") then
-              table.insert(cand_files, name)
+      if is_dir and dir_path then
+        vim.g.explicit_workspace_opened = true
+        pcall(vim.cmd.cd, dir_path)
+
+        -- Find project entry file
+        local entry = nil
+        for _, cand in ipairs({
+          "index.html", "main.py", "app.py", "index.js", "index.ts",
+          "App.tsx", "App.jsx", "src/index.html", "src/main.py", "src/app.py",
+          "src/App.tsx", "src/App.jsx", "src/index.js", "src/index.ts",
+          "package.json", "README.md", "Cargo.toml", "go.mod", "Makefile"
+        }) do
+          local full = dir_path .. "/" .. cand
+          if vim.fn.filereadable(full) == 1 then
+            entry = full
+            break
+          end
+        end
+
+        -- If no standard entry file, check for top-level non-hidden files
+        if not entry then
+          local ok_scan, handle = pcall(vim.uv.fs_scandir, dir_path)
+          if ok_scan and handle then
+            local cand_files = {}
+            while true do
+              local name, t = vim.uv.fs_scandir_next(handle)
+              if not name then break end
+              if t == "file" and not name:match("^%.") then
+                table.insert(cand_files, name)
+              end
             end
-          end
-          table.sort(cand_files, minimal_natural_name_less)
-          if #cand_files > 0 then
-            entry = dir_path .. "/" .. cand_files[1]
-          end
-        end
-      end
-
-      -- Open nvim-tree rooted at the directory
-      pcall(api.tree.change_root, dir_path)
-      pcall(api.tree.open, { focus = false })
-
-      -- Ensure an editor window exists alongside NvimTree
-      local ed = find_editor_win()
-      if not ed or not vim.api.nvim_win_is_valid(ed) then
-        vim.cmd("silent! rightbelow vsplit")
-        ed = vim.api.nvim_get_current_win()
-      end
-      vim.api.nvim_set_current_win(ed)
-
-      if entry then
-        vim.cmd("silent! edit " .. vim.fn.fnameescape(entry))
-        if vim.bo.filetype == "" then pcall(vim.cmd, "filetype detect") end
-        pcall(vim.cmd, "startinsert")
-      else
-        if get_homescreen().open_homescreen then
-          get_homescreen().open_homescreen()
-        end
-      end
-
-      -- Synchronous: deferring this past first paint makes the sidebar
-      -- pop in and shift the editor (visible startup blink).
-      local tree_win = api.tree.winid()
-      if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-        if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then pcall(vim.api.nvim_win_set_width, tree_win, M.sidebar_width or 24) end
-      end
-      local editor = find_editor_win()
-      if editor and vim.api.nvim_win_is_valid(editor) then
-        vim.api.nvim_set_current_win(editor)
-        if entry then pcall(vim.cmd, "startinsert") end
-      end
-      return
-    elseif #startup_argv() > 0 then
-      vim.g.explicit_workspace_opened = true
-      local arg_file = clean_startup_target(startup_argv()[1] or "")
-      local abs_file = (arg_file ~= "") and clean_startup_target(arg_file) or ""
-      local target_root = (abs_file ~= "") and find_root_for_file(abs_file) or vim.fn.getcwd()
-      if target_root ~= "" and vim.fn.isdirectory(target_root) == 1 then
-        pcall(vim.cmd.cd, target_root)
-      end
-
-      -- Ensure editor shows the requested file immediately before deferring tree population
-      local ed = find_editor_win()
-      if not ed or not vim.api.nvim_win_is_valid(ed) then
-        vim.cmd("silent! rightbelow vsplit")
-        ed = vim.api.nvim_get_current_win()
-      end
-      vim.api.nvim_set_current_win(ed)
-      local ed_buf = vim.api.nvim_win_get_buf(ed)
-      if abs_file ~= "" then
-        local raw_name = vim.api.nvim_buf_get_name(ed_buf)
-        if raw_name == "" or raw_name:match("^file://") or norm_buf_abs(ed_buf) ~= abs_file then
-          pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(abs_file))
-          if raw_name:match("^file://") and vim.api.nvim_buf_is_valid(ed_buf) then
-            pcall(vim.api.nvim_buf_delete, ed_buf, { force = true })
-          end
-        end
-        if vim.bo.filetype == "" then pcall(vim.cmd, "filetype detect") end
-      end
-      pcall(vim.cmd, "startinsert")
-
-      -- Synchronous: deferring the tree open past first paint makes the
-      -- sidebar pop in and shift the editor (visible startup blink).
-      do
-        -- Clean up any stray NvimTree_* plain buffer window left behind by :restart
-        for _, w in ipairs(vim.api.nvim_list_wins()) do
-          if vim.api.nvim_win_is_valid(w) then
-            local wb = vim.api.nvim_win_get_buf(w)
-            local wnm = vim.api.nvim_buf_get_name(wb)
-            if wnm:match("NvimTree_") and vim.bo[wb].filetype ~= "NvimTree" and #vim.api.nvim_list_wins() > 1 then
-              pcall(vim.api.nvim_win_close, w, true)
+            table.sort(cand_files, minimal_natural_name_less)
+            if #cand_files > 0 then
+              entry = dir_path .. "/" .. cand_files[1]
             end
           end
         end
-        vim.g.minimal_ignore_tree_stopinsert = true
-        if target_root ~= "" and vim.fn.isdirectory(target_root) == 1 then
-          pcall(api.tree.change_root, target_root)
-        end
-        pcall(api.tree.open, { focus = false, find_file = false })
-        if abs_file ~= "" and vim.fn.filereadable(abs_file) == 1 then
-          pcall(api.tree.find_file, { buf = abs_file, focus = false })
-        end
-        vim.g.minimal_ignore_tree_stopinsert = false
 
+        -- Open nvim-tree rooted at the directory
+        pcall(api.tree.change_root, dir_path)
+        pcall(api.tree.open, { focus = false })
+
+        -- Ensure an editor window exists alongside NvimTree
+        local ed = find_editor_win()
+        if not ed or not vim.api.nvim_win_is_valid(ed) then
+          vim.cmd("silent! rightbelow vsplit")
+          ed = vim.api.nvim_get_current_win()
+        end
+        vim.api.nvim_set_current_win(ed)
+
+        if entry then
+          vim.cmd("silent! edit " .. vim.fn.fnameescape(entry))
+          if vim.bo.filetype == "" then pcall(vim.cmd, "filetype detect") end
+          pcall(vim.cmd, "startinsert")
+        else
+          if get_homescreen().open_homescreen then
+            get_homescreen().open_homescreen()
+          end
+        end
+
+        -- Synchronous: deferring this past first paint makes the sidebar
+        -- pop in and shift the editor (visible startup blink).
         local tree_win = api.tree.winid()
         if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-          pcall(function() vim.wo[tree_win].winfixwidth = true end)
-          if vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then
+          if vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then
             pcall(vim.api.nvim_win_set_width, tree_win, M.sidebar_width or 24)
           end
         end
-        local cur_ed = find_editor_win()
-        if cur_ed and vim.api.nvim_win_is_valid(cur_ed) then
-          vim.api.nvim_set_current_win(cur_ed)
-          local cur_buf = vim.api.nvim_win_get_buf(cur_ed)
-          if vim.bo[cur_buf].buftype == "" and vim.bo[cur_buf].filetype ~= "NvimTree"
-             and not vim.b[cur_buf].is_renaming and not vim.b[cur_buf].is_picker
-             and vim.fn.mode() ~= "i" and vim.fn.mode() ~= "s" then
-            pcall(vim.cmd, "startinsert")
+        local editor = find_editor_win()
+        if editor and vim.api.nvim_win_is_valid(editor) then
+          vim.api.nvim_set_current_win(editor)
+          if entry then pcall(vim.cmd, "startinsert") end
+        end
+        return
+      elseif #startup_argv() > 0 then
+        vim.g.explicit_workspace_opened = true
+        local arg_file = clean_startup_target(startup_argv()[1] or "")
+        local abs_file = (arg_file ~= "") and clean_startup_target(arg_file) or ""
+        local target_root = (abs_file ~= "") and find_root_for_file(abs_file) or vim.fn.getcwd()
+        if target_root ~= "" and vim.fn.isdirectory(target_root) == 1 then
+          pcall(vim.cmd.cd, target_root)
+        end
+
+        -- Ensure editor shows the requested file immediately before deferring tree population
+        local ed = find_editor_win()
+        if not ed or not vim.api.nvim_win_is_valid(ed) then
+          vim.cmd("silent! rightbelow vsplit")
+          ed = vim.api.nvim_get_current_win()
+        end
+        vim.api.nvim_set_current_win(ed)
+        local ed_buf = vim.api.nvim_win_get_buf(ed)
+        if abs_file ~= "" then
+          local raw_name = vim.api.nvim_buf_get_name(ed_buf)
+          if raw_name == "" or raw_name:match("^file://") or norm_buf_abs(ed_buf) ~= abs_file then
+            pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(abs_file))
+            if raw_name:match("^file://") and vim.api.nvim_buf_is_valid(ed_buf) then
+              pcall(vim.api.nvim_buf_delete, ed_buf, { force = true })
+            end
+          end
+          if vim.bo.filetype == "" then pcall(vim.cmd, "filetype detect") end
+        end
+        pcall(vim.cmd, "startinsert")
+
+        -- Synchronous: deferring the tree open past first paint makes the
+        -- sidebar pop in and shift the editor (visible startup blink).
+        do
+          -- Clean up any stray NvimTree_* plain buffer window left behind by :restart
+          for _, w in ipairs(vim.api.nvim_list_wins()) do
+            if vim.api.nvim_win_is_valid(w) then
+              local wb = vim.api.nvim_win_get_buf(w)
+              local wnm = vim.api.nvim_buf_get_name(wb)
+              if wnm:match("NvimTree_") and vim.bo[wb].filetype ~= "NvimTree" and #vim.api.nvim_list_wins() > 1 then
+                pcall(vim.api.nvim_win_close, w, true)
+              end
+            end
+          end
+          vim.g.minimal_ignore_tree_stopinsert = true
+          if target_root ~= "" and vim.fn.isdirectory(target_root) == 1 then
+            pcall(api.tree.change_root, target_root)
+          end
+          pcall(api.tree.open, { focus = false, find_file = false })
+          if abs_file ~= "" and vim.fn.filereadable(abs_file) == 1 then
+            pcall(api.tree.find_file, { buf = abs_file, focus = false })
+          end
+          vim.g.minimal_ignore_tree_stopinsert = false
+
+          local tree_win = api.tree.winid()
+          if tree_win and vim.api.nvim_win_is_valid(tree_win) then
+            pcall(function() vim.wo[tree_win].winfixwidth = true end)
+            if vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then
+              pcall(vim.api.nvim_win_set_width, tree_win, M.sidebar_width or 24)
+            end
+          end
+          local cur_ed = find_editor_win()
+          if cur_ed and vim.api.nvim_win_is_valid(cur_ed) then
+            vim.api.nvim_set_current_win(cur_ed)
+            local cur_buf = vim.api.nvim_win_get_buf(cur_ed)
+            if vim.bo[cur_buf].buftype == "" and vim.bo[cur_buf].filetype ~= "NvimTree"
+                and not vim.b[cur_buf].is_renaming and not vim.b[cur_buf].is_picker
+                and vim.fn.mode() ~= "i" and vim.fn.mode() ~= "s" then
+              pcall(vim.cmd, "startinsert")
+            end
           end
         end
+        return
+      else
+        -- Deferred to restore_session() so restored workspace root is loaded first
+        return
       end
-      return
-    else
-      -- Deferred to restore_session() so restored workspace root is loaded first
-      return
     end
-  end
 
-  safe_autocmd({ "VimEnter" }, { callback = open_sidebar_on_startup })
-  if vim.v.vim_did_enter == 1 then
-    open_sidebar_on_startup({ file = startup_argv()[1] or "" })
-  end
-
-  -- Enforce compact width & track sidebar visibility whenever opened/closed
-  api.events.subscribe(api.events.Event.TreeOpen, function()
-    vim.g.minimal_sidebar_open = true
-  end)
-
-  api.events.subscribe(api.events.Event.TreeClose, function()
-    if not vim.g.minimal_is_quitting then
-      vim.g.minimal_sidebar_open = false
+    safe_autocmd({ "VimEnter" }, { callback = open_sidebar_on_startup })
+    if vim.v.vim_did_enter == 1 then
+      open_sidebar_on_startup({ file = startup_argv()[1] or "" })
     end
-  end)
 
-  -- Keep sidebar width stable on real GUI resize and after :restart SessionLoadPost.
-  -- Do not listen to WinResized: split create/close fires it and can
-  -- cause a resize loop that freezes mouse and keyboard.
-  local locking_sidebar_width = false
-  safe_autocmd({ "VimResized", "SessionLoadPost" }, {
-    callback = function(ev)
-      if ev and ev.event == "SessionLoadPost" then
-        for _, w in ipairs(vim.api.nvim_list_wins()) do
-          if vim.api.nvim_win_is_valid(w) then
-            local wb = vim.api.nvim_win_get_buf(w)
-            local wnm = vim.api.nvim_buf_get_name(wb)
-            if wnm:match("NvimTree_") and vim.bo[wb].filetype ~= "NvimTree" and #vim.api.nvim_list_wins() > 1 then
+    -- Enforce compact width & track sidebar visibility whenever opened/closed
+    api.events.subscribe(api.events.Event.TreeOpen, function()
+      vim.g.minimal_sidebar_open = true
+    end)
+
+    api.events.subscribe(api.events.Event.TreeClose, function()
+      if not vim.g.minimal_is_quitting then
+        vim.g.minimal_sidebar_open = false
+      end
+    end)
+
+    -- Keep sidebar width stable on real GUI resize and after :restart SessionLoadPost.
+    -- Do not listen to WinResized: split create/close fires it and can
+    -- cause a resize loop that freezes mouse and keyboard.
+    local locking_sidebar_width = false
+    safe_autocmd({ "VimResized", "SessionLoadPost" }, {
+      callback = function(ev)
+        if ev and ev.event == "SessionLoadPost" then
+          for _, w in ipairs(vim.api.nvim_list_wins()) do
+            if vim.api.nvim_win_is_valid(w) then
+              local wb = vim.api.nvim_win_get_buf(w)
+              local wnm = vim.api.nvim_buf_get_name(wb)
+              if wnm:match("NvimTree_") and vim.bo[wb].filetype ~= "NvimTree" and #vim.api.nvim_list_wins() > 1 then
+                pcall(vim.api.nvim_win_close, w, true)
+              end
+            end
+          end
+          local ok_s, sess = pcall(require, "minimal_session")
+          if ok_s and sess and sess.reapply_after_session_load then
+            pcall(sess.reapply_after_session_load)
+          end
+        end
+        if locking_sidebar_width then return end
+        if not api.tree.is_visible() then return end
+        local tw = api.tree.winid()
+        local target_w = M.sidebar_width or 24
+        if tw and vim.api.nvim_win_is_valid(tw) then
+          pcall(function() vim.wo[tw].winfixwidth = true end)
+          if vim.api.nvim_win_get_width(tw) ~= target_w then
+            locking_sidebar_width = true
+            pcall(vim.api.nvim_win_set_width, tw, target_w)
+            locking_sidebar_width = false
+          end
+        end
+      end,
+    })
+
+    -- Close editor cleanly when only the sidebar remains
+    safe_autocmd("QuitPre", {
+      callback = function()
+        local tree_wins = {}
+        local floating_wins = {}
+        local wins = vim.api.nvim_list_wins()
+        for _, w in ipairs(wins) do
+          local bufname = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w))
+          if bufname:match("NvimTree_") ~= nil then
+            table.insert(tree_wins, w)
+          end
+          if vim.api.nvim_win_get_config(w).relative ~= "" then
+            table.insert(floating_wins, w)
+          end
+        end
+        local cur = vim.api.nvim_get_current_win()
+        if 1 == #wins - #floating_wins - #tree_wins then
+          for _, w in ipairs(tree_wins) do
+            if w ~= cur and vim.api.nvim_win_is_valid(w) then
               pcall(vim.api.nvim_win_close, w, true)
             end
           end
         end
-        local ok_s, sess = pcall(require, "minimal_session")
-        if ok_s and sess and sess.reapply_after_session_load then
-          pcall(sess.reapply_after_session_load)
-        end
-      end
-      if locking_sidebar_width then return end
-      if not api.tree.is_visible() then return end
-      local tw = api.tree.winid()
-      local target_w = M.sidebar_width or 24
-      if tw and vim.api.nvim_win_is_valid(tw) then
-        pcall(function() vim.wo[tw].winfixwidth = true end)
-        if vim.api.nvim_win_get_width(tw) ~= target_w then
-          locking_sidebar_width = true
-          pcall(vim.api.nvim_win_set_width, tw, target_w)
-          locking_sidebar_width = false
-        end
-      end
-    end,
-  })
-
-  -- Close editor cleanly when only the sidebar remains
-  safe_autocmd("QuitPre", {
-    callback = function()
-      local tree_wins = {}
-      local floating_wins = {}
-      local wins = vim.api.nvim_list_wins()
-      for _, w in ipairs(wins) do
-        local bufname = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w))
-        if bufname:match("NvimTree_") ~= nil then
-          table.insert(tree_wins, w)
-        end
-        if vim.api.nvim_win_get_config(w).relative ~= "" then
-          table.insert(floating_wins, w)
-        end
-      end
-      local cur = vim.api.nvim_get_current_win()
-      if 1 == #wins - #floating_wins - #tree_wins then
-        for _, w in ipairs(tree_wins) do
-          if w ~= cur and vim.api.nvim_win_is_valid(w) then
-            pcall(vim.api.nvim_win_close, w, true)
-          end
-        end
-      end
-    end,
-  })
-end
-
--- 16. Top Tabs / Opened Files Bar (bufferline.nvim)
-packadd_safe("nvim-web-devicons")
-packadd_safe("bufferline.nvim")
-local ok_bufferline, bufferline = pcall(require, "bufferline")
-if ok_bufferline then
-  local function get_bufferline_theme_highlights()
-    local is_light = (vim.o.background == "light")
-    local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
-    local sl = vim.api.nvim_get_hl(0, { name = "StatusLine", link = false })
-    local comm = vim.api.nvim_get_hl(0, { name = "Comment", link = false })
-    local fn_h = vim.api.nvim_get_hl(0, { name = "Function", link = false })
-    local warn_h = vim.api.nvim_get_hl(0, { name = "WarningMsg", link = false })
-    local border_h = vim.api.nvim_get_hl(0, { name = "FloatBorder", link = false })
-
-    local hex = function(h, key, fallback)
-      return (h and h[key]) and string.format("#%06x", h[key]) or fallback
-    end
-
-    local norm_fg = hex(norm, "fg", is_light and "#16191f" or "#ffffff")
-    local sel_bg = hex(norm, "bg", is_light and "#fafbfd" or "#282c34")
-    local bar_bg = is_light and "#eff2f7" or "#14161b"
-    local tab_bg = is_light and "#e6ebf4" or "#1c1f24"
-    local muted_fg = hex(comm, "fg", is_light and "#525b68" or "#6c7086")
-    local close_sel_fg = is_light and "#2f3540" or "#abb2bf"
-    local accent_fg = hex(fn_h, "fg", is_light and "#0052cc" or "#61afef")
-    local mod_fg = hex(warn_h, "fg", is_light and "#944a00" or "#fab387")
-    local sep_fg = hex(border_h, "fg", is_light and "#dce2ec" or "#1c1f26")
-
-    -- Sidebar header text color (theme-aware)
-    local sidebar_header_fg = is_light and "#2c313c" or "#ffffff"
-
-    return {
-      fill = { bg = bar_bg },
-      background = { fg = muted_fg, bg = "NONE" },
-      buffer_visible = { fg = muted_fg, bg = "NONE" },
-      buffer_selected = { fg = is_light and norm_fg or "#ffffff", bg = "NONE", bold = true, italic = false, underline = false },
-      close_button = { fg = muted_fg, bg = "NONE" },
-      close_button_visible = { fg = muted_fg, bg = "NONE" },
-      close_button_selected = { fg = close_sel_fg, bg = "NONE" },
-      modified = { fg = mod_fg, bg = "NONE" },
-      modified_visible = { fg = mod_fg, bg = "NONE" },
-      modified_selected = { fg = mod_fg, bg = "NONE" },
-      tab_selected = { fg = norm_fg, bg = "NONE", bold = true },
-      separator = { fg = bar_bg, bg = "NONE" },
-      separator_selected = { fg = bar_bg, bg = "NONE" },
-      offset_separator = { fg = sep_fg, bg = bar_bg },
-      indicator_selected = { fg = accent_fg, bg = "NONE" },
-    }
-  end
-
-  -- Git header probe without blocking the UI thread: async vim.system + TTL cache.
-  local git_header_cache = {}
-  local git_probe_inflight = {}
-  local git_cache_ttl = (vim.fn.has("win32") == 1) and 15 or 10
-  local last_sidebar_header_text = nil
-  local last_sidebar_is_git = nil
-
-  local function apply_sidebar_header_ui(header_text, is_git)
-    if header_text ~= last_sidebar_header_text then
-      last_sidebar_header_text = header_text
-      M.setup_bufferline_with_header(header_text)
-    end
-    if is_git ~= last_sidebar_is_git then
-      last_sidebar_is_git = is_git
-      local fg = is_git and ((vim.o.background == "light") and "#2f7d4f" or "#7ee787") or ((vim.o.background == "light") and "#2c313c" or "#ffffff")
-      pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = fg, bold = true })
-    end
-  end
-
-  local function format_sidebar_header(cwd, git_info)
-    local name = vim.fn.fnamemodify(cwd, ":t")
-    if name == "" or name == "/" then name = cwd end
-    local branch = ""
-    if git_info and git_info.is_git and git_info.branch and git_info.branch ~= "" then
-      branch = "   " .. vim.trim(git_info.branch)
-    end
-    local sw = (M.sidebar_width or 24) - 4
-    local total = vim.fn.strdisplaywidth(name) + vim.fn.strdisplaywidth(branch)
-    local pad = math.max(1, sw - total)
-    return name .. string.rep(" ", pad) .. branch
-  end
-
-  local function git_header_info(cwd, on_async_ready)
-    if not cwd or cwd == "" or vim.fn.isdirectory(cwd) ~= 1 then
-      return { is_git = false, branch = "", t = os.time() }
-    end
-    local hit = git_header_cache[cwd]
-    local now = os.time()
-    if hit and (now - (hit.t or 0)) < git_cache_ttl then
-      return hit
-    end
-    if vim.system and on_async_ready then
-      if not git_probe_inflight[cwd] then
-        git_probe_inflight[cwd] = true
-        vim.system({ "git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD" }, { text = true }, function(res)
-          git_probe_inflight[cwd] = nil
-          local info = {
-            is_git = (res.code == 0),
-            branch = (res.code == 0 and res.stdout) and vim.trim(res.stdout) or "",
-            t = os.time(),
-          }
-          git_header_cache[cwd] = info
-          vim.schedule(function()
-            on_async_ready(info)
-          end)
-        end)
-      end
-      return hit or { is_git = false, branch = "", t = 0 }
-    end
-    -- No synchronous spawn fallback: serve stale cache (or empty) and let
-    -- the async probe populate; refresh_sidebar_header re-renders on ready.
-    return hit or { is_git = false, branch = "", t = 0 }
-  end
-  M.invalidate_git_header_cache = function() git_header_cache = {} end
-
-  M.sidebar_header_text = function()
-    local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
-    return format_sidebar_header(cwd, git_header_info(cwd, function()
-      if M.refresh_sidebar_header then pcall(M.refresh_sidebar_header) end
-    end))
-  end
-
-  M.setup_bufferline_with_header = function(header_text)
-    bufferline.setup({
-      options = {
-        mode = "buffers",
-        style_preset = (((minimal_prefs.prefs or {}).tabBarStyle == "slim") and bufferline.style_preset.minimal or bufferline.style_preset.default),
-        themable = true,
-        numbers = "none",
-        close_command = function(bufnr) M.close_buffer(bufnr) end,
-        right_mouse_command = nil,
-        left_mouse_command = function(bufnr)
-          local cur = vim.api.nvim_get_current_win()
-          local ed = nil
-          if cur and vim.api.nvim_win_is_valid(cur) and vim.api.nvim_win_get_config(cur).relative == "" then
-            local b = vim.api.nvim_win_get_buf(cur)
-            if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" and vim.bo[b].filetype ~= "NvimTree" and vim.bo[b].filetype ~= "minimal_home" then
-              ed = cur
-            end
-          end
-          if not ed then ed = find_editor_win() end
-          if ed then vim.api.nvim_set_current_win(ed) end
-          if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
-            pcall(vim.api.nvim_set_current_buf, bufnr)
-            pcall(vim.cmd, "startinsert")
-          end
-        end,
-        middle_mouse_command = function(bufnr) M.close_buffer(bufnr) end,
-        indicator = {
-          style = "none",
-        },
-        buffer_close_icon = "󰅖",
-        modified_icon = "●",
-        close_icon = "",
-        left_trunc_marker = "‹",
-        right_trunc_marker = "›",
-        max_name_length = 40,
-        max_prefix_length = 12,
-        tab_size = 34,
-        diagnostics = false,
-        offsets = {
-          {
-            filetype = "NvimTree",
-            text = header_text,
-            highlight = "sidebar_header",
-            text_align = "left",
-            separator = true,
-          },
-        },
-        color_icons = true,
-        get_element_icon = function(element)
-          local fname = vim.fn.fnamemodify(element.path, ":t")
-          local ext = vim.fn.fnamemodify(element.path, ":e")
-          local ok_m, m_icons = pcall(require, "minimal_icons")
-          if ok_m then
-            return m_icons.resolve_file_icon(fname, ext, element.filetype)
-          end
-          local ok_d, d = pcall(require, "nvim-web-devicons")
-          if not ok_d then return end
-          local icon, hl = d.get_icon(fname, ext, { default = true })
-          return icon, hl or "DevIconDefault"
-        end,
-        show_buffer_icons = ((minimal_prefs.prefs or {}).showFileIcons ~= false),
-        show_buffer_close_icons = ((minimal_prefs.prefs or {}).tabBarStyle ~= "slim"),
-        show_close_icon = false,
-        show_tab_indicators = ((minimal_prefs.prefs or {}).tabBarStyle ~= "slim"),
-        persist_buffer_sort = true,
-        separator_style = (((minimal_prefs.prefs or {}).tabBarStyle == "slim") and "thin" or "none"),
-        enforce_regular_tabs = false,
-        always_show_bufferline = true,
-        auto_toggle_bufferline = false,
-        custom_filter = function(buf_number)
-          local ft = vim.bo[buf_number].filetype
-          local bt = vim.bo[buf_number].buftype
-          if ft == "NvimTree" or ft == "minimal_home" or bt == "terminal" then return false end
-          if vim.b[buf_number].is_picker or vim.b[buf_number].is_homescreen then return false end
-          local name = vim.api.nvim_buf_get_name(buf_number)
-          if name:match("NvimTree_") then return false end
-          -- After reload the homescreen buffer (named "minimal") can lose
-          -- its filetype for one frame and show as an empty "minimal"
-          -- file tab. Never show a buffer with no real file on disk.
-          if name == "" or name == "minimal" or (vim.fn.fnamemodify(name, ":t") == "minimal" and vim.fn.filereadable(name) ~= 1) then return false end
-          if bt ~= "" and bt ~= "nofile" then return false end
-          if bt == "nofile" then return false end
-          return true
-        end,
-        hover = {
-          enabled = true,
-          delay = 200,
-          reveal = { "close" },
-        },
-      },
-      highlights = get_bufferline_theme_highlights,
+      end,
     })
   end
 
-  local _explorer_applying = false
-  local _explorer_queued = false
-  M._last_explorer_sig = nil
-  M.apply_explorer_prefs = function(force)
-    local pp = minimal_prefs.prefs or {}
-    local ok_th, th = pcall(require, "minimal_themes")
-    local _cfg = (ok_th and th.FontEngine and th.FontEngine.get_config) and th.FontEngine.get_config() or {}
-    local _sb = _cfg.sidebar or {}
-    local sig = table.concat({
-      tostring(pp.showFileIcons ~= false),
-      tostring(pp.showFolderIcons ~= false),
-      tostring(pp.explorerShowHidden ~= false),
-      tostring(pp.explorerGroupEmpty == true),
-      tostring(_sb.width), tostring(_sb.indent_width), tostring(_sb.icon_padding), tostring(_sb.chevron_style), tostring(_sb.git_badge),
-      tostring(pp.compactIcons ~= false),
-    }, "|")
-    if not force and M._last_explorer_sig == sig then return end
-    M._last_explorer_sig = sig
-    if _explorer_applying then
-      _explorer_queued = true
-      return
+  -- 16. Top Tabs / Opened Files Bar (bufferline.nvim)
+  packadd_safe("nvim-web-devicons")
+  packadd_safe("bufferline.nvim")
+  local ok_bufferline, bufferline = pcall(require, "bufferline")
+  if ok_bufferline then
+    local function get_bufferline_theme_highlights()
+      local is_light = (vim.o.background == "light")
+      local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+      local sl = vim.api.nvim_get_hl(0, { name = "StatusLine", link = false })
+      local comm = vim.api.nvim_get_hl(0, { name = "Comment", link = false })
+      local fn_h = vim.api.nvim_get_hl(0, { name = "Function", link = false })
+      local warn_h = vim.api.nvim_get_hl(0, { name = "WarningMsg", link = false })
+      local border_h = vim.api.nvim_get_hl(0, { name = "FloatBorder", link = false })
+
+      local hex = function(h, key, fallback)
+        return (h and h[key]) and string.format("#%06x", h[key]) or fallback
+      end
+
+      local norm_fg = hex(norm, "fg", is_light and "#16191f" or "#ffffff")
+      local sel_bg = hex(norm, "bg", is_light and "#fafbfd" or "#282c34")
+      local bar_bg = is_light and "#eff2f7" or "#14161b"
+      local tab_bg = is_light and "#e6ebf4" or "#1c1f24"
+      local muted_fg = hex(comm, "fg", is_light and "#525b68" or "#6c7086")
+      local close_sel_fg = is_light and "#2f3540" or "#abb2bf"
+      local accent_fg = hex(fn_h, "fg", is_light and "#0052cc" or "#61afef")
+      local mod_fg = hex(warn_h, "fg", is_light and "#944a00" or "#fab387")
+      local sep_fg = hex(border_h, "fg", is_light and "#dce2ec" or "#1c1f26")
+
+      -- Sidebar header text color (theme-aware)
+      local sidebar_header_fg = is_light and "#2c313c" or "#ffffff"
+
+      return {
+        fill = { bg = bar_bg },
+        background = { fg = muted_fg, bg = "NONE" },
+        buffer_visible = { fg = muted_fg, bg = "NONE" },
+        buffer_selected = { fg = is_light and norm_fg or "#ffffff", bg = "NONE", bold = true, italic = false, underline = false },
+        close_button = { fg = muted_fg, bg = "NONE" },
+        close_button_visible = { fg = muted_fg, bg = "NONE" },
+        close_button_selected = { fg = close_sel_fg, bg = "NONE" },
+        modified = { fg = mod_fg, bg = "NONE" },
+        modified_visible = { fg = mod_fg, bg = "NONE" },
+        modified_selected = { fg = mod_fg, bg = "NONE" },
+        tab_selected = { fg = norm_fg, bg = "NONE", bold = true },
+        separator = { fg = bar_bg, bg = "NONE" },
+        separator_selected = { fg = bar_bg, bg = "NONE" },
+        offset_separator = { fg = sep_fg, bg = bar_bg },
+        indicator_selected = { fg = accent_fg, bg = "NONE" },
+      }
     end
-    _explorer_applying = true
-    local _ok_call, _err_call = pcall(function()
-    -- Re-setup nvim-tree with live explorer prefs (icons, hidden, compact folders, chevrons/padding/indent from font cfg)
-    local ok_t, tree = pcall(require, "nvim-tree")
-    if ok_t and tree then
+
+    -- Git header probe without blocking the UI thread: async vim.system + TTL cache.
+    local git_header_cache = {}
+    local git_probe_inflight = {}
+    local git_cache_ttl = (vim.fn.has("win32") == 1) and 15 or 10
+    local last_sidebar_header_text = nil
+    local last_sidebar_is_git = nil
+
+    local function apply_sidebar_header_ui(header_text, is_git)
+      if header_text ~= last_sidebar_header_text then
+        last_sidebar_header_text = header_text
+        M.setup_bufferline_with_header(header_text)
+      end
+      if is_git ~= last_sidebar_is_git then
+        last_sidebar_is_git = is_git
+        local fg = is_git and ((vim.o.background == "light") and "#2f7d4f" or "#7ee787") or
+            ((vim.o.background == "light") and "#2c313c" or "#ffffff")
+        pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = fg, bold = true })
+      end
+    end
+
+    local function format_sidebar_header(cwd, git_info)
+      local name = vim.fn.fnamemodify(cwd, ":t")
+      if name == "" or name == "/" then name = cwd end
+      local branch = ""
+      if git_info and git_info.is_git and git_info.branch and git_info.branch ~= "" then
+        branch = "   " .. vim.trim(git_info.branch)
+      end
+      local sw = (M.sidebar_width or 24) - 4
+      local total = vim.fn.strdisplaywidth(name) + vim.fn.strdisplaywidth(branch)
+      local pad = math.max(1, sw - total)
+      return name .. string.rep(" ", pad) .. branch
+    end
+
+    local function git_header_info(cwd, on_async_ready)
+      if not cwd or cwd == "" or vim.fn.isdirectory(cwd) ~= 1 then
+        return { is_git = false, branch = "", t = os.time() }
+      end
+      local hit = git_header_cache[cwd]
+      local now = os.time()
+      if hit and (now - (hit.t or 0)) < git_cache_ttl then
+        return hit
+      end
+      if vim.system and on_async_ready then
+        if not git_probe_inflight[cwd] then
+          git_probe_inflight[cwd] = true
+          vim.system({ "git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD" }, { text = true }, function(res)
+            git_probe_inflight[cwd] = nil
+            local info = {
+              is_git = (res.code == 0),
+              branch = (res.code == 0 and res.stdout) and vim.trim(res.stdout) or "",
+              t = os.time(),
+            }
+            git_header_cache[cwd] = info
+            vim.schedule(function()
+              on_async_ready(info)
+            end)
+          end)
+        end
+        return hit or { is_git = false, branch = "", t = 0 }
+      end
+      -- No synchronous spawn fallback: serve stale cache (or empty) and let
+      -- the async probe populate; refresh_sidebar_header re-renders on ready.
+      return hit or { is_git = false, branch = "", t = 0 }
+    end
+    M.invalidate_git_header_cache = function() git_header_cache = {} end
+
+    M.sidebar_header_text = function()
+      local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
+      return format_sidebar_header(cwd, git_header_info(cwd, function()
+        if M.refresh_sidebar_header then pcall(M.refresh_sidebar_header) end
+      end))
+    end
+
+    M.setup_bufferline_with_header = function(header_text)
+      bufferline.setup({
+        options = {
+          mode = "buffers",
+          style_preset = (((minimal_prefs.prefs or {}).tabBarStyle == "slim") and bufferline.style_preset.minimal or bufferline.style_preset.default),
+          themable = true,
+          numbers = "none",
+          close_command = function(bufnr) M.close_buffer(bufnr) end,
+          right_mouse_command = nil,
+          left_mouse_command = function(bufnr)
+            local cur = vim.api.nvim_get_current_win()
+            local ed = nil
+            if cur and vim.api.nvim_win_is_valid(cur) and vim.api.nvim_win_get_config(cur).relative == "" then
+              local b = vim.api.nvim_win_get_buf(cur)
+              if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" and vim.bo[b].filetype ~= "NvimTree" and vim.bo[b].filetype ~= "minimal_home" then
+                ed = cur
+              end
+            end
+            if not ed then ed = find_editor_win() end
+            if ed then vim.api.nvim_set_current_win(ed) end
+            if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
+              pcall(vim.api.nvim_set_current_buf, bufnr)
+              pcall(vim.cmd, "startinsert")
+            end
+          end,
+          middle_mouse_command = function(bufnr) M.close_buffer(bufnr) end,
+          indicator = {
+            style = "none",
+          },
+          buffer_close_icon = "󰅖",
+          modified_icon = "●",
+          close_icon = "",
+          left_trunc_marker = "‹",
+          right_trunc_marker = "›",
+          max_name_length = 40,
+          max_prefix_length = 12,
+          tab_size = 34,
+          diagnostics = false,
+          offsets = {
+            {
+              filetype = "NvimTree",
+              text = header_text,
+              highlight = "sidebar_header",
+              text_align = "left",
+              separator = true,
+            },
+          },
+          color_icons = true,
+          get_element_icon = function(element)
+            local fname = vim.fn.fnamemodify(element.path, ":t")
+            local ext = vim.fn.fnamemodify(element.path, ":e")
+            local ok_m, m_icons = pcall(require, "minimal_icons")
+            if ok_m then
+              return m_icons.resolve_file_icon(fname, ext, element.filetype)
+            end
+            local ok_d, d = pcall(require, "nvim-web-devicons")
+            if not ok_d then return end
+            local icon, hl = d.get_icon(fname, ext, { default = true })
+            return icon, hl or "DevIconDefault"
+          end,
+          show_buffer_icons = ((minimal_prefs.prefs or {}).showFileIcons ~= false),
+          show_buffer_close_icons = ((minimal_prefs.prefs or {}).tabBarStyle ~= "slim"),
+          show_close_icon = false,
+          show_tab_indicators = ((minimal_prefs.prefs or {}).tabBarStyle ~= "slim"),
+          persist_buffer_sort = true,
+          separator_style = (((minimal_prefs.prefs or {}).tabBarStyle == "slim") and "thin" or "none"),
+          enforce_regular_tabs = false,
+          always_show_bufferline = true,
+          auto_toggle_bufferline = false,
+          custom_filter = function(buf_number)
+            local ft = vim.bo[buf_number].filetype
+            local bt = vim.bo[buf_number].buftype
+            if ft == "NvimTree" or ft == "minimal_home" or bt == "terminal" then return false end
+            if vim.b[buf_number].is_picker or vim.b[buf_number].is_homescreen then return false end
+            local name = vim.api.nvim_buf_get_name(buf_number)
+            if name:match("NvimTree_") then return false end
+            -- After reload the homescreen buffer (named "minimal") can lose
+            -- its filetype for one frame and show as an empty "minimal"
+            -- file tab. Never show a buffer with no real file on disk.
+            if name == "" or name == "minimal" or (vim.fn.fnamemodify(name, ":t") == "minimal" and vim.fn.filereadable(name) ~= 1) then return false end
+            if bt ~= "" and bt ~= "nofile" then return false end
+            if bt == "nofile" then return false end
+            return true
+          end,
+          hover = {
+            enabled = true,
+            delay = 200,
+            reveal = { "close" },
+          },
+        },
+        highlights = get_bufferline_theme_highlights,
+      })
+    end
+
+    local _explorer_applying = false
+    local _explorer_queued = false
+    M._last_explorer_sig = nil
+    M.apply_explorer_prefs = function(force)
+      local pp = minimal_prefs.prefs or {}
       local ok_th, th = pcall(require, "minimal_themes")
       local _cfg = (ok_th and th.FontEngine and th.FontEngine.get_config) and th.FontEngine.get_config() or {}
       local _sb = _cfg.sidebar or {}
-      local _chev = ((_cfg or {}).sidebar and th.FontEngine.chevron_styles and th.FontEngine.chevron_styles[_sb.chevron_style]) or { id = "sleek", closed = ">", open = "v" }
-      local _git_opt = (th.FontEngine and th.FontEngine.git_badge_styles and th.FontEngine.git_badge_styles[_sb.git_badge]) or { placement = "after", show = true, style = "dot" }
-      local _git_glyphs = { unstaged = (_git_opt.style == "dot") and "\226\151\143" or "M", staged = (_git_opt.style == "dot") and "\226\151\143" or "A", unmerged = "!", renamed = "R", untracked = (_git_opt.style == "dot") and "\226\151\143" or "U", deleted = "D", ignored = "\194\183" }
-      pcall(function()
-        local ok_nc, nc = pcall(require, "nvim-tree.config")
-        local prev = (ok_nc and nc.u_clone and nc.u_clone()) or {}
-        tree.setup(vim.tbl_deep_extend("force", prev, {
-          sort = minimal_tree_sort,
-          view = { width = function() return M.sidebar_width or (tonumber(_sb.width) or 24) end, side = "left", signcolumn = "no", cursorline = true, preserve_window_proportions = true },
-          filters = { dotfiles = not (pp.explorerShowHidden ~= false), custom = { "^\\.git$", "^node_modules$", "^\\.venv$", "^__pycache__$", "^\\.cache$" } },
-          renderer = {
-            group_empty = (pp.explorerGroupEmpty == true),
-            root_folder_label = false,
-            indent_width = tonumber(_sb.indent_width) or 2,
-            icons = {
-              padding = _sb.icon_padding or " ",
-              git_placement = _git_opt.placement or "after",
-              modified_placement = "after",
-              show = {
-                file = (pp.showFileIcons ~= false),
-                folder = (pp.showFolderIcons ~= false),
-                folder_arrow = (_chev.id ~= "hidden"),
-                git = _git_opt.show,
-                modified = true,
-                diagnostics = true,
-              },
-              glyphs = { folder = { arrow_closed = _chev.closed or ">", arrow_open = _chev.open or "v" }, git = _git_glyphs },
-            },
-          },
-          actions = { open_file = { quit_on_open = false, resize_window = false } },
-        }))
-        local ok_a, api = pcall(require, "nvim-tree.api")
-        if ok_a and api and api.tree then
-          if api.tree.is_visible and api.tree.is_visible() then
-            if api.tree.reload then pcall(api.tree.reload) end
-            if api.tree.resize and M.sidebar_width then pcall(api.tree.resize, { width = M.sidebar_width }) end
-          end
-        end
-      end)
-    end
-    pcall(vim.cmd, "redrawtabline")
-    pcall(vim.cmd, "redrawstatus")
-    end)
-    _explorer_applying = false
-    if not _ok_call then
-      pcall(vim.notify, "Explorer apply failed: " .. tostring(_err_call), vim.log.levels.WARN)
-    end
-    if _explorer_queued then
-      _explorer_queued = false
-      vim.schedule(function() M.apply_explorer_prefs() end)
-    end
-  end
-
-  M.refresh_sidebar_header = function()
-    local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
-    local git_info = git_header_info(cwd, function(async_info)
-      local cur_cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
-      if cur_cwd == cwd then
-        apply_sidebar_header_ui(format_sidebar_header(cwd, async_info), async_info.is_git)
-      end
-    end)
-    apply_sidebar_header_ui(format_sidebar_header(cwd, git_info), git_info.is_git)
-  end
-
-  last_sidebar_header_text = M.sidebar_header_text()
-  M.setup_bufferline_with_header(last_sidebar_header_text)
-
-  -- Refresh sidebar header (cwd basename + git branch) on directory/focus changes
-  local header_refresh_timer = (vim.uv or vim.loop).new_timer()
-  local header_refresh_cb = vim.schedule_wrap(function() M.refresh_sidebar_header() end)
-  M.safe_autocmd({ "DirChanged", "VimEnter", "FocusGained" }, {
-    callback = function(args)
-      if args and args.event == "DirChanged" and M.invalidate_git_header_cache then
-        M.invalidate_git_header_cache()
-      end
-      if header_refresh_timer then
-        pcall(header_refresh_timer.stop, header_refresh_timer)
-        pcall(header_refresh_timer.start, header_refresh_timer, 300, 0, header_refresh_cb)
-      end
-    end,
-  })
-
-  -- Sync BufferLine & slim separators with the active theme (light or dark)
-  M.apply_bufferline_theme_highlights = function()
-    local is_light = (vim.o.background == "light")
-    local border_h = vim.api.nvim_get_hl(0, { name = "FloatBorder", link = false })
-    local sep_fg = (border_h and border_h.fg) and string.format("#%06x", border_h.fg) or (is_light and "#dce2ec" or "#2c313c")
-
-    local ok_bl_cfg, bl_cfg = pcall(require, "bufferline.config")
-    if ok_bl_cfg and bl_cfg.update_highlights then
-      pcall(bl_cfg.update_highlights)
-    end
-    local hls = get_bufferline_theme_highlights()
-    local ok_bl_hl, bl_hl = pcall(require, "bufferline.highlights")
-    if ok_bl_hl then
-      for name, opts in pairs(hls) do
-        vim.api.nvim_set_hl(0, bl_hl.generate_name(name), opts)
-      end
-    end
-
-    vim.api.nvim_set_hl(0, "WinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
-    vim.api.nvim_set_hl(0, "VertSplit", { fg = sep_fg, bg = "NONE", bold = false })
-    vim.api.nvim_set_hl(0, "NvimTreeWinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
-    vim.api.nvim_set_hl(0, "sidebar_header", { fg = is_light and "#2c313c" or "#ffffff", bold = true })
-  end
-
-  safe_autocmd({ "ColorScheme", "VimEnter" }, {
-    callback = function()
-      local _started = _G._minimal_theme_apply_started_at
-      if _G._minimal_theme_applying and _started and ((vim.uv or vim.loop).now() - _started) < 2000 then
+      local sig = table.concat({
+        tostring(pp.showFileIcons ~= false),
+        tostring(pp.showFolderIcons ~= false),
+        tostring(pp.explorerShowHidden ~= false),
+        tostring(pp.explorerGroupEmpty == true),
+        tostring(_sb.width), tostring(_sb.indent_width), tostring(_sb.icon_padding), tostring(_sb.chevron_style),
+        tostring(_sb.git_badge),
+        tostring(pp.compactIcons ~= false),
+      }, "|")
+      if not force and M._last_explorer_sig == sig then return end
+      M._last_explorer_sig = sig
+      if _explorer_applying then
+        _explorer_queued = true
         return
       end
-      -- Synchronous: deferring made bufferline/icon colors pop in one
-      -- tick after the colorscheme text itself repainted.
-      if M.apply_bufferline_theme_highlights then
-        M.apply_bufferline_theme_highlights()
+      _explorer_applying = true
+      local _ok_call, _err_call = pcall(function()
+        -- Re-setup nvim-tree with live explorer prefs (icons, hidden, compact folders, chevrons/padding/indent from font cfg)
+        local ok_t, tree = pcall(require, "nvim-tree")
+        if ok_t and tree then
+          local ok_th, th = pcall(require, "minimal_themes")
+          local _cfg = (ok_th and th.FontEngine and th.FontEngine.get_config) and th.FontEngine.get_config() or {}
+          local _sb = _cfg.sidebar or {}
+          local _chev = ((_cfg or {}).sidebar and th.FontEngine.chevron_styles and th.FontEngine.chevron_styles[_sb.chevron_style]) or
+              { id = "sleek", closed = ">", open = "v" }
+          local _git_opt = (th.FontEngine and th.FontEngine.git_badge_styles and th.FontEngine.git_badge_styles[_sb.git_badge]) or
+              { placement = "after", show = true, style = "dot" }
+          local _git_glyphs = {
+            unstaged = (_git_opt.style == "dot") and "\226\151\143" or "M",
+            staged = (_git_opt.style == "dot") and
+                "\226\151\143" or "A",
+            unmerged = "!",
+            renamed = "R",
+            untracked = (_git_opt.style == "dot") and "\226\151\143" or
+                "U",
+            deleted = "D",
+            ignored = "\194\183"
+          }
+          pcall(function()
+            local ok_nc, nc = pcall(require, "nvim-tree.config")
+            local prev = (ok_nc and nc.u_clone and nc.u_clone()) or {}
+            tree.setup(vim.tbl_deep_extend("force", prev, {
+              sort = minimal_tree_sort,
+              view = { width = function() return M.sidebar_width or (tonumber(_sb.width) or 24) end, side = "left", signcolumn = "no", cursorline = true, preserve_window_proportions = true },
+              filters = { dotfiles = not (pp.explorerShowHidden ~= false), custom = { "^\\.git$", "^node_modules$", "^\\.venv$", "^__pycache__$", "^\\.cache$" } },
+              renderer = {
+                group_empty = (pp.explorerGroupEmpty == true),
+                root_folder_label = false,
+                indent_width = tonumber(_sb.indent_width) or 2,
+                icons = {
+                  padding = _sb.icon_padding or " ",
+                  git_placement = _git_opt.placement or "after",
+                  modified_placement = "after",
+                  show = {
+                    file = (pp.showFileIcons ~= false),
+                    folder = (pp.showFolderIcons ~= false),
+                    folder_arrow = (_chev.id ~= "hidden"),
+                    git = _git_opt.show,
+                    modified = true,
+                    diagnostics = true,
+                  },
+                  glyphs = { folder = { arrow_closed = _chev.closed or ">", arrow_open = _chev.open or "v" }, git = _git_glyphs },
+                },
+              },
+              actions = { open_file = { quit_on_open = false, resize_window = false } },
+            }))
+            local ok_a, api = pcall(require, "nvim-tree.api")
+            if ok_a and api and api.tree then
+              if api.tree.is_visible and api.tree.is_visible() then
+                if api.tree.reload then pcall(api.tree.reload) end
+                if api.tree.resize and M.sidebar_width then pcall(api.tree.resize, { width = M.sidebar_width }) end
+              end
+            end
+          end)
+        end
+        pcall(vim.cmd, "redrawtabline")
+        pcall(vim.cmd, "redrawstatus")
+      end)
+      _explorer_applying = false
+      if not _ok_call then
+        pcall(vim.notify, "Explorer apply failed: " .. tostring(_err_call), vim.log.levels.WARN)
       end
-      if M.reapply_all_icon_colors then
-        M.reapply_all_icon_colors()
+      if _explorer_queued then
+        _explorer_queued = false
+        vim.schedule(function() M.apply_explorer_prefs() end)
       end
-    end,
-  })
+    end
+
+    M.refresh_sidebar_header = function()
+      local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
+      local git_info = git_header_info(cwd, function(async_info)
+        local cur_cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
+        if cur_cwd == cwd then
+          apply_sidebar_header_ui(format_sidebar_header(cwd, async_info), async_info.is_git)
+        end
+      end)
+      apply_sidebar_header_ui(format_sidebar_header(cwd, git_info), git_info.is_git)
+    end
+
+    last_sidebar_header_text = M.sidebar_header_text()
+    M.setup_bufferline_with_header(last_sidebar_header_text)
+
+    -- Refresh sidebar header (cwd basename + git branch) on directory/focus changes
+    local header_refresh_timer = (vim.uv or vim.loop).new_timer()
+    local header_refresh_cb = vim.schedule_wrap(function() M.refresh_sidebar_header() end)
+    M.safe_autocmd({ "DirChanged", "VimEnter", "FocusGained" }, {
+      callback = function(args)
+        if args and args.event == "DirChanged" and M.invalidate_git_header_cache then
+          M.invalidate_git_header_cache()
+        end
+        if header_refresh_timer then
+          pcall(header_refresh_timer.stop, header_refresh_timer)
+          pcall(header_refresh_timer.start, header_refresh_timer, 300, 0, header_refresh_cb)
+        end
+      end,
+    })
+
+    -- Sync BufferLine & slim separators with the active theme (light or dark)
+    M.apply_bufferline_theme_highlights = function()
+      local is_light = (vim.o.background == "light")
+      local border_h = vim.api.nvim_get_hl(0, { name = "FloatBorder", link = false })
+      local sep_fg = (border_h and border_h.fg) and string.format("#%06x", border_h.fg) or
+          (is_light and "#dce2ec" or "#2c313c")
+
+      local ok_bl_cfg, bl_cfg = pcall(require, "bufferline.config")
+      if ok_bl_cfg and bl_cfg.update_highlights then
+        pcall(bl_cfg.update_highlights)
+      end
+      local hls = get_bufferline_theme_highlights()
+      local ok_bl_hl, bl_hl = pcall(require, "bufferline.highlights")
+      if ok_bl_hl then
+        for name, opts in pairs(hls) do
+          vim.api.nvim_set_hl(0, bl_hl.generate_name(name), opts)
+        end
+      end
+
+      vim.api.nvim_set_hl(0, "WinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
+      vim.api.nvim_set_hl(0, "VertSplit", { fg = sep_fg, bg = "NONE", bold = false })
+      vim.api.nvim_set_hl(0, "NvimTreeWinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
+      vim.api.nvim_set_hl(0, "sidebar_header", { fg = is_light and "#2c313c" or "#ffffff", bold = true })
+    end
+
+    safe_autocmd({ "ColorScheme", "VimEnter" }, {
+      callback = function()
+        local _started = _G._minimal_theme_apply_started_at
+        if _G._minimal_theme_applying and _started and ((vim.uv or vim.loop).now() - _started) < 2000 then
+          return
+        end
+        -- Synchronous: deferring made bufferline/icon colors pop in one
+        -- tick after the colorscheme text itself repainted.
+        if M.apply_bufferline_theme_highlights then
+          M.apply_bufferline_theme_highlights()
+        end
+        if M.reapply_all_icon_colors then
+          M.reapply_all_icon_colors()
+        end
+      end,
+    })
   end
 end -- end M.ensure_ui_chrome
 
@@ -2105,10 +2189,14 @@ end
 
 vim.api.nvim_create_user_command("TabMoveLeft", function() M.move_tab_left() end, { desc = "Move active tab left" })
 vim.api.nvim_create_user_command("TabMoveRight", function() M.move_tab_right() end, { desc = "Move active tab right" })
-vim.api.nvim_create_user_command("TabMove", function(opts) M.move_tab_to(opts.args) end, { nargs = 1, desc = "Move active tab to position n" })
-vim.api.nvim_create_user_command("BufferMove", function(opts) M.move_tab_to(opts.args) end, { nargs = 1, desc = "Move active buffer to position n" })
-vim.api.nvim_create_user_command("BufferLineMovePrev", function() M.move_tab_left() end, { desc = "Move active tab left" })
-vim.api.nvim_create_user_command("BufferLineMoveNext", function() M.move_tab_right() end, { desc = "Move active tab right" })
+vim.api.nvim_create_user_command("TabMove", function(opts) M.move_tab_to(opts.args) end,
+  { nargs = 1, desc = "Move active tab to position n" })
+vim.api.nvim_create_user_command("BufferMove", function(opts) M.move_tab_to(opts.args) end,
+  { nargs = 1, desc = "Move active buffer to position n" })
+vim.api.nvim_create_user_command("BufferLineMovePrev", function() M.move_tab_left() end,
+  { desc = "Move active tab left" })
+vim.api.nvim_create_user_command("BufferLineMoveNext", function() M.move_tab_right() end,
+  { desc = "Move active tab right" })
 
 -- Toggle opened files inside editor like VS Code (follows visual bufferline order)
 M.tab_next = function()
@@ -2125,7 +2213,10 @@ M.tab_next = function()
   local cur = vim.api.nvim_get_current_buf()
   local idx = 1
   for i, b in ipairs(bufs) do
-    if b == cur then idx = i break end
+    if b == cur then
+      idx = i
+      break
+    end
   end
   local next_idx = (idx % #bufs) + 1
   local target = bufs[next_idx]
@@ -2149,7 +2240,10 @@ M.tab_prev = function()
   local cur = vim.api.nvim_get_current_buf()
   local idx = 1
   for i, b in ipairs(bufs) do
-    if b == cur then idx = i break end
+    if b == cur then
+      idx = i
+      break
+    end
   end
   local prev_idx = idx - 1
   if prev_idx < 1 then prev_idx = #bufs end
@@ -2185,8 +2279,8 @@ M.close_buffer = function(bufnr, opts)
       message = "Untitled buffer has unsaved changes.",
       choices = {
         { label = "Save As...", key = "s", hl = "DiagnosticOk" },
-        { label = "Discard", key = "d", hl = "DiagnosticError" },
-        { label = "Cancel", key = "c", hl = "Comment" },
+        { label = "Discard",    key = "d", hl = "DiagnosticError" },
+        { label = "Cancel",     key = "c", hl = "Comment" },
       },
       default_idx = 1,
     }, function(idx)
@@ -2231,7 +2325,6 @@ M.close_buffer = function(bufnr, opts)
   end
 end
 
-
 -- Session persistence/autosave extracted to minimal_session (loaded here
 -- to preserve registration order relative to the chrome code above).
 pcall(require, "minimal_session")
@@ -2242,7 +2335,7 @@ pcall(require, "minimal_session")
 
 -- A. Zen / Focus Mode (F11 / Ctrl+K Z)
 M.is_zen_active = false
-  _G.is_zen_active = false
+_G.is_zen_active = false
 M.zen_saved_state = {}
 
 M.toggle_zen_mode = function()
@@ -2272,7 +2365,7 @@ M.toggle_zen_mode = function()
       was_tree_open = was_tree,
     }
     M.is_zen_active = true
-  _G.is_zen_active = true
+    _G.is_zen_active = true
     if was_tree and ok_t then
       pcall(api.tree.close)
     end
@@ -2298,7 +2391,6 @@ M._stopwatch_state = M._stopwatch_state or {
 }
 local _sw = M._stopwatch_state
 _G._minimal_stopwatch = _sw
-
 
 local function _sw_fmt(sec)
   sec = math.max(0, math.floor(tonumber(sec) or 0))
@@ -2486,7 +2578,8 @@ local function _focus_restore_state()
   if phase ~= "work" and phase ~= "break" then return end
   local st = _focus.pomo
   st.phase = phase
-  st.total = math.max(1, math.floor(tonumber(p.focusTimerTotal) or (_focus_work_sec_fwd and _focus_work_sec_fwd() or 1500)))
+  st.total = math.max(1,
+    math.floor(tonumber(p.focusTimerTotal) or (_focus_work_sec_fwd and _focus_work_sec_fwd() or 1500)))
   st.remaining = math.max(0, math.floor(tonumber(p.focusTimerRemaining) or 0))
   st.running = false
   st.ends_at = 0
@@ -2498,7 +2591,6 @@ local function _focus_restore_state()
     if _focus_ensure_tick_fwd then _focus_ensure_tick_fwd() end
   end
 end
-
 
 local function _focus_prefs()
   return minimal_prefs.prefs or minimal_prefs.defaults or {}
@@ -2765,7 +2857,8 @@ M.apply_focus_mode = function(enabled)
     if was then
       local task = _focus.task or ""
       if #task > 48 then task = task:sub(1, 48) end
-      local msg = string.format("Focus off. %d sessions. %s coded.", _focus.completed, _focus_elapsed_str(_focus.coded_sec or 0))
+      local msg = string.format("Focus off. %d sessions. %s coded.", _focus.completed,
+        _focus_elapsed_str(_focus.coded_sec or 0))
       if task ~= "" then msg = msg .. " " .. task end
       vim.notify(msg, vim.log.levels.INFO)
     end
@@ -2941,7 +3034,8 @@ M.apply_zen_dim = function(enabled)
       local g = math.floor(h / 256) % 256
       local b = h % 256
       local tr, tg, tb = toward, toward, toward
-      return (math.floor(r*(1-t)+tr*t) * 65536) + (math.floor(g*(1-t)+tg*t) * 256) + math.floor(b*(1-t)+tb*t)
+      return (math.floor(r * (1 - t) + tr * t) * 65536) + (math.floor(g * (1 - t) + tg * t) * 256) +
+          math.floor(b * (1 - t) + tb * t)
     end
     local toward = is_light and 255 or 0
     local dimbg = bg and mixhex(bg, 0.18, toward) or nil
@@ -2978,12 +3072,19 @@ end
 M.update_window_winbar = function(win) if _G.update_window_winbar then _G.update_window_winbar(win) end end
 M.refresh_floating_window_border = function(win) M.style_minimal_float_win(win) end
 M.find_editor_win = function() return require("minimal_core_utils").find_editor_win() end
-M.toggle_tree = function() local k = require("minimal_keys"); if k.toggle_tree then k.toggle_tree() end end
-M.open_font_picker = function() local pp = require("minimal_panels"); if pp.open_font_family_picker then pp.open_font_family_picker() end end
+M.toggle_tree = function()
+  local k = require("minimal_keys"); if k.toggle_tree then k.toggle_tree() end
+end
+M.open_font_picker = function()
+  local pp = require("minimal_panels"); if pp.open_font_family_picker then pp.open_font_family_picker() end
+end
 M.enforce_buffer_mode = function() if _G.enforce_buffer_mode then pcall(_G.enforce_buffer_mode) end end
-M.minimal_confirm = function(opts, cb) local pp = require("minimal_pickers"); if pp.minimal_confirm then return pp.minimal_confirm(opts, cb) end end
-M.save_file_as = function(bufnr) local cu = require("minimal_core_utils"); if cu.save_file_as then return cu.save_file_as(bufnr) end end
-
+M.minimal_confirm = function(opts, cb)
+  local pp = require("minimal_pickers"); if pp.minimal_confirm then return pp.minimal_confirm(opts, cb) end
+end
+M.save_file_as = function(bufnr)
+  local cu = require("minimal_core_utils"); if cu.save_file_as then return cu.save_file_as(bufnr) end
+end
 
 -- Main parity global
 _G.apply_rainbow_hls = M.apply_rainbow_hls

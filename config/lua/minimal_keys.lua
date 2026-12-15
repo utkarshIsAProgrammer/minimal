@@ -76,11 +76,17 @@ local function next_word_col(line, col)
     while idx <= len and not is_word_b(string.byte(line, idx)) and not is_space_b(string.byte(line, idx)) do
       idx = idx + 1
     end
+    local sym_end = idx
     -- Skip whitespace after symbol
     while idx <= len and is_space_b(string.byte(line, idx)) do
       idx = idx + 1
     end
-    if idx > len then return nil end
+    if idx > len then
+      if sym_end - 1 > col then
+        return sym_end - 1
+      end
+      return nil
+    end
     return idx - 1
   end
 end
@@ -187,31 +193,39 @@ M.select_word_right = function()
   local line = vim.api.nvim_get_current_line()
   local idx = col + 1
   while idx <= #line and is_space_b(string.byte(line, idx)) do idx = idx + 1 end
-  if idx > #line then return end
+  if idx > #line then
+    local count = vim.api.nvim_buf_line_count(0)
+    if row < count then
+      vim.api.nvim_win_set_cursor(0, { row + 1, 0 })
+    end
+    return
+  end
   if is_word_b(string.byte(line, idx)) then
     while idx <= #line and is_word_b(string.byte(line, idx)) do idx = idx + 1 end
   else
     idx = idx + 1
   end
-  -- With exclusive selection: cursor at idx-1 (0-indexed col after last word char)
-  -- gives selection [anchor, idx-1) = all chars up to but not including idx-1.
-  -- Wait: exclusive means [anchor, cursor). To include char at position p, cursor must be p+1.
-  -- idx is 1-indexed position after last word char. So 0-indexed cursor = idx-1.
-  -- That puts cursor ON the last char, not after it. For exclusive, we need cursor = idx (1-indexed) = idx (0-indexed after conversion).
-  -- Actually: idx is 1-indexed. char at line:sub(idx, idx) is the first char AFTER the word.
-  -- 0-indexed column = idx - 1 puts cursor before that char = after last word char. ✓
   vim.api.nvim_win_set_cursor(0, { row, math.min(idx - 1, #line) })
 end
 
 M.select_word_left = function()
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
   local line = vim.api.nvim_get_current_line()
-  if col <= 0 then return end
+  if col <= 0 then
+    if row > 1 then
+      local prev_line = vim.api.nvim_buf_get_lines(0, row - 2, row - 1, false)[1] or ""
+      vim.api.nvim_win_set_cursor(0, { row - 1, #prev_line })
+    end
+    return
+  end
   local idx = col  -- 1-indexed char just before cursor
 
   -- Skip whitespace backwards
   while idx > 0 and is_space_b(string.byte(line, idx)) do idx = idx - 1 end
-  if idx <= 0 then return end
+  if idx <= 0 then
+    vim.api.nvim_win_set_cursor(0, { row, 0 })
+    return
+  end
 
   -- idx is at last non-whitespace char before cursor
   if is_word_b(string.byte(line, idx)) then
@@ -458,7 +472,8 @@ M.smart_page_down = function()
       pcall(vim.fn.winrestview, view)
     end
   end
-  if vim.fn.mode() ~= "i" and vim.bo[buf].buftype == "" then
+  local cur_m = vim.fn.mode()
+  if cur_m ~= "i" and not get_ui_state().vim_mode_active and not cur_m:match("^[vV\22]") and vim.bo[buf].buftype == "" then
     vim.cmd("startinsert")
   end
 end
@@ -489,7 +504,8 @@ M.smart_page_up = function()
       pcall(vim.fn.winrestview, view)
     end
   end
-  if vim.fn.mode() ~= "i" and vim.bo[buf].buftype == "" then
+  local cur_m = vim.fn.mode()
+  if cur_m ~= "i" and not get_ui_state().vim_mode_active and not cur_m:match("^[vV\22]") and vim.bo[buf].buftype == "" then
     vim.cmd("startinsert")
   end
 end
@@ -522,7 +538,7 @@ local function _fallback_autopairs_setup()
       local nextch = line:sub(col+1, col+1)
       if nextch == close_ch then return open_ch end
       return open_ch .. close_ch .. "<Left>"
-    end, { expr = true, replace_keycodes = false, desc = "Auto pair (fallback)" })
+    end, { expr = true, replace_keycodes = true, desc = "Auto pair (fallback)" })
   end
   vim.keymap.set("i", "<BS>", function()
     local col = vim.api.nvim_win_get_cursor(0)[2]
@@ -2158,6 +2174,13 @@ map({ "i", "n", "v", "s" }, "<C-a>", function()
   local last_line = vim.api.nvim_buf_get_lines(buf, last_row - 1, last_row, false)[1] or ""
   if last_row == 1 and last_line == "" then return end
   vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>gg0vG$<C-g>", true, false, true), "n", false)
+  if vim.o.selection == "exclusive" and #last_line > 0 then
+    vim.schedule(function()
+      if vim.api.nvim_get_current_buf() == buf and vim.fn.mode() == "s" then
+        pcall(vim.api.nvim_win_set_cursor, 0, { last_row, #last_line })
+      end
+    end)
+  end
 end, { desc = "Select All" })
 
 -- Selection Deletion (Backspace & Delete in Select and Visual modes).
@@ -3571,6 +3594,17 @@ pcall(_fallback_autopairs_setup)
 -- =============================================================================
 local overrides_file = vim.fn.stdpath("state") .. "/keybind_overrides.json"
 M.keybind_overrides = M.keybind_overrides or {}
+local _kb_orig_actions = {}
+
+local function kb_find_map(mode, lhs)
+  local norm = vim.api.nvim_replace_termcodes(lhs, true, true, true)
+  for _, km in ipairs(vim.api.nvim_get_keymap(mode)) do
+    if km.lhs == lhs or vim.api.nvim_replace_termcodes(km.lhs or "", true, true, true) == norm then
+      return km
+    end
+  end
+  return nil
+end
 
 local function load_keybind_overrides()
   local f = io.open(overrides_file, "r")
@@ -3595,10 +3629,26 @@ local function save_keybind_overrides()
 end
 
 M.apply_keybind_overrides = function()
+  load_keybind_overrides()
   for _, o in ipairs(M.keybind_overrides or {}) do
-    if o.mode and o.new_lhs and o.rhs then
-      pcall(vim.keymap.del, o.mode, o.old_lhs)
-      pcall(vim.keymap.set, o.mode, o.new_lhs, o.rhs, { desc = o.desc or "User Override", silent = true })
+    if o.mode and o.new_lhs and o.new_lhs ~= "" then
+      local orig_km = o.old_lhs and kb_find_map(o.mode, o.old_lhs) or nil
+      local action = (orig_km and (orig_km.callback or (orig_km.rhs and orig_km.rhs ~= "" and orig_km.rhs)))
+        or (o.rhs and o.rhs ~= "" and o.rhs)
+        or _kb_orig_actions[o.mode .. "\0" .. (o.old_lhs or "")]
+      if action then
+        if o.old_lhs and o.old_lhs ~= "" then
+          _kb_orig_actions[o.mode .. "\0" .. o.old_lhs] = action
+          pcall(vim.keymap.del, o.mode, o.old_lhs)
+        end
+        local opts = {
+          desc = o.desc or (orig_km and orig_km.desc) or "User Override",
+          silent = true,
+          expr = orig_km and orig_km.expr == 1 or false,
+          replace_keycodes = orig_km and orig_km.replace_keycodes == 1 or false,
+        }
+        pcall(vim.keymap.set, o.mode, o.new_lhs, action, opts)
+      end
     end
   end
 end
@@ -3613,11 +3663,22 @@ M.open_keybindings_editor = function()
       local desc = km.desc or ""
       local lhs = km.lhs or ""
       local rhs = km.rhs or ""
-      if desc ~= "" and lhs ~= "" then
+      if desc ~= "" and lhs ~= "" and (rhs ~= "" or km.callback ~= nil) then
         local key = m .. "\0" .. lhs
         if not seen[key] then
           seen[key] = true
-          table.insert(entries, { mode = m, lhs = lhs, rhs = rhs, desc = desc })
+          if not _kb_orig_actions[key] then
+            _kb_orig_actions[key] = km.callback or rhs
+          end
+          table.insert(entries, {
+            mode = m,
+            lhs = lhs,
+            rhs = rhs,
+            callback = km.callback,
+            expr = (km.expr == 1),
+            replace_keycodes = (km.replace_keycodes == 1),
+            desc = desc,
+          })
         end
       end
     end
@@ -3836,10 +3897,25 @@ M.open_keybindings_editor = function()
         local choice = vim.fn.confirm("Key '" .. text .. "' is already used. Replace it?", "&Yes\n&No", 2)
         if choice ~= 1 then render(); return end
       end
-      table.insert(M.keybind_overrides, { mode = e.mode, old_lhs = e.lhs, new_lhs = text, rhs = e.rhs, desc = e.desc })
+      local action = e.callback or (e.rhs ~= "" and e.rhs or nil) or _kb_orig_actions[e.mode .. "\0" .. e.lhs]
+      if not action then
+        vim.notify("Cannot rebind '" .. e.lhs .. "' (empty action)", vim.log.levels.WARN)
+        render()
+        return
+      end
+      table.insert(M.keybind_overrides, { mode = e.mode, old_lhs = e.lhs, new_lhs = text, rhs = e.rhs or "", desc = e.desc })
       save_keybind_overrides()
       pcall(vim.keymap.del, e.mode, e.lhs)
-      pcall(vim.keymap.set, e.mode, text, e.rhs, { desc = e.desc, silent = true })
+      pcall(vim.keymap.set, e.mode, text, action, {
+        desc = e.desc,
+        silent = true,
+        expr = e.expr == true,
+        replace_keycodes = e.replace_keycodes == true,
+      })
+      e.lhs = text
+      it.key = text
+      it.overridden = true
+      it.cat = "EDITED"
       vim.notify("Updated: " .. e.desc .. " -> " .. text, vim.log.levels.INFO)
       render()
     end
@@ -3905,9 +3981,22 @@ M.open_keybindings_editor = function()
     local new_overrides = {}
     for _, ov in ipairs(M.keybind_overrides or {}) do
       if ov.mode == e.mode and ov.new_lhs == e.lhs then
+        local cur_km = kb_find_map(e.mode, ov.new_lhs)
+        local action = (cur_km and (cur_km.callback or (cur_km.rhs ~= "" and cur_km.rhs)))
+          or _kb_orig_actions[ov.mode .. "\0" .. (ov.old_lhs or "")]
+          or (ov.rhs ~= "" and ov.rhs or nil)
         pcall(vim.keymap.del, e.mode, ov.new_lhs)
-        if ov.old_lhs and ov.old_lhs ~= "" then
-          pcall(vim.keymap.set, ov.mode, ov.old_lhs, ov.rhs, { desc = ov.desc or e.desc, silent = true })
+        if ov.old_lhs and ov.old_lhs ~= "" and action then
+          pcall(vim.keymap.set, ov.mode, ov.old_lhs, action, {
+            desc = ov.desc or e.desc,
+            silent = true,
+            expr = cur_km and cur_km.expr == 1 or false,
+            replace_keycodes = cur_km and cur_km.replace_keycodes == 1 or false,
+          })
+          e.lhs = ov.old_lhs
+          it.key = ov.old_lhs
+          it.overridden = false
+          it.cat = ov.mode:upper()
         end
       else
         table.insert(new_overrides, ov)
@@ -3944,9 +4033,25 @@ M._kb_reset = reset_current
   vim.keymap.set({ "n", "i", "s", "v" }, "<2-LeftMouse>", "<Cmd>lua _G._kb_rebind()<CR>", { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-r>", "<Cmd>lua _G._kb_reset()<CR>", { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-S-r>", function()
+    for _, ov in ipairs(M.keybind_overrides or {}) do
+      local cur_km = ov.new_lhs and kb_find_map(ov.mode, ov.new_lhs) or nil
+      local action = (cur_km and (cur_km.callback or (cur_km.rhs ~= "" and cur_km.rhs)))
+        or _kb_orig_actions[ov.mode .. "\0" .. (ov.old_lhs or "")]
+        or (ov.rhs and ov.rhs ~= "" and ov.rhs or nil)
+      if ov.new_lhs then pcall(vim.keymap.del, ov.mode, ov.new_lhs) end
+      if ov.old_lhs and ov.old_lhs ~= "" and action then
+        pcall(vim.keymap.set, ov.mode, ov.old_lhs, action, { desc = ov.desc, silent = true })
+      end
+    end
+    for _, it in ipairs(all_items) do
+      if it.overridden then
+        it.overridden = false
+        it.cat = it.entry.mode:upper()
+      end
+    end
     M.keybind_overrides = {}
     save_keybind_overrides()
-    vim.notify("Keybinds cleared", vim.log.levels.INFO)
+    vim.notify("Keybinds reset to defaults", vim.log.levels.INFO)
     render()
   end, { buffer = buf, nowait = true, silent = true })
 
@@ -3971,11 +4076,34 @@ M.git_diff_split = function()
   local buf = vim.api.nvim_get_current_buf()
   local path = vim.api.nvim_buf_get_name(buf)
   if path == "" then vim.notify("Save the file first", vim.log.levels.WARN); return end
-  local cwd = vim.fn.getcwd()
-  local head = vim.fn.systemlist({ "git", "-C", cwd, "show", "HEAD:" .. path })
+  local fdir = vim.fn.fnamemodify(path, ":p:h")
+  local root_out = vim.fn.systemlist({ "git", "-C", fdir, "rev-parse", "--show-toplevel" })
+  if vim.v.shell_error ~= 0 or not root_out or not root_out[1] or root_out[1] == "" then
+    vim.notify("Not in a Git repository", vim.log.levels.INFO); return
+  end
+  local repo_root = vim.trim(root_out[1]):gsub("/+$", "")
+  local full_p = vim.fn.fnamemodify(path, ":p")
+  local rel_path = full_p
+  if full_p:sub(1, #repo_root + 1) == repo_root .. "/" then
+    rel_path = full_p:sub(#repo_root + 2)
+  end
+  local head = vim.fn.systemlist({ "git", "-C", repo_root, "show", "HEAD:" .. rel_path })
   if vim.v.shell_error ~= 0 then
     vim.notify("No saved version in Git yet", vim.log.levels.INFO); return
   end
+  -- Temporarily collapse cramped terminal drawer / sidebar so the two diff panes
+  -- get full editor width and height.
+  local term = get_terminal()
+  local tw = term.get_term_win and term.get_term_win() or nil
+  local reopened_term = (tw and vim.api.nvim_win_is_valid(tw))
+  if reopened_term and term.close_terminal_drawer then pcall(term.close_terminal_drawer) end
+  local tree_was_open = false
+  local ok_t, t_api = pcall(require, "nvim-tree.api")
+  if ok_t and t_api.tree and pcall(t_api.tree.is_visible) and t_api.tree.is_visible() then
+    tree_was_open = true
+    pcall(t_api.tree.close)
+  end
+
   local cur_win = vim.api.nvim_get_current_win()
   local old_buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(old_buf, 0, -1, false, head)
@@ -3984,19 +4112,26 @@ M.git_diff_split = function()
   vim.bo[old_buf].filetype = vim.bo[buf].filetype
   vim.bo[old_buf].bufhidden = "wipe"
   vim.b[old_buf].minimal_diff_old = true
+  pcall(vim.api.nvim_buf_set_name, old_buf, "HEAD:" .. rel_path)
   -- Left pane = old text, right pane = your file. Keep cursor in your file.
   vim.cmd("silent! leftabove vsplit")
-  vim.api.nvim_win_set_buf(0, old_buf)
-  vim.wo[0].diff = true
-  vim.wo[0].number = true
-  vim.wo[0].wrap = false
+  local left_win = vim.api.nvim_get_current_win()
+  vim.api.nvim_win_set_buf(left_win, old_buf)
+  vim.wo[left_win].diff = true
+  vim.wo[left_win].number = true
+  vim.wo[left_win].wrap = false
   vim.api.nvim_set_current_win(cur_win)
-  vim.wo[0].diff = true
-  vim.wo[0].number = true
+  vim.wo[cur_win].diff = true
+  vim.wo[cur_win].number = true
+  vim.cmd("wincmd =")
   vim.cmd("diffupdate")
+  pcall(vim.cmd, "silent! normal! ]c")
   local function close_diff()
     pcall(vim.cmd, "silent! diffoff!")
     if vim.api.nvim_buf_is_valid(old_buf) then pcall(vim.api.nvim_buf_delete, old_buf, { force = true }) end
+    if tree_was_open and ok_t and t_api.tree then
+      pcall(t_api.tree.open, { focus = false })
+    end
   end
   vim.keymap.set({ "n" }, "q", close_diff, { buffer = old_buf, desc = "Close diff" })
   vim.keymap.set({ "n" }, "q", close_diff, { buffer = buf, desc = "Close diff" })
@@ -4047,11 +4182,24 @@ end
 M.markdown_open_link = function()
   local line = vim.api.nvim_get_current_line()
   local col = vim.api.nvim_win_get_cursor(0)[2]
-  -- Find URL under cursor
-  local before = line:sub(1, col)
-  local after = line:sub(col + 1)
-  local url = before:match("(%S+)$") .. after:match("^(%S+)")
-  url = url:match("%[(.-)%]") or url:match("%(.-%)") or url:match("https?://%S+")
+  local url = nil
+  -- Check markdown links [text](https://...) spanning the cursor first
+  local pos = 1
+  while pos <= #line do
+    local s, e, href = line:find("%b[](%b())", pos)
+    if not s then break end
+    if (col + 1) >= s and (col + 1) <= e then
+      local inner = href:sub(2, -2)
+      if inner:match("^https?://") then url = inner; break end
+    end
+    pos = e + 1
+  end
+  if not url then
+    local before = line:sub(1, col):match("(%S+)$") or ""
+    local after = line:sub(col + 1):match("^(%S+)") or ""
+    local tok = before .. after
+    url = tok:match("%((https?://[^%)]+)%)") or tok:match("(https?://%S+)")
+  end
   if url and url:match("^https?://") then
     vim.fn.system("xdg-open " .. vim.fn.shellescape(url) .. " >/dev/null 2>&1 &")
   else
@@ -4059,71 +4207,46 @@ M.markdown_open_link = function()
   end
 end
 
-M.markdown_toggle_bold = function()
+local function md_wrap_selection_or_cursor(open_s, close_s, empty_offset)
+  local buf = vim.api.nvim_get_current_buf()
+  if not is_editable_buffer(buf) then return end
   local mode = vim.fn.mode()
-  if mode == "v" or mode == "V" or mode == "\22" then
-    vim.api.nvim_feedkeys('c**<C-r>"**', "n", false)
+  if mode:match("^[vV\22sS\19]") then
+    local sr, sc, er, ec = get_selection_range(buf, mode)
+    vim.cmd("normal! \27")
+    if sr and not (sr == er and sc == ec) then
+      local ok_t, lines = pcall(vim.api.nvim_buf_get_text, buf, sr, sc, er, ec, {})
+      if ok_t and lines and #lines > 0 then
+        lines[1] = open_s .. lines[1]
+        lines[#lines] = lines[#lines] .. close_s
+        pcall(vim.api.nvim_buf_set_text, buf, sr, sc, er, ec, lines)
+        local end_col = (sr == er) and (ec + #open_s + #close_s) or #lines[#lines]
+        pcall(vim.api.nvim_win_set_cursor, 0, { er + 1, end_col })
+      end
+    end
+    pcall(vim.cmd, "startinsert")
   else
     local line = vim.api.nvim_get_current_line()
     local row, col = unpack(vim.api.nvim_win_get_cursor(0))
     local before = line:sub(1, col)
     local after = line:sub(col + 1)
-    vim.api.nvim_set_current_line(before .. "**" .. after)
-    vim.api.nvim_win_set_cursor(0, { row, col + 2 })
+    vim.api.nvim_set_current_line(before .. open_s .. close_s .. after)
+    vim.api.nvim_win_set_cursor(0, { row, col + (empty_offset or #open_s) })
   end
 end
 
-M.markdown_toggle_italic = function()
-  local mode = vim.fn.mode()
-  if mode == "v" or mode == "V" or mode == "\22" then
-    vim.api.nvim_feedkeys('c*<C-r>"*', "n", false)
-  else
-    local line = vim.api.nvim_get_current_line()
-    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
-    local before = line:sub(1, col)
-    local after = line:sub(col + 1)
-    vim.api.nvim_set_current_line(before .. "*" .. after)
-    vim.api.nvim_win_set_cursor(0, { row, col + 1 })
-  end
-end
+M.markdown_toggle_bold = function() md_wrap_selection_or_cursor("**", "**", 2) end
+M.markdown_toggle_italic = function() md_wrap_selection_or_cursor("*", "*", 1) end
+M.markdown_wrap_code = function() md_wrap_selection_or_cursor("`", "`", 1) end
+M.markdown_wrap_link = function() md_wrap_selection_or_cursor("[", "]()", 1) end
 
-M.markdown_wrap_code = function()
-  local mode = vim.fn.mode()
-  if mode == "v" or mode == "V" or mode == "\22" then
-    vim.api.nvim_feedkeys('c`<C-r>"`', "n", false)
-  else
-    local line = vim.api.nvim_get_current_line()
-    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
-    local before = line:sub(1, col)
-    local after = line:sub(col + 1)
-    vim.api.nvim_set_current_line(before .. "`" .. after)
-    vim.api.nvim_win_set_cursor(0, { row, col + 1 })
-  end
-end
-
-M.markdown_wrap_link = function()
-  local mode = vim.fn.mode()
-  if mode == "v" or mode == "V" or mode == "\22" then
-    vim.api.nvim_feedkeys('c[<C-r>"]()', "n", false)
-    vim.api.nvim_feedkeys("F)i", "n", false)
-  else
-    local line = vim.api.nvim_get_current_line()
-    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
-    local before = line:sub(1, col)
-    local after = line:sub(col + 1)
-    vim.api.nvim_set_current_line(before .. "[]()" .. after)
-    vim.api.nvim_win_set_cursor(0, { row, col + 1 })
-  end
-end
-
--- Markdown keymaps (Alt+X checkbox, Alt+O/gx open link, Alt+B bold, Alt+I italic, Alt+E code, Alt+L link)
--- Alt+X handled above (Focus task done in Focus Mode, checkbox otherwise)
+-- Markdown keymaps (buffer-local <M-l> stays in minimal_markdown.lua
+-- so global Alt+L remains free for Transform to Lowercase in code files)
 map({ "i", "n", "v", "s" }, "<M-o>", function() M.markdown_open_link() end, { desc = "Markdown: Open Link" })
 map("n", "gx", function() M.markdown_open_link() end, { desc = "Open Link Under Cursor" })
 map({ "i", "n", "v", "s" }, "<M-b>", function() M.markdown_toggle_bold() end, { desc = "Markdown: Toggle Bold" })
 map({ "i", "n", "v", "s" }, "<M-i>", function() M.markdown_toggle_italic() end, { desc = "Markdown: Toggle Italic" })
 map({ "i", "n", "v", "s" }, "<M-e>", function() M.markdown_wrap_code() end, { desc = "Markdown: Wrap as Code" })
-map({ "i", "n", "v", "s" }, "<M-l>", function() M.markdown_wrap_link() end, { desc = "Markdown: Wrap as Link" })
 
 
 -- TEST RUNNER (run nearest test in terminal)
@@ -4577,8 +4700,8 @@ end
 _G.multicursor_add_next = M.multicursor_add_next
 _G.multicursor_select_all = M.multicursor_select_all
 _G.mc_mouse_add_cursor = M.mc_mouse_add_cursor
-_G._kb_rebind = M._kb_rebind
-_G._kb_reset = M._kb_reset
+_G._kb_rebind = function() if M._kb_rebind then return M._kb_rebind() end end
+_G._kb_reset = function() if M._kb_reset then return M._kb_reset() end end
 _G._mc_select_word_v = M._mc_select_word_v
 _G._mc_delete_ranges_rebuild = M._mc_delete_ranges_rebuild
 _G._mc_enter_insert_scheduled = M._mc_enter_insert_scheduled

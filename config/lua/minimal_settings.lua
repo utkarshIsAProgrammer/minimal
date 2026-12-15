@@ -1249,9 +1249,13 @@ local function build_schema()
         if prefs.prefs == nil then prefs.prefs = vim.deepcopy(prefs.defaults or {}) end
         prefs.prefs.iconTheme = "signature"
         prefs.save()
+        if themes.FontEngine and themes.FontEngine.apply_config then
+          themes.FontEngine.apply_config(font_cfg())
+        end
         if chrome.minimal_icons_set_theme then
           chrome.minimal_icons_set_theme("signature")
         end
+        vim.notify("Icon Theme: signature", vim.log.levels.INFO)
       end,
     }),
     pref_item({
@@ -2114,8 +2118,10 @@ function M.open(initial_cat)
       selected = info.idx
       if col0 >= info.val_col then
         local item = filtered[selected]
-        if item and (item.kind == "number" or item.kind == "enum" or item.kind == "theme") and col0 < info.val_col + 4 then
-          modify_sel(-1)
+        if item and (item.kind == "number" or item.kind == "enum" or item.kind == "theme") and not item.open_picker then
+          modify_sel(col0 < info.val_col + 4 and -1 or 1)
+        elseif item and item.kind == "theme" then
+          modify_sel(col0 < info.val_col + 4 and -1 or 0)
         elseif item and item.kind == "bool" then
           -- Mouse click toggles bool (direct action).
           item.set(not item.get())
