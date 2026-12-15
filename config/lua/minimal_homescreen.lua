@@ -540,6 +540,19 @@ end
 
 M.open_homescreen = function()
   if not Homescreen.buf or not vim.api.nvim_buf_is_valid(Homescreen.buf) then
+    -- Clear any stale phantom buffer named "minimal" so nvim_buf_set_name never fails with E95.
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_valid(b) then
+        local bname = vim.api.nvim_buf_get_name(b)
+        if (bname == "minimal" or vim.fn.fnamemodify(bname, ":t") == "minimal") and vim.fn.filereadable(bname) ~= 1 and not vim.bo[b].modified then
+          local lc = vim.api.nvim_buf_line_count(b)
+          local l1 = (lc >= 1) and (vim.api.nvim_buf_get_lines(b, 0, 1, false)[1] or "") or ""
+          if lc <= 1 and l1 == "" then
+            pcall(vim.api.nvim_buf_delete, b, { force = true })
+          end
+        end
+      end
+    end
     Homescreen.buf = vim.api.nvim_create_buf(false, true)
     vim.b[Homescreen.buf].is_homescreen = true
     vim.bo[Homescreen.buf].filetype = "minimal_home"

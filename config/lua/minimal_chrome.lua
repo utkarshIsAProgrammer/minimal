@@ -1871,7 +1871,7 @@ if ok_bufferline then
           -- After reload the homescreen buffer (named "minimal") can lose
           -- its filetype for one frame and show as an empty "minimal"
           -- file tab. Never show a buffer with no real file on disk.
-          if name == "" or name == "minimal" then return false end
+          if name == "" or name == "minimal" or (vim.fn.fnamemodify(name, ":t") == "minimal" and vim.fn.filereadable(name) ~= 1) then return false end
           if bt ~= "" and bt ~= "nofile" then return false end
           if bt == "nofile" then return false end
           return true

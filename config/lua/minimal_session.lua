@@ -311,13 +311,55 @@ M.reapply_after_session_load = function()
   local ch = get_chrome()
   local target_w = (ch and ch.sidebar_width) or sw or 24
   vim.schedule(function()
-    -- Restore homescreen if :restart turned the unnamed/minimal buffer into a plain empty buffer
-    if not (type(data.files) == "table" and #data.files > 0) then
+    vim.g._minimal_suppress_close_empty = true
+    local has_real_files = (type(data.files) == "table" and #data.files > 0)
+    -- Clean up any phantom empty "minimal" buffer or stray unnamed scratch buffer created by :restart
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_valid(b) then
+        local nm = vim.api.nvim_buf_get_name(b)
+        local ft = vim.bo[b].filetype
+        local is_home = vim.b[b].is_homescreen or ft == "minimal_home"
+        if not is_home and ft ~= "NvimTree" and vim.bo[b].buftype == "" and not vim.bo[b].modified then
+          local is_phantom_minimal = (nm == "minimal") or (vim.fn.fnamemodify(nm, ":t") == "minimal" and vim.fn.filereadable(nm) ~= 1)
+          local lc = vim.api.nvim_buf_line_count(b)
+          local l1 = (lc >= 1) and (vim.api.nvim_buf_get_lines(b, 0, 1, false)[1] or "") or ""
+          if lc <= 1 and l1 == "" and (is_phantom_minimal or (has_real_files and nm == "")) then
+            local wins_b = vim.fn.win_findbuf(b)
+            if #wins_b > 0 then
+              local fallback_path = data.active_file or (has_real_files and data.files[1]) or nil
+              if has_real_files and fallback_path and vim.fn.filereadable(fallback_path) == 1 then
+                local real_buf = vim.fn.bufadd(fallback_path)
+                vim.fn.bufload(real_buf)
+                vim.bo[real_buf].buflisted = true
+                for _, w in ipairs(wins_b) do
+                  if vim.api.nvim_win_is_valid(w) then pcall(vim.api.nvim_win_set_buf, w, real_buf) end
+                end
+                if #vim.fn.win_findbuf(b) == 0 then
+                  pcall(vim.api.nvim_buf_delete, b, { force = true })
+                end
+              elseif not has_real_files then
+                local ok_h, hs = pcall(require, "minimal_homescreen")
+                if ok_h and hs and hs.open_homescreen then pcall(hs.open_homescreen) end
+                if vim.api.nvim_buf_is_valid(b) and #vim.fn.win_findbuf(b) == 0 then
+                  pcall(vim.api.nvim_buf_delete, b, { force = true })
+                end
+              end
+            else
+              pcall(vim.api.nvim_buf_delete, b, { force = true })
+            end
+          end
+        end
+      end
+    end
+    vim.defer_fn(function() vim.g._minimal_suppress_close_empty = false end, 100)
+    -- Also restore homescreen if the editor window holds an empty nofile/unnamed buffer with no real files
+    if not has_real_files then
       local ed0 = find_editor_win()
       if ed0 and vim.api.nvim_win_is_valid(ed0) then
         local b0 = vim.api.nvim_win_get_buf(ed0)
         local nm0 = vim.api.nvim_buf_get_name(b0)
-        if (nm0 == "" or nm0:match("/minimal$") or nm0 == "minimal") and vim.bo[b0].filetype == "" then
+        local is_home0 = vim.b[b0].is_homescreen or vim.bo[b0].filetype == "minimal_home"
+        if not is_home0 and (nm0 == "" or (vim.fn.fnamemodify(nm0, ":t") == "minimal" and vim.fn.filereadable(nm0) ~= 1)) then
           local ok_h, hs = pcall(require, "minimal_homescreen")
           if ok_h and hs and hs.open_homescreen then pcall(hs.open_homescreen) end
         end
@@ -598,7 +640,8 @@ local function restore_session()
         local is_home = vim.b[b].is_homescreen or ft == "minimal_home"
         local is_tree = ft == "NvimTree"
         if not is_home and not is_tree and vim.bo[b].buftype == "" then
-          if nm == "" or nm == "minimal" then
+          local is_phantom_minimal = (nm == "minimal") or (vim.fn.fnamemodify(nm, ":t") == "minimal" and vim.fn.filereadable(nm) ~= 1)
+          if nm == "" or is_phantom_minimal then
             local empty = true
             if vim.api.nvim_buf_line_count(b) == 1 then
               local lines = vim.api.nvim_buf_get_lines(b, 0, 1, false)

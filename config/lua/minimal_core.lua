@@ -247,6 +247,44 @@ if not _G._minimal_reload_registered then
     if ok_t and t_api and t_api.tree and pcall(t_api.tree.is_visible) and t_api.tree.is_visible() and #vim.api.nvim_list_wins() > 1 then
       pcall(t_api.tree.close)
     end
+    -- Also detach/wipe any Homescreen buffer named "minimal" before :restart so
+    -- mksession never writes `badd +0 minimal` / `edit minimal` (which spawns a
+    -- phantom empty "minimal" file buffer on alternating reloads).
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_valid(b) then
+        local nm = vim.api.nvim_buf_get_name(b)
+        local is_home = vim.b[b].is_homescreen or vim.bo[b].filetype == "minimal_home"
+        if is_home or (vim.bo[b].buftype == "" and vim.fn.fnamemodify(nm, ":t") == "minimal" and vim.fn.filereadable(nm) ~= 1 and not vim.bo[b].modified) then
+          local wins_using = vim.fn.win_findbuf(b)
+          if #wins_using > 0 then
+            -- Prefer a real listed file buffer if one exists so mksession restores
+            -- the editor window with a real file rather than an empty unnamed buffer.
+            local replacement = nil
+            for _, rb in ipairs(vim.api.nvim_list_bufs()) do
+              if rb ~= b and vim.api.nvim_buf_is_valid(rb) and vim.bo[rb].buflisted and vim.bo[rb].buftype == "" then
+                local rnm = vim.api.nvim_buf_get_name(rb)
+                if rnm ~= "" and vim.fn.filereadable(rnm) == 1 then
+                  replacement = rb
+                  break
+                end
+              end
+            end
+            if not replacement then
+              replacement = vim.api.nvim_create_buf(false, true)
+              vim.bo[replacement].buftype = "nofile"
+              vim.bo[replacement].bufhidden = "wipe"
+              vim.bo[replacement].buflisted = false
+            end
+            for _, w in ipairs(wins_using) do
+              if vim.api.nvim_win_is_valid(w) then
+                pcall(vim.api.nvim_win_set_buf, w, replacement)
+              end
+            end
+          end
+          pcall(vim.api.nvim_buf_delete, b, { force = true })
+        end
+      end
+    end
     if vim.fn.exists(":restart") == 2 then
       vim.cmd("restart")
     else
@@ -898,7 +936,7 @@ local function bootstrap_after_paint()
   safe_autocmd("BufDelete", {
     callback = function(ev)
       local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
-      if p.closeEmptyTabs == false then return end
+      if p.closeEmptyTabs == false or vim.g._minimal_suppress_close_empty then return end
       vim.schedule(function()
         if #vim.api.nvim_list_wins() <= 1 then return end
         for _, win in ipairs(vim.api.nvim_list_wins()) do
