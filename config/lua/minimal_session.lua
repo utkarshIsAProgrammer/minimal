@@ -130,6 +130,13 @@ do
 end
 M.read_saved_sidebar_width = read_saved_sidebar_width
 local session_restored = false
+-- Settle window: for a few seconds after a fresh restore, an empty file
+-- list is treated as a reload transient, not the user closing everything.
+local function hr_now() return (vim.uv or vim.loop).hrtime() / 1e9 end
+local function mark_restored()
+  session_restored = true
+  M._session_settle_until = hr_now() + 4
+end
 local function chrome_sidebar_width()
   -- Use the configured width only. The live window width can be wrong
   -- for a moment at startup/reload, and saving it made the sidebar
@@ -236,15 +243,25 @@ local function save_session()
     end
   end
 
-  -- Never wipe a good file list with an empty one. During reload the
-  -- editor can briefly show only the empty homescreen buffer. If we
-  -- saved files=[] then the next reload had nothing to restore and
-  -- showed the empty buffer again. Keep the last good list instead.
-  if #file_paths == 0 and M._minimal_last_good_files and #M._minimal_last_good_files > 0 then
-    file_paths = M._minimal_last_good_files
+  -- Never wipe a good file list with an empty one DURING the post-reload
+  -- settle window (the editor can briefly show only the homescreen buffer
+  -- while files reopen). But once the session has settled, an empty list is
+  -- the user's intentional close-all: save it as empty and clear the last
+  -- good list, so reload/reopen shows the homescreen without the old files
+  -- coming back (user-reported bug).
+  if #file_paths == 0 then
+    local settling = M._session_settle_until and hr_now() < M._session_settle_until
+    if settling and M._minimal_last_good_files and #M._minimal_last_good_files > 0 then
+      file_paths = M._minimal_last_good_files
+    else
+      M._minimal_last_good_files = nil
+      last_active_file = nil
+      last_cursors = {}
+    end
   end
   if #file_paths > 0 then
     M._minimal_last_good_files = file_paths
+    M._minimal_last_good_at = hr_now()
   end
 
   local has_workspace = (#file_paths > 0) or (vim.g.explicit_workspace_opened == true)
@@ -463,7 +480,7 @@ local function restore_session()
   local _argc = 0
   for _, a in ipairs(vim.fn.argv()) do if a ~= "-p" then _argc = _argc + 1 end end
   if _argc > 0 then
-    session_restored = true
+    mark_restored()
     if was_reload then
       pcall(os.remove, reload_marker_file)
       vim.g._minimal_reload_restore = true
@@ -504,7 +521,7 @@ local function restore_session()
   local saved_sidebar_width = nil
 
   local function open_fallback_home()
-    session_restored = true
+    mark_restored()
     if want_explorer then
       local ok_t, t_api = pcall(require, "nvim-tree.api")
       if ok_t then
@@ -691,7 +708,7 @@ local function restore_session()
     end
   end
 
-  session_restored = true
+  mark_restored()
 
   -- Post-restore sweep: opening the tree creates a scratch split first
   -- (see chrome's view.open wrapper) and that empty buffer can survive
@@ -953,7 +970,7 @@ end
         end)
       end
     else
-      session_restored = true
+      mark_restored()
     end
   end,
 })
@@ -1122,7 +1139,7 @@ M.continue_last_session = function(target_dir)
       pcall(vim.api.nvim_buf_delete, hb, { force = true })
     end
   end
-  session_restored = true
+  mark_restored()
   vim.g.explicit_workspace_opened = true
   if _G.sync_top_tabline then pcall(_G.sync_top_tabline) end
   if vim.bo[vim.api.nvim_get_current_buf()].modifiable then pcall(vim.cmd, "startinsert") end
