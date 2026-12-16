@@ -481,7 +481,7 @@ M.md_wrap_text = function(prefix, suffix)
         vim.api.nvim_buf_set_lines(0, r1 - 1, r1, false, { new_line })
         vim.cmd("stopinsert")
         vim.api.nvim_win_set_cursor(0, { r1, c1 - 1 + #wrapped })
-        vim.cmd("startinsert")
+        pcall(vim.cmd, "startinsert")
         return
       end
     end
@@ -647,7 +647,7 @@ M.md_open_link = function()
         end
       end
     end
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
   else
     vim.notify("Linked file not found: " .. resolved, vim.log.levels.WARN)
   end
@@ -787,7 +787,7 @@ M.open_markdown_outline = function()
     pcall(vim.api.nvim_win_close, win, true)
     if vim.api.nvim_win_is_valid(src_win) then
       vim.api.nvim_set_current_win(src_win)
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
     end
     minimal_ui_state.clear_active_menu(close_outline)
   end
@@ -867,7 +867,7 @@ M.open_markdown_outline = function()
     if item and vim.api.nvim_win_is_valid(src_win) then
       pcall(vim.api.nvim_win_set_cursor, src_win, { item.line, 0 })
       vim.cmd("normal! zz")
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
     end
   end
 
@@ -1305,7 +1305,7 @@ M.toggle_markdown_preview = function()
   if ed and vim.api.nvim_win_is_valid(ed) then
     vim.api.nvim_set_current_win(ed)
   end
-  vim.cmd("startinsert")
+  pcall(vim.cmd, "startinsert")
 end
 
 

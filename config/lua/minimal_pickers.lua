@@ -301,7 +301,7 @@ M.relative_jump = function(direction)
     if vim.api.nvim_win_is_valid(ed) then
       vim.api.nvim_set_current_win(ed)
     end
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
     ui_state.clear_active_menu(close_popup)
   end
 
@@ -401,7 +401,7 @@ M.goto_line = function()
     if vim.api.nvim_win_is_valid(ed) then
       vim.api.nvim_set_current_win(ed)
     end
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
     ui_state.clear_active_menu(close_popup)
   end
 
@@ -604,7 +604,7 @@ end
     if vim.api.nvim_win_is_valid(ed) then
       vim.api.nvim_set_current_win(ed)
     end
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
     ui_state.clear_active_menu(close_popup)
   end
 
@@ -1311,7 +1311,7 @@ M.open_folder_picker = function()
       vim.api.nvim_set_current_win(ed)
       local eb = vim.api.nvim_win_get_buf(ed)
       if vim.bo[eb].filetype ~= "minimal_home" and not vim.b[eb].is_homescreen then
-        vim.cmd("startinsert")
+        pcall(vim.cmd, "startinsert")
       end
     end
     ui_state.clear_active_menu(close_picker)

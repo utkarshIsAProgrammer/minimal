@@ -5305,24 +5305,24 @@ M.open_keybindings_editor = function()
     vim.keymap.set("s", "<Left>", function()
       vim.cmd("stopinsert")
       vim.api.nvim_win_set_cursor(float_win, { 1, 0 })
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
     end, { buffer = buf, nowait = true })
     vim.keymap.set("s", "<Home>", function()
       vim.cmd("stopinsert")
       vim.api.nvim_win_set_cursor(float_win, { 1, 0 })
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
     end, { buffer = buf, nowait = true })
     vim.keymap.set("s", "<Right>", function()
       vim.cmd("stopinsert")
       local line = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
       vim.api.nvim_win_set_cursor(float_win, { 1, #line })
-      vim.cmd("startinsert!")
+      pcall(vim.cmd, "startinsert!")
     end, { buffer = buf, nowait = true })
     vim.keymap.set("s", "<End>", function()
       vim.cmd("stopinsert")
       local line = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
       vim.api.nvim_win_set_cursor(float_win, { 1, #line })
-      vim.cmd("startinsert!")
+      pcall(vim.cmd, "startinsert!")
     end, { buffer = buf, nowait = true })
 
     -- Close on window/buffer leave (like sidebar rename)
@@ -5336,7 +5336,7 @@ M.open_keybindings_editor = function()
     })
 
     -- Auto-select existing keybind in Select mode so typing immediately replaces it
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
     vim.cmd("normal! 0v$" .. vim.api.nvim_replace_termcodes("<C-g>", true, false, true))
   end
 

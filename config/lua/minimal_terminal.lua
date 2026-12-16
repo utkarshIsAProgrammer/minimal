@@ -519,7 +519,7 @@ M.close_terminal_by_index = function(idx)
     sync_statusline_with_terminal()
     M.active_term_idx = 1
     if ed and vim.api.nvim_win_is_valid(ed) then
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
     end
   else
     if M.active_term_idx >= idx then
@@ -528,7 +528,7 @@ M.close_terminal_by_index = function(idx)
     local next_inst = M.term_instances[M.active_term_idx]
     if next_inst and is_valid_buf(next_inst.buf) and is_valid_win(term_win) then
       vim.api.nvim_win_set_buf(term_win, next_inst.buf)
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
     end
   end
 
@@ -552,7 +552,7 @@ M.kill_active_terminal = function()
     end
     sync_statusline_with_terminal()
     if ed and vim.api.nvim_win_is_valid(ed) then
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
     end
     return
   end
@@ -574,7 +574,7 @@ M.click_select_terminal = function(minwid, clicks, button, mods)
       if inst and is_valid_buf(inst.buf) and is_valid_win(term_win) then
         vim.api.nvim_win_set_buf(term_win, inst.buf)
         update_terminal_title()
-        vim.cmd("startinsert")
+        pcall(vim.cmd, "startinsert")
       end
     end
   end)
@@ -886,24 +886,24 @@ M.rename_terminal_tab = function()
   vim.keymap.set("s", "<Left>", function()
     vim.cmd("stopinsert")
     vim.api.nvim_win_set_cursor(win, { 1, 0 })
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
   end, { buffer = buf, nowait = true })
   vim.keymap.set("s", "<Home>", function()
     vim.cmd("stopinsert")
     vim.api.nvim_win_set_cursor(win, { 1, 0 })
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
   end, { buffer = buf, nowait = true })
   vim.keymap.set("s", "<Right>", function()
     vim.cmd("stopinsert")
     local line = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
     vim.api.nvim_win_set_cursor(win, { 1, #line })
-    vim.cmd("startinsert!")
+    pcall(vim.cmd, "startinsert!")
   end, { buffer = buf, nowait = true })
   vim.keymap.set("s", "<End>", function()
     vim.cmd("stopinsert")
     local line = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
     vim.api.nvim_win_set_cursor(win, { 1, #line })
-    vim.cmd("startinsert!")
+    pcall(vim.cmd, "startinsert!")
   end, { buffer = buf, nowait = true })
 
   safe_autocmd({ "BufLeave", "WinLeave" }, {
@@ -1154,7 +1154,7 @@ M.new_terminal = function()
   end
   vim.b[new_buf].is_picker = nil
   vim.bo[new_buf].modified = false
-  vim.cmd("startinsert")
+  pcall(vim.cmd, "startinsert")
 
   vim.wo[term_win].number = false
   vim.wo[term_win].relativenumber = false
@@ -1225,7 +1225,7 @@ M.new_terminal = function()
   for c = 32, 126 do
     local ch = string.char(c)
     vim.keymap.set("n", ch, function()
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
       local chan = vim.bo[new_buf].channel
       if chan and chan > 0 then
         pcall(vim.api.nvim_chan_send, chan, ch)
@@ -1234,7 +1234,7 @@ M.new_terminal = function()
   end
   for _, k in ipairs({ "<CR>", "<BS>", "<Tab>", "<Esc>", "<Space>" }) do
     vim.keymap.set("n", k, function()
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
       local seq = (k == "<CR>" and "\r")
         or (k == "<BS>" and "\x7f")
         or (k == "<Tab>" and "\t")
@@ -1357,7 +1357,7 @@ M.new_terminal = function()
           end
           M.active_term_idx = 1
           if ed and vim.api.nvim_win_is_valid(ed) then
-            vim.cmd("startinsert")
+            pcall(vim.cmd, "startinsert")
           end
         else
           if is_valid_win(term_win) then
@@ -1373,7 +1373,7 @@ M.new_terminal = function()
   })
 
   update_terminal_title()
-  vim.cmd("startinsert")
+  pcall(vim.cmd, "startinsert")
 end
 
 -- Strictly disable spell checking in all terminal windows and instances, and ensure terminal mode
@@ -1420,7 +1420,7 @@ M.term_next = function()
   if inst and is_valid_buf(inst.buf) and is_valid_win(term_win) then
     vim.api.nvim_win_set_buf(term_win, inst.buf)
     update_terminal_title()
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
   end
 end
 
@@ -1443,7 +1443,7 @@ M.term_prev = function()
   if inst and is_valid_buf(inst.buf) and is_valid_win(term_win) then
     vim.api.nvim_win_set_buf(term_win, inst.buf)
     update_terminal_title()
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
   end
 end
 
@@ -1580,7 +1580,7 @@ M.toggle_terminal = function()
       end)
     else
       vim.api.nvim_set_current_win(term_win)
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
     end
     return
   end
@@ -1615,7 +1615,7 @@ M.toggle_terminal = function()
     vim.wo[term_win].spell = false
     update_terminal_title()
     sync_statusline_with_terminal()
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
   end
 end
 
@@ -1683,7 +1683,7 @@ M.open_file_from_terminal = function(file_path)
     -- Keep terminal drawer focused in terminal mode so user can continue running commands without pause or stuck cursor
     if is_valid_win(term_win) then
       vim.api.nvim_set_current_win(term_win)
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
     end
   end)
   return "OK"

@@ -2073,7 +2073,7 @@ local function enforce_buffer_mode()
     _G.restore_sidebar_cursor()
     if _G.restore_picker_cursor then _G.restore_picker_cursor() end
     if vim.fn.mode() ~= "t" then
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "startinsert")
     end
   elseif cur_bt == "" and cur_ft ~= "NvimTree" and not name:match("NvimTree") and cur_ft ~= "minimal_home" and not vim.b[cur_buf].is_homescreen then
     _G.restore_sidebar_cursor()

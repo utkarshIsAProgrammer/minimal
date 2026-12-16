@@ -2621,7 +2621,7 @@ M.rename_symbol = function()
   })
   if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
   pcall(vim.api.nvim_win_set_cursor, win, { 1, #cword })
-  vim.cmd("startinsert!")
+  pcall(vim.cmd, "startinsert!")
 
   local closed = false
   local function close_rename()
