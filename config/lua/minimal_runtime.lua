@@ -113,6 +113,16 @@ function M.boot_after_paint()
       require("minimal_ui").install_vim_ui()
     end)
   end)
+
+  -- Docs-parity layer: every :Command and keybinding printed in the docs must
+  -- exist and do what the docs say. Runs after keys/chrome so parity maps win,
+  -- and re-applies once more shortly after for anything registered late.
+  vim.schedule(function()
+    pcall(function() require("minimal_parity").apply() end)
+  end)
+  vim.defer_fn(function()
+    pcall(function() require("minimal_parity").apply() end)
+  end, 400)
 end
 
 return M

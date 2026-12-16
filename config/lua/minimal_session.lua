@@ -442,12 +442,22 @@ M.reapply_after_session_load = function()
     if ed and vim.api.nvim_win_is_valid(ed) then
       pcall(vim.api.nvim_set_current_win, ed)
     end
+    local ok_u, ui_m = pcall(require, "minimal_ui")
+    if ok_u and ui_m and ui_m.end_reload_veil then
+      vim.defer_fn(function() pcall(ui_m.end_reload_veil) end, 40)
+    end
   end)
 end
 
 local function restore_session()
   if session_restored then return end
   local was_reload = reload_marker_exists()
+  if was_reload then
+    local ok_u, ui_m = pcall(require, "minimal_ui")
+    if ok_u and ui_m and ui_m.begin_reload_veil then
+      pcall(ui_m.begin_reload_veil)
+    end
+  end
   -- :restart adds "-p" to argv with no file; Neovim names that buffer
   -- "minimal" (argv0). Treat it as no files so the session restores.
   local _argc = 0
@@ -458,10 +468,6 @@ local function restore_session()
       pcall(os.remove, reload_marker_file)
       vim.g._minimal_reload_restore = true
       vim.defer_fn(function() vim.g._minimal_reload_restore = false end, 2000)
-      vim.schedule(function()
-        local ok_u, ui_m = pcall(require, "minimal_ui")
-        if ok_u and ui_m and ui_m.animate_reload_in then pcall(ui_m.animate_reload_in) end
-      end)
       local data = read_session_table()
       if data then
         local sw = tonumber(data.sidebar_width)
@@ -473,6 +479,10 @@ local function restore_session()
           if ok_tm and term and term.set_term_height then pcall(term.set_term_height, th) end
         end
       end
+      vim.defer_fn(function()
+        local ok_u, ui_m = pcall(require, "minimal_ui")
+        if ok_u and ui_m and ui_m.end_reload_veil then pcall(ui_m.end_reload_veil) end
+      end, 90)
     end
     return
   end
@@ -495,8 +505,6 @@ local function restore_session()
 
   local function open_fallback_home()
     session_restored = true
-    local homescreen = require("minimal_homescreen")
-    if homescreen.open_homescreen then homescreen.open_homescreen() end
     if want_explorer then
       local ok_t, t_api = pcall(require, "nvim-tree.api")
       if ok_t then
@@ -507,6 +515,7 @@ local function restore_session()
           if _sw < 16 then _sw = 16 end
           if _sw > 60 then _sw = 60 end
           chrome.sidebar_width = _sw
+          pcall(function() vim.wo[tw].winfixwidth = true end)
           if vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_width(tw) ~= _sw then pcall(vim.api.nvim_win_set_width, tw, _sw) end
         end
         local ed = find_editor_win()
@@ -515,6 +524,8 @@ local function restore_session()
         end
       end
     end
+    local homescreen = require("minimal_homescreen")
+    if homescreen.open_homescreen then homescreen.open_homescreen() end
   end
 
   local crashed = crash_flag_exists() or was_reload
@@ -524,10 +535,6 @@ local function restore_session()
   if was_reload then
     -- Clear after first paint window so normal fades still work later.
     vim.defer_fn(function() vim.g._minimal_reload_restore = false end, 2000)
-    vim.schedule(function()
-      local ok_u, ui_m = pcall(require, "minimal_ui")
-      if ok_u and ui_m and ui_m.animate_reload_in then pcall(ui_m.animate_reload_in) end
-    end)
   end
   -- Crash recovery: force restore if previous session crashed
   -- If user launched minimal from within a specific project directory (not home), or restoreSession is disabled, show Homescreen
@@ -761,6 +768,15 @@ local function restore_session()
   end
 
   restore_terminal_from_session(data, was_reload)
+  if _G.apply_minimal_prefs then
+    pcall(_G.apply_minimal_prefs)
+  end
+  if was_reload then
+    local ok_u, ui_m = pcall(require, "minimal_ui")
+    if ok_u and ui_m and ui_m.end_reload_veil then
+      vim.schedule(function() pcall(ui_m.end_reload_veil) end)
+    end
+  end
 end
 
 -- Track active file and persist session safely (debounced to keep tab switches instant)
@@ -825,8 +841,13 @@ safe_autocmd("QuitPre", {
 safe_autocmd("VimLeavePre", {
   callback = function()
     if not is_quitting then
+      local sm = package.loaded["minimal_settings"]
+      if sm and sm.flush_pending then pcall(sm.flush_pending) end
+      local ok_p, mp = pcall(require, "minimal_prefs")
+      if ok_p and mp and mp.save then pcall(mp.save) end
       autosave_all_modified()
       save_session()
+      clear_crash_flag()
       is_quitting = true
       vim.g.minimal_is_quitting = true
     end
@@ -862,7 +883,9 @@ safe_autocmd("VimEnter", {
   nested = true,
   callback = function()
     vim.g.startup_done = true
-    set_crash_flag()
+    if #vim.api.nvim_list_uis() > 0 then
+      set_crash_flag()
+    end
     local _argc2 = 0
     for _, a in ipairs(vim.fn.argv()) do if a ~= "-p" then _argc2 = _argc2 + 1 end end
     if _argc2 == 0 or reload_marker_exists() then

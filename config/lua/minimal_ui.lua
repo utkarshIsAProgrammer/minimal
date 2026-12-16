@@ -278,7 +278,13 @@ function M.animate_open_window(win, cfg, target_blend)
     and start_row ~= t_row
   )
   local has_border = (type(cur_cfg) == "table" and cur_cfg.border ~= nil and cur_cfg.border ~= "none")
-  local use_glow = (is_editor_float and has_border and not is_toast and (p.panelTrailVfx ~= false))
+  local use_glow = (
+    is_editor_float
+    and has_border
+    and not is_toast
+    and (cur_cfg.focusable ~= false)
+    and (p.panelTrailVfx ~= false)
+  )
   local cu = use_glow and require("minimal_core_utils") or nil
   local tg = use_glow and cu.get_theme_gradient(6) or nil
 
@@ -428,6 +434,14 @@ function M.animate_close_window(win, on_done)
     end
   end)
 
+  local old_cst = _close_anim_state[win]
+  if old_cst then
+    _close_anim_state[win] = nil
+    if old_cst.timer then
+      pcall(old_cst.timer.stop, old_cst.timer)
+      pcall(old_cst.timer.close, old_cst.timer)
+    end
+  end
   local timer = uv.new_timer()
   if not timer then
     pcall(vim.api.nvim_win_close, win, true)
@@ -446,6 +460,8 @@ function M.animate_close_window(win, on_done)
     12,
     vim.schedule_wrap(function()
       if _close_anim_state[win] ~= cst then
+        pcall(timer.stop, timer)
+        pcall(timer.close, timer)
         return
       end
       if not vim.api.nvim_win_is_valid(win) then
@@ -564,6 +580,10 @@ function M.pulse_sidebar_edge(win)
           pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", _sidebar_anim.orig_sep)
           _sidebar_anim.orig_sep = nil
         end
+        if _G.update_sidebar_focus_visuals then
+          local cb = vim.api.nvim_get_current_buf()
+          pcall(_G.update_sidebar_focus_visuals, cb and vim.api.nvim_buf_is_valid(cb) and vim.bo[cb].filetype == "NvimTree", true)
+        end
       end
     end)
   )
@@ -664,14 +684,16 @@ local function install_panel_open_anim_hook()
     local win = _orig_nvim_open_win(buf, enter, cfg)
     if win and vim.api.nvim_win_is_valid(win) and type(cfg) == "table" and cfg.relative == "editor" then
       local skip = false
+      local is_toast = false
       if buf and vim.api.nvim_buf_is_valid(buf) then
         pcall(function()
           if vim.b[buf].is_spotlight_dimmer or vim.b[buf].is_reload_curtain then
             skip = true
           end
+          is_toast = (vim.b[buf].is_toast == true)
         end)
       end
-      if not skip and (cfg.width or 0) >= 12 and (cfg.height or 0) >= 1 and cfg._no_open_anim ~= true then
+      if not skip and (cfg.focusable ~= false or is_toast) and (cfg.width or 0) >= 12 and (cfg.height or 0) >= 1 and cfg._no_open_anim ~= true then
         local target_wb = (cfg.winblend ~= nil) and cfg.winblend or 6
         M.animate_open_window(win, cfg, target_wb)
       end
@@ -723,7 +745,8 @@ end
 
 install_panel_open_anim_hook()
 
---- Smooth full-screen curtain fade-out before :restart app reload.
+--- Smooth zero-text fade-out before :restart using exact theme Normal bg (zero layout shift).
+--- Keeps the veil covering the window while finish_restart tears down splits/sidebars into :restart.
 function M.animate_reload_out(on_done)
   local uis = vim.api.nvim_list_uis()
   local p = _get_prefs_tbl()
@@ -733,12 +756,6 @@ function M.animate_reload_out(on_done)
     end
     return
   end
-  local norm_hl = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
-  local fn_hl = vim.api.nvim_get_hl(0, { name = "Function", link = false }) or {}
-  local is_light = (vim.o.background == "light")
-  local bg_col = norm_hl.bg or (is_light and 0xfafbfd or 0x0b0e17)
-  local fg_col = fn_hl.fg or (is_light and 0x2468c8 or 0x82aaff)
-  pcall(vim.api.nvim_set_hl, 0, "MinimalReloadCurtain", { bg = bg_col, fg = fg_col, bold = true })
 
   local w = math.max(20, vim.o.columns or 120)
   local h = math.max(6, vim.o.lines or 40)
@@ -746,14 +763,6 @@ function M.animate_reload_out(on_done)
   vim.b[buf].is_reload_curtain = true
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "wipe"
-  local msg = "↻  Reloading Minimal..."
-  local pad_l = math.max(0, math.floor((w - vim.fn.strdisplaywidth(msg)) / 2))
-  local mid_row = math.max(1, math.floor(h / 2))
-  local lines = {}
-  for r = 1, h do
-    lines[r] = (r == mid_row) and (string.rep(" ", pad_l) .. msg) or ""
-  end
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
 
   local ok_w, cwin = pcall(_orig_nvim_open_win, buf, false, {
@@ -774,12 +783,10 @@ function M.animate_reload_out(on_done)
     return
   end
   pcall(function()
-    vim.wo[cwin].winhighlight = "Normal:MinimalReloadCurtain"
-    vim.wo[cwin].winblend = 92
+    vim.wo[cwin].winhighlight = "Normal:Normal"
+    vim.wo[cwin].winblend = 94
   end)
 
-  local start_op = vim.g.neovide and (tonumber(vim.g.neovide_opacity) or 1.0) or nil
-  local end_op = start_op and math.max(0.25, start_op * 0.45) or nil
   local uv = vim.uv or vim.loop
   local timer = uv and uv.new_timer and uv.new_timer()
   if not timer then
@@ -790,49 +797,50 @@ function M.animate_reload_out(on_done)
     return
   end
 
-  local steps = 6
+  local steps = 5
   local step = 0
   timer:start(
-    16,
-    16,
+    11,
+    11,
     vim.schedule_wrap(function()
       step = step + 1
       local t = math.min(1, step / steps)
       local ease = t * t * (3 - 2 * t)
       if vim.api.nvim_win_is_valid(cwin) then
         pcall(function()
-          vim.wo[cwin].winblend = math.floor(92 * (1 - ease) + 0.5)
+          vim.wo[cwin].winblend = math.floor(94 * (1 - ease) + 0.5)
         end)
-      end
-      if start_op and end_op then
-        vim.g.neovide_opacity = start_op + (end_op - start_op) * ease
       end
       if step >= steps then
         pcall(timer.stop, timer)
         pcall(timer.close, timer)
-        if vim.api.nvim_win_is_valid(cwin) then
-          pcall(vim.api.nvim_win_close, cwin, true)
-        end
+        -- Keep cwin opaque while on_done() closes sidebar/terminal and calls :restart
         if type(on_done) == "function" then
           on_done()
+        end
+        if vim.api.nvim_win_is_valid(cwin) then
+          pcall(vim.api.nvim_win_close, cwin, true)
         end
       end
     end)
   )
 end
 
---- Smooth full-screen curtain fade-in reveal after :restart reload finishes restoring.
-function M.animate_reload_in()
+local _reload_veil_win = nil
+local _reload_veil_fading = false
+
+--- Cover the screen in theme Normal bg BEFORE restore_session builds sidebar/editor/tabs
+--- so no half-loaded or shifted frame ever reaches Neovide.
+function M.begin_reload_veil()
   local uis = vim.api.nvim_list_uis()
   local p = _get_prefs_tbl()
   if not uis or #uis == 0 or not _animations_on() or p.reloadAnimation == false then
     return
   end
-  local norm_hl = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
-  local is_light = (vim.o.background == "light")
-  local bg_col = norm_hl.bg or (is_light and 0xfafbfd or 0x0b0e17)
-  pcall(vim.api.nvim_set_hl, 0, "MinimalReloadCurtain", { bg = bg_col, fg = bg_col })
-
+  if _reload_veil_win and vim.api.nvim_win_is_valid(_reload_veil_win) then
+    return
+  end
+  _reload_veil_fading = false
   local w = math.max(20, vim.o.columns or 120)
   local h = math.max(6, vim.o.lines or 40)
   local buf = vim.api.nvim_create_buf(false, true)
@@ -855,60 +863,83 @@ function M.animate_reload_in()
   if not ok_w or not cwin or not vim.api.nvim_win_is_valid(cwin) then
     return
   end
+  _reload_veil_win = cwin
   pcall(function()
-    vim.wo[cwin].winhighlight = "Normal:MinimalReloadCurtain"
-    vim.wo[cwin].winblend = 5
+    vim.wo[cwin].winhighlight = "Normal:Normal"
+    vim.wo[cwin].winblend = 0
   end)
+  -- Safety timeout so veil can never stay stuck if restore exits early
+  vim.defer_fn(function()
+    if _reload_veil_win == cwin and not _reload_veil_fading then
+      M.end_reload_veil()
+    end
+  end, 450)
+end
 
-  local prefs = (function()
-    local ok_p, mp = pcall(require, "minimal_prefs")
-    return (ok_p and mp and mp.prefs) or {}
-  end)()
-  local target_op = vim.g.neovide and math.max(0.3, math.min(1.0, tonumber(prefs.neovideOpacity) or 1.0)) or nil
-  local start_op = target_op and math.max(0.25, target_op * 0.45) or nil
-  if start_op then
-    vim.g.neovide_opacity = start_op
+--- Smoothly dissolve the veil once Sidebar + Editor + Tabline + Terminal have finished settling.
+function M.end_reload_veil()
+  local cwin = _reload_veil_win
+  if not cwin or not vim.api.nvim_win_is_valid(cwin) or _reload_veil_fading then
+    return
   end
+  _reload_veil_fading = true
+
+  -- Resize veil to final screen dims cleanly right before fade
+  pcall(_orig_nvim_win_set_cfg, cwin, {
+    relative = "editor",
+    row = 0,
+    col = 0,
+    width = math.max(20, vim.o.columns or 120),
+    height = math.max(6, vim.o.lines or 40),
+  })
 
   local uv = vim.uv or vim.loop
   local timer = uv and uv.new_timer and uv.new_timer()
   if not timer then
+    _reload_veil_win = nil
+    _reload_veil_fading = false
     pcall(vim.api.nvim_win_close, cwin, true)
-    if target_op then
-      vim.g.neovide_opacity = target_op
-    end
     return
   end
 
-  local steps = 10
+  local steps = 7
   local step = 0
   timer:start(
-    18,
-    18,
+    12,
+    12,
     vim.schedule_wrap(function()
       step = step + 1
       local t = math.min(1, step / steps)
-      local ease = 1 - ((1 - t) * (1 - t) * (1 - t))
+      local inv = 1 - t
+      local ease = 1 - (inv * inv * inv * inv) -- smooth quartic ease-out matching editor fade_in_window
       if vim.api.nvim_win_is_valid(cwin) then
         pcall(function()
-          vim.wo[cwin].winblend = math.floor(5 + 95 * ease + 0.5)
+          vim.wo[cwin].winblend = math.floor(100 * ease + 0.5)
         end)
-      end
-      if start_op and target_op then
-        vim.g.neovide_opacity = start_op + (target_op - start_op) * ease
       end
       if step >= steps then
         pcall(timer.stop, timer)
         pcall(timer.close, timer)
-        if target_op then
-          vim.g.neovide_opacity = target_op
+        if _reload_veil_win == cwin then
+          _reload_veil_win = nil
+          _reload_veil_fading = false
         end
         if vim.api.nvim_win_is_valid(cwin) then
           pcall(vim.api.nvim_win_close, cwin, true)
         end
+        if _G.update_sidebar_focus_visuals then
+          local cw = vim.api.nvim_get_current_win()
+          local cb = (cw and vim.api.nvim_win_is_valid(cw)) and vim.api.nvim_win_get_buf(cw) or nil
+          pcall(_G.update_sidebar_focus_visuals, cb and vim.api.nvim_buf_is_valid(cb) and vim.bo[cb].filetype == "NvimTree", true)
+        end
       end
     end)
   )
+end
+
+function M.animate_reload_in()
+  M.begin_reload_veil()
+  vim.schedule(M.end_reload_veil)
 end
 
 --- Refresh theme accent highlights used by floating panels & keybinding pickers.

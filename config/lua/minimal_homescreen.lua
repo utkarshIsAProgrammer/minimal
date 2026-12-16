@@ -2,10 +2,11 @@
 -- MINIMAL CODE EDITOR - WELCOME HOMESCREEN
 -- =============================================================================
 local M = {}
-if _G._minimal_homescreen_loaded then
-  return M
+if _G._minimal_homescreen_loaded and type(_G._minimal_homescreen_module) == "table" then
+  return _G._minimal_homescreen_module
 end
 _G._minimal_homescreen_loaded = true
+_G._minimal_homescreen_module = M
 
 local core_utils = require("minimal_core_utils")
 local minimal_terminal = require("minimal_terminal")
@@ -287,6 +288,18 @@ function Homescreen.on_click()
   return true
 end
 
+local function lock_homescreen_scroll(win)
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    return
+  end
+  pcall(vim.api.nvim_win_call, win, function()
+    local view = vim.fn.winsaveview()
+    if view.topline ~= 1 or view.leftcol ~= 0 or view.lnum ~= 1 or view.col ~= 0 then
+      vim.fn.winrestview({ topline = 1, leftcol = 0, lnum = 1, col = 0 })
+    end
+  end)
+end
+
 local function lock_homescreen_view(win)
   if not win or not vim.api.nvim_win_is_valid(win) then
     return
@@ -304,12 +317,7 @@ local function lock_homescreen_view(win)
     vim.wo[win].foldmethod = "manual"
   end
   vim.wo[win].list = false
-  pcall(vim.api.nvim_win_call, win, function()
-    local view = vim.fn.winsaveview()
-    if view.topline ~= 1 or view.leftcol ~= 0 or view.lnum ~= 1 or view.col ~= 0 then
-      vim.fn.winrestview({ topline = 1, leftcol = 0, lnum = 1, col = 0 })
-    end
-  end)
+  lock_homescreen_scroll(win)
 end
 
 local function enforce_homescreen_state(win)
@@ -326,6 +334,9 @@ local function enforce_homescreen_state(win)
   end
 
   lock_homescreen_view(win)
+  if _G.update_sidebar_focus_visuals then
+    pcall(_G.update_sidebar_focus_visuals, false)
+  end
   if _G.sync_top_tabline then
     pcall(_G.sync_top_tabline)
   end
@@ -1619,7 +1630,7 @@ safe_autocmd("WinScrolled", {
     if Homescreen.buf and vim.api.nvim_buf_is_valid(Homescreen.buf) then
       local w = vim.api.nvim_get_current_win()
       if w and vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == Homescreen.buf then
-        lock_homescreen_view(w)
+        lock_homescreen_scroll(w)
       end
     end
   end,

@@ -7,8 +7,8 @@
   <a href="https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/Stable-v0.2.0-f2f1ed?style=flat-square&labelColor=101010" alt="Stable v0.2.0" /></a>
   <a href="https://github.com/utkarshIsAProgrammer/minimal/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-f2f1ed?style=flat-square&labelColor=101010" alt="License MIT" /></a>
   <img src="https://img.shields.io/badge/Electron-0%20MB-e0432b?style=flat-square&labelColor=101010" alt="Zero Electron" />
-  <img src="https://img.shields.io/badge/Commands-115%20Built%20In-f2f1ed?style=flat-square&labelColor=101010" alt="115 Commands" />
-  <img src="https://img.shields.io/badge/Shortcuts-126%20Mapped-f2f1ed?style=flat-square&labelColor=101010" alt="126 Shortcuts" />
+  <img src="https://img.shields.io/badge/Commands-123%20Built%20In-f2f1ed?style=flat-square&labelColor=101010" alt="123 Commands" />
+  <img src="https://img.shields.io/badge/Shortcuts-159%20Mapped-f2f1ed?style=flat-square&labelColor=101010" alt="159 Shortcuts" />
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 > **[`v0.3.0-beta.1` (Public Beta)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.3.0-beta.1)** — Early preview of the v0.3.0 release (new 2-column Homescreen, 24h Peak work bar, Spotlight panel motion, scrollable Git & Diff fixes, `:KeybindingsEditor`, and cross-OS `:MinimalUpdate`). Looking for the previous stable build? Download **[`v0.2.0` (Latest Stable)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.2.0)**. Your personal `~/.config/nvim` is never touched (`NVIM_APPNAME=minimal`).
 
 <p align="center">
-  <img src="assets/readme/swiss-figures.svg" alt="3+27 plugins, 115 commands, 126 mapped shortcuts, 83 settings and 10 themes" width="100%" />
+  <img src="assets/readme/swiss-figures.svg" alt="3+27 plugins, 123 commands, 159 mapped shortcuts, 94 settings and 10 themes" width="100%" />
 </p>
 
 | Need | Heavy IDE (VS Code) | Raw Neovim | **Minimal (`v0.3.0-beta.1`)** |
@@ -67,7 +67,7 @@ Real, unedited captures from **Minimal `v0.3.0-beta.1`** running in **Neovide** 
   <tr>
     <td width="50%" valign="top">
       <img src="assets/readme/shot-palette.webp" alt="Minimal Spotlight Command Palette" width="100%" />
-      <p><strong>Fig. 03 — Spotlight Command Palette (<code>Ctrl+Shift+P</code>)</strong><br/><sub>Fuzzy search across all 115 commands (<code>&gt;</code>), MRU files, symbols (<code>@</code>), and lines (<code>:</code>) with key hints.</sub></p>
+      <p><strong>Fig. 03 — Spotlight Command Palette (<code>Ctrl+Shift+P</code>)</strong><br/><sub>Fuzzy search across all 123 commands (<code>&gt;</code>), MRU files, symbols (<code>@</code>), and lines (<code>:</code>) with key hints.</sub></p>
     </td>
     <td width="50%" valign="top">
       <img src="assets/readme/shot-split_dark.webp" alt="Split View, LSP Completion, and Inline Diagnostics" width="100%" />
@@ -256,7 +256,7 @@ Minimal achieves fast boot times by loading **3 UI plugins upfront** and lazy-lo
   - `minimal_keys.lua`, `minimal_fresh.lua`, `minimal_pickers.lua` — keymaps, multi-cursor, side-by-side Git diff, Command Palette, `:KeybindingsEditor`.
   - `minimal_panels.lua`, `minimal_features.lua`, `minimal_terminal.lua` — Git panel, Problems, Project Search, Multi-Buffer, Ship Check, Fast Open, Outline, test runners, persistent terminal drawer.
   - `minimal_lsp.lua`, `minimal_diagnostics.lua`, `minimal_folding.lua`, `minimal_markdown.lua` — language tooling, inline/multiline diagnostics, code folding, Markdown workflows.
-  - `minimal_prefs.lua`, `minimal_settings.lua`, `minimal_session.lua`, `minimal_themes.lua`, `minimal_icons*.lua` — 83 settings store + UI, session persistence, 10 color themes & dynamic icon packs.
+  - `minimal_prefs.lua`, `minimal_settings.lua`, `minimal_session.lua`, `minimal_themes.lua`, `minimal_icons*.lua` — 94 settings store + UI, session persistence, 10 color themes & dynamic icon packs.
 
 <p align="center">
   <img src="assets/readme/swiss-rule.svg" alt="" width="100%" />

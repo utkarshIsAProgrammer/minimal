@@ -88,6 +88,7 @@ flush_pending_all = function()
   end
   flush_pending_apply()
 end
+M.flush_pending = flush_pending_all
 
 local CATEGORIES = {
   "Editor",
@@ -155,8 +156,12 @@ local function pref_item(spec)
       prefs.prefs[key] = val
       if key == "lineNumbers" then
         prefs.prefs.relativenumber = (val == "relative")
+      elseif key == "relativenumber" then
+        prefs.prefs.lineNumbers = val and "relative" or "on"
       end
-      schedule_prefs_save()
+      _save_pending = false
+      if _save_timer then pcall(_save_timer.stop, _save_timer) end
+      if prefs.save then pcall(prefs.save) end
       schedule_apply(apply_opts, true)
       local msg_val = val
       if type(val) == "boolean" then msg_val = val and "ON" or "OFF" end
@@ -437,7 +442,7 @@ local function build_schema()
       desc = "Allow collapsing code regions.",
       kind = "bool",
       pref_key = "foldEnabled",
-      on_desc = "Enables code folding (collapse/expand blocks with arrows or Leader+za/zc/zM/zR).",
+      on_desc = "Enables code folding (collapse/expand blocks with arrows or Space+za/zc/zM/zR).",
       off_desc = "Disables code folding; all blocks stay expanded.",
     }),
     pref_item({

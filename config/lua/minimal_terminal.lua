@@ -175,7 +175,7 @@ local function sync_statusline_with_terminal()
     end)
     pcall(function()
       vim.wo[term_win].winhighlight =
-        "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal,WinBar:Normal,WinBarNC:Normal"
+        "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal,WinBar:MinimalTermFill,WinBarNC:MinimalTermFill"
     end)
   else
     local focus_on = ((_G._minimal_focus and _G._minimal_focus.active == true) or p.focusMode == true)
@@ -580,10 +580,86 @@ M.click_select_terminal = function(minwid, clicks, button, mods)
   end)
 end
 
+local _term_hl_sig = nil
 local _term_winbar_cache_key = nil
 local _term_winbar_cache_str = ""
+
+local function apply_terminal_tab_highlights()
+  local is_light = (vim.o.background == "light")
+  local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+  local comm = vim.api.nvim_get_hl(0, { name = "Comment", link = false })
+  local fn_h = vim.api.nvim_get_hl(0, { name = "Function", link = false })
+  local border_h = vim.api.nvim_get_hl(0, { name = "FloatBorder", link = false })
+  local tg = core_utils.get_theme_gradient and core_utils.get_theme_gradient(4) or nil
+
+  local hex = function(h, key, fallback)
+    return (h and h[key]) and string.format("#%06x", h[key]) or fallback
+  end
+
+  local is_trans = (vim.g.minimal_transparent == true) or not (norm and norm.bg)
+  local norm_fg = hex(norm, "fg", is_light and "#16191f" or "#d4d9e8")
+  local active_fg = is_light and norm_fg or "#ffffff"
+  local muted_fg = hex(comm, "fg", is_light and "#525b68" or "#6c7086")
+  local accent_fg = (tg and tg.stops and string.format("#%06x", tg.stops[1]))
+    or hex(fn_h, "fg", is_light and "#0052cc" or "#61afef")
+  local sep_fg = hex(border_h, "fg", is_light and "#c8d0dc" or "#2c3246")
+  local close_active_fg = is_light and "#464e5c" or "#9aa3b8"
+
+  local active_bg, bar_bg
+  if is_trans then
+    active_bg = "NONE"
+    bar_bg = "NONE"
+  else
+    active_bg = string.format("#%06x", norm.bg)
+    if core_utils.blend_rgb then
+      local shade = is_light and 0xe6ebf4 or 0x05070c
+      bar_bg = string.format("#%06x", core_utils.blend_rgb(norm.bg, shade, is_light and 0.42 or 0.30))
+    else
+      bar_bg = is_light and "#e9edf5" or "#0c0f18"
+    end
+  end
+
+  vim.api.nvim_set_hl(0, "MinimalTermFill", { fg = muted_fg, bg = bar_bg })
+  vim.api.nvim_set_hl(0, "MinimalTermSep", { fg = sep_fg, bg = bar_bg })
+  vim.api.nvim_set_hl(0, "MinimalTermAccentActive", { fg = accent_fg, bg = active_bg, bold = true })
+  vim.api.nvim_set_hl(0, "MinimalTermIconActive", { fg = accent_fg, bg = active_bg })
+  vim.api.nvim_set_hl(0, "MinimalTermTabActive", { fg = active_fg, bg = active_bg, bold = true })
+  vim.api.nvim_set_hl(0, "MinimalTermCloseActive", { fg = close_active_fg, bg = active_bg })
+  vim.api.nvim_set_hl(0, "MinimalTermIconInactive", { fg = muted_fg, bg = bar_bg })
+  vim.api.nvim_set_hl(0, "MinimalTermTabInactive", { fg = muted_fg, bg = bar_bg })
+  vim.api.nvim_set_hl(0, "MinimalTermCloseInactive", { fg = sep_fg, bg = bar_bg })
+
+  _term_hl_sig = table.concat({
+    tostring(vim.g.colors_name or ""),
+    tostring(vim.o.background or ""),
+    tostring(vim.g.minimal_transparent),
+  }, "|")
+  _term_winbar_cache_key = nil
+end
+M.apply_terminal_theme_highlights = apply_terminal_tab_highlights
+
+safe_autocmd("ColorScheme", {
+  callback = function()
+    vim.schedule(function()
+      apply_terminal_tab_highlights()
+      if is_valid_win(term_win) then
+        pcall(vim.cmd, "redraw")
+      end
+    end)
+  end,
+})
+
 M.terminal_winbar = function()
-  local sig_parts = { tostring(M.active_term_idx) }
+  local cur_hl_sig = table.concat({
+    tostring(vim.g.colors_name or ""),
+    tostring(vim.o.background or ""),
+    tostring(vim.g.minimal_transparent),
+  }, "|")
+  if cur_hl_sig ~= _term_hl_sig then
+    apply_terminal_tab_highlights()
+  end
+
+  local sig_parts = { tostring(M.active_term_idx), cur_hl_sig }
   for _, inst in ipairs(M.term_instances) do
     sig_parts[#sig_parts + 1] = tostring(inst.buf) .. ":" .. (inst.name or "")
   end
@@ -602,25 +678,37 @@ M.terminal_winbar = function()
 
   for i, inst in ipairs(M.term_instances) do
     local is_active = (i == M.active_term_idx)
-    local tab_hl = is_active and "%#BufferLineBufferSelected#" or "%#BufferLineBackground#"
-    local close_hl = is_active and "%#BufferLineCloseButtonSelected#" or "%#BufferLineCloseButton#"
-
-    local safe_name = tostring(inst.name or "Git Bash"):gsub("%%", "%%%%")
-    local tab_str = string.format(
-      "%s%%%d@v:lua._G.click_select_terminal@  %s %%X%s%%%d@v:lua._G.click_close_terminal@󰅖%%X%%#WinBar# ",
-      tab_hl,
-      i,
-      safe_name,
-      close_hl,
-      i
-    )
-    table.insert(parts, tab_str)
+    local safe_name = tostring(inst.name or "Terminal"):gsub("%%", "%%%%")
+    if is_active then
+      table.insert(
+        parts,
+        string.format(
+          "%%#MinimalTermAccentActive#▎%%%d@v:lua._G.click_select_terminal@%%#MinimalTermIconActive#  %%#MinimalTermTabActive#%s %%X%%#MinimalTermCloseActive#%%%d@v:lua._G.click_close_terminal@󰅖 %%X",
+          i,
+          safe_name,
+          i
+        )
+      )
+    else
+      if i > 1 and (i - 1) ~= M.active_term_idx then
+        table.insert(parts, "%#MinimalTermSep#│")
+      end
+      table.insert(
+        parts,
+        string.format(
+          "%%%d@v:lua._G.click_select_terminal@%%#MinimalTermIconInactive#   %%#MinimalTermTabInactive#%s %%X%%#MinimalTermCloseInactive#%%%d@v:lua._G.click_close_terminal@󰅖 %%X",
+          i,
+          safe_name,
+          i
+        )
+      )
+    end
   end
 
-  table.insert(parts, "%#WinBar#%=")
+  table.insert(parts, "%#MinimalTermFill#%=")
 
   local out = table.concat(parts, "")
-  local sig2_parts = { tostring(M.active_term_idx) }
+  local sig2_parts = { tostring(M.active_term_idx), cur_hl_sig }
   for _, inst in ipairs(M.term_instances) do
     sig2_parts[#sig2_parts + 1] = tostring(inst.buf) .. ":" .. (inst.name or "")
   end
@@ -630,6 +718,7 @@ M.terminal_winbar = function()
 end
 
 local function update_terminal_title()
+  apply_terminal_tab_highlights()
   if is_valid_win(term_win) then
     pcall(function()
       vim.wo[term_win].winbar = "%!v:lua._G.terminal_winbar()"
@@ -638,7 +727,7 @@ local function update_terminal_title()
       vim.wo[term_win].foldcolumn = "0"
       vim.wo[term_win].list = false
       vim.wo[term_win].winhighlight =
-        "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal,WinBar:Normal,WinBarNC:Normal"
+        "WinSeparator:WinSeparator,StatusLine:Normal,StatusLineNC:Normal,WinBar:MinimalTermFill,WinBarNC:MinimalTermFill"
     end)
   end
 end
@@ -699,9 +788,10 @@ M.rename_terminal_tab = function()
   local prefix_width = 0
   for i = 1, (inst_idx or 1) - 1 do
     local t = M.term_instances[i]
-    local nm = (t and t.name) or "Git Bash"
-    local tab_text = "   " .. nm .. "   "
-    prefix_width = prefix_width + vim.fn.strdisplaywidth(tab_text) + 1
+    local nm = (t and t.name) or "Terminal"
+    local sep = (i > 1 and (i - 1) ~= M.active_term_idx) and 1 or 0
+    local tab_text = ((i == M.active_term_idx) and "▎  " or "   ") .. nm .. " 󰅖 "
+    prefix_width = prefix_width + sep + vim.fn.strdisplaywidth(tab_text)
   end
 
   local wpos = vim.api.nvim_win_get_position(term_win)
@@ -1359,6 +1449,9 @@ end
 
 local _term_resize_timer = (vim.uv or vim.loop).new_timer()
 local _term_resize_cb = vim.schedule_wrap(function()
+  if vim.g._minimal_reloading or vim.g._minimal_reload_animating then
+    return
+  end
   -- Reload/boot: skip until the app has painted. vlm_ready_time is set at
   -- boot; heights read before that are layout noise, not user intent.
   local ready_at = tonumber(vim.g.vlm_ready_time) or 0
@@ -1374,6 +1467,9 @@ local _term_resize_cb = vim.schedule_wrap(function()
 end)
 safe_autocmd("WinResized", {
   callback = function()
+    if vim.g._minimal_reloading or vim.g._minimal_reload_animating then
+      return
+    end
     if is_valid_win(term_win) and _term_resize_timer then
       pcall(_term_resize_timer.stop, _term_resize_timer)
       pcall(_term_resize_timer.start, _term_resize_timer, 400, 0, _term_resize_cb)
@@ -1601,7 +1697,10 @@ M.focus_editor_from_terminal = function()
     local ed = find_editor_win()
     if ed and is_valid_win(ed) then
       vim.api.nvim_set_current_win(ed)
-      vim.cmd("startinsert")
+      local eb = vim.api.nvim_win_get_buf(ed)
+      if is_editable_buffer(eb) then
+        pcall(vim.cmd, "startinsert")
+      end
     end
   end)
   return "OK"

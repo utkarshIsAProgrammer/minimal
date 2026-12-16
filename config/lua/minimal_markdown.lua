@@ -1142,14 +1142,28 @@ safe_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextChangedI", "Cursor
       if not vim.b[b].minimal_md_keys_set then
         M.setup_markdown_buffer(b)
       else
-        local win = vim.api.nvim_get_current_win()
-        if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == b then
-          if vim.wo[win].conceallevel ~= 2 then vim.wo[win].conceallevel = 2 end
-          if vim.wo[win].concealcursor ~= "" then vim.wo[win].concealcursor = "" end
+        local ev = args.event
+        if ev == "BufEnter" or ev == "BufWinEnter" then
+          local win = vim.api.nvim_get_current_win()
+          if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == b then
+            if vim.wo[win].conceallevel ~= 2 then vim.wo[win].conceallevel = 2 end
+            if vim.wo[win].concealcursor ~= "" then vim.wo[win].concealcursor = "" end
+          end
         end
-        if args.event == "WinScrolled" then
-          M.render_markdown_visuals(b, true)
-        elseif args.event == "TextChanged" or args.event == "TextChangedI" then
+        if ev == "WinScrolled" then
+          local cache = md_cache[b]
+          if cache and cache.view_top and cache.view_bot then
+            local win = vim.api.nvim_get_current_win()
+            if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == b then
+              local top = vim.fn.line("w0", win)
+              local bot = vim.fn.line("w$", win)
+              if top >= cache.view_top and bot <= cache.view_bot then
+                return
+              end
+            end
+          end
+          md_debounce_render(b)
+        elseif ev == "TextChanged" or ev == "TextChangedI" then
           md_debounce_render(b)
         else
           M.render_markdown_visuals(b)

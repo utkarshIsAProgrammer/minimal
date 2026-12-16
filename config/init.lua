@@ -7,6 +7,13 @@ if vim.loader then
   vim.loader.enable()
 end
 
+-- The leader is Space everywhere in the docs (<Space>kk, <leader>sc, ...).
+-- It must be set BEFORE the first <leader> mapping is created, otherwise nvim
+-- silently binds every documented shortcut to "" instead.
+if vim.g.mapleader == nil or vim.g.mapleader == "" then
+  vim.g.mapleader = " "
+end
+
 -- Apply the saved GUI font before the UI is created. Neovide otherwise starts
 -- with the generic "monospace" family (which does not exist on Windows), skips
 -- it, and then re-shapes the whole grid when the config applies the font later
@@ -31,12 +38,23 @@ do
             cf:close()
             local ok_c, list = pcall(vim.json.decode, craw)
             if ok_c and type(list) == "table" then
-              for _, fam_name in ipairs(list) do installed[fam_name:lower()] = fam_name end
+              for _, fam_name in ipairs(list) do
+                installed[fam_name:lower()] = fam_name
+              end
             end
           end
           if next(installed) and not installed[family:lower()] then
-            for _, pref in ipairs({ "jetbrainsmono nfm", "jetbrainsmono nf", "caskaydiacove nerd font mono", "cascadia mono", "consolas" }) do
-              if installed[pref] then family = installed[pref] break end
+            for _, pref in ipairs({
+              "jetbrainsmono nfm",
+              "jetbrainsmono nf",
+              "caskaydiacove nerd font mono",
+              "cascadia mono",
+              "consolas",
+            }) do
+              if installed[pref] then
+                family = installed[pref]
+                break
+              end
             end
           end
         end
@@ -88,7 +106,8 @@ do
     extra_bins = {
       home .. "/.local/bin",
       data_home .. "/lsp/jdtls/bin",
-      (vim.env.MINIMAL_ROOT and (vim.env.MINIMAL_ROOT .. "/lsp/jdtls/bin")) or (home .. "/.local/share/minimal/lsp/jdtls/bin"),
+      (vim.env.MINIMAL_ROOT and (vim.env.MINIMAL_ROOT .. "/lsp/jdtls/bin"))
+        or (home .. "/.local/share/minimal/lsp/jdtls/bin"),
       home .. "/go/bin",
       home .. "/.cargo/bin",
       home .. "/.dotnet/tools",
@@ -133,9 +152,15 @@ local minimal_site
 do
   local mr = vim.env.MINIMAL_ROOT
   local data_site = vim.fn.stdpath("data") .. "/site"
+  local gui_site = is_win_boot and ((vim.env.LOCALAPPDATA or vim.fn.expand("~")) .. "\\minimal-gui\\site")
+    or vim.fn.expand("~/.local/share/minimal-gui/site")
   local legacy_site = is_win_boot and data_site or vim.fn.expand("~/.local/share/minimal/site")
   if mr and mr ~= "" and is_dir_fast(mr .. "/site") then
     minimal_site = mr .. "/site"
+  elseif is_dir_fast(data_site .. "/pack") then
+    minimal_site = data_site
+  elseif is_dir_fast(gui_site) then
+    minimal_site = gui_site
   elseif is_dir_fast(data_site) then
     minimal_site = data_site
   else
@@ -143,15 +168,22 @@ do
   end
 end
 local minimal_cfg = vim.fn.stdpath("config")
-local fallback_cfg = is_win_boot and ((vim.env.LOCALAPPDATA or vim.fn.expand("~")) .. "\\minimal") or vim.fn.expand("~/.config/minimal")
--- Bundle mode: config lives next to the launcher (MINIMAL_ROOT/config)
+local fallback_cfg = is_win_boot and ((vim.env.LOCALAPPDATA or vim.fn.expand("~")) .. "\\minimal")
+  or vim.fn.expand("~/.config/minimal")
+-- Bundle / direct `-u <dir>/init.lua` mode: prefer MINIMAL_ROOT/config, then this init.lua's own folder
 local bundle_cfg = nil
 local mr = vim.env.MINIMAL_ROOT
 if mr and mr ~= "" and is_dir_fast(mr .. "/config/lua") then
   bundle_cfg = mr .. "/config"
 end
+local self_src = debug.getinfo(1, "S") and debug.getinfo(1, "S").source
+local self_cfg = (type(self_src) == "string" and self_src:sub(1, 1) == "@")
+    and vim.fs.dirname(vim.fs.normalize(self_src:sub(2)))
+  or nil
 if bundle_cfg then
   minimal_cfg = bundle_cfg
+elseif self_cfg and is_dir_fast(self_cfg .. "/lua") then
+  minimal_cfg = self_cfg
 elseif not is_dir_fast(minimal_cfg .. "/lua") and is_dir_fast(fallback_cfg .. "/lua") then
   minimal_cfg = fallback_cfg
 end
@@ -177,12 +209,28 @@ local lazy_opt_dir = minimal_site .. "/pack/plugins/opt"
 if is_dir_fast(lazy_start_dir .. "/LuaSnip") or is_dir_fast(lazy_start_dir .. "/nvim-tree.lua") then
   vim.fn.mkdir(lazy_opt_dir, "p")
   for _, plugin_name in ipairs({
-    "LuaSnip", "friendly-snippets", "nvim-cmp", "cmp-buffer",
-    "cmp_luasnip", "cmp-nvim-lsp", "cmp-nvim-lua", "cmp-path",
-    "nvim-autopairs", "emmet-vim", "conform.nvim", "color-picker.nvim",
-    "nvim-colorizer.lua", "indent-blankline.nvim", "multiple-cursors.nvim",
-    "nvim-lspconfig", "nvim-treesitter", "gitsigns.nvim", "rainbow-delimiters.nvim",
-    "bufferline.nvim", "nvim-tree.lua", "nvim-web-devicons",
+    "LuaSnip",
+    "friendly-snippets",
+    "nvim-cmp",
+    "cmp-buffer",
+    "cmp_luasnip",
+    "cmp-nvim-lsp",
+    "cmp-nvim-lua",
+    "cmp-path",
+    "nvim-autopairs",
+    "emmet-vim",
+    "conform.nvim",
+    "color-picker.nvim",
+    "nvim-colorizer.lua",
+    "indent-blankline.nvim",
+    "multiple-cursors.nvim",
+    "nvim-lspconfig",
+    "nvim-treesitter",
+    "gitsigns.nvim",
+    "rainbow-delimiters.nvim",
+    "bufferline.nvim",
+    "nvim-tree.lua",
+    "nvim-web-devicons",
   }) do
     local src = lazy_start_dir .. "/" .. plugin_name
     local dst = lazy_opt_dir .. "/" .. plugin_name
@@ -203,7 +251,8 @@ if is_dir_fast(minimal_site) then
   end
 end
 if not has_minimal_plugins then
-  local nvim_site = is_win_boot and ((vim.env.LOCALAPPDATA or vim.fn.expand("~")) .. "\\nvim-data\\site") or vim.fn.expand("~/.local/share/nvim/site")
+  local nvim_site = is_win_boot and ((vim.env.LOCALAPPDATA or vim.fn.expand("~")) .. "\\nvim-data\\site")
+    or vim.fn.expand("~/.local/share/nvim/site")
   if is_dir_fast(nvim_site) then
     if not opt_has_path(vim.o.packpath, nvim_site) then
       vim.opt.packpath:append(nvim_site)

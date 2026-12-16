@@ -360,6 +360,7 @@ function M.open_problems(opts)
       pcall(vim.api.nvim_buf_add_highlight, f.buf, ns, sp[4], sp[1] - 1, sp[2], sp[3])
     end
   end
+  M._ship_check_refresh = render
 
   sb = get_pickers().make_searchbar("", function(_, cursor_only)
     if not cursor_only then
@@ -505,12 +506,12 @@ end
 function M.open_git_panel()
   local ui_mod = require("minimal_ui")
   local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
-  local root_res = vim.fn.systemlist({ "git", "-C", cwd, "rev-parse", "--show-toplevel" })
-  if vim.v.shell_error ~= 0 or not root_res or not root_res[1] or root_res[1] == "" then
+  local git_marker = vim.fs.find(".git", { path = cwd, upward = true })[1]
+  if not git_marker or git_marker == "" then
     vim.notify("Not a Git folder", vim.log.levels.INFO)
     return
   end
-  local repo_root = vim.trim(root_res[1])
+  local repo_root = vim.fs.dirname(git_marker)
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
   local avail_w = math.max(48, (ui.width or 120) - 4)
@@ -1181,18 +1182,43 @@ function M.open_git_panel()
     render()
   end, { buffer = f.buf, nowait = true })
 
+  local function run_git_async(git_args, on_done)
+    if vim.system then
+      local argv = { "git", "-C", repo_root }
+      for _, a in ipairs(git_args) do
+        argv[#argv + 1] = a
+      end
+      vim.system(argv, { text = true }, function(res)
+        vim.schedule(function()
+          if on_done then
+            on_done(res.code or 1, (res.stdout or "") .. (res.stderr or ""))
+          end
+        end)
+      end)
+    else
+      local argv = { "git", "-C", repo_root }
+      for _, a in ipairs(git_args) do
+        argv[#argv + 1] = a
+      end
+      local out = vim.fn.system(argv)
+      if on_done then
+        on_done(vim.v.shell_error, out or "")
+      end
+    end
+  end
+
   vim.keymap.set(modes, "s", function()
     local it = items[selected]
     if not it or it.commit_sha then
       return
     end
-    if it.staged and not it.unstaged then
-      vim.fn.system({ "git", "-C", repo_root, "reset", "HEAD", "--", it.rel })
-    else
-      vim.fn.system({ "git", "-C", repo_root, "add", "--", it.rel })
-    end
-    load_status()
-    render()
+    local gargs = (it.staged and not it.unstaged) and { "reset", "HEAD", "--", it.rel } or { "add", "--", it.rel }
+    run_git_async(gargs, function()
+      if not f.is_closed() then
+        load_status()
+        render()
+      end
+    end)
   end, { buffer = f.buf, nowait = true })
 
   vim.keymap.set(modes, "r", function()
@@ -1212,11 +1238,14 @@ function M.open_git_panel()
       if idx == 1 then
         if it.untracked then
           pcall(vim.fn.delete, it.path)
+          vim.cmd("checktime")
+          vim.notify("Discarded changes: " .. it.rel, vim.log.levels.INFO)
         else
-          vim.fn.system({ "git", "-C", repo_root, "checkout", "--", it.rel })
+          run_git_async({ "checkout", "--", it.rel }, function()
+            vim.cmd("checktime")
+            vim.notify("Discarded changes: " .. it.rel, vim.log.levels.INFO)
+          end)
         end
-        vim.cmd("checktime")
-        vim.notify("Discarded changes: " .. it.rel, vim.log.levels.INFO)
       end
     end)
   end, { buffer = f.buf, nowait = true })
@@ -1227,12 +1256,14 @@ function M.open_git_panel()
       if not msg or vim.trim(msg) == "" then
         return
       end
-      local out = vim.fn.system({ "git", "-C", repo_root, "commit", "-m", vim.trim(msg) })
-      if vim.v.shell_error == 0 then
-        vim.notify("Committed: " .. vim.trim(msg), vim.log.levels.INFO)
-      else
-        vim.notify("Commit failed: " .. vim.trim(out or ""), vim.log.levels.WARN)
-      end
+      local clean_msg = vim.trim(msg)
+      run_git_async({ "commit", "-m", clean_msg }, function(code, out)
+        if code == 0 then
+          vim.notify("Committed: " .. clean_msg, vim.log.levels.INFO)
+        else
+          vim.notify("Commit failed: " .. vim.trim(out or ""), vim.log.levels.WARN)
+        end
+      end)
     end)
   end, { buffer = f.buf, nowait = true })
 
@@ -1246,10 +1277,13 @@ function M.open_git_panel()
       vim.notify("Nothing to stage", vim.log.levels.INFO)
       return
     end
-    vim.fn.system({ "git", "-C", repo_root, "add", "-A" })
-    vim.notify("Staged all changes", vim.log.levels.INFO)
-    load_status()
-    render()
+    run_git_async({ "add", "-A" }, function()
+      vim.notify("Staged all changes", vim.log.levels.INFO)
+      if not f.is_closed() then
+        load_status()
+        render()
+      end
+    end)
   end
   vim.keymap.set(modes, "A", stage_all, { buffer = f.buf, nowait = true })
 
@@ -2596,27 +2630,47 @@ function M.open_ship_check()
       end,
     })
 
-    -- Git changes
-    local git_out = vim.fn.systemlist({ "git", "-C", cwd, "status", "--porcelain" })
-    local git_ok = (vim.v.shell_error == 0)
-    local changed = (git_ok and type(git_out) == "table") and #git_out or 0
-    local git_text
-    if not git_ok then
-      git_text = "Not a Git folder"
-    else
-      git_text = (changed == 0) and "Working tree clean" or (changed .. " changed files")
-    end
-    table.insert(items, {
+    -- Git changes (non-blocking)
+    local git_item = {
       name = "Git changes",
-      ok = git_ok and changed == 0,
-      warn = (git_ok and changed > 0),
-      text = git_text,
+      ok = false,
+      neutral = true,
+      text = "Checking Git...",
       action = function()
         if M.open_git_panel then
           M.open_git_panel()
         end
       end,
-    })
+    }
+    table.insert(items, git_item)
+    if vim.system then
+      vim.system({ "git", "-C", cwd, "status", "--porcelain" }, { text = true }, function(res)
+        local git_ok = (res.code == 0)
+        local changed = 0
+        if git_ok and res.stdout then
+          for ln in res.stdout:gmatch("[^\r\n]+") do
+            if ln ~= "" then changed = changed + 1 end
+          end
+        end
+        git_item.neutral = nil
+        git_item.ok = git_ok and changed == 0
+        git_item.warn = git_ok and changed > 0
+        git_item.text = not git_ok and "Not a Git folder"
+          or ((changed == 0) and "Working tree clean" or (changed .. " changed files"))
+        vim.schedule(function()
+          if M._ship_check_refresh then pcall(M._ship_check_refresh) end
+        end)
+      end)
+    else
+      local git_out = vim.fn.systemlist({ "git", "-C", cwd, "status", "--porcelain" })
+      local git_ok = (vim.v.shell_error == 0)
+      local changed = (git_ok and type(git_out) == "table") and #git_out or 0
+      git_item.neutral = nil
+      git_item.ok = git_ok and changed == 0
+      git_item.warn = git_ok and changed > 0
+      git_item.text = not git_ok and "Not a Git folder"
+        or ((changed == 0) and "Working tree clean" or (changed .. " changed files"))
+    end
 
     -- Formatter available
     local fmt_name = nil
@@ -2740,6 +2794,7 @@ function M.open_ship_check()
       pcall(vim.api.nvim_buf_add_highlight, f.buf, ns, sp[4], sp[1] - 1, sp[2], sp[3])
     end
   end
+  M._ship_check_refresh = render
 
   local function move(d)
     selected = ((selected - 1 + d) % #items) + 1

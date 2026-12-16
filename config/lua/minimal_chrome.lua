@@ -39,11 +39,6 @@ end
 local function get_terminal()
   return require("minimal_terminal")
 end
-local safe_getcwd = core_utils.safe_getcwd
-local safe_autocmd = core_utils.safe_autocmd
-local minimal_natural_name_less = core_utils.minimal_natural_name_less
-local minimal_tree_sort = core_utils.minimal_tree_sort
-local resolve_input_path = core_utils.resolve_input_path
 
 -- Lazy require for minimal_pickers to avoid circular dependency
 local function get_pickers()
@@ -906,16 +901,15 @@ M.sync_buffers_with_disk = function()
   end
   is_syncing_buffers_with_disk = true
   local ok_sync, err_sync = pcall(function()
+    local uv = vim.uv or vim.loop
     if M.get_valid_cwd and not M.get_valid_cwd() then
       M.recover_from_deleted_workspace(M.minimal_last_valid_cwd)
-    elseif
-      M.minimal_last_valid_cwd
-      and M.minimal_last_valid_cwd ~= ""
-      and vim.fn.isdirectory(M.minimal_last_valid_cwd) ~= 1
-    then
-      M.recover_from_deleted_workspace(M.minimal_last_valid_cwd)
+    elseif M.minimal_last_valid_cwd and M.minimal_last_valid_cwd ~= "" then
+      local cwd_st = uv.fs_stat(M.minimal_last_valid_cwd)
+      if not cwd_st or cwd_st.type ~= "directory" then
+        M.recover_from_deleted_workspace(M.minimal_last_valid_cwd)
+      end
     end
-    local uv = vim.uv or vim.loop
     local bufs = vim.api.nvim_list_bufs()
     local any_wiped = false
 
@@ -984,24 +978,60 @@ M.ensure_ui_chrome = function()
   local ok_tree, tree = pcall(require, "nvim-tree")
   if ok_tree then
     local api = require("nvim-tree.api")
+    if api and api.tree and api.tree.open then
+      local orig_api_open = api.tree.open
+      api.tree.open = function(opts)
+        local prev_w = vim.api.nvim_get_current_win()
+        local r = orig_api_open(opts)
+        if type(opts) == "table" and opts.focus == false and prev_w and vim.api.nvim_win_is_valid(prev_w) then
+          pcall(vim.api.nvim_set_current_win, prev_w)
+        end
+        if _G.update_sidebar_focus_visuals then
+          local cw = vim.api.nvim_get_current_win()
+          local cb = (cw and vim.api.nvim_win_is_valid(cw)) and vim.api.nvim_win_get_buf(cw) or nil
+          pcall(
+            _G.update_sidebar_focus_visuals,
+            cb and vim.api.nvim_buf_is_valid(cb) and vim.bo[cb].filetype == "NvimTree",
+            true
+          )
+        end
+        return r
+      end
+    end
     local ok_view, ntree_view = pcall(require, "nvim-tree.view")
     if ok_view and ntree_view.open then
       local orig_open = ntree_view.open
       ntree_view.open = function(opts)
+        local prev_win = vim.api.nvim_get_current_win()
+        local res
         if ntree_view.is_buf_flat and ntree_view.is_buf_flat() then
-          return orig_open(opts)
+          res = orig_open(opts)
+        else
+          local cur_win = ntree_view.winid()
+          if cur_win and vim.api.nvim_win_is_valid(cur_win) then
+            res = orig_open(opts)
+          else
+            local w = M.sidebar_width or 24
+            vim.cmd("silent! topleft " .. w .. "vnew")
+            local tw = vim.api.nvim_get_current_win()
+            vim.wo[tw].winfixwidth = true
+            vim.wo[tw].winbar = ""
+            vim.wo[tw].cursorline = true
+            res = ntree_view.open_in_win({ winid = tw, hijack_current_buf = true, resize = false })
+          end
         end
-        local cur_win = ntree_view.winid()
-        if cur_win and vim.api.nvim_win_is_valid(cur_win) then
-          return orig_open(opts)
+        if type(opts) == "table" and opts.focus == false and prev_win and vim.api.nvim_win_is_valid(prev_win) then
+          pcall(vim.api.nvim_set_current_win, prev_win)
         end
-        local w = M.sidebar_width or 24
-        vim.cmd("silent! topleft " .. w .. "vnew")
-        local tw = vim.api.nvim_get_current_win()
-        vim.wo[tw].winfixwidth = true
-        vim.wo[tw].winbar = ""
-        vim.wo[tw].cursorline = true
-        return ntree_view.open_in_win({ winid = tw, hijack_current_buf = true, resize = false })
+        vim.schedule(function()
+          if _G.update_sidebar_focus_visuals then
+            local cw = vim.api.nvim_get_current_win()
+            local cb = (cw and vim.api.nvim_win_is_valid(cw)) and vim.api.nvim_win_get_buf(cw) or nil
+            local is_sb = (cb and vim.api.nvim_buf_is_valid(cb) and vim.bo[cb].filetype == "NvimTree") or false
+            pcall(_G.update_sidebar_focus_visuals, is_sb, true)
+          end
+        end)
+        return res
       end
     end
     local minimal_icon_decorator = ok_icons and minimal_icons.create_decorator(api) or nil
@@ -1132,16 +1162,47 @@ M.ensure_ui_chrome = function()
         "<BS>",
         "<S-BS>",
         "<S-BackSpace>",
+        "<Del>",
+        "<kDel>",
         "<S-Del>",
         "<S-Delete>",
         "<Insert>",
+        "<kInsert>",
+        "<S-Insert>",
+        "<S-kInsert>",
         "<C-a>",
+        "<C-d>",
         "<C-r>",
         "<C-u>",
         "<C-v>",
         "<C-x>",
         "<C-y>",
         "<C-z>",
+        "<C-S-z>",
+        "<C-S-d>",
+        "<C-S-l>",
+        "<C-S-b>",
+        "<C-/>",
+        "<M-A>",
+        "<M-S-i>",
+        "<C-k>s",
+        "<C-CR>",
+        "<C-S-CR>",
+        "<C-BS>",
+        "<C-Del>",
+        "<C-]>",
+        "<C-[>",
+        "<S-Tab>",
+        "<C-M-Down>",
+        "<C-M-Up>",
+        "<M-Down>",
+        "<M-Up>",
+        "<M-S-Down>",
+        "<M-S-Up>",
+        "<M-u>",
+        "<M-l>",
+        "<F7>",
+        "<F8>",
         "<CR>",
         "<Tab>",
       }) do
@@ -1378,7 +1439,18 @@ M.ensure_ui_chrome = function()
         local ed = find_editor_win()
         if ed and vim.api.nvim_win_is_valid(ed) then
           vim.api.nvim_set_current_win(ed)
-          pcall(vim.cmd, "startinsert")
+          local eb = vim.api.nvim_win_get_buf(ed)
+          if
+            eb
+            and vim.api.nvim_buf_is_valid(eb)
+            and vim.bo[eb].modifiable
+            and not vim.bo[eb].readonly
+            and vim.bo[eb].buftype == ""
+            and vim.bo[eb].filetype ~= "minimal_home"
+            and vim.bo[eb].filetype ~= "NvimTree"
+          then
+            pcall(vim.cmd, "startinsert")
+          end
         end
       end, {
         desc = "Clear Filter & Return to Editor",
@@ -1700,30 +1772,49 @@ M.ensure_ui_chrome = function()
 
       -- Theme-aware tint: subtle when unfocused, distinct accent tint when focused
       -- so the user always knows whether focus is in the sidebar vs editor.
-      local sidebar_sel_bg_unfocused = mix(norm_bg, accent, is_light and 0.05 or 0.07)
+      local sidebar_sel_bg_unfocused = mix(norm_bg, accent, is_light and 0.04 or 0.05)
       if sidebar_sel_bg_unfocused:lower() == vis_bg:lower() then
-        sidebar_sel_bg_unfocused = mix(norm_bg, accent, is_light and 0.10 or 0.12)
+        sidebar_sel_bg_unfocused = mix(norm_bg, accent, is_light and 0.08 or 0.10)
       end
       if sidebar_sel_bg_unfocused:lower() == vis_bg:lower() then
         sidebar_sel_bg_unfocused = is_light and "#eef2f7" or "#252a33"
       end
-      local sidebar_sel_bg_focused = mix(norm_bg, accent, is_light and 0.17 or 0.22)
+      local sidebar_sel_bg_focused = mix(norm_bg, accent, is_light and 0.22 or 0.26)
       if sidebar_sel_bg_focused:lower() == vis_bg:lower() then
-        sidebar_sel_bg_focused = mix(norm_bg, accent, is_light and 0.24 or 0.28)
+        sidebar_sel_bg_focused = mix(norm_bg, accent, is_light and 0.28 or 0.34)
       end
       _G._sidebar_sel_bg_unfocused = sidebar_sel_bg_unfocused
       _G._sidebar_sel_bg_focused = sidebar_sel_bg_focused
       _G._sidebar_accent_fg = accent
-      local is_sb_focused = (vim.bo.filetype == "NvimTree")
-      local sidebar_sel_bg = is_sb_focused and sidebar_sel_bg_focused or sidebar_sel_bg_unfocused
-
-      vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = sidebar_sel_bg })
-      vim.api.nvim_set_hl(0, "NvimTreeCursorLineNr", { bg = sidebar_sel_bg })
-      pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursor", { bg = sidebar_sel_bg, fg = sidebar_sel_bg, blend = 100, nocombine = true })
-      pcall(vim.api.nvim_set_hl, 0, "SidebarCursorHidden", { blend = 100, nocombine = true, fg = sidebar_sel_bg, bg = sidebar_sel_bg })
-      pcall(vim.api.nvim_set_hl, 0, "CursorHidden", { blend = 100, nocombine = true, fg = sidebar_sel_bg, bg = sidebar_sel_bg })
-      pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFile", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
-      pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFileHL", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
+      _G._sidebar_norm_fg = norm_fg
+      if _G.update_sidebar_focus_visuals then
+        _G.update_sidebar_focus_visuals(vim.bo.filetype == "NvimTree", true)
+      else
+        local is_sb_focused = (vim.bo.filetype == "NvimTree")
+        local sidebar_sel_bg = is_sb_focused and sidebar_sel_bg_focused or sidebar_sel_bg_unfocused
+        vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = sidebar_sel_bg })
+        vim.api.nvim_set_hl(0, "NvimTreeCursorLineNr", { bg = sidebar_sel_bg })
+        pcall(
+          vim.api.nvim_set_hl,
+          0,
+          "NvimTreeCursor",
+          { bg = sidebar_sel_bg, fg = sidebar_sel_bg, blend = 100, nocombine = true }
+        )
+        pcall(
+          vim.api.nvim_set_hl,
+          0,
+          "SidebarCursorHidden",
+          { blend = 100, nocombine = true, fg = sidebar_sel_bg, bg = sidebar_sel_bg }
+        )
+        pcall(
+          vim.api.nvim_set_hl,
+          0,
+          "CursorHidden",
+          { blend = 100, nocombine = true, fg = sidebar_sel_bg, bg = sidebar_sel_bg }
+        )
+        pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFile", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
+        pcall(vim.api.nvim_set_hl, 0, "NvimTreeSelectedFileHL", { bg = sidebar_sel_bg, fg = norm_fg, bold = true })
+      end
 
       -- Terminal tab winbar highlights (theme-aware, distinct from editor selection).
       local term_sel_bg = mix(norm_bg, accent, is_light and 0.22 or 0.30)
@@ -1937,7 +2028,34 @@ M.ensure_ui_chrome = function()
           pcall(vim.cmd.cd, target_root)
         end
 
-        -- Ensure editor shows the requested file immediately before deferring tree population
+        -- Open NvimTree at saved width FIRST so the editor buffer appears in
+        -- its final split position without jumping right after opening.
+        do
+          for _, w in ipairs(vim.api.nvim_list_wins()) do
+            if vim.api.nvim_win_is_valid(w) then
+              local wb = vim.api.nvim_win_get_buf(w)
+              local wnm = vim.api.nvim_buf_get_name(wb)
+              if wnm:match("NvimTree_") and vim.bo[wb].filetype ~= "NvimTree" and #vim.api.nvim_list_wins() > 1 then
+                pcall(vim.api.nvim_win_close, w, true)
+              end
+            end
+          end
+          vim.g.minimal_ignore_tree_stopinsert = true
+          if target_root ~= "" and vim.fn.isdirectory(target_root) == 1 then
+            pcall(api.tree.change_root, target_root)
+          end
+          pcall(api.tree.open, { focus = false, find_file = false })
+          local tree_win = api.tree.winid()
+          if tree_win and vim.api.nvim_win_is_valid(tree_win) then
+            pcall(function()
+              vim.wo[tree_win].winfixwidth = true
+            end)
+            if vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then
+              pcall(vim.api.nvim_win_set_width, tree_win, M.sidebar_width or 24)
+            end
+          end
+        end
+
         local ed = find_editor_win()
         if not ed or not vim.api.nvim_win_is_valid(ed) then
           vim.cmd("silent! rightbelow vsplit")
@@ -1956,41 +2074,12 @@ M.ensure_ui_chrome = function()
           if vim.bo.filetype == "" then
             pcall(vim.cmd, "filetype detect")
           end
+          pcall(api.tree.find_file, { buf = abs_file, focus = false })
         end
+        vim.g.minimal_ignore_tree_stopinsert = false
         pcall(vim.cmd, "startinsert")
 
-        -- Synchronous: deferring the tree open past first paint makes the
-        -- sidebar pop in and shift the editor (visible startup blink).
         do
-          -- Clean up any stray NvimTree_* plain buffer window left behind by :restart
-          for _, w in ipairs(vim.api.nvim_list_wins()) do
-            if vim.api.nvim_win_is_valid(w) then
-              local wb = vim.api.nvim_win_get_buf(w)
-              local wnm = vim.api.nvim_buf_get_name(wb)
-              if wnm:match("NvimTree_") and vim.bo[wb].filetype ~= "NvimTree" and #vim.api.nvim_list_wins() > 1 then
-                pcall(vim.api.nvim_win_close, w, true)
-              end
-            end
-          end
-          vim.g.minimal_ignore_tree_stopinsert = true
-          if target_root ~= "" and vim.fn.isdirectory(target_root) == 1 then
-            pcall(api.tree.change_root, target_root)
-          end
-          pcall(api.tree.open, { focus = false, find_file = false })
-          if abs_file ~= "" and vim.fn.filereadable(abs_file) == 1 then
-            pcall(api.tree.find_file, { buf = abs_file, focus = false })
-          end
-          vim.g.minimal_ignore_tree_stopinsert = false
-
-          local tree_win = api.tree.winid()
-          if tree_win and vim.api.nvim_win_is_valid(tree_win) then
-            pcall(function()
-              vim.wo[tree_win].winfixwidth = true
-            end)
-            if vim.api.nvim_win_get_width(tree_win) ~= (M.sidebar_width or 24) then
-              pcall(vim.api.nvim_win_set_width, tree_win, M.sidebar_width or 24)
-            end
-          end
           local cur_ed = find_editor_win()
           if cur_ed and vim.api.nvim_win_is_valid(cur_ed) then
             vim.api.nvim_set_current_win(cur_ed)
@@ -2107,11 +2196,12 @@ M.ensure_ui_chrome = function()
     local function get_bufferline_theme_highlights()
       local is_light = (vim.o.background == "light")
       local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
-      local sl = vim.api.nvim_get_hl(0, { name = "StatusLine", link = false })
       local comm = vim.api.nvim_get_hl(0, { name = "Comment", link = false })
       local fn_h = vim.api.nvim_get_hl(0, { name = "Function", link = false })
       local warn_h = vim.api.nvim_get_hl(0, { name = "WarningMsg", link = false })
       local border_h = vim.api.nvim_get_hl(0, { name = "FloatBorder", link = false })
+      local cl_h = vim.api.nvim_get_hl(0, { name = "CursorLine", link = false })
+      local nf_h = vim.api.nvim_get_hl(0, { name = "NormalFloat", link = false })
 
       local hex = function(h, key, fallback)
         return (h and h[key]) and string.format("#%06x", h[key]) or fallback
@@ -2122,19 +2212,26 @@ M.ensure_ui_chrome = function()
       local is_trans = (vim.g.minimal_transparent == true)
       local norm_fg = hex(norm, "fg", is_light and "#16191f" or "#ffffff")
       local raw_norm_bg = hex(norm, "bg", is_light and "#fafbfd" or "#0b0e17")
-      local raw_sl_bg = hex(sl, "bg", nil)
-      local sel_bg = is_trans and "NONE" or raw_norm_bg
+      local nb = (cu.hex_to_int and cu.hex_to_int(raw_norm_bg)) or (is_light and 0xfafbfd or 0x0b0e17)
       local bar_bg
+      local sel_bg
       if is_trans then
         bar_bg = "NONE"
-      elseif raw_sl_bg and raw_sl_bg ~= raw_norm_bg then
-        bar_bg = raw_sl_bg
-      elseif cu.blend_rgb and cu.hex_to_int then
-        local nb = cu.hex_to_int(raw_norm_bg) or (is_light and 0xfafbfd or 0x0b0e17)
-        local shade = is_light and 0xe6ebf4 or 0x05070c
-        bar_bg = string.format("#%06x", cu.blend_rgb(nb, shade, is_light and 0.45 or 0.35))
+        sel_bg = "NONE"
+      elseif cu.blend_rgb then
+        local shade = is_light and 0xd8e0ec or 0x04060a
+        bar_bg = string.format("#%06x", cu.blend_rgb(nb, shade, is_light and 0.50 or 0.45))
+        if is_light then
+          sel_bg = string.format("#%06x", cu.blend_rgb(nb, 0xffffff, 0.85))
+        else
+          local lift_rgb = (cl_h and cl_h.bg and cl_h.bg ~= nb) and cl_h.bg
+            or ((nf_h and nf_h.bg and nf_h.bg ~= nb) and nf_h.bg)
+            or 0x282f42
+          sel_bg = string.format("#%06x", cu.blend_rgb(nb, lift_rgb, 0.65))
+        end
       else
-        bar_bg = is_light and "#eff2f7" or "#080b14"
+        bar_bg = is_light and "#e8edf5" or "#080a11"
+        sel_bg = is_light and "#ffffff" or "#141827"
       end
       local muted_fg = hex(comm, "fg", is_light and "#525b68" or "#6c7086")
       local close_sel_fg = is_light and "#2f3540" or "#abb2bf"
@@ -2300,7 +2397,8 @@ M.ensure_ui_chrome = function()
             M.close_buffer(bufnr)
           end,
           indicator = {
-            style = "none",
+            icon = "▎",
+            style = ((minimal_prefs.prefs or {}).tabBarStyle == "slim") and "none" or "icon",
           },
           buffer_close_icon = "󰅖",
           modified_icon = "●",
@@ -2574,10 +2672,16 @@ M.ensure_ui_chrome = function()
         end
       end
 
+      _G._sidebar_sep_fg = sep_fg
+      _G._sidebar_header_fg = is_light and "#2c313c" or "#ffffff"
       vim.api.nvim_set_hl(0, "WinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
       vim.api.nvim_set_hl(0, "VertSplit", { fg = sep_fg, bg = "NONE", bold = false })
-      vim.api.nvim_set_hl(0, "NvimTreeWinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
-      vim.api.nvim_set_hl(0, "sidebar_header", { fg = is_light and "#2c313c" or "#ffffff", bold = true })
+      if _G.update_sidebar_focus_visuals then
+        _G.update_sidebar_focus_visuals(vim.bo.filetype == "NvimTree", true)
+      else
+        vim.api.nvim_set_hl(0, "NvimTreeWinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
+        vim.api.nvim_set_hl(0, "sidebar_header", { fg = _G._sidebar_header_fg, bold = true })
+      end
       pcall(vim.cmd, "redrawtabline")
     end
 
@@ -2638,7 +2742,7 @@ if disk_sync_timer then
     15000,
     15000,
     vim.schedule_wrap(function()
-      if not vim.g.minimal_is_quitting and M.sync_buffers_with_disk then
+      if not vim.g.minimal_is_quitting and M.sync_buffers_with_disk and vim.api.nvim_get_mode().mode ~= "i" then
         M.sync_buffers_with_disk()
       end
     end)
@@ -3684,7 +3788,14 @@ M.focus_status_segment = function()
       end
     end
     bar_seg = " " .. table.concat(bar_chunks) .. "%#StatusLineFocus#"
-    pomo = "%#" .. hl .. "#" .. icon .. _focus_fmt(rem) .. (st.running and "" or " PAUSED") .. "%#StatusLineFocus#" .. bar_seg
+    pomo = "%#"
+      .. hl
+      .. "#"
+      .. icon
+      .. _focus_fmt(rem)
+      .. (st.running and "" or " PAUSED")
+      .. "%#StatusLineFocus#"
+      .. bar_seg
   elseif st.phase == "break" then
     local rem = st.running and math.max(0, st.ends_at - os.time()) or st.remaining
     pomo = "%#FocusTimerBreak#" .. icon .. _focus_fmt(rem) .. (st.running and "" or " PAUSED") .. "%#StatusLineFocus#"
@@ -3856,6 +3967,62 @@ M.save_file_as = function(bufnr)
     return cu.save_file_as(bufnr)
   end
 end
+
+M.sync_window_editor_options = function(w, opts)
+  if _G.sync_window_editor_options then
+    return _G.sync_window_editor_options(w, opts)
+  end
+  local ok_f, folding = pcall(require, "minimal_folding")
+  if ok_f and folding and folding.sync_window_editor_options then
+    return folding.sync_window_editor_options(w, opts)
+  end
+end
+
+local _last_sb_focus_state = nil
+M.update_sidebar_focus_visuals = function(focused, force)
+  focused = (focused == true)
+  if not force and _last_sb_focus_state == focused then
+    return
+  end
+  _last_sb_focus_state = focused
+  local sel_bg = focused and _G._sidebar_sel_bg_focused or _G._sidebar_sel_bg_unfocused
+  local norm_fg = _G._sidebar_norm_fg
+  local accent_fg = _G._sidebar_accent_fg
+  local sep_fg = _G._sidebar_sep_fg
+  local hdr_fg = _G._sidebar_header_fg
+  if sel_bg then
+    pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursorLine", { bg = sel_bg })
+    pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursorLineNr", { bg = sel_bg })
+    pcall(vim.api.nvim_set_hl, 0, "NvimTreeCursor", { bg = sel_bg, fg = sel_bg, blend = 100, nocombine = true })
+    pcall(vim.api.nvim_set_hl, 0, "SidebarCursorHidden", { blend = 100, nocombine = true, fg = sel_bg, bg = sel_bg })
+    pcall(vim.api.nvim_set_hl, 0, "CursorHidden", { blend = 100, nocombine = true, fg = sel_bg, bg = sel_bg })
+    if norm_fg then
+      pcall(
+        vim.api.nvim_set_hl,
+        0,
+        "NvimTreeSelectedFile",
+        { bg = sel_bg, fg = focused and (accent_fg or norm_fg) or norm_fg, bold = focused }
+      )
+      pcall(
+        vim.api.nvim_set_hl,
+        0,
+        "NvimTreeSelectedFileHL",
+        { bg = sel_bg, fg = focused and (accent_fg or norm_fg) or norm_fg, bold = focused }
+      )
+    end
+  end
+  if focused and accent_fg then
+    pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", { fg = accent_fg, bg = "NONE", bold = true })
+    pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = accent_fg, bold = true })
+  elseif sep_fg then
+    pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
+    if hdr_fg then
+      pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = hdr_fg, bold = true })
+    end
+  end
+  pcall(vim.cmd, "redrawtabline")
+end
+_G.update_sidebar_focus_visuals = M.update_sidebar_focus_visuals
 
 -- Main parity global
 _G.apply_rainbow_hls = M.apply_rainbow_hls

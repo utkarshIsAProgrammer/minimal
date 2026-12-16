@@ -11,19 +11,29 @@
 local M = {}
 
 local core_utils = require("minimal_core_utils")
-local minimal_chrome = require("minimal_chrome")
 local minimal_prefs = require("minimal_prefs")
-local minimal_homescreen = require("minimal_homescreen")
-local minimal_ui_state = require("minimal_ui_state")
-local minimal_pickers = require("minimal_pickers")
-local minimal_diagnostics = require("minimal_diagnostics")
+local function lazy_mod(name)
+  return setmetatable({}, {
+    __index = function(_, k)
+      return require(name)[k]
+    end,
+    __newindex = function(_, k, v)
+      require(name)[k] = v
+    end,
+  })
+end
+local minimal_chrome = lazy_mod("minimal_chrome")
+local minimal_homescreen = lazy_mod("minimal_homescreen")
+local minimal_ui_state = lazy_mod("minimal_ui_state")
+local minimal_pickers = lazy_mod("minimal_pickers")
+local minimal_diagnostics = lazy_mod("minimal_diagnostics")
 local function get_keys() return require("minimal_keys") end
-local minimal_lsp = require("minimal_lsp")
-local minimal_core = require("minimal_core")
-local minimal_panels = require("minimal_panels")
-local minimal_terminal = require("minimal_terminal")
-local minimal_session = require("minimal_session")
-local minimal_markdown = require("minimal_markdown")
+local minimal_lsp = lazy_mod("minimal_lsp")
+local minimal_core = lazy_mod("minimal_core")
+local minimal_panels = lazy_mod("minimal_panels")
+local minimal_terminal = lazy_mod("minimal_terminal")
+local minimal_session = lazy_mod("minimal_session")
+local minimal_markdown = lazy_mod("minimal_markdown")
 
 local find_editor_win = core_utils.find_editor_win
 local safe_getcwd = core_utils.safe_getcwd
@@ -1118,29 +1128,7 @@ local function scan_workspace_files(cwd)
     end
   end
 
-  if vim.fn.executable("rg") == 1 then
-    local out = vim.fn.systemlist({
-      "rg", "--files", "--hidden",
-      "-g", "!.git", "-g", "!node_modules", "-g", "!.venv", "-g", "!__pycache__",
-      "-g", "!target", "-g", "!dist", "-g", "!build", "-g", "!.cache",
-      cwd,
-    })
-    if vim.v.shell_error == 0 and type(out) == "table" then
-      for _, p in ipairs(out) do
-        if #files >= 2000 then break end
-        if p ~= "" and not seen[p] then
-          seen[p] = true
-          local pn = vim.fs.normalize(p)
-          local rel = (pn:sub(1, #cwd_norm + 1) == cwd_norm .. "/") and pn:sub(#cwd_norm + 2) or pn
-          table.insert(files, { path = p, rel = rel })
-        end
-      end
-      _ws_scan_cache = { cwd = cwd, at = now, files = files }
-      return files
-    end
-  end
-
-  -- Fast pure-Lua BFS fallback when ripgrep isn't available
+  -- Fast pure-Lua BFS workspace scan (async rg is handled by scan_workspace_files_async)
   local queue = { { path = cwd, rel = "", depth = 0 } }
   local q_idx = 1
   local uv = vim.uv or vim.loop
@@ -1238,36 +1226,36 @@ local function build_command_list()
     { name = "Navigation: Go to Line", hint = "Ctrl+G", run = function() if minimal_pickers.goto_line then minimal_pickers.goto_line() end end },
     { name = "Navigation: Go to Symbol in File", hint = "Ctrl+Shift+O", run = function() M.open_palette("@") end },
     { name = "Navigation: Fast Open", hint = "Ctrl+Shift+N", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.open_fast_open then f.open_fast_open() end end },
-    { name = "Navigation: File Outline", hint = "Leader+oo", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.open_outline then f.open_outline() end end },
+    { name = "Navigation: File Outline", hint = "Space+oo", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.open_outline then f.open_outline() end end },
     { name = "Editor: Run Current File", hint = "F9", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.run_current_file then f.run_current_file() end end },
-    { name = "Editor: Run Tests", hint = "Leader+rt", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.run_tests then f.run_tests() end end },
-    { name = "Editor: Quick Notes Pad", hint = "Leader+nn", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.toggle_notes then f.toggle_notes() end end },
-    { name = "Editor: Calm Timer", hint = "Leader+ct", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.toggle_calm_timer then f.toggle_calm_timer() end end },
+    { name = "Editor: Run Tests", hint = "Space+rt", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.run_tests then f.run_tests() end end },
+    { name = "Editor: Quick Notes Pad", hint = "Space+nn", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.toggle_notes then f.toggle_notes() end end },
+    { name = "Editor: Calm Timer", hint = "Space+ct", run = function() local ok, f = pcall(require, "minimal_features"); if ok and f and f.toggle_calm_timer then f.toggle_calm_timer() end end },
     { name = "Navigation: Go to Definition", hint = "F12", run = function() M.goto_definition() end },
-    { name = "Editor: Run Nearest Test", hint = "Leader+tn", run = function() if get_keys().run_nearest_test then get_keys().run_nearest_test() end end },
-    { name = "Editor: Run Nearest Test (inline)", hint = "Leader+tN", run = function() if get_keys().run_nearest_test_inline then get_keys().run_nearest_test_inline() end end },
-    { name = "Editor: Keybindings Editor", hint = "Leader+kk", run = function() if get_keys().open_keybindings_editor then get_keys().open_keybindings_editor() end end },
-    { name = "Snippet: New", hint = "Leader+sn", run = function() if get_keys().snippet_new then get_keys().snippet_new() end end },
-    { name = "Snippet: Picker", hint = "Leader+sp", run = function() if get_keys().snippet_picker then get_keys().snippet_picker() end end },
-    { name = "Snippet: Edit", hint = "Leader+se", run = function() if get_keys().snippet_edit then get_keys().snippet_edit() end end },
-    { name = "Onboarding: Tooling Detection", hint = "Leader+on", run = function() if get_keys().minimal_onboard then get_keys().minimal_onboard() end end },
+    { name = "Editor: Run Nearest Test", hint = "Space+tn", run = function() if get_keys().run_nearest_test then get_keys().run_nearest_test() end end },
+    { name = "Editor: Run Nearest Test (inline)", hint = "Space+tN", run = function() if get_keys().run_nearest_test_inline then get_keys().run_nearest_test_inline() end end },
+    { name = "Editor: Keybindings Editor", hint = "Space+kk", run = function() if get_keys().open_keybindings_editor then get_keys().open_keybindings_editor() end end },
+    { name = "Snippet: New", hint = "Space+sn", run = function() if get_keys().snippet_new then get_keys().snippet_new() end end },
+    { name = "Snippet: Picker", hint = "Space+sp", run = function() if get_keys().snippet_picker then get_keys().snippet_picker() end end },
+    { name = "Snippet: Edit", hint = "Space+se", run = function() if get_keys().snippet_edit then get_keys().snippet_edit() end end },
+    { name = "Onboarding: Tooling Detection", hint = "Space+on", run = function() if get_keys().minimal_onboard then get_keys().minimal_onboard() end end },
     { name = "Minimal: Update Config & Plugins", hint = ":MinimalUpdate", run = function() if minimal_core.run_minimal_update then minimal_core.run_minimal_update() end end },
     { name = "Minimal: Check Health", hint = ":MinimalCheck", run = function() if _G.run_minimal_check then _G.run_minimal_check() end end },
-    { name = "Workspace: Add Folder", hint = "Leader+wa", run = function() if get_keys().workspace_add then get_keys().workspace_add() end end },
-    { name = "Workspace: Switch Root", hint = "Leader+ws", run = function() if get_keys().workspace_switch then get_keys().workspace_switch() end end },
-    { name = "Workspace: List Folders", hint = "Leader+wl", run = function() if get_keys().workspace_list then get_keys().workspace_list() end end },
-    { name = "Keybindings: Export", hint = "Leader+ek", run = function() if get_keys().export_keybindings then get_keys().export_keybindings() end end },
-    { name = "Keybindings: Import", hint = "Leader+ik", run = function() if get_keys().import_keybindings then get_keys().import_keybindings() end end },
+    { name = "Workspace: Add Folder", hint = "Space+wa", run = function() if get_keys().workspace_add then get_keys().workspace_add() end end },
+    { name = "Workspace: Switch Root", hint = "Space+ws", run = function() if get_keys().workspace_switch then get_keys().workspace_switch() end end },
+    { name = "Workspace: List Folders", hint = "Space+wl", run = function() if get_keys().workspace_list then get_keys().workspace_list() end end },
+    { name = "Keybindings: Export", hint = "Space+ek", run = function() if get_keys().export_keybindings then get_keys().export_keybindings() end end },
+    { name = "Keybindings: Import", hint = "Space+ik", run = function() if get_keys().import_keybindings then get_keys().import_keybindings() end end },
     { name = "Alt Shortcuts (sacrificed keys + fallbacks)", hint = ":AltShortcuts", run = function() if get_keys().list_alt_shortcuts then get_keys().list_alt_shortcuts() end end },
     { name = "Settings: Open Settings JSON", hint = ":OpenSettingsJson", run = function() if minimal_prefs.open_settings_json then minimal_prefs.open_settings_json() end end },
     { name = "Debug: Status", hint = "", run = function() vim.cmd("DapStatus") end },
-    { name = "Debug: Toggle UI", hint = "Leader+du", run = function() if not _G.dap_available and minimal_chrome.ensure_dap then pcall(minimal_chrome.ensure_dap) end; if _G.dapui then _G.dapui.toggle() end end },
+    { name = "Debug: Toggle UI", hint = "Space+du", run = function() if not _G.dap_available and minimal_chrome.ensure_dap then pcall(minimal_chrome.ensure_dap) end; if _G.dapui then _G.dapui.toggle() end end },
     { name = "Git: Preview Hunk", hint = "gp", run = function() if get_keys().git_preview_hunk then get_keys().git_preview_hunk() end end },
     { name = "Git: Stage Hunk", hint = "gs", run = function() if get_keys().git_stage_hunk then get_keys().git_stage_hunk() end end },
     { name = "Git: Reset Hunk", hint = "gr", run = function() if get_keys().git_reset_hunk then get_keys().git_reset_hunk() end end },
     { name = "Git: Diff This", hint = "", run = function() if get_keys().git_diff_this then get_keys().git_diff_this() end end },
-    { name = "Git: Side-by-side Diff", hint = "Leader+gD", run = function() if get_keys().git_diff_split then get_keys().git_diff_split() end end },
-    { name = "Ship Check", hint = "Leader+sc", run = function() if minimal_panels.open_ship_check then minimal_panels.open_ship_check() end end },
+    { name = "Git: Side-by-side Diff", hint = "Space+gD", run = function() if get_keys().git_diff_split then get_keys().git_diff_split() end end },
+    { name = "Ship Check", hint = "Space+sc", run = function() if minimal_panels.open_ship_check then minimal_panels.open_ship_check() end end },
     { name = "Git: Blame Line", hint = "", run = function() if get_keys().git_blame_line then get_keys().git_blame_line() end end },
     { name = "Git: Next Hunk", hint = "]h", run = function() if get_keys().git_next_hunk then get_keys().git_next_hunk() end end },
     { name = "Git: Prev Hunk", hint = "[h", run = function() if get_keys().git_prev_hunk then get_keys().git_prev_hunk() end end },
@@ -1285,11 +1273,11 @@ local function build_command_list()
     { name = "Edit: Trim Trailing Whitespace", hint = "", run = function() M.trim_trailing_whitespace() end },
     { name = "Edit: Select All Occurrences", hint = "Ctrl+Shift+L", run = function() if get_keys().multicursor_select_all then get_keys().multicursor_select_all() end end },
     { name = "View: Problems Panel", hint = "Ctrl+Shift+M", run = function() if minimal_panels.open_problems then minimal_panels.open_problems() end end },
-    { name = "View: Split Right", hint = "Leader+vs", run = function() pcall(vim.cmd, "SplitRight") end },
-    { name = "View: Split Below", hint = "Leader+hs", run = function() pcall(vim.cmd, "SplitBelow") end },
-    { name = "View: Close Split", hint = "Leader+vc", run = function() pcall(vim.cmd, "CloseSplit") end },
-    { name = "View: Only This Split", hint = "Leader+vo", run = function() pcall(vim.cmd, "WindowOnly") end },
-    { name = "View: Equalize Splits", hint = "Leader+ve", run = function() pcall(vim.cmd, "WindowEqualize") end },
+    { name = "View: Split Right", hint = "Space+vs", run = function() pcall(vim.cmd, "SplitRight") end },
+    { name = "View: Split Below", hint = "Space+hs", run = function() pcall(vim.cmd, "SplitBelow") end },
+    { name = "View: Close Split", hint = "Space+vc", run = function() pcall(vim.cmd, "CloseSplit") end },
+    { name = "View: Only This Split", hint = "Space+vo", run = function() pcall(vim.cmd, "WindowOnly") end },
+    { name = "View: Equalize Splits", hint = "Space+ve", run = function() pcall(vim.cmd, "WindowEqualize") end },
     { name = "View: Next Problem", hint = "]d", run = function() local k = require("minimal_keys"); if k.next_diagnostic then k.next_diagnostic() end end },
     { name = "View: Previous Problem", hint = "[d", run = function() local k = require("minimal_keys"); if k.prev_diagnostic then k.prev_diagnostic() end end },
     { name = "View: Todo Panel", hint = "Ctrl+Shift+T", run = function() if minimal_panels.open_todo_panel then minimal_panels.open_todo_panel() end end },

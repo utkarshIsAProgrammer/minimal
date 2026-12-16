@@ -372,13 +372,13 @@ local function project_files(cwd)
     end
   end
   local ok_s, sess = pcall(require, "minimal_session")
-  if ok_s and sess and type(sess.recent_files_mru) == "table" then
+  if ok_s and type(sess) == "table" and type(sess.recent_files_mru) == "table" then
     for _, p in ipairs(sess.recent_files_mru) do
       add(p, "recent")
     end
   end
-  if vim.fn.executable("rg") == 1 then
-    local out = vim.fn.systemlist({
+  if vim.fn.executable("rg") == 1 and vim.system then
+    vim.system({
       "rg",
       "--files",
       "--hidden",
@@ -399,12 +399,20 @@ local function project_files(cwd)
       "-g",
       "!.cache",
       cwd,
-    })
-    if vim.v.shell_error == 0 and type(out) == "table" then
-      for _, p in ipairs(out) do
-        if #files >= 2000 then
-          break
+    }, { text = true }, function(res)
+      if res.code == 0 and res.stdout then
+        local cached_paths = {}
+        for p in res.stdout:gmatch("[^\r\n]+") do
+          if #cached_paths >= 2000 then break end
+          if p ~= "" then cached_paths[#cached_paths + 1] = p end
         end
+        _G._minimal_rg_files_cache = { cwd = cwd, at = os.time(), paths = cached_paths }
+      end
+    end)
+    local rcache = _G._minimal_rg_files_cache
+    if rcache and rcache.cwd == cwd and (os.time() - (rcache.at or 0)) < 15 then
+      for _, p in ipairs(rcache.paths or {}) do
+        if #files >= 2000 then break end
         add(p)
       end
       return files
@@ -1392,27 +1400,39 @@ M.setup = function()
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-S-n>", function()
     M.open_fast_open()
   end, { desc = "Fast Open" })
-  vim.keymap.set("n", "<leader>ff", function()
-    M.open_fast_open()
-  end, { desc = "Fast Open" })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<leader>oo", function()
-    M.open_outline()
-  end, { desc = "File Outline" })
+  for _, lhs in ipairs({ "<leader>ff" }) do
+    vim.keymap.set("n", lhs, function()
+      M.open_fast_open()
+    end, { desc = "Fast Open" })
+  end
+  for _, lhs in ipairs({ "<leader>oo" }) do
+    vim.keymap.set("n", lhs, function()
+      M.open_outline()
+    end, { desc = "File Outline" })
+  end
   vim.keymap.set({ "n", "i" }, "<F9>", function()
     M.run_current_file()
   end, { desc = "Run Current File" })
-  vim.keymap.set("n", "<leader>rf", function()
-    M.run_current_file()
-  end, { desc = "Run Current File" })
-  vim.keymap.set("n", "<leader>rt", function()
-    M.run_tests()
-  end, { desc = "Run Tests" })
-  vim.keymap.set({ "n", "i" }, "<leader>nn", function()
-    M.toggle_notes()
-  end, { desc = "Quick Notes Pad" })
-  vim.keymap.set("n", "<leader>ct", function()
-    M.toggle_calm_timer()
-  end, { desc = "Calm Timer Toggle" })
+  for _, lhs in ipairs({ "<leader>rf" }) do
+    vim.keymap.set("n", lhs, function()
+      M.run_current_file()
+    end, { desc = "Run Current File" })
+  end
+  for _, lhs in ipairs({ "<leader>rt" }) do
+    vim.keymap.set("n", lhs, function()
+      M.run_tests()
+    end, { desc = "Run Tests" })
+  end
+  for _, lhs in ipairs({ "<leader>nn" }) do
+    vim.keymap.set("n", lhs, function()
+      M.toggle_notes()
+    end, { desc = "Quick Notes Pad" })
+  end
+  for _, lhs in ipairs({ "<leader>ct" }) do
+    vim.keymap.set("n", lhs, function()
+      M.toggle_calm_timer()
+    end, { desc = "Calm Timer Toggle" })
+  end
   vim.api.nvim_create_user_command("FastOpen", function()
     M.open_fast_open()
   end, {})

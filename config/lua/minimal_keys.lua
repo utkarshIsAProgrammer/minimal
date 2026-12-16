@@ -13,10 +13,11 @@
 --    - WORKAROUND: Use <C-Alt-Down/Up> or <C-S-l> for multicursor on Wayland
 -- =============================================================================
 local M = {}
-if _G._minimal_keys_loaded then
-  return M
+if _G._minimal_keys_loaded and type(_G._minimal_keys_module) == "table" then
+  return _G._minimal_keys_module
 end
 _G._minimal_keys_loaded = true
+_G._minimal_keys_module = M
 
 local core_utils = require("minimal_core_utils")
 local packadd_safe = core_utils.packadd_safe
@@ -584,9 +585,9 @@ M.smart_page_down = function()
     cur_m ~= "i"
     and not get_ui_state().vim_mode_active
     and not cur_m:match("^[vV\22]")
-    and vim.bo[buf].buftype == ""
+    and is_editable_buffer(buf)
   then
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
   end
 end
 
@@ -621,9 +622,9 @@ M.smart_page_up = function()
     cur_m ~= "i"
     and not get_ui_state().vim_mode_active
     and not cur_m:match("^[vV\22]")
-    and vim.bo[buf].buftype == ""
+    and is_editable_buffer(buf)
   then
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "startinsert")
   end
 end
 
@@ -747,9 +748,9 @@ local function mc_visual_paste()
   local del_seq = vim.api.nvim_replace_termcodes('"_d', true, false, true)
   vim.api.nvim_feedkeys(del_seq, "nx", false)
   if end_at_eol then
-    vim.cmd("startinsert!")
+    safe_startinsert(0, true)
   else
-    vim.cmd("startinsert")
+    safe_startinsert(0)
   end
   if clip ~= "" then
     local paste_keys = vim.api.nvim_replace_termcodes("<C-r><C-o>+", true, false, true)
@@ -982,11 +983,13 @@ local function ensure_multicursor()
         vim.opt.selection = "inclusive"
         set_autopairs_enabled(false)
         mc_set_fast_ui(true)
+        start_mc_watchdog()
       end,
       post_hook = function()
         vim.g.minimal_mc_active = false
         vim.opt.selection = "exclusive"
         set_autopairs_enabled(true)
+        stop_mc_watchdog()
         if M._mc_trail_clear then
           M._mc_trail_clear(vim.api.nvim_get_current_buf())
         end
@@ -1033,36 +1036,51 @@ end
 -- Deliberately NOT scheduled at boot: every entry point (<C-d>, <C-S-l>, Alt+Click)
 -- calls ensure_multicursor() first, so the plugin + its ~85 maps load on first use.
 
--- Periodic watchdog: every 10s, check for wedged multicursor state and auto-recover.
--- It returns at once when the plugin is not loaded, so cost is near zero.
-local mc_watchdog_timer = vim.uv.new_timer()
-mc_watchdog_timer:start(10000, 10000, function()
-  vim.schedule(function()
-    if not package.loaded["multiple-cursors"] then
-      return
-    end
-    local ok_mc, mc_mod = pcall(require, "multiple-cursors")
-    if not ok_mc or not mc_mod.deinit then
-      return
-    end
-    -- Check if plugin thinks it's initialised but we're not tracking it
-    for i = 1, 32 do
-      local name, val = debug.getupvalue(mc_mod.deinit, i)
-      if not name then
-        break
+local mc_watchdog_timer = nil
+local function stop_mc_watchdog()
+  if mc_watchdog_timer then
+    pcall(mc_watchdog_timer.stop, mc_watchdog_timer)
+    pcall(mc_watchdog_timer.close, mc_watchdog_timer)
+    mc_watchdog_timer = nil
+  end
+end
+
+local function start_mc_watchdog()
+  if mc_watchdog_timer then return end
+  local uv = vim.uv or vim.loop
+  if not uv or not uv.new_timer then return end
+  mc_watchdog_timer = uv.new_timer()
+  mc_watchdog_timer:start(10000, 10000, function()
+    vim.schedule(function()
+      if not package.loaded["multiple-cursors"] then
+        stop_mc_watchdog()
+        return
       end
-      if name == "initialised" and val == true and vim.g.minimal_mc_active ~= true then
-        -- Plugin thinks it's active but we don't - force reset
-        mc_force_reset()
-        pcall(function()
-          require("multiple-cursors.virtual_cursors").clear()
-        end)
-        vim.g.minimal_mc_active = false
-        break
+      local ok_mc, mc_mod = pcall(require, "multiple-cursors")
+      if not ok_mc or not mc_mod.deinit then
+        stop_mc_watchdog()
+        return
       end
-    end
+      -- Check if plugin thinks it's initialised but we're not tracking it
+      for i = 1, 32 do
+        local name, val = debug.getupvalue(mc_mod.deinit, i)
+        if not name then
+          break
+        end
+        if name == "initialised" and val == true and vim.g.minimal_mc_active ~= true then
+          -- Plugin thinks it's active but we don't - force reset
+          mc_force_reset()
+          pcall(function()
+            require("multiple-cursors.virtual_cursors").clear()
+          end)
+          vim.g.minimal_mc_active = false
+          stop_mc_watchdog()
+          break
+        end
+      end
+    end)
   end)
-end)
+end
 
 local function clear_multicursor_state(target_buf)
   local was_active = (vim.g.minimal_mc_active == true)
@@ -1092,6 +1110,7 @@ local function clear_multicursor_state(target_buf)
   end
   vim.g.minimal_mc_active = false
   M._mc_undo_snapshot = nil
+  stop_mc_watchdog()
   vim.opt.selection = "exclusive"
   set_autopairs_enabled(true)
   if M._mc_trail_clear then
@@ -1453,6 +1472,9 @@ local function mc_insert_guard()
 end
 
 M.multicursor_add_next = function()
+  if not is_editable_buffer(0) then
+    return
+  end
   ensure_multicursor()
   local ok, mcp = pcall(require, "multiple-cursors")
   if not ok then
@@ -1492,6 +1514,9 @@ M.multicursor_add_next = function()
 end
 
 M.multicursor_select_all = function()
+  if not is_editable_buffer(0) then
+    return
+  end
   ensure_multicursor()
   local ok, _ = pcall(require, "multiple-cursors")
   if not ok then
@@ -1532,6 +1557,7 @@ end
 
 -- 19. Keybindings & Complete Keyboard Safety
 local _orig_map = vim.keymap.set
+local _last_map_err_msg, _last_map_err_at = "", 0
 local map = function(modes, lhs, rhs, opts)
   opts = opts or {}
   if
@@ -1547,7 +1573,16 @@ local map = function(modes, lhs, rhs, opts)
     rhs = function(...)
       local ok, result = pcall(orig_cb, ...)
       if not ok then
-        -- swallow silently
+        local err_txt = tostring(result or "unknown error")
+        local now = (vim.uv or vim.loop).now()
+        if err_txt ~= _last_map_err_msg or (now - _last_map_err_at) > 3000 then
+          _last_map_err_msg = err_txt
+          _last_map_err_at = now
+          local key_lbl = tostring(lhs or "keymap")
+          vim.schedule(function()
+            vim.notify("Keymap error [" .. key_lbl .. "]: " .. err_txt, vim.log.levels.WARN)
+          end)
+        end
         return nil
       end
       return result
@@ -1556,6 +1591,14 @@ local map = function(modes, lhs, rhs, opts)
   return _orig_map(modes, lhs, rhs, opts)
 end
 M._minimal_keymap = map
+
+local function safe_startinsert(buf, bang)
+  local b = (buf and buf ~= 0) and buf or vim.api.nvim_get_current_buf()
+  if not b or not vim.api.nvim_buf_is_valid(b) or not is_editable_buffer(b) then
+    return false
+  end
+  return pcall(vim.cmd, bang and "startinsert!" or "startinsert")
+end
 
 -- Smart folding helper: if cursor sits on a block header line (foldlevel == 0)
 -- whose next line opens a foldable block (foldlevel > 0), apply the fold on
@@ -2198,47 +2241,39 @@ local function _ck_insert_dispatch()
   if not ok_c or type(c) ~= "string" or c == "" then
     return ""
   end
-  -- Normalize: Ctrl+T can arrive as ^T; Ctrl+Shift+T varies by terminal.
+  local kt = vim.fn.keytrans(c)
   local b = string.byte(c, 1) or 0
-  local key = c
-  if b == 20 then
+  local key = kt or c
+  if kt == "<C-S-T>" or kt == "<C-S-t>" then
+    key = "<C-S-t>"
+  elseif b == 20 or kt == "<C-T>" or kt == "<C-t>" or c == "t" then
     key = "<C-t>"
-  end -- ^T
-  if b == 15 then
+  elseif c == "T" then
+    key = "<C-S-t>"
+  elseif b == 15 or kt == "<C-O>" or kt == "<C-o>" or c == "o" or c == "O" then
     key = "<C-o>"
-  end -- ^O
-  if b == 22 then
+  elseif b == 22 or kt == "<C-V>" or kt == "<C-v>" or c == "v" or c == "V" then
     key = "<C-v>"
-  end -- ^V
-  if b == 2 then
+  elseif b == 2 or kt == "<C-B>" or kt == "<C-b>" then
     key = "<C-b>"
-  end -- ^B
-  if b == 4 then
+  elseif b == 4 or kt == "<C-D>" or kt == "<C-d>" or c == "d" or c == "D" then
     key = "<C-d>"
-  end -- ^D
-  if c == "t" or c == "T" then
-    key = "<C-t>"
-  end
-  if c == "o" or c == "O" then
-    key = "<C-o>"
-  end
-  if c == "s" or c == "S" then
+  elseif c == "s" or c == "S" then
     key = "s"
-  end
-  if c == "b" or c == "B" then
+  elseif c == "b" or c == "B" then
     key = "b"
-  end
-  if c == "d" or c == "D" then
-    key = "<C-d>"
-  end
-  if c == "v" or c == "V" then
-    key = "<C-v>"
   end
   local actions = {
     ["<C-t>"] = function()
       local ok_th, th = pcall(require, "minimal_themes")
       if ok_th and th.open_theme_picker then
         vim.schedule(th.open_theme_picker)
+      end
+    end,
+    ["<C-S-t>"] = function()
+      local ok_th, th = pcall(require, "minimal_themes")
+      if ok_th and th.open_font_picker then
+        vim.schedule(th.open_font_picker)
       end
     end,
     ["<C-o>"] = function()
@@ -2550,13 +2585,7 @@ end
 
 local function toggle_comment()
   local buf = vim.api.nvim_get_current_buf()
-  if
-    vim.bo[buf].filetype == "NvimTree"
-    or vim.bo[buf].buftype == "terminal"
-    or vim.bo[buf].filetype == "minimal_home"
-    or vim.b[buf].is_picker
-    or not vim.bo[buf].modifiable
-  then
+  if not is_editable_buffer(buf) then
     return
   end
 
@@ -2584,14 +2613,10 @@ local function toggle_comment()
       end
       vim.api.nvim_buf_set_lines(buf, r1 - 1, r2, false, sel_lines)
       vim.api.nvim_win_set_cursor(0, { r1, #sel_lines[1] - #suffix })
-      if suffix == "" then
-        vim.cmd("startinsert!")
-      else
-        vim.cmd("startinsert")
-      end
+      safe_startinsert(buf, suffix == "")
     else
-      vim.cmd("normal gc")
-      vim.cmd("startinsert")
+      pcall(vim.cmd, "normal gc")
+      safe_startinsert(buf)
     end
     return
   end
@@ -2604,14 +2629,10 @@ local function toggle_comment()
     local new_line = line .. prefix .. suffix
     vim.api.nvim_buf_set_lines(buf, row - 1, row, false, { new_line })
     vim.api.nvim_win_set_cursor(0, { row, #(line .. prefix) })
-    if suffix == "" then
-      vim.cmd("startinsert!")
-    else
-      vim.cmd("startinsert")
-    end
+    safe_startinsert(buf, suffix == "")
   else
-    vim.cmd("normal gcc")
-    vim.cmd("startinsert")
+    pcall(vim.cmd, "normal gcc")
+    safe_startinsert(buf)
   end
 end
 
@@ -2743,13 +2764,13 @@ M.toggle_block_comment = function()
     local s_row, s_col, e_row, e_col = get_selection_range(buf, mode)
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>", true, false, true), "nx", false)
     if not s_row then
-      vim.cmd("startinsert")
+      safe_startinsert(buf)
       return
     end
 
     local ok, text_lines = pcall(vim.api.nvim_buf_get_text, buf, s_row, s_col, e_row, e_col, {})
     if not ok or #text_lines == 0 then
-      vim.cmd("startinsert")
+      safe_startinsert(buf)
       return
     end
 
@@ -2765,7 +2786,7 @@ M.toggle_block_comment = function()
       local new_lines = vim.split(wrapped, "\n", { plain = true })
       vim.api.nvim_buf_set_text(buf, s_row, s_col, e_row, e_col, new_lines)
     end
-    vim.cmd("startinsert")
+    safe_startinsert(buf)
   else
     local cur = vim.api.nvim_win_get_cursor(0)
     local row = cur[1] - 1
@@ -2790,7 +2811,7 @@ M.toggle_block_comment = function()
         vim.api.nvim_win_set_cursor(0, { row + 1, math.min(#new_line, cur[2] + #op + 1) })
       end
     end
-    vim.cmd("startinsert")
+    safe_startinsert(buf)
   end
 end
 
@@ -2859,7 +2880,7 @@ M.indent_line_or_selection = function(delta)
     vim.api.nvim_buf_set_lines(buf, row - 1, row, false, { new_line })
     vim.api.nvim_win_set_cursor(0, { row, math.max(0, col + col_delta) })
     if m == "n" then
-      vim.cmd("startinsert")
+      safe_startinsert(buf)
     end
   end
 end
@@ -2915,24 +2936,36 @@ end, { desc = "Select All" })
 -- covers the case where plugin maps were lost to a wedged deinit, where
 -- the plain `"_d` would delete only the main selection).
 map("s", "<BS>", function()
+  if not is_editable_buffer(0) then
+    return ""
+  end
   if vim.g.minimal_mc_active and M._mc_delete_ranges_rebuild then
     return "<Cmd>lua _G._mc_delete_ranges_rebuild()<CR><Cmd>lua _G._mc_enter_insert_scheduled()<CR>"
   end
   return '<C-g>"_d<cmd>startinsert<cr>'
 end, { expr = true, replace_keycodes = true, desc = "Delete Selection" })
 map("s", "<Del>", function()
+  if not is_editable_buffer(0) then
+    return ""
+  end
   if vim.g.minimal_mc_active and M._mc_delete_ranges_rebuild then
     return "<Cmd>lua _G._mc_delete_ranges_rebuild()<CR><Cmd>lua _G._mc_enter_insert_scheduled()<CR>"
   end
   return '<C-g>"_d<cmd>startinsert<cr>'
 end, { expr = true, replace_keycodes = true, desc = "Delete Selection" })
 map("x", "<BS>", function()
+  if not is_editable_buffer(0) then
+    return ""
+  end
   if vim.g.minimal_mc_active and M._mc_delete_ranges_rebuild then
     return "<Cmd>lua _G._mc_delete_ranges_rebuild()<CR><Cmd>lua _G._mc_enter_insert_scheduled()<CR>"
   end
   return '"_d<cmd>startinsert<cr>'
 end, { expr = true, replace_keycodes = true, desc = "Delete Selection" })
 map("x", "<Del>", function()
+  if not is_editable_buffer(0) then
+    return ""
+  end
   if vim.g.minimal_mc_active and M._mc_delete_ranges_rebuild then
     return "<Cmd>lua _G._mc_delete_ranges_rebuild()<CR><Cmd>lua _G._mc_enter_insert_scheduled()<CR>"
   end
@@ -2997,16 +3030,16 @@ local function surround_selection(open_ch, close_ch)
 
   local ok_s, new_e_row, new_e_col, max_col = apply_surround_to_current_selection(buf, open_ch, close_ch)
   if not ok_s then
-    vim.cmd("startinsert")
+    safe_startinsert(buf)
     return
   end
 
   if new_e_col >= max_col then
     vim.api.nvim_win_set_cursor(0, { new_e_row, math.max(0, max_col - 1) })
-    vim.cmd("startinsert!")
+    safe_startinsert(buf, true)
   else
     vim.api.nvim_win_set_cursor(0, { new_e_row, new_e_col })
-    vim.cmd("startinsert")
+    safe_startinsert(buf)
   end
 end
 
@@ -3134,27 +3167,26 @@ for _, nav in ipairs({ "<Up>", "<Down>", "<Left>", "<Right>", "<Home>", "<End>" 
     local cur = vim.api.nvim_win_get_cursor(0)
     local line = vim.api.nvim_get_current_line()
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g><Esc>", true, false, true), "nx", false)
-    if cur[2] >= #line then
-      vim.cmd("startinsert!")
-    else
-      vim.cmd("startinsert")
-    end
+    safe_startinsert(0, cur[2] >= #line)
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(nav, true, false, true), "n", false)
   end, { desc = "Exit Selection and Move" })
 end
 map("s", "<C-Left>", function()
   vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "nx", false)
-  vim.cmd("startinsert")
+  safe_startinsert(0)
   M.move_word_left()
 end, { desc = "Exit Selection and Jump Word Left" })
 map("s", "<C-Right>", function()
   vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "nx", false)
-  vim.cmd("startinsert")
+  safe_startinsert(0)
   M.move_word_right()
 end, { desc = "Exit Selection and Jump Word Right" })
 
 -- Word Selection (Ctrl+Shift+Right / Ctrl+Shift+Left) -- VS Code style, expr-based so selection extends reliably
 local function ctrl_shift_word_select_expr(dir)
+  if vim.bo.filetype == "NvimTree" then
+    return ""
+  end
   local m = vim.fn.mode()
   local motion = (dir == "right") and "w" or "b"
   if m == "i" then
@@ -3189,12 +3221,27 @@ map({ "i", "n", "v", "s" }, "<S-Del>", M.delete_line, { desc = "Delete Line or S
 -- Shift + BackSpace
 map({ "i", "n" }, "<S-BS>", "<BS>", { desc = "Backspace" })
 map({ "i", "n" }, "<S-BackSpace>", "<BS>", { desc = "Backspace" })
-map({ "v", "s" }, "<S-BS>", '<C-g>"_d<cmd>startinsert<cr>', { desc = "Delete Selection" })
-map({ "v", "s" }, "<S-BackSpace>", '<C-g>"_d<cmd>startinsert<cr>', { desc = "Delete Selection" })
+map({ "v", "s" }, "<S-BS>", function()
+  if not is_editable_buffer(0) then
+    return ""
+  end
+  return '<C-g>"_d<cmd>startinsert<cr>'
+end, { expr = true, replace_keycodes = true, desc = "Delete Selection" })
+map({ "v", "s" }, "<S-BackSpace>", function()
+  if not is_editable_buffer(0) then
+    return ""
+  end
+  return '<C-g>"_d<cmd>startinsert<cr>'
+end, { expr = true, replace_keycodes = true, desc = "Delete Selection" })
 
 -- Universal Paste: Shift+Insert
-map({ "i", "n", "v", "s" }, "<S-Insert>", "<cmd>startinsert<cr><C-r><C-o>+", { desc = "Paste from Clipboard" })
-map({ "i", "n", "v", "s" }, "<S-kInsert>", "<cmd>startinsert<cr><C-r><C-o>+", { desc = "Paste from Clipboard" })
+local function safe_shift_insert_paste()
+  if safe_startinsert(0) then
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-r><C-o>+", true, false, true), "n", false)
+  end
+end
+map({ "i", "n", "v", "s" }, "<S-Insert>", safe_shift_insert_paste, { desc = "Paste from Clipboard" })
+map({ "i", "n", "v", "s" }, "<S-kInsert>", safe_shift_insert_paste, { desc = "Paste from Clipboard" })
 map("t", "<S-Insert>", '<C-\\><C-n>"+pi', { desc = "Paste into Terminal" })
 
 -- Quick Fix & Code Actions: Ctrl+. / Ctrl+Period (LSP quick fixes/imports first, Spell Check fallback)
@@ -3384,6 +3431,9 @@ map({ "i", "n", "v", "s" }, "<M-c>", function()
 end, { desc = "Open Color Picker" })
 
 map({ "i", "n", "v", "s" }, "<C-S-b>", function()
+  if not is_editable_buffer(0) then
+    return ""
+  end
   local f = core_utils.fresh()
   if f and f.block_select then
     return f.block_select("down")
@@ -3558,13 +3608,13 @@ map({ "i", "n", "v", "s", "t" }, "<F11>", function()
   get_chrome().toggle_zen_mode()
 end, { desc = "Toggle Zen Mode" })
 
--- In-Editor Markdown Live Preview (Ctrl+K Ctrl+V)
-map({ "n", "v", "i", "s" }, "<C-k><C-v>", function()
+-- In-Editor Markdown Live Preview (Ctrl+K Ctrl+V; i/s handled by _ck_insert_dispatch to avoid prefix lag)
+map({ "n", "x" }, "<C-k><C-v>", function()
   get_markdown().toggle_markdown_preview()
 end, { desc = "Markdown Live Preview" })
 
 -- Theme Picker (Ctrl+K Ctrl+T)
-map({ "n", "v", "i", "s" }, "<C-k><C-t>", function()
+map({ "n", "x" }, "<C-k><C-t>", function()
   if get_themes().open_theme_picker then
     get_themes().open_theme_picker()
   end
@@ -3576,12 +3626,12 @@ local function open_font_picker_now()
     get_themes().open_font_picker()
   end
 end
-map({ "n", "v", "i", "s" }, "<C-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
+map({ "n", "x" }, "<C-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
 map({ "n", "v", "i", "s" }, "<C-S-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
 map({ "n", "v", "i", "s" }, "<C-S-k>t", open_font_picker_now, { desc = "Desktop Font Picker" })
 
 -- Open Folder (Ctrl+K Ctrl+O)
-map({ "n", "v", "i", "s" }, "<C-k><C-o>", get_pickers().open_folder_picker, { desc = "Open Folder" })
+map({ "n", "x" }, "<C-k><C-o>", get_pickers().open_folder_picker, { desc = "Open Folder" })
 
 -- Keyboard Shortcuts Panel (Ctrl+Shift+P is now Command Palette; shortcuts sheet available via :Keybindings or Command Palette)
 vim.api.nvim_create_user_command("Keybindings", function()
@@ -3707,9 +3757,12 @@ M.toggle_sidebar_focus = function()
     local ed_win = find_editor_win()
     if ed_win and vim.api.nvim_win_is_valid(ed_win) then
       vim.api.nvim_set_current_win(ed_win)
-      vim.cmd("startinsert")
+      safe_startinsert(vim.api.nvim_win_get_buf(ed_win))
     end
   else
+    if vim.fn.mode() ~= "n" then
+      pcall(vim.cmd, "stopinsert")
+    end
     if not t.tree.is_visible() then
       t.tree.open({ focus = true })
     else
@@ -3757,9 +3810,7 @@ M.toggle_tree = function()
     end
   end
   vim.g.minimal_ignore_tree_stopinsert = false
-  if vim.bo.buftype == "" and vim.bo.filetype ~= "NvimTree" then
-    vim.cmd("startinsert")
-  end
+  safe_startinsert(0)
   if _G.enforce_buffer_mode then
     pcall(_G.enforce_buffer_mode)
   end
@@ -3894,7 +3945,7 @@ M.surround_with = function()
     if not choice or not idx or not pairs_tbl[idx] then
       return
     end
-    if not vim.api.nvim_buf_is_valid(buf) then
+    if not vim.api.nvim_buf_is_valid(buf) or not is_editable_buffer(buf) then
       return
     end
     local open, close = pairs_tbl[idx][1], pairs_tbl[idx][2]
@@ -3910,25 +3961,27 @@ M.surround_with = function()
       pcall(vim.api.nvim_buf_set_text, buf, wr - 1, ws - 1, wr - 1, we, { open .. word .. close })
       pcall(vim.api.nvim_win_set_cursor, 0, { wr, we + #open + #close })
     end
-    vim.cmd("startinsert")
+    safe_startinsert(buf)
   end)
 end
-map({ "n", "v", "s" }, "<C-k>s", M.surround_with, { desc = "Surround With..." })
+map({ "n", "x" }, "<C-k>s", M.surround_with, { desc = "Surround With..." })
 
 -- Bookmarks (Ctrl+K Ctrl+B toggle / Ctrl+K b list)
-map({ "n", "v" }, "<C-k><C-b>", function()
+map({ "n", "x" }, "<C-k><C-b>", function()
   if _G.toggle_bookmark then
     _G.toggle_bookmark()
   end
 end, { desc = "Toggle Bookmark" })
-map({ "n", "v" }, "<C-k>b", function()
+map({ "n", "x" }, "<C-k>b", function()
   if _G.open_bookmarks_picker then
     _G.open_bookmarks_picker()
   end
 end, { desc = "Open Bookmarks" })
 
--- Multiple Terminal Instances: Alt+N T creates a new terminal instance
-map({ "i", "n", "v", "s", "t" }, "<M-n>t", get_terminal().new_terminal, { desc = "New Terminal Instance" })
+-- Multiple Terminal Instances: Alt+N T (or Alt+n+t holding Alt) creates a new terminal & tab
+for _, term_new_lhs in ipairs({ "<M-n>t", "<M-n><M-t>", "<M-n>T", "<M-N>t", "<M-N>T", "<M-N><M-t>" }) do
+  map({ "i", "n", "v", "s", "t" }, term_new_lhs, get_terminal().new_terminal, { desc = "New Terminal Instance" })
+end
 
 -- Kill Active Terminal Instance: Shift+Alt+K kills active/focused terminal instance
 map(
@@ -3941,7 +3994,6 @@ map(
 -- Smart PageDown and PageUp Navigation (VS Code behavior)
 map({ "i", "n", "v", "s" }, "<PageDown>", M.smart_page_down, { desc = "Smart Page Down" })
 map({ "i", "n", "v", "s" }, "<PageUp>", M.smart_page_up, { desc = "Smart Page Up" })
-map({ "i", "n", "v", "s" }, "<PgUp>", M.smart_page_up, { desc = "Smart Page Up" })
 
 -- Resize Sidebar / Terminal: Alt+Left / Alt+Right (and Alt+Up / Alt+Down)
 map({ "n", "i", "s", "t", "v" }, "<M-Left>", function()
@@ -3987,19 +4039,28 @@ map({ "n", "i", "s", "v" }, "<M-S-Up>", get_terminal().copy_line_up, { desc = "C
 -- Plugin commands only exist after ensure_multicursor() loads the plugin,
 -- so every entry point must call it first (bare <cmd> maps errored E492).
 map({ "n", "i", "s", "v" }, "<C-M-Down>", function()
+  if not is_editable_buffer(0) then
+    return
+  end
   ensure_multicursor()
-  vim.cmd("MultipleCursorsAddDown")
+  pcall(vim.cmd, "MultipleCursorsAddDown")
 end, { desc = "Add Cursor Below" })
 map({ "n", "i", "s", "v" }, "<C-M-Up>", function()
+  if not is_editable_buffer(0) then
+    return
+  end
   ensure_multicursor()
-  vim.cmd("MultipleCursorsAddUp")
+  pcall(vim.cmd, "MultipleCursorsAddUp")
 end, { desc = "Add Cursor Above" })
 
 map({ "n", "i", "s", "v" }, "<C-d>", M.multicursor_add_next, { desc = "Add Selection to Next Match (Multi-Select)" })
 map({ "n", "i", "s", "v" }, "<C-S-l>", M.multicursor_select_all, { desc = "Select All Occurrences (Multi-Edit)" })
-map({ "n", "v" }, "<C-k><C-d>", function()
+map({ "n", "x" }, "<C-k><C-d>", function()
+  if not is_editable_buffer(0) then
+    return
+  end
   ensure_multicursor()
-  vim.cmd("MultipleCursorsJumpNextMatch")
+  pcall(vim.cmd, "MultipleCursorsJumpNextMatch")
 end, { desc = "Skip Match and Jump to Next" })
 
 -- Alt+Click / Ctrl+Click: Add or remove cursor at mouse position (VS Code parity)
@@ -4039,7 +4100,7 @@ M.mc_mouse_add_cursor = function()
       local col = math.max(0, (mp.column or 1) - 1)
       pcall(vim.api.nvim_win_set_cursor, mp.winid, { mp.line, col })
     end
-    vim.cmd("startinsert")
+    safe_startinsert(vim.api.nvim_win_get_buf(mp.winid))
     return
   end
   local mc_bufnr, mc_inited = nil, false
@@ -4138,6 +4199,9 @@ map({ "n", "i", "s", "v" }, "<M-LeftMouse>", M.mc_mouse_add_cursor, { desc = "Al
 map({ "n", "i", "s", "v" }, "<C-LeftMouse>", ctrl_click_goto_definition, { desc = "Ctrl+Click: Go to Definition" })
 
 M.multicursor_visual_ends = function()
+  if not is_editable_buffer(0) then
+    return
+  end
   ensure_multicursor()
   local m = vim.fn.mode()
   if m == "s" or m == "S" or m == "\19" then
@@ -4164,25 +4228,28 @@ end, { desc = "Jump Relative Lines Down" })
 map({ "i", "n", "v", "s" }, "<C-g>", get_pickers().goto_line, { desc = "Go to Line or Relative Jump" })
 map({ "i", "n", "v", "s" }, "<M-g>", get_pickers().goto_line, { desc = "Go to Line or Relative Jump" })
 
--- Tab Navigation: Ctrl+PageDown & Ctrl+PageUp
+-- Tab Navigation: Ctrl+PageDown / Ctrl+PageUp (plus Ctrl+Tab / Ctrl+Shift+Tab)
 -- When inside integrated terminal, toggles terminal instances; when inside editor, toggles editor file tabs!
-map({ "i", "n", "v", "s", "t" }, "<C-PageDown>", function()
+local function tab_next_ctx()
   local tw = get_terminal().get_term_win and get_terminal().get_term_win()
   if vim.bo.buftype == "terminal" or (tw and vim.api.nvim_get_current_win() == tw) then
     get_terminal().term_next()
   else
     get_chrome().tab_next()
   end
-end, { desc = "Next Tab (Editor or Terminal)" })
-
-map({ "i", "n", "v", "s", "t" }, "<C-PageUp>", function()
+end
+local function tab_prev_ctx()
   local tw = get_terminal().get_term_win and get_terminal().get_term_win()
   if vim.bo.buftype == "terminal" or (tw and vim.api.nvim_get_current_win() == tw) then
     get_terminal().term_prev()
   else
     get_chrome().tab_prev()
   end
-end, { desc = "Previous Tab (Editor or Terminal)" })
+end
+map({ "i", "n", "v", "s", "t" }, "<C-PageDown>", tab_next_ctx, { desc = "Next Tab (Editor or Terminal)" })
+map({ "i", "n", "v", "s", "t" }, "<C-PageUp>", tab_prev_ctx, { desc = "Previous Tab (Editor or Terminal)" })
+map({ "i", "n", "v", "s", "t" }, "<C-Tab>", tab_next_ctx, { desc = "Next Tab (Editor or Terminal)" })
+map({ "i", "n", "v", "s", "t" }, "<C-S-Tab>", tab_prev_ctx, { desc = "Previous Tab (Editor or Terminal)" })
 
 -- Tab Position Reordering (VS Code style: Ctrl+Shift+PageUp/Down)
 map({ "i", "n", "v", "s", "t" }, "<C-S-PageUp>", function()
@@ -4207,9 +4274,7 @@ for i = 1, 9 do
     local ok, bl = pcall(require, "bufferline")
     if ok and bl.go_to then
       bl.go_to(i)
-      if vim.bo.buftype == "" and vim.bo.filetype ~= "NvimTree" then
-        pcall(vim.cmd, "startinsert")
-      end
+      safe_startinsert(0)
       return
     end
     local bufs = core_utils.get_listed_editor_bufs and core_utils.get_listed_editor_bufs() or {}
@@ -4219,7 +4284,7 @@ for i = 1, 9 do
         vim.api.nvim_set_current_win(ed)
       end
       pcall(vim.api.nvim_set_current_buf, bufs[i])
-      pcall(vim.cmd, "startinsert")
+      safe_startinsert(bufs[i])
     end
   end
   map({ "i", "n", "v", "s", "t" }, "<M-" .. i .. ">", go_tab_i, { desc = "Go to Tab " .. i })
@@ -4274,7 +4339,7 @@ end
 
 -- Close File (Ctrl+Shift+W) & Quit (Ctrl+Q)
 -- Normal mode: <C-w> is the native window prefix again (h, j, k, l, arrows, s, v, c, o, =).
--- Insert/Visual/Select modes and Leader+bd close the active file.
+-- Insert/Visual/Select modes and Space+bd close the active file.
 map({ "i", "v", "s" }, "<C-w>", function()
   get_chrome().close_buffer()
 end, { desc = "Close Active File" })
@@ -4299,7 +4364,7 @@ map({ "i", "n", "v", "s" }, "<leader>bd", function()
   get_chrome().close_buffer()
 end, { desc = "Close Active File" })
 
--- Split View Keys (Leader+v*, Ctrl+Alt+Arrows resize, ]d/[d problems)
+-- Split View Keys (Space+v*, Ctrl+Alt+Arrows resize, ]d/[d problems)
 local function win_cmd(c)
   local win = vim.api.nvim_get_current_win()
   if not win or vim.api.nvim_win_get_config(win).relative ~= "" then
@@ -4480,7 +4545,7 @@ M.handle_escape = function()
     vim.cmd("nohlsearch")
   end
   if not vim.fn.mode():match("^i") then
-    vim.cmd("startinsert")
+    safe_startinsert(0)
   end
 end
 
@@ -4650,7 +4715,9 @@ end, { expr = true, replace_keycodes = true, desc = "Click (native; collapses mu
 
 -- Disable colon command line access (unless Modal Vim Mode is enabled)
 if not (get_prefs().prefs and get_prefs().prefs.modalVimMode) then
-  map("n", ":", "<cmd>startinsert<cr>")
+  map("n", ":", function()
+    safe_startinsert(0)
+  end)
 end
 
 -- Toggle Vim Normal mode command (works regardless of modalVimMode setting)
@@ -4722,8 +4789,10 @@ vim.defer_fn(function()
   map("s", "<S-Space>", "<nop>", { desc = "Blocked Shift+Space in Select", silent = true })
 
   -- 2. Prevent Insert key from ever entering Replace mode (-- REPLACE --)
-  map({ "i", "n", "v", "s" }, "<Insert>", "<cmd>startinsert<cr>", { desc = "Prevent Replace Mode" })
-  map({ "i", "n", "v", "s" }, "<S-Insert>", "<cmd>startinsert<cr><C-r><C-o>+", { desc = "Paste from Clipboard" })
+  map({ "i", "n", "v", "s" }, "<Insert>", function()
+    safe_startinsert(0)
+  end, { desc = "Prevent Replace Mode" })
+  map({ "i", "n", "v", "s" }, "<S-Insert>", safe_shift_insert_paste, { desc = "Paste from Clipboard" })
 
   -- 3. Block unassigned F-keys (F1-F12 hardware range, plus F13-F24 some
   -- keyboards emit). Anything already mapped (F2 rename, F11 zen) is kept.
@@ -4770,8 +4839,9 @@ vim.defer_fn(function()
   for k, v in pairs(numpad_keys) do
     map({ "i", "c", "s" }, k, v)
     map("n", k, function()
-      vim.cmd("startinsert")
-      vim.api.nvim_feedkeys(v, "m", false)
+      if safe_startinsert(0) then
+        vim.api.nvim_feedkeys(v, "m", false)
+      end
     end)
   end
 
@@ -4784,12 +4854,14 @@ vim.defer_fn(function()
   map({ "i", "n", "s" }, "<kRight>", "<Right>")
   map({ "i", "n", "s" }, "<kUp>", "<Up>")
   map({ "i", "n", "s" }, "<kDown>", "<Down>")
-  map({ "i", "n", "v", "s" }, "<kInsert>", "<cmd>startinsert<cr>")
+  map({ "i", "n", "v", "s" }, "<kInsert>", function()
+    safe_startinsert(0)
+  end)
   map({ "i", "n", "s" }, "<kDel>", "<Del>")
   map({ "i", "n", "v", "s" }, "<kOrigin>", "<nop>")
 
-  -- 6. Neutralize stray hardware and laptop media keys
-  local stray_hardware_keys = { "<ScrollLock>", "<Pause>", "<Print>", "<Help>", "<Undo>" }
+  -- 6. Neutralize stray hardware and laptop media keys (only valid Vim keycodes)
+  local stray_hardware_keys = { "<Help>", "<Undo>" }
   for _, hk in ipairs(stray_hardware_keys) do
     map({ "i", "n", "v", "s" }, hk, "<nop>")
   end
@@ -5440,92 +5512,78 @@ M.git_diff_split = function()
     return
   end
   local fdir = vim.fn.fnamemodify(path, ":p:h")
-  local root_out = vim.fn.systemlist({ "git", "-C", fdir, "rev-parse", "--show-toplevel" })
-  if vim.v.shell_error ~= 0 or not root_out or not root_out[1] or root_out[1] == "" then
-    vim.notify("Not in a Git repository", vim.log.levels.INFO)
-    return
-  end
-  local repo_root = vim.trim(root_out[1]):gsub("/+$", "")
-  local full_p = vim.fn.fnamemodify(path, ":p")
-  local rel_path = full_p
-  if full_p:sub(1, #repo_root + 1) == repo_root .. "/" then
-    rel_path = full_p:sub(#repo_root + 2)
-  end
-  local head = vim.fn.systemlist({ "git", "-C", repo_root, "show", "HEAD:" .. rel_path })
-  if vim.v.shell_error ~= 0 then
-    vim.notify("No saved version in Git yet", vim.log.levels.INFO)
-    return
-  end
-  -- Temporarily collapse cramped terminal drawer / sidebar so the two diff panes
-  -- get full editor width and height.
-  local term = get_terminal()
-  local tw = term.get_term_win and term.get_term_win() or nil
-  local reopened_term = (tw and vim.api.nvim_win_is_valid(tw))
-  if reopened_term and term.close_terminal_drawer then
-    pcall(term.close_terminal_drawer)
-  end
-  local tree_was_open = false
-  local ok_t, t_api = pcall(require, "nvim-tree.api")
-  if ok_t and t_api.tree and pcall(t_api.tree.is_visible) and t_api.tree.is_visible() then
-    tree_was_open = true
-    pcall(t_api.tree.close)
-  end
+  local function open_with_head(repo_root, rel_path, head)
+    if not vim.api.nvim_buf_is_valid(buf) then return end
+    -- Temporarily collapse cramped terminal drawer / sidebar so the two diff panes
+    -- get full editor width and height.
+    local term = get_terminal()
+    local tw = term.get_term_win and term.get_term_win() or nil
+    local reopened_term = (tw and vim.api.nvim_win_is_valid(tw))
+    if reopened_term and term.close_terminal_drawer then
+      pcall(term.close_terminal_drawer)
+    end
+    local tree_was_open = false
+    local ok_t, t_api = pcall(require, "nvim-tree.api")
+    if ok_t and t_api.tree and pcall(t_api.tree.is_visible) and t_api.tree.is_visible() then
+      tree_was_open = true
+      pcall(t_api.tree.close)
+    end
 
-  local cur_win = vim.api.nvim_get_current_win()
-  local saved_win_opts = {
-    number = vim.wo[cur_win].number,
-    wrap = vim.wo[cur_win].wrap,
-    foldenable = vim.wo[cur_win].foldenable,
-    spell = vim.wo[cur_win].spell,
-  }
-  local old_buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(old_buf, 0, -1, false, head)
-  vim.bo[old_buf].modifiable = false
-  vim.bo[old_buf].buftype = "nofile"
-  vim.bo[old_buf].filetype = (#head <= 800) and vim.bo[buf].filetype or ""
-  vim.bo[old_buf].bufhidden = "wipe"
-  vim.b[old_buf].minimal_diff_old = true
-  vim.b[old_buf].ibl_disable = true
-  local prev_buf_ibl = vim.b[buf].ibl_disable
-  vim.b[buf].ibl_disable = true
-  pcall(vim.api.nvim_buf_set_name, old_buf, "HEAD:" .. rel_path)
-  -- Left pane = old text, right pane = your file. Keep cursor in your file.
-  vim.cmd("silent! leftabove vsplit")
-  local left_win = vim.api.nvim_get_current_win()
-  vim.api.nvim_win_set_buf(left_win, old_buf)
-  vim.wo[left_win].diff = true
-  vim.wo[left_win].number = true
-  vim.wo[left_win].relativenumber = false
-  vim.wo[left_win].wrap = false
-  vim.wo[left_win].foldenable = false
-  vim.wo[left_win].spell = false
-  vim.wo[left_win].cursorline = false
-  vim.api.nvim_set_current_win(cur_win)
-  vim.wo[cur_win].diff = true
-  vim.wo[cur_win].number = true
-  vim.wo[cur_win].wrap = false
-  vim.wo[cur_win].foldenable = false
-  vim.wo[cur_win].spell = false
-  vim.cmd("wincmd =")
-  vim.cmd("diffupdate")
-  pcall(vim.cmd, "silent! normal! ]c")
-  local diff_closed = false
-  local function close_diff()
-    if diff_closed then
-      return
-    end
-    diff_closed = true
-    pcall(vim.keymap.del, { "n", "i", "v", "s", "x" }, "<Esc>", { buffer = buf })
-    pcall(vim.keymap.del, "n", "q", { buffer = buf })
-    vim.b[buf].ibl_disable = prev_buf_ibl
-    pcall(vim.cmd, "silent! diffoff!")
-    if left_win and vim.api.nvim_win_is_valid(left_win) and left_win ~= cur_win then
-      pcall(vim.api.nvim_win_close, left_win, true)
-    end
-    if vim.api.nvim_buf_is_valid(old_buf) then
-      pcall(vim.api.nvim_buf_delete, old_buf, { force = true })
-    end
-    for _, w in ipairs(vim.api.nvim_list_wins()) do
+    local cur_win = vim.api.nvim_get_current_win()
+    local saved_win_opts = {
+      number = vim.wo[cur_win].number,
+      wrap = vim.wo[cur_win].wrap,
+      foldenable = vim.wo[cur_win].foldenable,
+      spell = vim.wo[cur_win].spell,
+    }
+    local old_buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(old_buf, 0, -1, false, head)
+    vim.bo[old_buf].modifiable = false
+    vim.bo[old_buf].buftype = "nofile"
+    vim.bo[old_buf].filetype = (#head <= 800) and vim.bo[buf].filetype or ""
+    vim.bo[old_buf].bufhidden = "wipe"
+    vim.b[old_buf].minimal_diff_old = true
+    vim.b[old_buf].ibl_disable = true
+    local prev_buf_ibl = vim.b[buf].ibl_disable
+    vim.b[buf].ibl_disable = true
+    pcall(vim.api.nvim_buf_set_name, old_buf, "HEAD:" .. rel_path)
+    -- Left pane = old text, right pane = your file. Keep cursor in your file.
+    vim.cmd("silent! leftabove vsplit")
+    local left_win = vim.api.nvim_get_current_win()
+    vim.api.nvim_win_set_buf(left_win, old_buf)
+    vim.wo[left_win].diff = true
+    vim.wo[left_win].number = true
+    vim.wo[left_win].relativenumber = false
+    vim.wo[left_win].wrap = false
+    vim.wo[left_win].foldenable = false
+    vim.wo[left_win].spell = false
+    vim.wo[left_win].cursorline = false
+    vim.api.nvim_set_current_win(cur_win)
+    vim.wo[cur_win].diff = true
+    vim.wo[cur_win].number = true
+    vim.wo[cur_win].wrap = false
+    vim.wo[cur_win].foldenable = false
+    vim.wo[cur_win].spell = false
+    vim.cmd("wincmd =")
+    vim.cmd("diffupdate")
+    pcall(vim.cmd, "silent! normal! ]c")
+    local diff_closed = false
+    local function close_diff()
+      if diff_closed then
+        return
+      end
+      diff_closed = true
+      pcall(vim.keymap.del, { "n", "i", "v", "s", "x" }, "<Esc>", { buffer = buf })
+      pcall(vim.keymap.del, "n", "q", { buffer = buf })
+      vim.b[buf].ibl_disable = prev_buf_ibl
+      pcall(vim.cmd, "silent! diffoff!")
+      if left_win and vim.api.nvim_win_is_valid(left_win) and left_win ~= cur_win then
+        pcall(vim.api.nvim_win_close, left_win, true)
+      end
+      if vim.api.nvim_buf_is_valid(old_buf) then
+        pcall(vim.api.nvim_buf_delete, old_buf, { force = true })
+      end
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
       if vim.api.nvim_win_is_valid(w) then
         pcall(function()
           vim.wo[w].diff = false
@@ -5568,6 +5626,58 @@ M.git_diff_split = function()
   vim.keymap.set({ "n", "i", "v", "s", "x" }, "<Esc>", close_diff, { buffer = buf, nowait = true, desc = "Close diff" })
   vim.api.nvim_create_user_command("GitDiffOff", close_diff, { desc = "Close diff view" })
   vim.notify("Side-by-side diff open. Press Esc or q to close.", vim.log.levels.INFO)
+  end
+
+  local function finish_with_root(repo_root)
+    repo_root = vim.trim(repo_root):gsub("/+$", "")
+    local full_p = vim.fn.fnamemodify(path, ":p")
+    local rel_path = full_p
+    if full_p:sub(1, #repo_root + 1) == repo_root .. "/" then
+      rel_path = full_p:sub(#repo_root + 2)
+    end
+    if vim.system then
+      vim.system({ "git", "-C", repo_root, "show", "HEAD:" .. rel_path }, { text = true }, function(hres)
+        vim.schedule(function()
+          if hres.code ~= 0 then
+            vim.notify("No saved version in Git yet", vim.log.levels.INFO)
+            return
+          end
+          local head = vim.split(hres.stdout or "", "\n", { plain = true })
+          if #head > 0 and head[#head] == "" then
+            table.remove(head, #head)
+          end
+          open_with_head(repo_root, rel_path, head)
+        end)
+      end)
+    else
+      local head = vim.fn.systemlist({ "git", "-C", repo_root, "show", "HEAD:" .. rel_path })
+      if vim.v.shell_error ~= 0 then
+        vim.notify("No saved version in Git yet", vim.log.levels.INFO)
+        return
+      end
+      open_with_head(repo_root, rel_path, head)
+    end
+  end
+
+  if vim.system then
+    vim.system({ "git", "-C", fdir, "rev-parse", "--show-toplevel" }, { text = true }, function(rres)
+      vim.schedule(function()
+        local top = vim.trim(rres.stdout or "")
+        if rres.code ~= 0 or top == "" then
+          vim.notify("Not in a Git repository", vim.log.levels.INFO)
+          return
+        end
+        finish_with_root(top)
+      end)
+    end)
+  else
+    local root_out = vim.fn.systemlist({ "git", "-C", fdir, "rev-parse", "--show-toplevel" })
+    if vim.v.shell_error ~= 0 or not root_out or not root_out[1] or root_out[1] == "" then
+      vim.notify("Not in a Git repository", vim.log.levels.INFO)
+      return
+    end
+    finish_with_root(root_out[1])
+  end
 end
 
 M.git_diff_this = function()
@@ -5626,6 +5736,9 @@ end, { desc = "Preview Git Hunk" })
 map("n", "gs", function()
   M.git_stage_hunk()
 end, { desc = "Stage Git Hunk" })
+for _, k in ipairs({ "grn", "gra", "grr", "gri", "grt", "grx" }) do
+  pcall(vim.keymap.del, "n", k)
+end
 map("n", "gr", function()
   M.git_reset_hunk()
 end, { desc = "Reset Git Hunk" })
@@ -5676,7 +5789,13 @@ M.markdown_open_link = function()
     url = tok:match("%((https?://[^%)]+)%)") or tok:match("(https?://%S+)")
   end
   if url and url:match("^https?://") then
-    vim.fn.system("xdg-open " .. vim.fn.shellescape(url) .. " >/dev/null 2>&1 &")
+    if vim.ui and vim.ui.open then
+      pcall(vim.ui.open, url)
+    elseif vim.system then
+      pcall(vim.system, { "xdg-open", url }, { detach = true })
+    else
+      pcall(vim.fn.jobstart, { "xdg-open", url }, { detach = true })
+    end
   else
     vim.notify("No URL under cursor", vim.log.levels.WARN)
   end
@@ -5793,9 +5912,11 @@ end
 vim.api.nvim_create_user_command("RunNearestTest", function()
   M.run_nearest_test()
 end, {})
-map("n", "<leader>tn", function()
-  M.run_nearest_test()
-end, { desc = "Run Nearest Test" })
+for _, lhs in ipairs({ "<leader>tn" }) do
+  map("n", lhs, function()
+    M.run_nearest_test()
+  end, { desc = "Run Nearest Test" })
+end
 
 local test_badge_ns = vim.api.nvim_create_namespace("minimal_test_badges")
 local function set_inline_test_badge(bufnr, line_1idx, passed, elapsed_ms)
@@ -5926,16 +6047,20 @@ end
 vim.api.nvim_create_user_command("RunNearestTestInline", function()
   M.run_nearest_test_inline()
 end, {})
-map("n", "<leader>tN", function()
-  M.run_nearest_test_inline()
-end, { desc = "Run Nearest Test (inline)" })
+for _, lhs in ipairs({ "<leader>tN" }) do
+  map("n", lhs, function()
+    M.run_nearest_test_inline()
+  end, { desc = "Run Nearest Test (inline)" })
+end
 
 -- New feature keybinds
-map("n", "<leader>kk", function()
-  if M.open_keybindings_editor then
-    M.open_keybindings_editor()
-  end
-end, { desc = "Keybindings Editor" })
+for _, lhs in ipairs({ "<leader>kk" }) do
+  map("n", lhs, function()
+    if M.open_keybindings_editor then
+      M.open_keybindings_editor()
+    end
+  end, { desc = "Keybindings Editor" })
+end
 map("n", "<leader>sn", function()
   if M.snippet_new then
     M.snippet_new()
@@ -6436,20 +6561,20 @@ M.list_alt_shortcuts = function()
     { "Alt+Left/Right", "Resize sidebar/terminal", "Ctrl+K Ctrl+O / settings" },
     { "Alt+Click", "Add/remove cursor", "Ctrl+Click" },
     { "Alt+-", "Jump back", "Ctrl+O" },
-    { "Alt+1..9", "Jump to tab", "Ctrl+Tab / :BufferLineGoToBuffer" },
-    { "Alt+Shift+Left/Right", "Reorder tab", "Ctrl+Shift+PageUp/Down" },
-    { "Alt+M", "Markdown outline", "Ctrl+Shift+O" },
-    { "Alt+P", "Markdown preview", "Ctrl+K Ctrl+V" },
-    { "Alt+X", "Toggle checkbox", ":MdToggleCheckbox" },
-    { "Alt+B/I", "Bold/Italic", ":MdBold / :MdItalic" },
-    { "Alt+E/L", "Wrap as code/link", ":MdCode / :MdLink" },
-    { "Alt+O / gx", "Open link", "gx" },
-    { "Alt+N T", "New terminal tab", ":TerminalNew" },
+    { "Alt+1..9", "Jump to tab", "Ctrl+PgUp/PgDn / Ctrl+Tab" },
+    { "Ctrl+Shift+PageUp/Down", "Reorder tab", "Ctrl+Shift+PageUp/Down" },
+    { "Alt+M (Markdown)", "Markdown outline", "Ctrl+Shift+O" },
+    { "Alt+P (Markdown)", "Markdown preview", "Ctrl+K Ctrl+V" },
+    { "Alt+X (Focus off / Md)", "Toggle checkbox", ":MdToggleCheckbox" },
+    { "Alt+B/I (Markdown)", "Bold/Italic", ":MdBold / :MdItalic" },
+    { "Alt+E/L (Markdown)", "Wrap as code/link", ":MdCode / :MdLink" },
+    { "Alt+O / gx (Markdown)", "Open link", "gx" },
+    { "Alt+N T (or Alt+n+t)", "New terminal tab", ":TerminalNew" },
     { "Shift+Alt+K", "Kill terminal tab", ":TerminalKill" },
-    { "Alt+Arrows", "Resize terminal drawer", "Alt+Arrows disabled; use mouse" },
+    { "Alt+Arrows", "Resize terminal/sidebar", "mouse drag divider" },
     { "Alt+Enter", "Quick fix", "Ctrl+." },
     { "Alt+;", "Toggle modal Vim", ":ModalVimToggle" },
-    { "Alt+C / Ctrl+Shift+C", "Color picker", "Ctrl+Shift+C" },
+    { "Alt+C", "Color picker", ":PickColors (Alt+C)" },
     { "Alt+T", "Focus: set task", ":FocusTask" },
     { "Alt+Shift+T", "Focus: start/pause timer", ":FocusTimer" },
     { "Alt+X", "Focus: task done (or checkbox)", ":FocusTaskDone" },
@@ -6478,7 +6603,7 @@ M.list_alt_shortcuts = function()
     -1,
     -1,
     false,
-    { "", "Fallbacks: Ctrl+Shift+P (command palette), Ctrl+P (shortcuts), Leader+* keys." }
+    { "", "Fallbacks: Ctrl+Shift+P (command palette), Ctrl+P (shortcuts), Space+* keys." }
   )
   vim.bo[buf].modifiable = false
   local width = 92

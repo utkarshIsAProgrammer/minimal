@@ -253,20 +253,28 @@ if [ -d "$OPT_PLUGINS_DIR/nvim-colorizer.lua/.git" ]; then
   fi
 fi
 
+# Clone/update every plugin and REPORT failures instead of hiding them —
+# a silent miss here means features (debug adapter, formatting) vanish later.
+FAILED_PLUGINS=()
 for repo in "${PLUGINS[@]}"; do
   pname="${repo##*/}"
   dest="$OPT_PLUGINS_DIR/$pname"
   (
     if [ -d "$dest/.git" ]; then
-      git -C "$dest" pull --ff-only --quiet 2>/dev/null || true
+      git -C "$dest" pull --ff-only --quiet 2>/dev/null || exit 1
     else
       rm -rf "$dest"
-      git clone --depth 1 "https://github.com/$repo.git" "$dest" --quiet 2>/dev/null || true
+      git clone --depth 1 "https://github.com/$repo.git" "$dest" --quiet 2>/dev/null || exit 1
     fi
-  ) &
+  ) || FAILED_PLUGINS+=("$repo") &
 done
 wait
-ok "All ${#PLUGINS[@]} plugins ready"
+if [ "${#FAILED_PLUGINS[@]}" -gt 0 ]; then
+  warn "Could not fetch ${#FAILED_PLUGINS[@]} plugin(s): ${FAILED_PLUGINS[*]}"
+  warn "Affected features may be unavailable. Re-run the installer to retry."
+else
+  ok "All ${#PLUGINS[@]} plugins ready"
+fi
 
 # --- Create launcher ---
 cat > "$STAGE/minimal" <<'LAUNCHER'

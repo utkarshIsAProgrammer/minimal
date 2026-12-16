@@ -2,15 +2,15 @@
 -- MINIMAL CODE EDITOR - THEME & FONT CONFIGURATION ENGINE
 -- =============================================================================
 local M = {}
-if _G._minimal_themes_loaded then
-  return M
+if _G._minimal_themes_loaded and type(_G._minimal_themes_module) == "table" then
+  return _G._minimal_themes_module
 end
 _G._minimal_themes_loaded = true
+_G._minimal_themes_module = M
 local _minimal_themes_loaded = true
 
 local prefs = require("minimal_prefs")
 local core_utils = require("minimal_core_utils")
-local minimal_markdown = require("minimal_markdown")
 local minimal_ui_state = require("minimal_ui_state")
 
 local safe_autocmd = core_utils.safe_autocmd
@@ -546,7 +546,8 @@ function ThemeEngine.apply_theme(theme_id, opts)
   if get_chrome().reapply_all_icon_colors then
     get_chrome().reapply_all_icon_colors()
   end
-  if minimal_markdown.apply_markdown_highlights then
+  local minimal_markdown = package.loaded["minimal_markdown"]
+  if minimal_markdown and minimal_markdown.apply_markdown_highlights then
     minimal_markdown.apply_markdown_highlights()
   end
   if get_chrome().apply_rainbow_hls then
@@ -1074,59 +1075,96 @@ FontEngine.terminal_line_spacings = {
   { val = 2, name = "Relaxed (+2 px)" },
 }
 
-function FontEngine.refresh_installed_fonts()
-  local list
+local _font_defaults = {
+  "0xProto Nerd Font",
+  "CaskaydiaCove Nerd Font",
+  "FiraCode Nerd Font",
+  "JetBrainsMono Nerd Font",
+  "VictorMono Nerd Font",
+  "GeistMono Nerd Font",
+  "CommitMono Nerd Font",
+  "Monospace",
+}
+
+local function parse_font_lines(list)
+  local filtered = {}
+  local seen = {}
+  for _, line in ipairs(list or {}) do
+    for part in tostring(line):gmatch("[^,\r\n]+") do
+      local f = vim.trim(part):gsub("^%s+", ""):gsub("%s+$", "")
+      if f ~= "" and not f:match("^[%.@]") and not seen[f] then
+        seen[f] = true
+        table.insert(filtered, f)
+      end
+    end
+  end
+  if #filtered == 0 then
+    return vim.deepcopy(_font_defaults)
+  end
+  table.sort(filtered)
+  return filtered
+end
+
+local _font_refresh_inflight = false
+function FontEngine.refresh_installed_fonts(on_done)
+  local cmd_argv
   if vim.fn.has("win32") == 1 then
-    -- Prefer Windows PowerShell 5.1 (.NET System.Drawing built-in); fall back to fast registry query on pwsh 7
     if vim.fn.executable("powershell.exe") == 1 then
-      list = vim.fn.systemlist({
+      cmd_argv = {
         "powershell.exe",
         "-NoLogo",
         "-NoProfile",
         "-Command",
         "Add-Type -AssemblyName System.Drawing; (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }",
-      })
+      }
     else
       local ps_cmd = (vim.fn.executable("pwsh.exe") == 1) and "pwsh.exe" or "powershell"
-      list = vim.fn.systemlist({
+      cmd_argv = {
         ps_cmd,
         "-NoLogo",
         "-NoProfile",
         "-Command",
         "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts','HKCU:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts' -ErrorAction SilentlyContinue | ForEach-Object { $_.PSObject.Properties } | Where-Object { $_.Name -notmatch '^PS' } | ForEach-Object { ($_.Name -replace '\\s*\\([^)]*\\)$','').Trim() } | Sort-Object -Unique",
-      })
+      }
     end
   else
-    list =
-      vim.fn.systemlist("fc-list : family | tr ',' '\n' | sed 's/^[ \t]*//' | grep -v '^[.]' | grep -v '^$' | sort -u")
+    cmd_argv = { "fc-list", ":", "family" }
   end
-  local filtered = {}
-  for _, f in ipairs(list) do
-    f = vim.trim(f)
-    if f ~= "" and not f:match("^[%.@]") then
-      table.insert(filtered, f)
+
+  local function finish(raw_lines)
+    local filtered = parse_font_lines(raw_lines)
+    FontEngine.cached_fonts = filtered
+    local cache_path = vim.fn.stdpath("state") .. "/font_cache.json"
+    pcall(vim.fn.mkdir, vim.fn.fnamemodify(cache_path, ":p:h"), "p")
+    pcall(vim.fn.writefile, { vim.fn.json_encode(filtered) }, cache_path)
+    if type(on_done) == "function" then
+      pcall(on_done, filtered)
     end
+    return filtered
   end
-  if #filtered == 0 then
-    filtered = {
-      "0xProto Nerd Font",
-      "CaskaydiaCove Nerd Font",
-      "FiraCode Nerd Font",
-      "JetBrainsMono Nerd Font",
-      "VictorMono Nerd Font",
-      "GeistMono Nerd Font",
-      "CommitMono Nerd Font",
-      "Monospace",
-    }
+
+  if vim.system then
+    if not _font_refresh_inflight then
+      _font_refresh_inflight = true
+      vim.system(cmd_argv, { text = true }, function(res)
+        _font_refresh_inflight = false
+        local lines = {}
+        if res.code == 0 and res.stdout then
+          lines = vim.split(res.stdout, "\n", { plain = true, trimempty = true })
+        end
+        vim.schedule(function()
+          finish(lines)
+        end)
+      end)
+    end
+    return FontEngine.cached_fonts or vim.deepcopy(_font_defaults)
   end
-  FontEngine.cached_fonts = filtered
-  local cache_path = vim.fn.stdpath("state") .. "/font_cache.json"
-  pcall(vim.fn.mkdir, vim.fn.fnamemodify(cache_path, ":p:h"), "p")
-  pcall(vim.fn.writefile, { vim.fn.json_encode(filtered) }, cache_path)
-  return filtered
+
+  local list = vim.fn.systemlist(cmd_argv)
+  return finish(list)
 end
 
-function FontEngine.get_installed_fonts()
+function FontEngine.get_installed_fonts(on_ready)
   if FontEngine.cached_fonts then
     return FontEngine.cached_fonts
   end
@@ -1141,7 +1179,7 @@ function FontEngine.get_installed_fonts()
       end
     end
   end
-  return FontEngine.refresh_installed_fonts()
+  return FontEngine.refresh_installed_fonts(on_ready)
 end
 
 local _font_cfg_cache = nil

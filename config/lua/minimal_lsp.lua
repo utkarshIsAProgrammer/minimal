@@ -277,8 +277,11 @@ vim.api.nvim_create_user_command("TSInstallLang", function(opts)
   end
 end, { nargs = "+", desc = "Install Tree-sitter parser(s) for language(s)" })
 
--- Visual Color Highlighting & Color Decorators (deferred after first paint)
-vim.defer_fn(function()
+-- Visual Color Highlighting & Color Decorators (lazy-loaded on first editable file buffer)
+local _colorizer_loaded = false
+local function ensure_colorizer()
+  if _colorizer_loaded then return end
+  _colorizer_loaded = true
   packadd_safe("nvim-colorizer.lua")
   local ok_colorizer, colorizer = pcall(require, "colorizer")
   if ok_colorizer then
@@ -296,7 +299,16 @@ vim.defer_fn(function()
       vue = { rgb_fn = true, hsl_fn = true },
     })
   end
-end, 25)
+end
+safe_autocmd({ "BufReadPost", "BufNewFile" }, {
+  once = true,
+  callback = function(ev)
+    local b = ev.buf
+    if b and vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" and vim.bo[b].filetype ~= "minimal_home" then
+      vim.schedule(ensure_colorizer)
+    end
+  end,
+})
 
 
 -- 6. Diagnostics, Clean Gutter & Inline / Multiline Hints
@@ -372,8 +384,8 @@ local ok_luasnip, luasnip = false, nil
 
 -- 9. Emmet Configuration (VS Code-Style HTML/CSS Expansion including '!')
 vim.g.user_emmet_mode = "a"
-vim.g.user_emmet_leader_key = "<C-e>"
-vim.g.user_emmet_install_global = 1
+vim.g.user_emmet_leader_key = "<C-y>"
+vim.g.user_emmet_install_global = 0
 
 local function move_cursor_inside_empty_quotes(prefer_before)
   local win = vim.api.nvim_get_current_win()
@@ -474,6 +486,23 @@ local function setup_lsp()
   if lsp_setup_done then return end
   lsp_setup_done = true
   packadd_safe("nvim-lspconfig")
+
+  -- Suppress noisy "command not supported" LSP errors (e.g. cssls code actions)
+  if not vim.g._minimal_lsp_exec_cmd_wrapped then
+    vim.g._minimal_lsp_exec_cmd_wrapped = true
+    local orig_exec_cmd = vim.lsp.handlers["workspace/executeCommand"]
+    vim.lsp.handlers["workspace/executeCommand"] = function(err, result, ctx, config)
+      if err then
+        local msg = (type(err) == "table" and (err.message or err.data or "")) or tostring(err)
+        if type(msg) == "string" and msg:lower():find("not support") and msg:lower():find("command") then
+          return
+        end
+      end
+      if orig_exec_cmd then
+        return orig_exec_cmd(err, result, ctx, config)
+      end
+    end
+  end
 
   local lsp_capabilities = vim.lsp.protocol.make_client_capabilities()
   lsp_capabilities.textDocument = lsp_capabilities.textDocument or {}
@@ -725,6 +754,8 @@ local function setup_lsp()
 
   vim.lsp.config["clangd"] = {
     capabilities = lsp_capabilities,
+    filetypes = { "c", "cpp", "objc", "objcpp", "cuda" },
+    root_markers = { ".clangd", ".clang-tidy", ".clang-format", "compile_commands.json", "compile_flags.txt", "configure.ac", ".git" },
     cmd = {
       "clangd",
       "--background-index",
@@ -868,7 +899,16 @@ local function setup_lsp()
       end
     end
     if #enabled_lsp_servers > 0 then
-      pcall(vim.lsp.enable, enabled_lsp_servers)
+      local valid_servers = {}
+      for _, srv_name in ipairs(enabled_lsp_servers) do
+        local scfg = vim.lsp.config[srv_name]
+        if scfg and (type(scfg.cmd) == "table" or type(scfg.cmd) == "function") then
+          valid_servers[#valid_servers + 1] = srv_name
+        end
+      end
+      if #valid_servers > 0 then
+        pcall(vim.lsp.enable, valid_servers)
+      end
       for _, b in ipairs(vim.api.nvim_list_bufs()) do
         if vim.api.nvim_buf_is_valid(b) and vim.api.nvim_buf_is_loaded(b) and vim.bo[b].buftype == "" and vim.bo[b].filetype ~= "" then
           vim.api.nvim_buf_call(b, function()
@@ -1675,21 +1715,12 @@ local function ensure_conform()
     })
   end
 end
-vim.schedule(ensure_conform)
-
--- Suppress noisy "command not supported" LSP errors (e.g. cssls code actions)
-local orig_exec_cmd = vim.lsp.handlers["workspace/executeCommand"]
-vim.lsp.handlers["workspace/executeCommand"] = function(err, result, ctx, config)
-  if err then
-    local msg = (type(err) == "table" and (err.message or err.data or "")) or tostring(err)
-    if type(msg) == "string" and msg:lower():find("not support") and msg:lower():find("command") then
-      return
-    end
-  end
-  if orig_exec_cmd then
-    return orig_exec_cmd(err, result, ctx, config)
-  end
-end
+safe_autocmd({ "BufReadPost", "BufNewFile", "BufWritePre" }, {
+  once = true,
+  callback = function()
+    vim.schedule(ensure_conform)
+  end,
+})
 
 -- Cursor anchoring: when an LSP edit (import organize / code action /
 -- format) inserts or removes lines above the cursor, Neovim leaves the
@@ -2225,6 +2256,10 @@ M.format_buffer = function(opts)
   local use_async = opts.async ~= false and not opts.sync
   local timeout_ms = tonumber(opts.timeout_ms) or 3000
 
+  -- Optional selection range ({ start = {row0,col0}, ["end"] = {row0,col0} })
+  -- threads through conform and the LSP so "Format Selection" works.
+  local range = opts.range
+
   M.ensure_conform()
   local pre_folds = {}
   if M.capture_closed_folds then
@@ -2268,6 +2303,7 @@ M.format_buffer = function(opts)
         vim.lsp.buf.format({
           bufnr = bufnr, async = true, timeout_ms = timeout_ms,
           lsp_format = "fallback", quiet = true,
+          range = range,
         }, function() finish(true) end)
       else
         finish(false)
@@ -2277,7 +2313,9 @@ M.format_buffer = function(opts)
     local formatted = false
     for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
       if client:supports_method("textDocument/formatting") then
-        local lsp_ok = pcall(vim.lsp.buf.format, { bufnr = bufnr, timeout_ms = timeout_ms })
+        local lsp_ok = pcall(vim.lsp.buf.format, {
+          bufnr = bufnr, timeout_ms = timeout_ms, range = range,
+        })
         if lsp_ok then
           formatted = true
           break
@@ -2286,7 +2324,11 @@ M.format_buffer = function(opts)
     end
     if not formatted and not opts.silent then
       local view = vim.fn.winsaveview()
-      pcall(vim.cmd, "silent! keepjumps normal! gg=G")
+      if range then
+        pcall(vim.cmd, "silent! keepjumps normal! gv=")
+      else
+        pcall(vim.cmd, "silent! keepjumps normal! gg=G")
+      end
       vim.fn.winrestview(view)
       formatted = true
     end
@@ -2300,6 +2342,7 @@ M.format_buffer = function(opts)
         conf.format({
           bufnr = bufnr, async = true, timeout_ms = timeout_ms,
           lsp_format = "fallback", quiet = true,
+          range = range,
         }, function(err)
           if err then lsp_fallback_and_finish() else finish(true) end
         end)
@@ -2308,6 +2351,7 @@ M.format_buffer = function(opts)
       local res = conf.format({
         bufnr = bufnr, async = false, timeout_ms = timeout_ms,
         lsp_format = "fallback", quiet = true,
+        range = range,
       })
       if res then
         finish(true)

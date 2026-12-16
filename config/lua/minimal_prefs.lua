@@ -147,12 +147,23 @@ load()
 -- Expose prefs globally for backward compatibility
 _G.minimal_prefs = M.prefs
 
+local _hot_last_mtime = 0
+local function _stat_prefs_mtime()
+  local fs = vim.uv or vim.loop
+  local st = fs and fs.fs_stat and fs.fs_stat(prefs_file)
+  if st and st.mtime then
+    return (st.mtime.sec or 0) * 1e9 + (st.mtime.nsec or 0)
+  end
+  return 0
+end
+
 M.save = function()
   pcall(vim.fn.mkdir, vim.fn.fnamemodify(prefs_file, ":p:h"), "p")
   local f = io.open(prefs_file, "w")
   if f then
     f:write(vim.fn.json_encode(M.prefs))
     f:close()
+    _hot_last_mtime = _stat_prefs_mtime()
   end
 end
 
@@ -182,14 +193,14 @@ M._prefs_watcher = nil
 M.start_hot_reload = function()
   if M._prefs_watcher then return end
   local fs = vim.uv or vim.loop
-  local last_mtime = 0
+  _hot_last_mtime = _stat_prefs_mtime()
   M._prefs_watcher = fs.new_fs_poll()
   M._prefs_watcher:start(prefs_file, 1000, function(err, prev, curr)
     if err then return end
-    if curr and curr.mtime and curr.mtime.nsec > 0 then
-      local mtime = curr.mtime.sec * 1e9 + curr.mtime.nsec
-      if mtime > last_mtime then
-        last_mtime = mtime
+    if curr and curr.mtime and (curr.mtime.sec or 0) > 0 then
+      local mtime = curr.mtime.sec * 1e9 + (curr.mtime.nsec or 0)
+      if mtime > _hot_last_mtime then
+        _hot_last_mtime = mtime
         vim.schedule(function()
           local pf = io.open(prefs_file, "r")
           if pf then

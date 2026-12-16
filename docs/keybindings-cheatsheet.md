@@ -20,19 +20,19 @@
 | Duplicate line up/down | `Shift+Alt+Up` / `Shift+Alt+Down` |
 | Select word (keyboard) | `Ctrl+Shift+Left` / `Ctrl+Shift+Right` |
 | Toggle line comment | `Ctrl+/` |
-| Toggle block comment | `Shift+Alt+A` |
+| Toggle block comment | `Alt+A` |
 | Indent / Outdent | `Tab` / `Shift+Tab` |
-| Format document | `Shift+Alt+F` |
+| Format document | `Alt+F` |
 | Format selection | `Ctrl+K Ctrl+F` |
 | Go to bracket | `Ctrl+Shift+\` |
 | Toggle word wrap | `Alt+Z` |
-| Insert line below/above | `Ctrl+Enter` / `Ctrl+Shift+Enter` |
-| Join lines | `Ctrl+J` |
+| Insert line below/above | `Ctrl+Enter` / `Ctrl+Shift+Enter` *(GUI — most terminals cannot send these)* |
+| Join lines | `J` |
 | Toggle case | `Ctrl+K Ctrl+U` (upper) / `Ctrl+K Ctrl+L` (lower) |
 | Add cursor above/below | `Ctrl+Alt+Up` / `Ctrl+Alt+Down` |
-| Add or remove cursor | `Alt+Click` |
+| Add or remove cursor | `Alt+Click` *(Neovide/GUI only)* |
 | Column (box) selection | `Ctrl+Shift+B` or `Shift+Alt+Drag` |
-| Smart select expand/shrink | `Shift+Alt+Right` / `Shift+Alt+Left` |
+| Select inward/outward | `v` / `V` / `Ctrl+v` (native visual modes) |
 
 ---
 
@@ -54,20 +54,22 @@
 
 | Action | Shortcut |
 |---|---|
-| Quick open / Shortcuts | `Ctrl+P` |
+| Quick open (file finder) | `Ctrl+O` |
+| Shortcuts editor | `Ctrl+P` |
 | Open file / exact path | `Ctrl+O` / `:OpenPath` |
 | Command palette | `Ctrl+Shift+P` |
 | Go to line | `Ctrl+G` |
 | Find in file | `Ctrl+F` |
-| Find & replace | `Ctrl+H` |
-| Go to definition (all languages & stdlib) | `Ctrl+Click` / `F12` / `gd` |
-| Peek definition | `Alt+F12` |
+| Project search & replace | `Ctrl+Shift+F` / `Ctrl+Shift+H` |
+| Replace in file | `:%s/old/new/g` |
+| Go to definition (all languages & stdlib) | `Ctrl+Click` *(GUI)* / `F12` / `gd` |
+| Find references | `Shift+F12` |
 | Go to references | `Shift+F12` / `gr` |
 | Go to implementation | `Ctrl+F12` |
 | Go to type definition | `Ctrl+K Ctrl+F12` (custom) |
 | Rename symbol | `F2` |
 | Quick fix / code action | `Ctrl+.` / `Alt+Enter` |
-| Hover documentation | `Alt+H` / `Ctrl+K Ctrl+I` |
+| Hover documentation | `Alt+H` / `Ctrl+K Ctrl+I` *(`Ctrl+K` chords are GUI-first; in terminals use `Alt+H`)* |
 | Jump back | `Alt+-` |
 | Go to symbol in file | `Ctrl+Shift+O` |
 | Go to symbol in workspace | `Ctrl+T` |
@@ -82,23 +84,22 @@
 | Action | Shortcut |
 |---|---|
 | Toggle sidebar | `Ctrl+B` |
-| Toggle terminal | `Ctrl+\`` / `Ctrl+J` |
-| Toggle panel (bottom) | `Ctrl+J` |
+| Toggle terminal | `Ctrl+\`` |
 | Explorer | `Ctrl+Shift+E` |
 | Search across files | `Ctrl+Shift+F` |
 | Source control (Git) | `Ctrl+Shift+G` |
 | Debug panel | `Ctrl+Shift+D` |
-| Extensions | `Ctrl+Shift+X` |
+| Command palette | `Ctrl+Shift+P` |
 | Open folder / switch drives | `Ctrl+K Ctrl+O` |
 | Problems panel | `Ctrl+Shift+M` |
 | Cycle inline diagnostic style | `:CycleInlineDiagnosticStyle` |
 | Output panel | `Ctrl+Shift+U` |
-| Toggle maximized panel | `Ctrl+K Ctrl+M` |
+| Toggle maximized panel | *(planned — not yet bound)* |
 | Focus editor | `Ctrl+1` |
 | Focus sidebar | `Ctrl+0` |
 | New terminal tab | `Ctrl+Shift+\`` |
 | Kill terminal | `Ctrl+Shift+\`` (in terminal) |
-| Split terminal | `Ctrl+Shift+5` |
+| Split editor down / right | `Ctrl+K Ctrl+\` / `:SplitRight` |
 | Zen Mode | `F11` |
 | Focus Mode | `:FocusMode` |
 | Toggle word wrap | `Alt+Z` |
@@ -156,10 +157,10 @@
 |---|---|
 | Run nearest test | `<leader>tn` |
 | Run nearest test (inline) | `<leader>tN` |
-| Run file tests | `<leader>tf` |
-| Run last test | `<leader>tl` |
-| Show test summary | `<leader>ts` |
-| Toggle test output | `<leader>to` |
+| Run nearest test (again) | `<Space>tn` |
+| Run nearest test inline | `<Space>tN` |
+| Keybindings editor | `<Space>kk` |
+| Find references | `Shift+F12` |
 
 ---
 
@@ -210,7 +211,7 @@
 |---|---|
 | Open Settings UI | `Ctrl+,` |
 | Open settings.json | `:OpenSettingsJson` |
-| Keybindings editor | `Ctrl+K Ctrl+S` → opens keybindings.json |
+| Keybindings editor | `Ctrl+K Ctrl+S` / `<Space>kk` |
 | Toggle Modal Vim Mode | `Alt+;` |
 | Onboarding wizard | `:Onboard` |
 | Crash recovery | Automatic on next launch |
@@ -225,7 +226,7 @@
 |---|---|
 | Toggle terminal | `Ctrl+\`` |
 | New terminal | `Ctrl+Shift+\`` |
-| Split terminal | `Ctrl+Shift+5` |
+| Split editor down / right | `Ctrl+K Ctrl+\` / `:SplitRight` |
 | Next/prev terminal | `Ctrl+PageDown` / `Ctrl+PageUp` |
 | Kill terminal | `Ctrl+Shift+\`` (in terminal) |
 | Clear terminal | `Ctrl+L` (in terminal) |
@@ -245,7 +246,7 @@
 | Split editor right | `Ctrl+\` |
 | Split editor down | `Ctrl+K Ctrl+\` |
 | Focus next/prev group | `Ctrl+K Ctrl+Right/Left` |
-| Move editor to group | `Ctrl+K Ctrl+Shift+Right/Left` |
+| Move focus between all windows | `Ctrl+W` (prefix, native) |
 | Toggle minimap | via Settings |
 | Toggle breadcrumbs | via Settings |
 | Toggle sticky scroll | via Settings |

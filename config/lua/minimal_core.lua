@@ -206,6 +206,10 @@ require("minimal_statusline")
 if not _G._minimal_reload_registered then
   _G._minimal_reload_registered = true
   local function _minimal_reload_app()
+    local sm = package.loaded["minimal_settings"]
+    if sm and sm.flush_pending then pcall(sm.flush_pending) end
+    local ok_p, mp = pcall(require, "minimal_prefs")
+    if ok_p and mp and mp.save then pcall(mp.save) end
     local ok_ch, ch = pcall(require, "minimal_chrome")
     if ok_ch and ch.save_focus_state then pcall(ch.save_focus_state) end
     if ok_ch and ch.save_stopwatch_state then pcall(ch.save_stopwatch_state) end
@@ -731,8 +735,13 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_cursor_antialiasing = true
     vim.g.neovide_cursor_smooth_blink = true
 
-    -- Viewport position animation (scroll glide)
-    vim.g.neovide_position_animation_length = is_win and 0 or (c_subtle and 0.04 or 0.06)
+    -- Viewport position animation (scroll glide); keep 0 until boot/reload layout settles
+    -- so NvimTree/tabline/terminal opening never slides the editor across the screen.
+    if vim.g._minimal_boot_settled then
+      vim.g.neovide_position_animation_length = is_win and 0 or (c_subtle and 0.04 or 0.06)
+    else
+      vim.g.neovide_position_animation_length = 0
+    end
     vim.g.neovide_hide_mouse_when_typing = false
   end
 
@@ -758,8 +767,15 @@ _G.apply_neovide_instant_settings = function()
 end
 
 if vim.g.neovide then
-  safe_autocmd({ "WinEnter", "WinClosed", "BufWinEnter" }, {
-    callback = function() pcall(_G.apply_neovide_instant_settings) end,
+  local _last_neovide_applied_at = 0
+  local function apply_neovide_once_debounced()
+    local now = (vim.uv or vim.loop).now()
+    if (now - _last_neovide_applied_at) < 250 then return end
+    _last_neovide_applied_at = now
+    pcall(_G.apply_neovide_instant_settings)
+  end
+  safe_autocmd({ "WinEnter", "WinClosed" }, {
+    callback = apply_neovide_once_debounced,
   })
   _G.apply_neovide_instant_settings()
   vim.g.neovide_padding_top = 8
@@ -795,11 +811,25 @@ local function _unblock_ctrl_keys()
 end
 _G.set_vim_mode = require("minimal_ui_state").set_vim_mode
 _G.toggle_vim_mode = require("minimal_ui_state").toggle_vim_mode
--- Load homescreen at boot so :Home/:Minimal and its maps exist immediately
--- (main parity; previously only registered after first homescreen show).
-pcall(require, "minimal_homescreen")
+-- Lazy homescreen entry points so :Home/:Minimal/<C-M-h> work at boot without
+-- eagerly parsing minimal_homescreen/minimal_panels/minimal_terminal when opening files.
+vim.api.nvim_create_user_command("Minimal", function()
+  require("minimal_homescreen").open_homescreen()
+end, {})
+vim.api.nvim_create_user_command("Home", function()
+  require("minimal_homescreen").open_homescreen()
+end, {})
+vim.keymap.set({ "n", "i", "v", "s" }, "<C-M-h>", function()
+  require("minimal_homescreen").open_homescreen()
+end, { desc = "Go to Minimal Homescreen" })
 
 local M = {}
+pcall(function()
+  local folding = require("minimal_folding")
+  _G.save_fold_view = folding.save_fold_view
+  _G.capture_closed_folds = folding.capture_closed_folds
+  _G.sync_window_editor_options = folding.sync_window_editor_options
+end)
 -- Apply prefs (delegates to prefs module)
 M.apply_minimal_prefs = function(opts)
   opts = opts or {}
@@ -989,18 +1019,26 @@ local function bootstrap_after_paint()
   safe_autocmd({ "UIEnter", "InsertEnter" }, {
     once = true,
     callback = function(ev)
+      local rt = package.loaded["minimal_runtime"]
+      local already_booted = (type(rt) == "table" and rt._booted == true)
       if vim.v.vim_did_enter == 0 then
         vim.defer_fn(require("minimal_lsp").bootstrap_once, 25)
-        vim.defer_fn(function() if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end end, 50)
-        vim.defer_fn(function() if minimal_chrome.init then minimal_chrome.init() end end, 100)
+        if not already_booted then
+          vim.defer_fn(function() if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end end, 50)
+          vim.defer_fn(function() if minimal_chrome.init then minimal_chrome.init() end end, 100)
+        end
       elseif ev.event == "InsertEnter" or is_win then
         vim.schedule(require("minimal_lsp").bootstrap_once)
-        vim.schedule(function() if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end end)
-        vim.schedule(function() if minimal_chrome.init then minimal_chrome.init() end end)
+        if not already_booted then
+          vim.schedule(function() if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end end)
+          vim.schedule(function() if minimal_chrome.init then minimal_chrome.init() end end)
+        end
       else
         require("minimal_lsp").bootstrap_once()
-        if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end
-        if minimal_chrome.init then minimal_chrome.init() end
+        if not already_booted then
+          if minimal_chrome.ensure_ui_chrome then minimal_chrome.ensure_ui_chrome() end
+          if minimal_chrome.init then minimal_chrome.init() end
+        end
       end
     end,
   })
@@ -1101,7 +1139,15 @@ local minimal_paths = function()
     repo_dir = ""
     if is_win then
       cfg_dir = vim.fn.stdpath("config")
-      site_dir = vim.fn.stdpath("data") .. "\\site"
+      local win_data_site = vim.fn.stdpath("data") .. "\\site"
+      local win_gui_site = ((vim.env.LOCALAPPDATA or vim.fn.expand("~")) .. "\\minimal-gui\\site")
+      if vim.fn.isdirectory(win_data_site .. "\\pack") == 1 then
+        site_dir = win_data_site
+      elseif vim.fn.isdirectory(win_gui_site) == 1 then
+        site_dir = win_gui_site
+      else
+        site_dir = win_data_site
+      end
       assets_dir = vim.fn.stdpath("data") .. "\\minimal-assets"
       local win_repo = vim.fn.stdpath("data") .. "\\repo"
       if vim.fn.isdirectory(win_repo .. "\\.git") == 1 then
@@ -1113,7 +1159,18 @@ local minimal_paths = function()
       luac_dir = vim.fn.stdpath("cache") .. "\\luac"
     else
       cfg_dir = vim.fn.stdpath("config")
-      site_dir = vim.fn.stdpath("data") .. "/site"
+      -- Resolve the plugin site the same way init.lua does (it may live in the
+      -- GUI bundle, not under stdpath("data")). Otherwise :MinimalCheck and
+      -- :MinimalUpdate look in the wrong place and report every plugin missing.
+      local data_site = vim.fn.stdpath("data") .. "/site"
+      local gui_site = vim.fn.expand("~/.local/share/minimal-gui/site")
+      if vim.fn.isdirectory(data_site .. "/pack") == 1 then
+        site_dir = data_site
+      elseif vim.fn.isdirectory(gui_site) == 1 then
+        site_dir = gui_site
+      else
+        site_dir = data_site
+      end
       assets_dir = vim.fn.stdpath("data") .. "/minimal-assets"
       luac_dir = vim.fn.stdpath("cache") .. "/luac"
       is_bundle = true
@@ -1596,6 +1653,12 @@ safe_autocmd("VimEnter", {
     -- Synchronous: chrome/session layout must settle before first paint,
     -- otherwise the sidebar appearing shifts the editor horizontally.
     pcall(function() require("minimal_runtime").boot_after_paint() end)
+    vim.defer_fn(function()
+      vim.g._minimal_boot_settled = true
+      if _G.apply_neovide_instant_settings then
+        pcall(_G.apply_neovide_instant_settings)
+      end
+    end, 220)
     -- Immediately color TODO/FIXME/HACK etc. in editor (capitalized only, no menu needed)
     vim.schedule(function()
       local todo_pats = core_utils.TODO_PATTERNS
@@ -1947,8 +2010,7 @@ _G.safe_autocmd("DiffUpdated", {
 
 local function is_typeahead_or_snippet_busy()
   if vim.g.minimal_mc_active then return true end
-  local ok_gc, ch = pcall(vim.fn.getchar, 1)
-  if ok_gc and ch ~= 0 and ch ~= "" then return true end
+  if vim.fn.reg_executing() ~= "" then return true end
   if package.loaded["cmp"] then
     local ok_fk, fk = pcall(require, "cmp.utils.feedkeys")
     if ok_fk and fk and fk.call and type(fk.call.callbacks) == "table" and next(fk.call.callbacks) ~= nil then
@@ -2045,7 +2107,25 @@ _G.safe_autocmd({ "BufEnter", "BufWinEnter", "WinEnter", "FocusGained", "VimEnte
   pattern = "*",
   callback = function(...)
     enforce_buffer_mode(...)
+    local cur_w = vim.api.nvim_get_current_win()
+    if cur_w and vim.api.nvim_win_is_valid(cur_w) then
+      if _G.sync_window_editor_options then
+        pcall(_G.sync_window_editor_options, cur_w)
+      end
+      local cur_b = vim.api.nvim_win_get_buf(cur_w)
+      local is_sb = (cur_b and vim.api.nvim_buf_is_valid(cur_b) and vim.bo[cur_b].filetype == "NvimTree")
+      if _G.update_sidebar_focus_visuals then
+        pcall(_G.update_sidebar_focus_visuals, is_sb)
+      end
+    end
     if _G.sync_top_tabline then pcall(_G.sync_top_tabline) end
+  end,
+})
+_G.safe_autocmd("SessionLoadPost", {
+  callback = function()
+    vim.schedule(function()
+      if _G.apply_minimal_prefs then pcall(_G.apply_minimal_prefs) end
+    end)
   end,
 })
 _G.safe_autocmd({ "BufDelete", "ColorScheme" }, {
@@ -2060,28 +2140,6 @@ _G.safe_autocmd({ "BufDelete", "ColorScheme" }, {
   end,
 })
 _G.enforce_buffer_mode = enforce_buffer_mode
-
-local function apply_diff_window_polish()
-  for _, w in ipairs(vim.api.nvim_list_wins()) do
-    if vim.api.nvim_win_is_valid(w) and vim.wo[w].diff then
-      vim.wo[w].wrap = false
-      vim.wo[w].spell = false
-      local b = vim.api.nvim_win_get_buf(w)
-      if b and vim.api.nvim_buf_is_valid(b) then
-        vim.b[b].ibl_disable = true
-      end
-      if _G.update_window_winbar then pcall(_G.update_window_winbar, w) end
-    end
-  end
-end
-
-_G.safe_autocmd({ "OptionSet" }, {
-  pattern = "diff",
-  callback = function() vim.schedule(apply_diff_window_polish) end,
-})
-_G.safe_autocmd("DiffUpdated", {
-  callback = function() vim.schedule(apply_diff_window_polish) end,
-})
 
 local _mode_snap_timer = nil
 local function schedule_normal_mode_snap(retries)
