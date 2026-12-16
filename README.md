@@ -25,7 +25,7 @@
 > **[`v0.3.0-beta.1` (Public Beta)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.3.0-beta.1)** — Early preview of the v0.3.0 release (new 2-column Homescreen, 24h Peak work bar, Spotlight panel motion, scrollable Git & Diff fixes, `:KeybindingsEditor`, and cross-OS `:MinimalUpdate`). Looking for the previous stable build? Download **[`v0.2.0` (Latest Stable)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.2.0)**. Your personal `~/.config/nvim` is never touched (`NVIM_APPNAME=minimal`).
 
 <p align="center">
-  <img src="assets/readme/swiss-figures.svg" alt="3+27 plugins, 121 commands, 153 mapped shortcuts, 94 settings and 10 themes" width="100%" />
+  <img src="assets/readme/swiss-figures.svg" alt="3+27 plugins, 121 commands, 153 mapped shortcuts, 95 settings and 10 themes" width="100%" />
 </p>
 
 | Need | Heavy IDE (VS Code) | Raw Neovim | **Minimal (`v0.3.0-beta.1`)** |
@@ -91,7 +91,7 @@ Real, unedited captures from **Minimal `v0.3.0-beta.1`** running in **Neovide** 
 | # | Area | What's built in | Key triggers |
 | :-: | :--- | :--- | :--- |
 | **`01`** | **Insert first, Vim on demand** | Start typing immediately with VS Code shortcuts. Enable **Modal Vim Mode** in Settings (`Ctrl+,`) to toggle full Normal mode (`Alt+;`) for motions, registers, macros, and text objects. | `Alt+;` `Ctrl+S` `Ctrl+F` |
-| **`02`** | **Homescreen & 24h Peak** | Clean 2-column dashboard with Quick Actions (`n/o/c/s/t`), Recent Projects (`1..3` jump), Recent Files, live Git status badge, and a 24-hour **Peak** work progress bar. | `Ctrl+Alt+H` `:Home` |
+| **`02`** | **Homescreen, 24h Peak & Night Owl** | Clean 2-column dashboard with Quick Actions (`n/o/c/s/t`), Recent Projects (`1..3` jump), Recent Files, live Git status badge, and a 24-hour **Peak** work progress bar — plus an animated ASCII Night Owl (from [ascii-magic](https://www.ascii-magic.com/ascii/owl-blink)) perched on the right of wide homescreens. | `Ctrl+Alt+H` `:Home` |
 | **`03`** | **Spotlight motion & smooth reload** | Floating panels and menus open with fixed-layout Spotlight drop-in, quartic fade, and subtle border gleam (`panelAnimations` / `panelTrailVfx`). `Ctrl+Shift+R` restarts cleanly via a reveal curtain while preserving splits, sidebar width, and terminal height. | `Ctrl+Shift+R` `Ctrl+,` |
 | **`04`** | **Multi-cursor & column edit** | Grab next occurrence (`Ctrl+D`), all occurrences (`Ctrl+Shift+L`), drop cursors (`Alt+Click`) with trails across all cursors, delete word across cursors (`Ctrl+Backspace`), or box-select (`Ctrl+Shift+B`). | `Ctrl+D` `Ctrl+Shift+L` `Alt+Click` |
 | **`05`** | **LSP, tests & DAP debug** | Jump to definition (`F12` / `Ctrl+Click`), find references (`Shift+F12`), rename across project (`F2`), quick fixes (`Ctrl+.`), project/nearest test runner (`:RunTests`, `Space tn`), and `.vscode/launch.json` DAP debugging (`F5`). | `F12` `F2` `Space tn` |
@@ -101,7 +101,7 @@ Real, unedited captures from **Minimal `v0.3.0-beta.1`** running in **Neovide** 
 
 - **Navigation & Search:** Fast Open (`Ctrl+Shift+N`), File Outline (`Space oo` / `:Outline`), Project Search with split open + replace preview (`Ctrl+Shift+F`), Open Exact Path (`Ctrl+O`), Drive/Mount Switcher (`Ctrl+K Ctrl+O`), Multi-Buffer live editor (`Alt+E`), and Workspaces (`:WorkspaceAdd`, `:WorkspaceSwitch`).
 - **Command Palette (`Ctrl+Shift+P`):** Unified prefix modes — type `>` for commands, `@` for symbols, `:` for line jump, `~` for browse, or fuzzy-search files with MRU ranking.
-- **Settings & Keybindings UI:** Configure **94 live options** in `Ctrl+,` (`:OpenSettings`) and rebind any key visually in `Space kk` (`:KeybindingsEditor`).
+- **Settings & Keybindings UI:** Configure **95 live options** in `Ctrl+,` (`:OpenSettings`) and rebind any key visually in `Space kk` (`:KeybindingsEditor`).
 - **Terminal Drawer (`Ctrl+\``):** Persistent multi-tab terminal (`Alt+N T`, `Ctrl+PgUp` / `Ctrl+PgDn`), auto-synced theme ANSI palette, and `minimal <file>` support that opens files directly back in the active editor.
 - **Markdown & Focus:** Live side preview (`Ctrl+K Ctrl+V` / `Alt+P`), checkbox toggle (`Alt+X`), table align (`:MdTableAlign`), Zen Mode (`F11`), Focus Mode (`:FocusMode`), Pomodoro (`Alt+Shift+T` + clickable status-bar timer), Quick Notes (`Space nn`), and Calm Timer (`Space ct`).
 
@@ -130,7 +130,7 @@ The **leader key is `Space`** — every `<leader>` shortcut in the docs and pale
 | Block Select | `Ctrl+Shift+B` | Column / rectangular selection |
 | Go to Def / Refs / Rename | `F12` / `Shift+F12` / `F2` | `Ctrl+Click` also jumps to definition |
 | Quick Fix / Hover | `Ctrl+.` / `Alt+H` | Code actions, auto-import, spell fix / Docs popup |
-| Themes / Settings / Keys | `Ctrl+K Ctrl+T` / `Ctrl+,` / `Space kk` | Theme picker / 94 Settings / Visual Keybindings Editor |
+| Themes / Settings / Keys | `Ctrl+K Ctrl+T` / `Ctrl+,` / `Space kk` | Theme picker / 95 Settings / Visual Keybindings Editor |
 | Smooth App Reload | `Ctrl+Shift+R` (`:MinimalReload`) | Restarts with transition curtain and restores session |
 | Toggle Vim Mode | `Alt+;` (`:ModalVimToggle`) | Requires **Modal Vim Mode** enabled in Settings (`Ctrl+,`) |
 | Split Right / Below (Normal) | `Space vs` / `Space hs` (`:SplitRight` / `:SplitBelow`) | Close `Space vc`, only `Space vo`, equalize `Space ve` |
@@ -256,7 +256,7 @@ Minimal ships **3 core plugins** and **27 optional plugins** that load only when
   - `minimal_keys.lua`, `minimal_fresh.lua`, `minimal_pickers.lua` — keymaps, multi-cursor, side-by-side Git diff, Command Palette, `:KeybindingsEditor`.
   - `minimal_panels.lua`, `minimal_features.lua`, `minimal_terminal.lua` — Git panel, Problems, Project Search, Multi-Buffer, Ship Check, Fast Open, Outline, test runners, persistent terminal drawer.
   - `minimal_lsp.lua`, `minimal_diagnostics.lua`, `minimal_folding.lua`, `minimal_markdown.lua` — language tooling, inline/multiline diagnostics, code folding, Markdown workflows.
-  - `minimal_prefs.lua`, `minimal_settings.lua`, `minimal_session.lua`, `minimal_themes.lua`, `minimal_icons*.lua` — 94 settings store + UI, session persistence, 10 color themes & dynamic icon packs.
+  - `minimal_prefs.lua`, `minimal_settings.lua`, `minimal_session.lua`, `minimal_themes.lua`, `minimal_icons*.lua` — 95 settings store + UI, session persistence, 10 color themes & dynamic icon packs.
 
 <p align="center">
   <img src="assets/readme/swiss-rule.svg" alt="" width="100%" />

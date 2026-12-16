@@ -502,8 +502,16 @@ function Homescreen.render()
   ensure_home_extra_hls()
   local win_w = vim.api.nvim_win_get_width(ed)
   local win_h = vim.api.nvim_win_get_height(ed)
+  -- Night Owl panel: when shown it owns a 78-col zone on the right; the
+  -- dashboard centers inside the remaining width.
+  local owl_on = false
+  do
+    local ok_owl, owl = pcall(require, "minimal_owl")
+    if ok_owl and owl and owl.sync then owl_on = owl.sync() end
+  end
+  local vw = owl_on and (win_w - 78) or win_w
   local cwd = (core_utils.safe_getcwd and core_utils.safe_getcwd()) or vim.fn.getcwd()
-  local two_col = (win_w >= 80)
+  local two_col = (vw >= 80)
 
   -- Gather data for actions, Continue Session, Recent Projects, Recent Files, Git & Work Today
   local ok_sess, sess = pcall(require, "minimal_session")
@@ -556,7 +564,7 @@ function Homescreen.render()
   -- 1. Gradient Header (full 6-row banner when vertical room allows, sleek 1-line emblem on compact splits)
   if win_h >= 27 then
     local banner_width = 54
-    local banner_pad = math.max(0, math.floor((win_w - banner_width) / 2))
+    local banner_pad = math.max(0, math.floor((vw - banner_width) / 2))
     local b_pad_str = string.rep(" ", banner_pad)
     for row_i, bl in ipairs(banner_lines) do
       table.insert(content_lines, b_pad_str .. bl)
@@ -569,20 +577,20 @@ function Homescreen.render()
     table.insert(hl_spans, { #content_lines, tagline_pad, -1, "MinimalHomeTagline" })
   else
     local mini_hdr = "◆  M I N I M A L   ·   crafted by indiedev"
-    local mpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(mini_hdr)) / 2))
+    local mpad = math.max(0, math.floor((vw - vim.fn.strdisplaywidth(mini_hdr)) / 2))
     table.insert(content_lines, string.rep(" ", mpad) .. mini_hdr)
     table.insert(hl_spans, { #content_lines, mpad, -1, "MinimalHomeBanner1" })
   end
 
   -- 1b. Pure-aesthetic Live Theme Palette Swatch Ribbon (updates dynamically with active theme)
   do
-    local rule_w = (win_w >= 64) and 10 or 5
+    local rule_w = (vw >= 64) and 10 or 5
     local left_rule = string.rep("─", rule_w) .. "   "
     local right_rule = "   " .. string.rep("─", rule_w)
     local dots_part = "●  ●  ●  ●  ●  ●"
     local strip = left_rule .. dots_part .. right_rule
     local strip_w = vim.fn.strdisplaywidth(strip)
-    local spad = math.max(0, math.floor((win_w - strip_w) / 2))
+    local spad = math.max(0, math.floor((vw - strip_w) / 2))
     table.insert(content_lines, "")
     table.insert(content_lines, string.rep(" ", spad) .. strip)
     local l_idx = #content_lines
@@ -611,7 +619,7 @@ function Homescreen.render()
     local peak_str = (best_sec >= 60 and type(st) == "table" and st.longest_focus)
         and ("  ·  Best " .. st.longest_focus)
       or ""
-    local bar_w = (win_w >= 78) and 24 or 12
+    local bar_w = (vw >= 78) and 24 or 12
     local goal_sec = 24 * 3600
     local ratio = math.min(1, work_sec / goal_sec)
     local filled = (work_sec > 0) and math.min(bar_w, math.max(1, math.floor(ratio * bar_w + 0.5))) or 0
@@ -641,12 +649,12 @@ function Homescreen.render()
     local pre_s = "⚡ Today  "
     local mid_s = "  " .. work_str .. peak_str .. focus_seg
     local full_txt = pre_s .. fill_s .. empty_s .. mid_s
-    if win_w > 12 and vim.fn.strdisplaywidth(full_txt) > win_w - 2 and work_sec > 0 then
+    if vw > 12 and vim.fn.strdisplaywidth(full_txt) > vw - 2 and work_sec > 0 then
       work_str = (type(st) == "table" and st.work) or "0m"
       mid_s = "  " .. work_str .. peak_str .. focus_seg
       full_txt = pre_s .. fill_s .. empty_s .. mid_s
     end
-    local tpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(full_txt)) / 2))
+    local tpad = math.max(0, math.floor((vw - vim.fn.strdisplaywidth(full_txt)) / 2))
     table.insert(content_lines, "")
     table.insert(content_lines, string.rep(" ", tpad) .. full_txt)
     local l_idx = #content_lines
@@ -829,7 +837,7 @@ function Homescreen.render()
     local col1_w = 34
     local col2_w = 36
     local card_w = col1_w + col2_w + 7 -- "│ " + col1 + " │ " + col2 + " │"
-    local card_pad = math.max(1, math.floor((win_w - card_w) / 2))
+    local card_pad = math.max(1, math.floor((vw - card_w) / 2))
     local pad_s = string.rep(" ", card_pad)
 
     -- Rounded top frame: ╭───┬───╮
@@ -946,8 +954,8 @@ function Homescreen.render()
     table.insert(hl_spans, { #content_lines, card_pad, -1, "MinimalHomeCardBorder" })
   else
     -- Compact single-column layout on narrow splits (< 80 cols)
-    local box_w = math.min(48, math.max(30, win_w - 4))
-    local box_pad = math.max(1, math.floor((win_w - box_w) / 2))
+    local box_w = math.min(48, math.max(30, vw - 4))
+    local box_pad = math.max(1, math.floor((vw - box_w) / 2))
     local pad_s = string.rep(" ", box_pad)
 
     for idx, a in ipairs(actions) do
@@ -1023,7 +1031,7 @@ function Homescreen.render()
       sep_s = "   ·   "
     end
     local footer = folder_badge .. sep_s .. git_badge
-    local f_pad = math.max(1, math.floor((win_w - vim.fn.strdisplaywidth(footer)) / 2))
+    local f_pad = math.max(1, math.floor((vw - vim.fn.strdisplaywidth(footer)) / 2))
     table.insert(content_lines, string.rep(" ", f_pad) .. footer)
     local l_idx = #content_lines
     local fb_w = vim.fn.strdisplaywidth(folder_badge)
