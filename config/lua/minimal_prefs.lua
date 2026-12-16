@@ -21,7 +21,6 @@ M.defaults = {
   cursorStyle = "line",
   cursorLineHighlight = true,
   modalVimMode = false,
-  homescreenOwl = true,
   scrollOff = 2,
   mouseSupport = true,
   indent_guides = true,

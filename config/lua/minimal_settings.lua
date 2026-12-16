@@ -1492,14 +1492,6 @@ local function build_schema()
       pref_key = "tabBarStyle",
     }),
     pref_item({
-      id = "appearance.homescreenOwl",
-      category = "Appearance",
-      label = "Homescreen Night Owl",
-      desc = "Animated ASCII owl (from ascii-magic) perched on the right of the homescreen on wide windows; the dashboard shifts left to make room. Turn off for the plain dashboard.",
-      kind = "bool",
-      pref_key = "homescreenOwl",
-    }),
-    pref_item({
       id = "appearance.statusBarItems",
       category = "Appearance",
       label = "Status Bar Items",
