@@ -8,7 +8,7 @@
   <a href="https://github.com/utkarshIsAProgrammer/minimal/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-f2f1ed?style=flat-square&labelColor=101010" alt="License MIT" /></a>
   <img src="https://img.shields.io/badge/Electron-0%20MB-e0432b?style=flat-square&labelColor=101010" alt="Zero Electron" />
   <img src="https://img.shields.io/badge/Commands-123%20Built%20In-f2f1ed?style=flat-square&labelColor=101010" alt="123 Commands" />
-  <img src="https://img.shields.io/badge/Shortcuts-159%20Mapped-f2f1ed?style=flat-square&labelColor=101010" alt="159 Shortcuts" />
+  <img src="https://img.shields.io/badge/Shortcuts-153%20Mapped-f2f1ed?style=flat-square&labelColor=101010" alt="153 Shortcuts" />
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 > **[`v0.3.0-beta.1` (Public Beta)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.3.0-beta.1)** — Early preview of the v0.3.0 release (new 2-column Homescreen, 24h Peak work bar, Spotlight panel motion, scrollable Git & Diff fixes, `:KeybindingsEditor`, and cross-OS `:MinimalUpdate`). Looking for the previous stable build? Download **[`v0.2.0` (Latest Stable)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.2.0)**. Your personal `~/.config/nvim` is never touched (`NVIM_APPNAME=minimal`).
 
 <p align="center">
-  <img src="assets/readme/swiss-figures.svg" alt="3+27 plugins, 123 commands, 159 mapped shortcuts, 94 settings and 10 themes" width="100%" />
+  <img src="assets/readme/swiss-figures.svg" alt="3+27 plugins, 123 commands, 153 mapped shortcuts, 94 settings and 10 themes" width="100%" />
 </p>
 
 | Need | Heavy IDE (VS Code) | Raw Neovim | **Minimal (`v0.3.0-beta.1`)** |
@@ -242,7 +242,7 @@ minimal --version        # Show version
 
 ## `06` — Architecture
 
-Minimal achieves fast boot times by loading **3 UI plugins upfront** and lazy-loading **27 optional editing/LSP/DAP plugins** only when invoked.
+Minimal ships **3 core plugins** and **27 optional plugins** that load only when the feature that needs them is invoked — which is how boot stays at ~160 ms while the full editing, LSP and DAP toolchain is bundled.
 
 <p align="center">
   <img src="assets/readme/architecture-flow.svg" alt="Minimal startup architecture flow" width="100%" />
