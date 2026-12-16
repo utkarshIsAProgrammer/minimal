@@ -1244,8 +1244,6 @@ local function build_command_list()
     { name = "Workspace: Add Folder", hint = "Space+wa", run = function() if get_keys().workspace_add then get_keys().workspace_add() end end },
     { name = "Workspace: Switch Root", hint = "Space+ws", run = function() if get_keys().workspace_switch then get_keys().workspace_switch() end end },
     { name = "Workspace: List Folders", hint = "Space+wl", run = function() if get_keys().workspace_list then get_keys().workspace_list() end end },
-    { name = "Keybindings: Export", hint = "Space+ek", run = function() if get_keys().export_keybindings then get_keys().export_keybindings() end end },
-    { name = "Keybindings: Import", hint = "Space+ik", run = function() if get_keys().import_keybindings then get_keys().import_keybindings() end end },
     { name = "Alt Shortcuts (sacrificed keys + fallbacks)", hint = ":AltShortcuts", run = function() if get_keys().list_alt_shortcuts then get_keys().list_alt_shortcuts() end end },
     { name = "Settings: Open Settings JSON", hint = ":OpenSettingsJson", run = function() if minimal_prefs.open_settings_json then minimal_prefs.open_settings_json() end end },
     { name = "Debug: Status", hint = "", run = function() vim.cmd("DapStatus") end },

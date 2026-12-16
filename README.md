@@ -7,7 +7,7 @@
   <a href="https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/Stable-v0.2.0-f2f1ed?style=flat-square&labelColor=101010" alt="Stable v0.2.0" /></a>
   <a href="https://github.com/utkarshIsAProgrammer/minimal/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-f2f1ed?style=flat-square&labelColor=101010" alt="License MIT" /></a>
   <img src="https://img.shields.io/badge/Electron-0%20MB-e0432b?style=flat-square&labelColor=101010" alt="Zero Electron" />
-  <img src="https://img.shields.io/badge/Commands-123%20Built%20In-f2f1ed?style=flat-square&labelColor=101010" alt="123 Commands" />
+  <img src="https://img.shields.io/badge/Commands-121%20Built%20In-f2f1ed?style=flat-square&labelColor=101010" alt="121 Commands" />
   <img src="https://img.shields.io/badge/Shortcuts-153%20Mapped-f2f1ed?style=flat-square&labelColor=101010" alt="153 Shortcuts" />
 </p>
 
@@ -25,7 +25,7 @@
 > **[`v0.3.0-beta.1` (Public Beta)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.3.0-beta.1)** — Early preview of the v0.3.0 release (new 2-column Homescreen, 24h Peak work bar, Spotlight panel motion, scrollable Git & Diff fixes, `:KeybindingsEditor`, and cross-OS `:MinimalUpdate`). Looking for the previous stable build? Download **[`v0.2.0` (Latest Stable)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.2.0)**. Your personal `~/.config/nvim` is never touched (`NVIM_APPNAME=minimal`).
 
 <p align="center">
-  <img src="assets/readme/swiss-figures.svg" alt="3+27 plugins, 123 commands, 153 mapped shortcuts, 94 settings and 10 themes" width="100%" />
+  <img src="assets/readme/swiss-figures.svg" alt="3+27 plugins, 121 commands, 153 mapped shortcuts, 94 settings and 10 themes" width="100%" />
 </p>
 
 | Need | Heavy IDE (VS Code) | Raw Neovim | **Minimal (`v0.3.0-beta.1`)** |
@@ -67,7 +67,7 @@ Real, unedited captures from **Minimal `v0.3.0-beta.1`** running in **Neovide** 
   <tr>
     <td width="50%" valign="top">
       <img src="assets/readme/shot-palette.webp" alt="Minimal Spotlight Command Palette" width="100%" />
-      <p><strong>Fig. 03 — Spotlight Command Palette (<code>Ctrl+Shift+P</code>)</strong><br/><sub>Fuzzy search across all 123 commands (<code>&gt;</code>), MRU files, symbols (<code>@</code>), and lines (<code>:</code>) with key hints.</sub></p>
+      <p><strong>Fig. 03 — Spotlight Command Palette (<code>Ctrl+Shift+P</code>)</strong><br/><sub>Fuzzy search across all 121 commands (<code>&gt;</code>), MRU files, symbols (<code>@</code>), and lines (<code>:</code>) with key hints.</sub></p>
     </td>
     <td width="50%" valign="top">
       <img src="assets/readme/shot-split_dark.webp" alt="Split View, LSP Completion, and Inline Diagnostics" width="100%" />
@@ -142,7 +142,7 @@ The **leader key is `Space`** — every `<leader>` shortcut in the docs and pale
 - **Files & Workspace:** `:FastOpen` `:QuickOpen` `:OpenPath` `:RecentFiles` `:WorkspaceAdd` `:WorkspaceRemove` `:WorkspaceList` `:WorkspaceSwitch` `:Save` / `:SaveFile` `:SplitRight` `:SplitBelow` `:CloseSplit` `:WindowOnly` `:WindowEqualize` `:SidebarGrow` `:SidebarShrink` `:TabMoveLeft` `:TabMoveRight` `:TabMove` `:BufferMove`
 - **Search & Code:** `:ProjectSearch` / `:FindInFiles` `:Grep` `:FindReplace` `:DocumentSymbols` `:Outline` `:Format` / `:FormatDocument` `:DetectIndent` `:GoToDefinition` `:FindReferences` `:HoverDoc` `:CodeAction` `:Rename` `:TSInstallLang` `:NextProblem` `:PrevProblem` `:CycleInlineDiagnosticStyle` `:ToggleInlineDiagnostics` `:SpellToggle` `:ToggleWordWrap` `:ToggleRelativeNumbers` `:ToggleIndentGuides` `:ToggleBreadcrumbs`
 - **Git, Run & Debug:** `:GitPanel` `:GitStatus` `:Problems` `:ShipCheck` `:DiffFile` `:GitDiffOff` `:RunFile` `:RunTests` `:RunNearestTest` `:RunNearestTestInline` `:DapStatus`
-- **Focus, Markdown & Preferences:** `:FocusMode` `:FocusTask` `:FocusTaskDone` `:FocusTaskClear` `:FocusTimer` `:FocusTimerReset` `:CalmTimer` `:CalmTimerReset` `:StopwatchStart` `:StopwatchPause` `:StopwatchToggle` `:StopwatchReset` `:QuickNotes` `:ZenMode` `:MdPreview` `:MdBrowserPreview` `:MdOutline` `:MdToggleCheckbox` `:MdTableAlign` `:OpenSettings` / `:Settings` `:OpenSettingsJson` `:Keybindings` `:KeybindingsEditor` `:ExportKeybindings` `:ImportKeybindings` `:Themes` `:FontSize` `:FontPreset` `:AltShortcuts` `:Bookmark` `:Bookmarks` `:ModalVimToggle` `:AutoSaveToggle` `:SnippetNew` `:SnippetEdit` `:Snippets`
+- **Focus, Markdown & Preferences:** `:FocusMode` `:FocusTask` `:FocusTaskDone` `:FocusTaskClear` `:FocusTimer` `:FocusTimerReset` `:CalmTimer` `:CalmTimerReset` `:StopwatchStart` `:StopwatchPause` `:StopwatchToggle` `:StopwatchReset` `:QuickNotes` `:ZenMode` `:MdPreview` `:MdBrowserPreview` `:MdOutline` `:MdToggleCheckbox` `:MdTableAlign` `:OpenSettings` / `:Settings` `:OpenSettingsJson` `:Keybindings` `:KeybindingsEditor` `:Themes` `:FontSize` `:FontPreset` `:AltShortcuts` `:Bookmark` `:Bookmarks` `:ModalVimToggle` `:AutoSaveToggle` `:SnippetNew` `:SnippetEdit` `:Snippets`
 
 </details>
 

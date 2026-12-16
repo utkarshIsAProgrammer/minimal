@@ -4739,12 +4739,6 @@ vim.api.nvim_create_user_command("MinimalVimMode", function()
     get_ui_state().toggle_vim_mode()
   end
 end, { desc = "Toggle Vim Mode" })
-_G.import_keybindings = function(...)
-  if M.import_keybindings then
-    return M.import_keybindings(...)
-  end
-end
-
 -- Toggle Vim Normal mode (only active when Modal Vim Mode is enabled in Settings)
 map({ "i", "n", "v", "s" }, "<M-;>", function()
   if get_ui_state().toggle_vim_mode then
@@ -6104,16 +6098,6 @@ map("n", "<leader>wl", function()
     M.workspace_list()
   end
 end, { desc = "Workspace: List" })
-map("n", "<leader>ek", function()
-  if M.export_keybindings then
-    M.export_keybindings()
-  end
-end, { desc = "Export Keybindings" })
-map("n", "<leader>ik", function()
-  if M.import_keybindings then
-    M.import_keybindings()
-  end
-end, { desc = "Import Keybindings" })
 map("n", "<leader>gd", function()
   if M.git_diff_this then
     M.git_diff_this()
@@ -6208,58 +6192,6 @@ vim.api.nvim_create_user_command("DapStatus", function()
   end
 end, {})
 
--- Export / Import keybind overrides (VS Code parity)
-M.export_keybindings = function()
-  vim.ui.input(
-    { prompt = "Export path: ", default = vim.fn.getcwd() .. "/keybindings.json", completion = "file" },
-    function(path)
-      if not path or path == "" then
-        return
-      end
-      local ok = pcall(function()
-        local f = assert(io.open(path, "w"))
-        f:write(vim.fn.json_encode(M.keybind_overrides or {}))
-        f:close()
-      end)
-      if ok then
-        vim.notify("Exported keybindings to " .. path, vim.log.levels.INFO)
-      else
-        vim.notify("Export failed", vim.log.levels.ERROR)
-      end
-    end
-  )
-end
-
-M.import_keybindings = function()
-  vim.ui.input(
-    { prompt = "Import path: ", default = vim.fn.getcwd() .. "/keybindings.json", completion = "file" },
-    function(path)
-      if not path or path == "" or vim.fn.filereadable(path) ~= 1 then
-        vim.notify("File not found", vim.log.levels.WARN)
-        return
-      end
-      local ok, data = pcall(vim.fn.json_decode, table.concat(vim.fn.readfile(path), "\n"))
-      if not ok or type(data) ~= "table" then
-        vim.notify("Invalid JSON", vim.log.levels.ERROR)
-        return
-      end
-      M.keybind_overrides = data
-      save_keybind_overrides()
-      if M.apply_keybind_overrides then
-        pcall(M.apply_keybind_overrides)
-      end
-      vim.notify("Imported " .. vim.tbl_count(data) .. " keybinding overrides", vim.log.levels.INFO)
-    end
-  )
-end
-vim.api.nvim_create_user_command("ExportKeybindings", function()
-  M.export_keybindings()
-end, {})
-vim.api.nvim_create_user_command("ImportKeybindings", function()
-  if M.import_keybindings then
-    M.import_keybindings()
-  end
-end, {})
 
 -- Snippet Manager (VS Code-style snippets)
 local snippets_dir = vim.fn.stdpath("config") .. "/snippets"
