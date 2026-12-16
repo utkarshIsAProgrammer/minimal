@@ -2407,7 +2407,10 @@ M.ensure_ui_chrome = function()
           right_trunc_marker = "›",
           max_name_length = 40,
           max_prefix_length = 12,
-          tab_size = 34,
+          -- 34 padded every tab far wider than its name (bufferline splits the
+          -- surplus left/right around the filename). 20 keeps one space of air
+          -- on each side; the slim setting goes tighter still.
+          tab_size = ((minimal_prefs.prefs or {}).tabBarStyle == "slim") and 16 or 20,
           name_formatter = function(buf)
             if not buf.name or buf.name == "" or buf.name == "[No Name]" then
               return "Untitled"
