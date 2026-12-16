@@ -60,6 +60,13 @@ local function kmap(modes, lhs, rhs, desc)
   vim.keymap.set(modes, lhs, rhs, { desc = desc, silent = true })
 end
 
+-- Force-map: for <Plug> hardening where we intentionally REPLACE a plugin's
+-- own mapping with a guarded equivalent.
+local function kmap_force(modes, lhs, rhs, desc)
+  if type(modes) == "string" then modes = { modes } end
+  vim.keymap.set(modes, lhs, rhs, { desc = desc, silent = true })
+end
+
 local function cmd(name, fn, opts)
   opts = opts or {}
   if vim.fn.exists(":" .. name) == 1 then
@@ -358,6 +365,37 @@ function M.install_keymaps()
 
   -- panels
   kmap("n", "<C-S-U>", function() vim.cmd("MinimalLogs") end, "Output / Logs Panel")
+
+  -- LuaSnip's dot-repeat <Plug> throws before any snippet was ever expanded
+  -- (session.last_expand_snip is nil). It is a <Plug> users can reach through
+  -- the keybindings editor, so give it a guarded wrapper: same behavior when
+  -- there is something to repeat, silent no-op otherwise.
+  kmap_force({ "n", "v", "x", "s", "o" }, "<Plug>luasnip-expand-repeat", function()
+    local ok_ls, ls = pcall(require, "luasnip")
+    if ok_ls and ls.expand_repeat then
+      local ok, err = pcall(ls.expand_repeat)
+      if not ok then
+        notify_once("LuaSnip: nothing to repeat yet — expand a snippet first.")
+      end
+    end
+  end, "Repeat last snippet expansion")
+
+  -- LuaSnip's choice-node <Plug>s throw "No active choiceNode" when pressed
+  -- outside an active choice. Guarded wrappers keep the same behavior when a
+  -- choice is active and degrade to a quiet no-op otherwise.
+  for _, dir in ipairs({ 1, -1 }) do
+    local lhs = (dir == 1) and "<Plug>luasnip-next-choice" or "<Plug>luasnip-prev-choice"
+    local desc = (dir == 1) and "Next snippet choice" or "Previous snippet choice"
+    kmap_force({ "n", "v", "x", "s", "o", "i" }, lhs, function()
+      local ok_ls, ls = pcall(require, "luasnip")
+      if ok_ls and ls.change_choice then
+        local ok, err = pcall(ls.change_choice, dir)
+        if not ok then
+          notify_once("LuaSnip: no active choice node.")
+        end
+      end
+    end, desc)
+  end
 
   -- mouse (Neovide / GUI): Alt+Click adds a cursor like VS Code
   kmap({ "n", "v" }, "<M-LeftMouse>", "<LeftMouse><cmd>lua _G.mc_mouse_add_cursor and _G.mc_mouse_add_cursor()<cr>",

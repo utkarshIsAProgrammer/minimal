@@ -73,7 +73,7 @@ if not vim.g._minimal_e486_filter_installed then
         end
       end
     end
-    return orig_echo(chunks, history, opts)
+    return orig_echo(chunks, history, opts or {}) -- never forward nil opts (native 2-arg calls)
   end
   local orig_notify = vim.notify
   vim.notify = function(msg, level, o)
@@ -1746,7 +1746,7 @@ function M.install_vim_ui()
         end
       end
     end
-    return orig_echo(chunks, history, opts)
+    return orig_echo(chunks, history, opts or {}) -- never forward nil opts (native 2-arg calls)
   end
 
   -- Suppress noisy "No matches found" (E486) from vim.ui.open / _get_urls' URL search
