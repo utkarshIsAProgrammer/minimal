@@ -1492,6 +1492,14 @@ local function build_schema()
       pref_key = "tabBarStyle",
     }),
     pref_item({
+      id = "appearance.homescreenPet",
+      category = "Appearance",
+      label = "Homescreen Pet",
+      desc = "Show the little cat on the homescreen. Click it to pet it. Turn off for a plain dashboard (takes effect next time the homescreen opens).",
+      kind = "bool",
+      pref_key = "homescreenPet",
+    }),
+    pref_item({
       id = "appearance.statusBarItems",
       category = "Appearance",
       label = "Status Bar Items",
