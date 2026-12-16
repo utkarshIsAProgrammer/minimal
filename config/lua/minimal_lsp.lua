@@ -1114,15 +1114,15 @@ local function ensure_completion_and_snippets()
       dockerfile = { "hadolint" },
       sql = { "sqlfluff" },
       yaml = { "yamllint" },
-      go = { "golangci-lint", "revive" },
+      go = { "golangcilint", "revive" },
       rust = { "clippy" },
       ruby = { "rubocop" },
       kotlin = { "ktlint" },
       java = { "checkstyle" },
-      c = { "clang-tidy", "cppcheck" },
-      cpp = { "clang-tidy", "cppcheck" },
+      c = { "clangtidy", "cppcheck" },
+      cpp = { "clangtidy", "cppcheck" },
       terraform = { "tflint" },
-      toml = { "taplo" },
+      toml = { }, -- taplo runs as an LSP server (configured above), not an nvim-lint linter
     }
     local active_by_ft = {}
     -- Defer scanning 25 linter binaries off initial InsertEnter / startup burst.
@@ -1136,7 +1136,11 @@ local function ensure_completion_and_snippets()
           local ft = fts[fi]
           fi = fi + 1
           for _, lname in ipairs(candidate_linters[ft]) do
-            local def = lint.linters[lname]
+            -- nvim-lint's linter table lazy-requires each linter module and
+            -- throws for names it does not ship — guard so one bad name can
+            -- never abort the whole probe loop.
+            local ok_def, def = pcall(function() return lint.linters[lname] end)
+            if not ok_def then def = nil end
             local cmd = type(def) == "table" and (type(def.cmd) == "function" and def.cmd() or def.cmd) or lname
             if type(cmd) == "string" and is_lsp_available(cmd, true) then
               active_by_ft[ft] = { lname }
@@ -1644,7 +1648,7 @@ local function ensure_conform()
         gleam = { "gleam" },
         perl = { "perltidy" },
         sql = { "sql_formatter" },
-        toml = { "taplo" },
+        toml = { }, -- taplo runs as an LSP server (configured above), not an nvim-lint linter
         xml = { "xmllint", "xmlformat", stop_after_first = true },
         nix = { "nixfmt", "alejandra", "nixpkgs_fmt", stop_after_first = true },
         terraform = { "terraform_fmt" },

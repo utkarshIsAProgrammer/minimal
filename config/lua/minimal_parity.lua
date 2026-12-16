@@ -61,13 +61,24 @@ local function kmap(modes, lhs, rhs, desc)
 end
 
 local function cmd(name, fn, opts)
-  if vim.fn.exists(":" .. name) == 0 then
-    local ok, err = pcall(vim.api.nvim_create_user_command, name, fn, opts or {})
-    if not ok then
-      vim.schedule(function()
-        vim.notify("Minimal parity: could not register :" .. name .. " — " .. tostring(err), vim.log.levels.WARN)
-      end)
+  opts = opts or {}
+  if vim.fn.exists(":" .. name) == 1 then
+    -- If the existing registration cannot take the arguments the docs promise
+    -- (the app's bulk loop registers everything with nargs=0), replace it.
+    if not opts.nargs then return end
+    local defs = vim.api.nvim_get_commands({})
+    local def = defs[name]
+    if def and (def.nargs == "0" or def.nargs == nil or def.nargs == "") then
+      pcall(vim.api.nvim_del_user_command, name)
+    else
+      return
     end
+  end
+  local ok, err = pcall(vim.api.nvim_create_user_command, name, fn, opts)
+  if not ok then
+    vim.schedule(function()
+      vim.notify("Minimal parity: could not register :" .. name .. " — " .. tostring(err), vim.log.levels.WARN)
+    end)
   end
 end
 

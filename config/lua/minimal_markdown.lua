@@ -1111,11 +1111,15 @@ M.setup_markdown_buffer = function(b)
     vim.keymap.set({ "i", "n", "v", "s" }, "<M-i>", function() M.md_wrap_text("*", "*") end, { buffer = b, silent = true, desc = "Italic Markdown" })
     vim.keymap.set({ "i", "n", "v", "s" }, "<M-e>", function() M.md_wrap_text("`", "`") end, { buffer = b, silent = true, desc = "Inline Code Markdown" })
     vim.keymap.set({ "i", "n", "v", "s" }, "<M-l>", function() M.md_wrap_text("[", "](url)") end, { buffer = b, silent = true, desc = "Insert Link Markdown" })
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-m>", M.open_markdown_outline, { buffer = b, silent = true, desc = "Markdown Outline" })
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-p>", M.toggle_markdown_preview, { buffer = b, silent = true, desc = "Markdown Preview" })
-    vim.keymap.set({ "i", "n", "v", "s" }, "<M-o>", M.md_open_link, { buffer = b, silent = true, desc = "Open Link" })
-    vim.keymap.set("n", "gx", M.md_open_link, { buffer = b, silent = true, desc = "Open Markdown Link" })
-    vim.keymap.set("i", "<CR>", M.md_smart_enter, { buffer = b, silent = true, desc = "Smart List Continuation" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-m>", function() return M.open_markdown_outline() end, { buffer = b, silent = true, desc = "Markdown Outline" })
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-p>", function() return M.toggle_markdown_preview() end, { buffer = b, silent = true, desc = "Markdown Preview" })
+    -- Lazy wrappers: during boot the session-restore attach loop can call
+    -- setup_markdown_buffer() before the module finishes loading; direct
+    -- M.<fn> references are nil then and keymap.set rejects the map (which
+    -- used to kill the whole module load and every :Md* command).
+    vim.keymap.set({ "i", "n", "v", "s" }, "<M-o>", function() return M.md_open_link() end, { buffer = b, silent = true, desc = "Open Link" })
+    vim.keymap.set("n", "gx", function() return M.md_open_link() end, { buffer = b, silent = true, desc = "Open Markdown Link" })
+    vim.keymap.set("i", "<CR>", function() return M.md_smart_enter() end, { buffer = b, silent = true, desc = "Smart List Continuation" })
   end
 
   M.render_markdown_visuals(b)
@@ -1127,12 +1131,6 @@ safe_autocmd("FileType", {
     M.setup_markdown_buffer(args.buf)
   end,
 })
-
-for _, existing_buf in ipairs(vim.api.nvim_list_bufs()) do
-  if vim.api.nvim_buf_is_valid(existing_buf) and vim.bo[existing_buf].filetype == "markdown" then
-    M.setup_markdown_buffer(existing_buf)
-  end
-end
 
 safe_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextChangedI", "CursorMoved", "CursorMovedI", "WinScrolled" }, {
   pattern = { "*.md", "*.markdown" },
@@ -1313,4 +1311,13 @@ end
 
 M.loaded = true
 _G.setup_markdown_buffer = M.setup_markdown_buffer
+
+-- Attach to buffers already open when the module first loads (session
+-- restore). Must run AFTER every M.* definition above, otherwise setup sees
+-- nil functions and the whole module fails to load.
+for _, existing_buf in ipairs(vim.api.nvim_list_bufs()) do
+  if vim.api.nvim_buf_is_valid(existing_buf) and vim.bo[existing_buf].filetype == "markdown" then
+    pcall(M.setup_markdown_buffer, existing_buf)
+  end
+end
 return M
