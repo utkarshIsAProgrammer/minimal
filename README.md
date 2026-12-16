@@ -101,7 +101,7 @@ Real, unedited captures from **Minimal `v0.3.0-beta.1`** running in **Neovide** 
 
 - **Navigation & Search:** Fast Open (`Ctrl+Shift+N`), File Outline (`Space oo` / `:Outline`), Project Search with split open + replace preview (`Ctrl+Shift+F`), Open Exact Path (`Ctrl+O`), Drive/Mount Switcher (`Ctrl+K Ctrl+O`), Multi-Buffer live editor (`Alt+E`), and Workspaces (`:WorkspaceAdd`, `:WorkspaceSwitch`).
 - **Command Palette (`Ctrl+Shift+P`):** Unified prefix modes — type `>` for commands, `@` for symbols, `:` for line jump, `~` for browse, or fuzzy-search files with MRU ranking.
-- **Settings & Keybindings UI:** Configure **94 live options** in `Ctrl+,` (`:OpenSettings`) or edit/export/import any keybinding visually via `Space kk` (`:KeybindingsEditor`, `:ExportKeybindings`, `:ImportKeybindings`).
+- **Settings & Keybindings UI:** Configure **94 live options** in `Ctrl+,` (`:OpenSettings`) and rebind any key visually in `Space kk` (`:KeybindingsEditor`).
 - **Terminal Drawer (`Ctrl+\``):** Persistent multi-tab terminal (`Alt+N T`, `Ctrl+PgUp` / `Ctrl+PgDn`), auto-synced theme ANSI palette, and `minimal <file>` support that opens files directly back in the active editor.
 - **Markdown & Focus:** Live side preview (`Ctrl+K Ctrl+V` / `Alt+P`), checkbox toggle (`Alt+X`), table align (`:MdTableAlign`), Zen Mode (`F11`), Focus Mode (`:FocusMode`), Pomodoro (`Alt+Shift+T` + clickable status-bar timer), Quick Notes (`Space nn`), and Calm Timer (`Space ct`).
 

@@ -366,6 +366,12 @@ function M.install_keymaps()
   -- panels
   kmap("n", "<C-S-U>", function() vim.cmd("MinimalLogs") end, "Output / Logs Panel")
 
+  -- Legacy leader alias: the app's docs and muscle memory used `\` as the
+  -- leader before mapleader was fixed to Space. In Normal mode only (Insert
+  -- must keep typing real backslashes), remap \ to Space so every old chord
+  -- (\vs, \ff, ...) keeps working as Space-vs, Space-ff, ...
+  vim.keymap.set("n", "<Bslash>", "<Space>", { remap = true, silent = true, desc = "Leader (legacy backslash alias)" })
+
   -- LuaSnip's dot-repeat <Plug> throws before any snippet was ever expanded
   -- (session.last_expand_snip is nil). It is a <Plug> users can reach through
   -- the keybindings editor, so give it a guarded wrapper: same behavior when
