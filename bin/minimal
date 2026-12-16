@@ -79,7 +79,7 @@ for a in "$@"; do
     *) ARGS+=("$a") ;;
   esac
 done
-set -- "${ARGS[@]+\"${ARGS[@]}\"}"
+set -- "${ARGS[@]}"
 
 # Forward file opens if called inside THIS instance's integrated terminal
 if [ -n "${NVIM:-}" ]; then
