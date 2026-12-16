@@ -99,7 +99,7 @@
 | Focus sidebar | `Ctrl+0` |
 | New terminal tab | `Ctrl+Shift+\`` |
 | Kill terminal | `Ctrl+Shift+\`` (in terminal) |
-| Split editor down / right | `Ctrl+K Ctrl+\` / `Space vs` (`:SplitRight`) |
+| Split editor down / right (asks which file; Esc keeps duplicate) | `Ctrl+K Ctrl+\` / `Space vs` (`:SplitRight`) |
 | Zen Mode | `F11` |
 | Focus Mode | `:FocusMode` |
 | Toggle word wrap | `Alt+Z` |
@@ -226,7 +226,7 @@
 |---|---|
 | Toggle terminal | `Ctrl+\`` |
 | New terminal | `Ctrl+Shift+\`` |
-| Split editor down / right | `Ctrl+K Ctrl+\` / `Space vs` (`:SplitRight`) |
+| Split editor down / right (asks which file; Esc keeps duplicate) | `Ctrl+K Ctrl+\` / `Space vs` (`:SplitRight`) |
 | Next/prev terminal | `Ctrl+PageDown` / `Ctrl+PageUp` |
 | Kill terminal | `Ctrl+Shift+\`` (in terminal) |
 | Clear terminal | `Ctrl+L` (in terminal) |
@@ -243,8 +243,8 @@
 | Close editor | `Ctrl+W` |
 | Close all editors | `Ctrl+K Ctrl+W` |
 | Reopen closed editor | `Ctrl+Shift+T` |
-| Split editor right | `Space vs` / `:SplitRight` |
-| Split editor down | `Ctrl+K Ctrl+\` |
+| Split editor right (asks which file; Esc keeps duplicate) | `Space vs` / `:SplitRight` |
+| Split editor down (asks which file; Esc keeps duplicate) | `Ctrl+K Ctrl+\` |
 | Focus next/prev group | `Ctrl+K Ctrl+Right/Left` |
 | Move focus between all windows | `Ctrl+W` (prefix, native) |
 | Toggle minimap | via Settings |

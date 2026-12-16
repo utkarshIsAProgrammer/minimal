@@ -61,7 +61,12 @@ local function restore_editor_focus(ed)
     local ft = vim.bo[b].filetype
     local bt = vim.bo[b].buftype
     if bt == "" and ft ~= "NvimTree" and ft ~= "minimal_home" and not vim.b[b].is_homescreen and not vim.b[b].is_picker then
-      if vim.bo[b].modifiable and not vim.bo[b].readonly and not vim.wo[win].diff then
+      if
+        vim.bo[b].modifiable
+        and not vim.bo[b].readonly
+        and not vim.wo[win].diff
+        and not _G.vim_mode_active -- Vim mode: keep Normal mode, never auto-Insert
+      then
         pcall(vim.cmd, "startinsert")
       end
     end

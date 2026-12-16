@@ -4384,11 +4384,25 @@ local function win_cmd(c)
   end
   pcall(vim.cmd, "silent! " .. c)
 end
+-- After a split the new window holds a duplicate of the current buffer
+-- (stock vim vsplit). Offer a file for it instead: the file picker opens in
+-- the fresh split, and Esc keeps the duplicate for side-by-side viewing.
+M.offer_file_for_split = function()
+  vim.schedule(function()
+    if vim.g.minimal_is_quitting or vim.fn.getcmdwintype() ~= "" then return end
+    local cu = require("minimal_core_utils")
+    if cu.open_file_finder then
+      cu.open_file_finder("", { title = " Open File in Split (Esc = keep current) " })
+    end
+  end)
+end
 M.split_right = function()
   win_cmd("rightbelow vsplit")
+  M.offer_file_for_split()
 end
 M.split_below = function()
   win_cmd("rightbelow split")
+  M.offer_file_for_split()
 end
 M.close_split = function()
   if #vim.api.nvim_list_wins() <= 1 then
