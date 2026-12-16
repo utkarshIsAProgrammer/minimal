@@ -35,7 +35,7 @@
 | **Typing keys** | `Ctrl+S`, `Ctrl+F`, `Ctrl+D` | Modal by default | **Insert-first VS Code keys + optional Vim (`Alt+;`)** |
 | **Language intelligence** | Built in | Wire plugins & servers manually | **LSP, formatter, linter & inline diagnostics ready** |
 | **Git & code review** | Built in | Plugin by plugin | **Scrollable Git panel, recent commits & `HEAD` diff** |
-| **Pre-ship check** | External tasks | Manual scripts | **One-key Ship Check (`<leader>sc` / `:ShipCheck`)** |
+| **Pre-ship check** | External tasks | Manual scripts | **One-key Ship Check (`Space sc` / `:ShipCheck`)** |
 | **Focus & work log** | Extensions required | Not included | **Focus Mode, Pomodoro, Calm Timer & 24h Peak bar** |
 
 <p align="center">
@@ -95,13 +95,13 @@ Real, unedited captures from **Minimal `v0.3.0-beta.1`** running in **Neovide** 
 | **`03`** | **Spotlight motion & smooth reload** | Floating panels and menus open with fixed-layout Spotlight drop-in, quartic fade, and subtle border gleam (`panelAnimations` / `panelTrailVfx`). `Ctrl+Shift+R` restarts cleanly via a reveal curtain while preserving splits, sidebar width, and terminal height. | `Ctrl+Shift+R` `Ctrl+,` |
 | **`04`** | **Multi-cursor & column edit** | Grab next occurrence (`Ctrl+D`), all occurrences (`Ctrl+Shift+L`), drop cursors (`Alt+Click`) with trails across all cursors, delete word across cursors (`Ctrl+Backspace`), or box-select (`Ctrl+Shift+B`). | `Ctrl+D` `Ctrl+Shift+L` `Alt+Click` |
 | **`05`** | **LSP, tests & DAP debug** | Jump to definition (`F12` / `Ctrl+Click`), find references (`Shift+F12`), rename across project (`F2`), quick fixes (`Ctrl+.`), project/nearest test runner (`:RunTests`, `Space tn`), and `.vscode/launch.json` DAP debugging (`F5`). | `F12` `F2` `Space tn` |
-| **`06`** | **Git panel, diff & Ship Check** | `Ctrl+Shift+G` opens a scrollable Git & commit history panel; stage/unstage, commit, discard, open side-by-side diff vs `HEAD` (`d` or `<leader>gD`, close with `Esc` or `q`), or run pre-ship checks (`<leader>sc`). | `Ctrl+Shift+G` `<leader>gD` `<leader>sc` |
+| **`06`** | **Git panel, diff & Ship Check** | `Ctrl+Shift+G` opens a scrollable Git & commit history panel; stage/unstage, commit, discard, open side-by-side diff vs `HEAD` (`d` or `Space gD`, close with `Esc` or `q`), or run pre-ship checks (`Space sc`). | `Ctrl+Shift+G` `Space gD` `Space sc` |
 
 ### Built-In Workflow Tools
 
 - **Navigation & Search:** Fast Open (`Ctrl+Shift+N`), File Outline (`Space oo` / `:Outline`), Project Search with split open + replace preview (`Ctrl+Shift+F`), Open Exact Path (`Ctrl+O`), Drive/Mount Switcher (`Ctrl+K Ctrl+O`), Multi-Buffer live editor (`Alt+E`), and Workspaces (`:WorkspaceAdd`, `:WorkspaceSwitch`).
 - **Command Palette (`Ctrl+Shift+P`):** Unified prefix modes — type `>` for commands, `@` for symbols, `:` for line jump, `~` for browse, or fuzzy-search files with MRU ranking.
-- **Settings & Keybindings UI:** Configure **83 live options** in `Ctrl+,` (`:OpenSettings`) or edit/export/import any keybinding visually via `Space kk` (`:KeybindingsEditor`, `:ExportKeybindings`, `:ImportKeybindings`).
+- **Settings & Keybindings UI:** Configure **94 live options** in `Ctrl+,` (`:OpenSettings`) or edit/export/import any keybinding visually via `Space kk` (`:KeybindingsEditor`, `:ExportKeybindings`, `:ImportKeybindings`).
 - **Terminal Drawer (`Ctrl+\``):** Persistent multi-tab terminal (`Alt+N T`, `Ctrl+PgUp` / `Ctrl+PgDn`), auto-synced theme ANSI palette, and `minimal <file>` support that opens files directly back in the active editor.
 - **Markdown & Focus:** Live side preview (`Ctrl+K Ctrl+V` / `Alt+P`), checkbox toggle (`Alt+X`), table align (`:MdTableAlign`), Zen Mode (`F11`), Focus Mode (`:FocusMode`), Pomodoro (`Alt+Shift+T` + clickable status-bar timer), Quick Notes (`Space nn`), and Calm Timer (`Space ct`).
 
@@ -111,29 +111,29 @@ Real, unedited captures from **Minimal `v0.3.0-beta.1`** running in **Neovide** 
 
 ## `03` — Shortcuts & Commands
 
-Minimal leaves `vim.g.mapleader` at Neovim's default **`\`** (backslash). Some panel/runner chords are mapped under `<Space>` and shown explicitly below. Open the searchable cheatsheet in-app anytime with **`Ctrl+P`** (`:Keybindings`), or rebind keys visually with **`Space kk`** (`:KeybindingsEditor`).
+The **leader key is `Space`** — every `<leader>` shortcut in the docs and palette means *press Space*. Open the searchable cheatsheet in-app anytime with **`Ctrl+P`** (`:Keybindings`), or rebind keys visually with **`Space kk`** (`:KeybindingsEditor`).
 
 ### Essential Keys
 
 | Action | Shortcut | Notes |
 | :--- | :--- | :--- |
 | Save & format | `Ctrl+S` | Saves current buffer, then runs formatter |
-| New / Close tab | `Ctrl+N` / `Ctrl+W` | Creates tab or closes file safely (`<leader>bd` in Normal) |
+| New / Close tab | `Ctrl+N` / `Ctrl+W` | Creates tab or closes file safely (`Space bd` in Normal) |
 | Command Palette | `Ctrl+Shift+P` | Prefix with `>`, `@`, `:`, or `~` |
 | Fast Open / Recent | `Ctrl+Shift+N` / `Ctrl+E` | Fuzzy MRU file switcher / Recent files |
 | Project Search | `Ctrl+Shift+F` | Live workspace search (`Alt+R` replace one, `Ctrl+R` all) |
 | Sidebar Toggle / Focus | `Ctrl+B` / `Ctrl+Shift+E` | Toggle explorer tree / swap focus |
 | Terminal Drawer | <code>Ctrl+&#96;</code> | Toggle persistent bottom drawer |
-| Git Panel / Diff | `Ctrl+Shift+G` / `<leader>gD` | Status + commits (`d` for split diff; `Esc` / `q` close) |
-| Problems / Ship Check | `Ctrl+Shift+M` / `<leader>sc` | Workspace diagnostics / Errors + Git + Format + Tests |
+| Git Panel / Diff | `Ctrl+Shift+G` / `Space gD` | Status + commits (`d` for split diff; `Esc` / `q` close) |
+| Problems / Ship Check | `Ctrl+Shift+M` / `Space sc` | Workspace diagnostics / Errors + Git + Format + Tests |
 | Multi-cursor | `Ctrl+D` / `Ctrl+Shift+L` / `Alt+Click` | Add next / all / click cursor |
 | Block Select | `Ctrl+Shift+B` | Column / rectangular selection |
 | Go to Def / Refs / Rename | `F12` / `Shift+F12` / `F2` | `Ctrl+Click` also jumps to definition |
 | Quick Fix / Hover | `Ctrl+.` / `Alt+H` | Code actions, auto-import, spell fix / Docs popup |
-| Themes / Settings / Keys | `Ctrl+K Ctrl+T` / `Ctrl+,` / `Space kk` | Theme picker / 83 Settings / Visual Keybindings Editor |
+| Themes / Settings / Keys | `Ctrl+K Ctrl+T` / `Ctrl+,` / `Space kk` | Theme picker / 94 Settings / Visual Keybindings Editor |
 | Smooth App Reload | `Ctrl+Shift+R` (`:MinimalReload`) | Restarts with transition curtain and restores session |
 | Toggle Vim Mode | `Alt+;` (`:ModalVimToggle`) | Requires **Modal Vim Mode** enabled in Settings (`Ctrl+,`) |
-| Split Right / Below (Normal) | `\vs` / `\hs` (`:SplitRight` / `:SplitBelow`) | Close `\vc`, only `\vo`, equalize `\ve` |
+| Split Right / Below (Normal) | `Space vs` / `Space hs` (`:SplitRight` / `:SplitBelow`) | Close `Space vc`, only `Space vo`, equalize `Space ve` |
 
 <details>
   <summary><strong>Full User Commands Reference (:Command)</strong></summary>
@@ -265,9 +265,9 @@ Minimal achieves fast boot times by loading **3 UI plugins upfront** and lazy-lo
 ## `07` — FAQ
 
 <details>
-  <summary><strong>How do splits work? Why didn't <code>\vs</code> work right away?</strong></summary>
+  <summary><strong>How do splits work? Why didn't <code>Space vs</code> work right away?</strong></summary>
 
-By default, Minimal runs in **Insert-first** mode (`modalVimMode = false`). `\vs`, `\hs`, `\vc`, `\vo`, and `\ve` are Normal-mode `<leader>` mappings: turn **Modal Vim Mode** on in Settings (`Ctrl+,`), switch to Normal mode (`Alt+;`), focus a code file, and press `\vs` — or run **View: Split Right** (`:SplitRight`) anytime via `Ctrl+Shift+P`.
+By default, Minimal runs in **Insert-first** mode (`modalVimMode = false`). `Space vs`, `Space hs`, `Space vc`, `Space vo`, and `Space ve` are Normal-mode leader mappings: turn **Modal Vim Mode** on in Settings (`Ctrl+,`), switch to Normal mode (`Alt+;`), focus a code file, and press `Space vs` — or run **View: Split Right** (`:SplitRight`) anytime via `Ctrl+Shift+P`.
 
 </details>
 
@@ -292,7 +292,7 @@ Open Settings (`Ctrl+,`) → Appearance:
   <summary><strong>Language diagnostics, jump-to-definition, or Git panel look empty.</strong></summary>
 
 - Run `:MinimalLangStatus` or `:MinimalDevStack` inside the editor to verify LSP servers and formatters in your `PATH`.
-- Git panel (`Ctrl+Shift+G`) requires `git` in `PATH` inside an initialized repository; side-by-side diff (`d` / `<leader>gD`) compares against the last commit (`HEAD`).
+- Git panel (`Ctrl+Shift+G`) requires `git` in `PATH` inside an initialized repository; side-by-side diff (`d` / `Space gD`) compares against the last commit (`HEAD`).
 
 </details>
 
