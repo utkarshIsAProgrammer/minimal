@@ -2,6 +2,12 @@
 -- MINIMAL CODE EDITOR - INTEGRATED TERMINAL DRAWER & LINE MOVERS
 -- =============================================================================
 local M = {}
+
+-- Forward declaration: close_terminal_by_index / kill_active_terminal run
+-- before the definition below and must resolve to this same local, not to a
+-- nil global (that was the "attempt to call global 'update_terminal_title'"
+-- keybind error when killing a terminal).
+local update_terminal_title
 if _G._minimal_terminal_loaded then
   return M
 end
@@ -717,7 +723,7 @@ M.terminal_winbar = function()
   return out
 end
 
-local function update_terminal_title()
+function update_terminal_title()
   apply_terminal_tab_highlights()
   if is_valid_win(term_win) then
     pcall(function()

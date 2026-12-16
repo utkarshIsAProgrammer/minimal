@@ -13,6 +13,14 @@
 --    - WORKAROUND: Use <C-Alt-Down/Up> or <C-S-l> for multicursor on Wayland
 -- =============================================================================
 local M = {}
+-- Forward declarations: functions defined later in this file are called from
+-- code textually above them (multicursor visual paste, mc pre/post hooks).
+-- Without these, Lua compiles those references as GLOBAL accesses that are
+-- nil at runtime ("attempt to call global 'safe_startinsert'" etc.).
+local safe_startinsert
+local start_mc_watchdog
+local stop_mc_watchdog
+
 if _G._minimal_keys_loaded and type(_G._minimal_keys_module) == "table" then
   return _G._minimal_keys_module
 end
@@ -1037,7 +1045,7 @@ end
 -- calls ensure_multicursor() first, so the plugin + its ~85 maps load on first use.
 
 local mc_watchdog_timer = nil
-local function stop_mc_watchdog()
+function stop_mc_watchdog()
   if mc_watchdog_timer then
     pcall(mc_watchdog_timer.stop, mc_watchdog_timer)
     pcall(mc_watchdog_timer.close, mc_watchdog_timer)
@@ -1045,7 +1053,7 @@ local function stop_mc_watchdog()
   end
 end
 
-local function start_mc_watchdog()
+function start_mc_watchdog()
   if mc_watchdog_timer then return end
   local uv = vim.uv or vim.loop
   if not uv or not uv.new_timer then return end
@@ -1592,7 +1600,7 @@ local map = function(modes, lhs, rhs, opts)
 end
 M._minimal_keymap = map
 
-local function safe_startinsert(buf, bang)
+function safe_startinsert(buf, bang)
   local b = (buf and buf ~= 0) and buf or vim.api.nvim_get_current_buf()
   if not b or not vim.api.nvim_buf_is_valid(b) or not is_editable_buffer(b) then
     return false
