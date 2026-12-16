@@ -1594,7 +1594,6 @@ M.open_homescreen = function()
     end
   end
   _start_home_refresh()
-  pcall(function() require("minimal_pet").start() end)
 end
 
 vim.api.nvim_create_user_command("Minimal", function()
