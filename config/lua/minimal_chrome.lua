@@ -2355,6 +2355,12 @@ M.ensure_ui_chrome = function()
     end
 
     M.setup_bufferline_with_header = function(header_text)
+      -- bufferline.setup() always requires bufferline.hover even when hover is
+      -- disabled. mousemoveevent is off in this config so the hover handler can
+      -- never fire; stub the module to skip loading it (~5 ms of startup).
+      if not vim.o.mousemoveevent and package.loaded["bufferline.hover"] == nil then
+        package.loaded["bufferline.hover"] = { setup = function() end }
+      end
       bufferline.setup({
         options = {
           mode = "buffers",
@@ -3926,7 +3932,8 @@ M.style_minimal_float_win = function(win, opts)
   end
   if win and vim.api.nvim_win_is_valid(win) then
     pcall(function()
-      vim.wo[win].winblend = 6
+      local wb = ((_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6)
+      vim.wo[win].winblend = (opts and opts.winblend ~= nil) and opts.winblend or wb
     end)
   end
 end

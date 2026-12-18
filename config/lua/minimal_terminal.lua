@@ -940,6 +940,10 @@ M.autosave_all_modified = function(force)
       and vim.bo[b].modifiable
       and not vim.bo[b].readonly
       and not vim.b[b].is_picker
+      -- Never autosave large files on the pause timer: a synchronous full
+      -- buffer write of a huge file stalls typing/input.
+      and not vim.b[b].minimal_large_file
+      and vim.api.nvim_buf_line_count(b) <= 20000
     then
       local name = vim.api.nvim_buf_get_name(b)
       if

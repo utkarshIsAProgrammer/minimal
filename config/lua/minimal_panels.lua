@@ -38,7 +38,7 @@ local todo_win_ids = {}
 
 local function setup_todo_hls()
   for _, tp in ipairs(M.TODO_PATTERNS) do
-    pcall(vim.api.nvim_set_hl, 0, tp.hl, { fg = tp.fg, bg = tp.bg, bold = true })
+    pcall(vim.api.nvim_set_hl, 0, tp.hl, { fg = tp.fg, bg = tp.bg, bold = true, blend = 0 })
   end
 end
 

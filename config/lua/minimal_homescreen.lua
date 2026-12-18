@@ -294,8 +294,10 @@ local function lock_homescreen_scroll(win)
   end
   pcall(vim.api.nvim_win_call, win, function()
     local view = vim.fn.winsaveview()
-    if view.topline ~= 1 or view.leftcol ~= 0 or view.lnum ~= 1 or view.col ~= 0 then
-      vim.fn.winrestview({ topline = 1, leftcol = 0, lnum = 1, col = 0 })
+    -- Keep the viewport pinned to the top-left, but preserve the cursor
+    -- position so the visible cursor can sit on the selected item.
+    if view.topline ~= 1 or view.leftcol ~= 0 then
+      vim.fn.winrestview({ topline = 1, leftcol = 0, lnum = view.lnum, col = view.col })
     end
   end)
 end
@@ -793,13 +795,14 @@ function Homescreen.render()
 
   -- Register ordered selectable items for arrow/Tab/Enter navigation
   for row_i, a in ipairs(actions) do
-    table.insert(selectable_items, { col = 1, section = "act", row_in_col = row_i, run = a.action })
+    table.insert(selectable_items, { col = 1, section = "act", row_in_col = row_i, id = "act_" .. a.key, run = a.action })
   end
   for i, p in ipairs(projects) do
     table.insert(selectable_items, {
       col = 2,
       section = "proj",
       row_in_col = i,
+      id = "proj_" .. i,
       run = function()
         get_pickers().open_workspace_folder(p.path)
       end,
@@ -810,6 +813,7 @@ function Homescreen.render()
       col = 2,
       section = "file",
       row_in_col = #projects + i + 1,
+      id = "file_" .. i,
       run = function()
         open_recent_file_path(rf)
       end,
@@ -1091,6 +1095,33 @@ function Homescreen.render()
   end
 
   lock_homescreen_view(ed)
+
+  -- Show the real cursor on the active selectable item, so the homescreen
+  -- never looks cursorless (it was previously hidden entirely).
+  do
+    local item = selectable_items[Homescreen.active_idx]
+    local want_id = item and item.id
+    if want_id and vim.api.nvim_win_is_valid(ed) then
+      local target_line, target_col
+      for lnum, boxes in pairs(Homescreen.hitboxes or {}) do
+        for _, b in ipairs(boxes) do
+          if b.id == want_id then
+            target_line = lnum
+            local txt = final_lines[lnum] or ""
+            local s = txt:find("[", 1, true)
+            target_col = s and (s - 1) or 0
+            break
+          end
+        end
+        if target_line then
+          break
+        end
+      end
+      if target_line and target_line >= 1 and target_line <= #final_lines then
+        pcall(vim.api.nvim_win_set_cursor, ed, { target_line, math.max(0, target_col or 0) })
+      end
+    end
+  end
 end
 
 function Homescreen.setup_keymaps(buf)

@@ -29,10 +29,10 @@ M.apply_markdown_highlights = function()
   vim.api.nvim_set_hl(0, "MinimalMdH6", copy_fg("@markup.heading.6", is_light and "#177d78" or "#89dceb", { bold = true }))
 
   if is_light then
-    vim.api.nvim_set_hl(0, "MinimalMdH1Bg", { bg = "#ebf2fc" })
-    vim.api.nvim_set_hl(0, "MinimalMdH2Bg", { bg = "#eaf6ed" })
-    vim.api.nvim_set_hl(0, "MinimalMdCodeBlock", { bg = "#f1f4f9" })
-    vim.api.nvim_set_hl(0, "MinimalMdCodeLang", { fg = "#0052cc", bg = "#e3e8f2", bold = true })
+    vim.api.nvim_set_hl(0, "MinimalMdH1Bg", { bg = "#ebf2fc", blend = 0 })
+    vim.api.nvim_set_hl(0, "MinimalMdH2Bg", { bg = "#eaf6ed", blend = 0 })
+    vim.api.nvim_set_hl(0, "MinimalMdCodeBlock", { bg = "#f1f4f9", blend = 0 })
+    vim.api.nvim_set_hl(0, "MinimalMdCodeLang", { fg = "#0052cc", bg = "#e3e8f2", bold = true, blend = 0 })
     vim.api.nvim_set_hl(0, "MinimalMdQuoteBar", { fg = "#0052cc", bold = true })
     vim.api.nvim_set_hl(0, "MinimalMdRule", { fg = "#c4cddb" })
     vim.api.nvim_set_hl(0, "MinimalMdBullet", { fg = "#944a00", bold = true })
@@ -48,10 +48,10 @@ M.apply_markdown_highlights = function()
     vim.api.nvim_set_hl(0, "MinimalMdCalloutWarning", { fg = "#944a00", bold = true })
     vim.api.nvim_set_hl(0, "MinimalMdCalloutCaution", { fg = "#d1152c", bold = true })
   else
-    vim.api.nvim_set_hl(0, "MinimalMdH1Bg", { bg = "#152030" })
-    vim.api.nvim_set_hl(0, "MinimalMdH2Bg", { bg = "#14221d" })
-    vim.api.nvim_set_hl(0, "MinimalMdCodeBlock", { bg = "#131620" })
-    vim.api.nvim_set_hl(0, "MinimalMdCodeLang", { fg = "#61afef", bg = "#1f2433", bold = true })
+    vim.api.nvim_set_hl(0, "MinimalMdH1Bg", { bg = "#152030", blend = 0 })
+    vim.api.nvim_set_hl(0, "MinimalMdH2Bg", { bg = "#14221d", blend = 0 })
+    vim.api.nvim_set_hl(0, "MinimalMdCodeBlock", { bg = "#131620", blend = 0 })
+    vim.api.nvim_set_hl(0, "MinimalMdCodeLang", { fg = "#61afef", bg = "#1f2433", bold = true, blend = 0 })
     vim.api.nvim_set_hl(0, "MinimalMdQuoteBar", { fg = "#61afef", bold = true })
     vim.api.nvim_set_hl(0, "MinimalMdRule", { fg = "#3e4451" })
     vim.api.nvim_set_hl(0, "MinimalMdBullet", { fg = "#e5c07b", bold = true })
@@ -1093,8 +1093,40 @@ M.setup_markdown_buffer = function(b)
     vim.wo[cur_win].linebreak = true
     vim.wo[cur_win].spell = not (minimal_prefs.prefs and minimal_prefs.prefs.spell_in_prose == false)
     vim.bo[b].spellcapcheck = ""
-    vim.wo[cur_win].conceallevel = 2
+    local m0 = vim.fn.mode():sub(1, 1)
+    vim.wo[cur_win].conceallevel = (m0 == "i" or m0 == "s") and 0 or 2
     vim.wo[cur_win].concealcursor = ""
+  end
+
+  -- Conceal + wrap + treesitter makes Neovim re-lay out concealed/wrapped
+  -- lines on every keystroke, which made typing in markdown feel sluggish.
+  -- Reveal raw markdown while in Insert mode (conceallevel=0) so edits stay
+  -- fast, and restore the live-preview conceal when leaving Insert mode.
+  if not vim.b[b].minimal_md_conceal_au then
+    vim.b[b].minimal_md_conceal_au = true
+    local grp = vim.api.nvim_create_augroup("MinimalMdConceal_" .. b, { clear = true })
+    safe_autocmd("InsertEnter", {
+      buffer = b,
+      group = grp,
+      callback = function()
+        for _, w in ipairs(vim.fn.win_findbuf(b)) do
+          if vim.api.nvim_win_is_valid(w) and not vim.wo[w].diff then
+            pcall(function() vim.wo[w].conceallevel = 0 end)
+          end
+        end
+      end,
+    })
+    safe_autocmd("InsertLeave", {
+      buffer = b,
+      group = grp,
+      callback = function()
+        for _, w in ipairs(vim.fn.win_findbuf(b)) do
+          if vim.api.nvim_win_is_valid(w) and not vim.wo[w].diff then
+            pcall(function() vim.wo[w].conceallevel = 2 end)
+          end
+        end
+      end,
+    })
   end
 
   if not vim.b[b].minimal_md_keys_set then
@@ -1144,7 +1176,9 @@ safe_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextChangedI", "Cursor
         if ev == "BufEnter" or ev == "BufWinEnter" then
           local win = vim.api.nvim_get_current_win()
           if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == b then
-            if vim.wo[win].conceallevel ~= 2 then vim.wo[win].conceallevel = 2 end
+            local m1 = vim.fn.mode():sub(1, 1)
+            local want_cl = (m1 == "i" or m1 == "s") and 0 or 2
+            if vim.wo[win].conceallevel ~= want_cl then vim.wo[win].conceallevel = want_cl end
             if vim.wo[win].concealcursor ~= "" then vim.wo[win].concealcursor = "" end
           end
         end
@@ -1161,8 +1195,21 @@ safe_autocmd({ "BufEnter", "BufWinEnter", "TextChanged", "TextChangedI", "Cursor
             end
           end
           md_debounce_render(b)
-        elseif ev == "TextChanged" or ev == "TextChangedI" then
+        elseif ev == "TextChanged" or ev == "TextChangedI" or ev == "CursorMovedI" then
+          -- In insert mode both TextChangedI and CursorMovedI fire per
+          -- keystroke; always go through the debounce so typing in a
+          -- markdown file never re-renders the viewport synchronously.
           md_debounce_render(b)
+        elseif ev == "CursorMoved" then
+          -- Cursor movement without edits is O(1) (two rows) when the
+          -- cached render matches the buffer tick; otherwise debounce.
+          local cache = md_cache[b]
+          local tick = vim.api.nvim_buf_get_changedtick(b)
+          if cache and cache.last_tick == tick then
+            M.render_markdown_visuals(b)
+          else
+            md_debounce_render(b)
+          end
         else
           M.render_markdown_visuals(b)
         end

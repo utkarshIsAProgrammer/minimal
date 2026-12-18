@@ -16,6 +16,50 @@ local function _ui_state()
   _ui_state_cache = ok_vs and vs or false
   return _ui_state_cache
 end
+
+-- The statusline is evaluated on every redraw for every window (so on every
+-- keystroke). Cache the expensive lookups (diagnostic totals, gradient
+-- highlight existence) and only refresh them when diagnostics or the
+-- colorscheme actually change.
+local _diag_total_cache = {}
+local _grad_hl_ok = nil
+if _G.safe_autocmd then
+  _G.safe_autocmd({ "DiagnosticChanged", "BufDelete", "BufWipeout" }, {
+    callback = function(args)
+      if args and args.buf then
+        _diag_total_cache[args.buf] = nil
+      else
+        _diag_total_cache = {}
+      end
+    end,
+  })
+  _G.safe_autocmd("ColorScheme", {
+    callback = function()
+      _grad_hl_ok = nil
+    end,
+  })
+end
+local function _diag_total(buf)
+  local c = _diag_total_cache[buf]
+  if c ~= nil then
+    return c
+  end
+  local ok, dc = pcall(vim.diagnostic.count, buf)
+  local total = 0
+  if ok and type(dc) == "table" then
+    for _, n in pairs(dc) do
+      total = total + (tonumber(n) or 0)
+    end
+  end
+  _diag_total_cache[buf] = total
+  return total
+end
+local function _grad_hl_available()
+  if _grad_hl_ok == nil then
+    _grad_hl_ok = (vim.fn.hlexists("StatusLineGrad1") ~= 0)
+  end
+  return _grad_hl_ok
+end
 _G.get_minimal_statusline = function()
   local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
   local win = (vim.g.statusline_winid and vim.g.statusline_winid ~= 0) and vim.g.statusline_winid or vim.api.nvim_get_current_win()
@@ -130,16 +174,12 @@ _G.get_minimal_statusline = function()
         local pretty_c = ft:gsub("^%l", string.upper)
         out_c = out_c .. sep .. "%#StatusLineLang# " .. pretty_c:gsub("%%", "%%%%")
       end
-      local ok_gs, gs = pcall(require, "gitsigns")
+      local gs = package.loaded["gitsigns"]
       local branch = nil
-      if ok_gs and gs and gs.status_dict and gs.status_dict.head and gs.status_dict.head ~= "" then branch = gs.status_dict.head end
+      if gs and gs.status_dict and gs.status_dict.head and gs.status_dict.head ~= "" then branch = gs.status_dict.head end
       if branch then out_c = out_c .. sep .. "%#StatusLineMuted# " .. tostring(branch):gsub("%%", "%%%%") end
-      local ok_dc, dc = pcall(vim.diagnostic.count, buf)
-      if ok_dc and type(dc) == "table" then
-        local tot_c = 0
-        for _, n_c in pairs(dc) do tot_c = tot_c + (tonumber(n_c) or 0) end
-        if tot_c > 0 then out_c = out_c .. sep .. "%#StatusLineMuted# \u{26a0} " .. tot_c end
-      end
+      local tot_c = _diag_total(buf)
+      if tot_c > 0 then out_c = out_c .. sep .. "%#StatusLineMuted# \u{26a0} " .. tot_c end
     end
     if sw_seg ~= "" then out_c = out_c .. sep .. "%#StatusLine# " .. sw_seg end
     local cur_c = vim.api.nvim_win_get_cursor(win)
@@ -173,7 +213,7 @@ _G.get_minimal_statusline = function()
   -- or has a time. No wide empty gap before the stopwatch.
   -- Mode badge formatted as a compact 3-stop theme-gradient capsule (stops 1..3 for Normal, 4..6 for Insert).
   local function format_mode_capsule(mstr)
-    if vim.fn.hlexists("StatusLineGrad1") == 0 then
+    if not _grad_hl_available() then
       local fallback_hl = (mstr == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
       return "%#" .. fallback_hl .. "# " .. mstr .. " "
     end
@@ -212,13 +252,9 @@ _G.get_minimal_statusline = function()
     ft_label = sep .. "%#StatusLineLang# " .. pretty:gsub("%%", "%%%%")
   end
   local diag_seg = ""
-  local ok_diag, diags = pcall(vim.diagnostic.count, buf)
-  if ok_diag and type(diags) == "table" then
-    local total = 0
-    for _, n in pairs(diags) do total = total + (tonumber(n) or 0) end
-    if total > 0 then
-      diag_seg = sep .. "%#StatusLineMuted# \u{26a0} " .. total
-    end
+  local total = _diag_total(buf)
+  if total > 0 then
+    diag_seg = sep .. "%#StatusLineMuted# \u{26a0} " .. total
   end
   local pos_seg = ""
   local cur = vim.api.nvim_win_get_cursor(win)

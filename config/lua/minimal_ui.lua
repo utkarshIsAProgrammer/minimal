@@ -161,7 +161,7 @@ local function _cancel_open_anim(win, snap_final)
   _restore_border_glow(win)
   if snap_final and win and vim.api.nvim_win_is_valid(win) then
     pcall(function()
-      vim.wo[win].winblend = st.target_blend or 6
+      vim.wo[win].winblend = st.target_blend or ((_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6)
     end)
     if st.animate_geo and not st.geo_locked and not st.geo_settled then
       st.stepping = true
@@ -199,7 +199,7 @@ function M.set_open_anim_target_blend(win, target_blend, opts)
   if not st then
     return false
   end
-  st.target_blend = (target_blend ~= nil) and target_blend or (st.target_blend or 6)
+  st.target_blend = (target_blend ~= nil) and target_blend or (st.target_blend or ((_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6))
   if type(opts) == "table" and opts.animate == false then
     _cancel_open_anim(win, true)
     return false
@@ -212,7 +212,7 @@ function M.animate_open_window(win, cfg, target_blend)
   if not win or not vim.api.nvim_win_is_valid(win) then
     return
   end
-  target_blend = (target_blend ~= nil) and target_blend or 6
+  target_blend = (target_blend ~= nil) and target_blend or ((_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6)
   local uis = vim.api.nvim_list_uis()
   local p = _get_prefs_tbl()
   local mode = p.panelAnimations or "flowing"
@@ -224,6 +224,10 @@ function M.animate_open_window(win, cfg, target_blend)
     or not _animations_on()
     or mode == "off"
     or p.cursorSmoothness == "instant"
+    -- Terminal UI has no GPU compositor: the step-by-step winblend/geometry
+    -- loop repaints the whole float many times and delays showing menus/pickers.
+    -- Only animate in the Neovide GUI.
+    or vim.g.neovide ~= true
   then
     pcall(function()
       vim.wo[win].winblend = target_blend
@@ -399,7 +403,7 @@ function M.animate_close_window(win, on_done)
   end
   _cancel_open_anim(win, false)
   local uis = vim.api.nvim_list_uis()
-  if not uis or #uis == 0 or vim.g._minimal_reloading or not _animations_on() then
+  if not uis or #uis == 0 or vim.g._minimal_reloading or not _animations_on() or vim.g.neovide ~= true then
     pcall(vim.api.nvim_win_close, win, true)
     if type(on_done) == "function" then
       pcall(on_done)
@@ -618,7 +622,7 @@ function M.fade_in_window(win, target)
   if not win or not vim.api.nvim_win_is_valid(win) then
     return
   end
-  target = target or 6
+  target = target or ((_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6)
   if _open_anim_state[win] then
     return
   end
@@ -630,7 +634,14 @@ function M.fade_in_window(win, target)
   end
   local uis = vim.api.nvim_list_uis()
   local p = _get_prefs_tbl()
-  if not uis or #uis == 0 or not _animations_on() or p.panelAnimations == "off" or p.cursorSmoothness == "instant" then
+  if
+    not uis
+    or #uis == 0
+    or not _animations_on()
+    or p.panelAnimations == "off"
+    or p.cursorSmoothness == "instant"
+    or vim.g.neovide ~= true
+  then
     pcall(function()
       vim.wo[win].winblend = target
     end)
@@ -694,7 +705,7 @@ local function install_panel_open_anim_hook()
         end)
       end
       if not skip and (cfg.focusable ~= false or is_toast) and (cfg.width or 0) >= 12 and (cfg.height or 0) >= 1 and cfg._no_open_anim ~= true then
-        local target_wb = (cfg.winblend ~= nil) and cfg.winblend or 6
+        local target_wb = (cfg.winblend ~= nil) and cfg.winblend or ((_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6)
         M.animate_open_window(win, cfg, target_wb)
       end
     end
@@ -1020,20 +1031,22 @@ function M.open_float(opts)
   vim.wo[win].spell = false
   vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
   local style_fn = chrome.style_minimal_float_win or _G.style_minimal_float_win
+  local default_wb = (_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6
+  local target_wb = opts.winblend ~= nil and opts.winblend or default_wb
   if style_fn then
-    style_fn(win, { winblend = opts.winblend, animate = opts.animate })
+    style_fn(win, { winblend = target_wb, animate = opts.animate })
   else
     pcall(function()
-      vim.wo[win].winblend = opts.winblend ~= nil and opts.winblend or 6
+      vim.wo[win].winblend = target_wb
     end)
   end
   if opts.animate == false then
     _cancel_open_anim(win, true)
     pcall(function()
-      vim.wo[win].winblend = opts.winblend ~= nil and opts.winblend or 6
+      vim.wo[win].winblend = target_wb
     end)
   else
-    M.fade_in_window(win, opts.winblend ~= nil and opts.winblend or 6)
+    M.fade_in_window(win, target_wb)
   end
 
   local partner_win = opts.partner_win
@@ -1695,11 +1708,12 @@ function M.notify(msg, level, _opts)
         end)
         local chrome = get_chrome()
         local style_fn = chrome.style_minimal_float_win or _G.style_minimal_float_win
+        local toast_wb = (_G.minimal_float_winblend and _G.minimal_float_winblend()) or 8
         if style_fn then
-          style_fn(w, { winblend = 8 })
+          style_fn(w, { winblend = toast_wb })
         else
           pcall(function()
-            vim.wo[w].winblend = 8
+            vim.wo[w].winblend = toast_wb
           end)
         end
       end

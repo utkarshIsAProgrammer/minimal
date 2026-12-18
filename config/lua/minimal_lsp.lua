@@ -1306,12 +1306,14 @@ local function ensure_completion_and_snippets()
 
       cmp.setup({
         performance = {
-          debounce = 60,
-          throttle = 30,
+          debounce = 90,
+          throttle = 50,
           fetching_timeout = 200,
           confirm_resolve_timeout = 80,
           async_budget = 1,
-          max_view_entries = 40,
+          -- A tall completion popup repaints a large bordered float on every
+          -- keystroke; 15 rows is plenty visible and much cheaper to redraw.
+          max_view_entries = 15,
         },
         enabled = function()
           if vim.g.minimal_mc_active then return false end
@@ -1353,7 +1355,11 @@ local function ensure_completion_and_snippets()
             "InsertEnter",
           },
           completeopt = "menu,menuone,noselect",
-          keyword_length = 1,
+          -- keyword_length=1 popped the menu (and repainted its bordered
+          -- float) on the very first character of every word, which made
+          -- typing in a terminal feel laggy. 2 keeps autocompletion without
+          -- firing on every single keystroke.
+          keyword_length = 2,
         },
         mapping = cmp.mapping.preset.insert({
           ["<C-Space>"] = cmp.mapping.complete(),
@@ -1398,6 +1404,9 @@ local function ensure_completion_and_snippets()
           { name = "luasnip" },
           {
             name = "buffer",
+            -- The buffer source scans every loaded buffer; wait for 3 chars so
+            -- it does not run on every 1-2 character keystroke.
+            keyword_length = 3,
             option = {
               get_bufnrs = function()
                 local current = vim.api.nvim_get_current_buf()
@@ -1434,11 +1443,13 @@ local function ensure_completion_and_snippets()
               end,
             },
           },
-          { name = "path" },
-          { name = "nvim_lua" },
+          { name = "path", keyword_length = 2 },
+          { name = "nvim_lua", keyword_length = 2 },
         }),
         experimental = {
-          ghost_text = true,
+          -- Ghost text paints virtual text inline on every keystroke; it adds
+          -- a redraw per character on top of the completion menu.
+          ghost_text = false,
         },
       })
 

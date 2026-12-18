@@ -5070,7 +5070,7 @@ M.open_keybindings_editor = function()
     end)
   end
   local sel_bg = (vim.o.background == "light") and "#7aaee8" or "#3e4451"
-  pcall(vim.api.nvim_set_hl, 0, "KeybindRowSel", { bg = sel_bg })
+  pcall(vim.api.nvim_set_hl, 0, "KeybindRowSel", { bg = sel_bg, blend = 0 })
 
   local index_map = {}
   local active_idx = 1

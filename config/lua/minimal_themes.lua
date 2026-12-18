@@ -317,8 +317,12 @@ local function apply_theme_picker_highlights()
     local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
     local norm_fg = (norm and norm.fg) and string.format("#%06x", norm.fg) or "#1e2430"
     local norm_bg = (norm and norm.bg) and string.format("#%06x", norm.bg) or "#fafbfd"
-    local float_hl = vim.api.nvim_get_hl(0, { name = "NormalFloat", link = false })
-    local float_bg = (float_hl and float_hl.bg) and string.format("#%06x", float_hl.bg) or norm_bg
+    -- Floating windows / menus share the editor background (no separate fill).
+    local float_bg = norm_bg
+    local chrome_hl = vim.api.nvim_get_hl(0, { name = "TabLine", link = false })
+    local chrome_bg = (chrome_hl and chrome_hl.bg) and string.format("#%06x", chrome_hl.bg) or norm_bg
+    local vis_hl_light = vim.api.nvim_get_hl(0, { name = "Visual", link = false })
+    local sel_band = (vis_hl_light and vis_hl_light.bg) and string.format("#%06x", vis_hl_light.bg) or "#d6e6ff"
     local muted = hx("Comment", "fg", "#4f5968")
     local dim = hx("LineNr", "fg", "#5f6b7a")
     local accent = hx("Function", "fg", hx("Title", "fg", "#1e5bb8"))
@@ -328,7 +332,10 @@ local function apply_theme_picker_highlights()
     -- Core text
     vim.api.nvim_set_hl(0, "Normal", { fg = norm_fg, bg = norm_bg })
     vim.api.nvim_set_hl(0, "NormalNC", { fg = norm_fg, bg = norm_bg })
-    vim.api.nvim_set_hl(0, "NormalFloat", { fg = norm_fg, bg = float_bg })
+    vim.api.nvim_set_hl(0, "NormalFloat", { fg = norm_fg, bg = norm_bg })
+    vim.api.nvim_set_hl(0, "FloatBorder", { fg = hx("FloatBorder", "fg", dim), bg = norm_bg })
+    vim.api.nvim_set_hl(0, "FloatTitle", { fg = accent, bg = norm_bg, bold = true })
+    vim.api.nvim_set_hl(0, "FloatFooter", { fg = muted, bg = norm_bg })
     vim.api.nvim_set_hl(0, "MsgArea", { fg = norm_fg })
     vim.api.nvim_set_hl(0, "ModeMsg", { fg = norm_fg, bold = true })
     vim.api.nvim_set_hl(0, "MoreMsg", { fg = green, bold = true })
@@ -342,7 +349,7 @@ local function apply_theme_picker_highlights()
     vim.api.nvim_set_hl(0, "SpecialKey", { fg = dim })
     vim.api.nvim_set_hl(0, "Whitespace", { fg = dim })
     vim.api.nvim_set_hl(0, "EndOfBuffer", { fg = dim })
-    vim.api.nvim_set_hl(0, "Folded", { fg = muted, bg = float_bg })
+    vim.api.nvim_set_hl(0, "Folded", { fg = muted, bg = chrome_bg })
     vim.api.nvim_set_hl(0, "StatusLine", { fg = norm_fg, bg = "NONE", reverse = false })
     vim.api.nvim_set_hl(0, "StatusLineNC", { fg = muted, bg = "NONE", reverse = false })
     vim.api.nvim_set_hl(0, "StatusLineSep", { fg = muted, bg = "NONE" })
@@ -354,17 +361,17 @@ local function apply_theme_picker_highlights()
     vim.api.nvim_set_hl(0, "StatusLineMuted", { fg = dim, bg = "NONE" })
     vim.api.nvim_set_hl(0, "StatusLineGit", { fg = "#d29b2a", bg = "NONE", bold = true })
     vim.api.nvim_set_hl(0, "StatusLineModified", { fg = "#c46a2a", bg = "NONE", bold = true })
-    vim.api.nvim_set_hl(0, "TabLine", { fg = muted, bg = float_bg })
+    vim.api.nvim_set_hl(0, "TabLine", { fg = muted, bg = chrome_bg })
     vim.api.nvim_set_hl(0, "TabLineSel", { fg = norm_fg, bg = norm_bg, bold = true })
-    vim.api.nvim_set_hl(0, "TabLineFill", { bg = float_bg })
+    vim.api.nvim_set_hl(0, "TabLineFill", { bg = chrome_bg })
     vim.api.nvim_set_hl(0, "WinBar", { fg = norm_fg, bg = norm_bg, bold = true })
     vim.api.nvim_set_hl(0, "WinBarNC", { fg = muted, bg = norm_bg })
-    vim.api.nvim_set_hl(0, "Pmenu", { fg = norm_fg, bg = float_bg })
-    vim.api.nvim_set_hl(0, "PmenuSel", { fg = norm_fg, bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "PmenuKind", { fg = accent, bg = float_bg })
-    vim.api.nvim_set_hl(0, "PmenuKindSel", { fg = accent, bg = float_bg, bold = true })
-    vim.api.nvim_set_hl(0, "PmenuExtra", { fg = muted, bg = float_bg })
-    vim.api.nvim_set_hl(0, "PmenuExtraSel", { fg = muted, bg = float_bg })
+    vim.api.nvim_set_hl(0, "Pmenu", { fg = norm_fg, bg = norm_bg })
+    vim.api.nvim_set_hl(0, "PmenuSel", { fg = norm_fg, bg = sel_band, bold = true, blend = 0 })
+    vim.api.nvim_set_hl(0, "PmenuKind", { fg = accent, bg = norm_bg })
+    vim.api.nvim_set_hl(0, "PmenuKindSel", { fg = accent, bg = sel_band, bold = true, blend = 0 })
+    vim.api.nvim_set_hl(0, "PmenuExtra", { fg = muted, bg = norm_bg })
+    vim.api.nvim_set_hl(0, "PmenuExtraSel", { fg = muted, bg = sel_band, blend = 0 })
     -- Sidebar / explorer text
     vim.api.nvim_set_hl(0, "NvimTreeNormal", { fg = norm_fg, bg = "NONE" })
     vim.api.nvim_set_hl(0, "NvimTreeNormalNC", { fg = norm_fg, bg = "NONE" })
@@ -381,11 +388,11 @@ local function apply_theme_picker_highlights()
     vim.api.nvim_set_hl(
       0,
       "DiagnosticVirtualTextError",
-      { fg = hx("DiagnosticError", "fg", "#b42334"), bg = "#fdebec" }
+      { fg = hx("DiagnosticError", "fg", "#b42334"), bg = "NONE" }
     )
-    vim.api.nvim_set_hl(0, "DiagnosticVirtualTextWarn", { fg = "#8a5a00", bg = "#fbf3d5" })
-    vim.api.nvim_set_hl(0, "DiagnosticVirtualTextInfo", { fg = accent, bg = float_bg })
-    vim.api.nvim_set_hl(0, "DiagnosticVirtualTextHint", { fg = "#0f7b7a", bg = "#e8f6f5" })
+    vim.api.nvim_set_hl(0, "DiagnosticVirtualTextWarn", { fg = "#8a5a00", bg = "NONE" })
+    vim.api.nvim_set_hl(0, "DiagnosticVirtualTextInfo", { fg = accent, bg = "NONE" })
+    vim.api.nvim_set_hl(0, "DiagnosticVirtualTextHint", { fg = "#0f7b7a", bg = "NONE" })
     vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesError", { fg = "#b42334", bg = "NONE" })
     vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesWarn", { fg = "#8a5a00", bg = "NONE" })
     vim.api.nvim_set_hl(0, "DiagnosticVirtualLinesInfo", { fg = accent, bg = "NONE" })
@@ -439,7 +446,45 @@ local function apply_theme_picker_highlights()
   local vis_hl = vim.api.nvim_get_hl(0, { name = "Visual", link = false })
   local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg) or (is_light and "#c8d4e4" or "#3e4451")
   local sel_bg = is_light and "#7aaee8" or "#3e4451"
-  vim.api.nvim_set_hl(0, "ThemeItemSel", { bg = sel_bg })
+  vim.api.nvim_set_hl(0, "ThemeItemSel", { bg = sel_bg, blend = 0 })
+
+  -- Normalize every floating surface (windows, pickers, panels, menus) so it
+  -- never paints a separate themed background around the border/content:
+  -- float border, title and popup backgrounds all follow the editor `Normal`
+  -- background. Filled content highlights keep blend=0 so they stay visible
+  -- even when the float background is transparent (translucent Neovide).
+  do
+    local fnorm = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
+    local bg = fnorm.bg
+    local fvis = vim.api.nvim_get_hl(0, { name = "Visual", link = false }) or {}
+    local band = fvis.bg
+    local function with_bg(group)
+      local cur = vim.api.nvim_get_hl(0, { name = group, link = false }) or {}
+      cur.link = nil
+      cur.bg = bg
+      pcall(vim.api.nvim_set_hl, 0, group, cur)
+    end
+    for _, g in ipairs({ "NormalFloat", "FloatBorder", "FloatTitle", "FloatFooter", "Pmenu", "PmenuKind", "PmenuExtra" }) do
+      with_bg(g)
+    end
+    for _, g in ipairs({ "PmenuSel", "PmenuKindSel", "PmenuExtraSel" }) do
+      local cur = vim.api.nvim_get_hl(0, { name = g, link = false }) or {}
+      cur.link = nil
+      if band ~= nil and (cur.bg == nil or cur.bg == bg) then
+        cur.bg = band
+      end
+      cur.blend = 0
+      pcall(vim.api.nvim_set_hl, 0, g, cur)
+    end
+    for _, g in ipairs({ "FolderPickerSelected", "ThemeItemSel", "FontTargetActive", "FontTargetInactive" }) do
+      local cur = vim.api.nvim_get_hl(0, { name = g, link = false }) or {}
+      cur.link = nil
+      if cur.bg ~= nil then
+        cur.blend = 0
+        pcall(vim.api.nvim_set_hl, 0, g, cur)
+      end
+    end
+  end
 end
 
 function ThemeEngine.apply_theme(theme_id, opts)
@@ -531,7 +576,7 @@ function ThemeEngine.apply_theme(theme_id, opts)
   local subtle_sep = is_light and "#e6e9f0" or "#23262e"
   vim.api.nvim_set_hl(0, "WinSeparator", { fg = subtle_sep, bg = "NONE" })
   vim.api.nvim_set_hl(0, "FolderCursorHidden", { blend = 100, fg = vis_bg, bg = vis_bg })
-  vim.api.nvim_set_hl(0, "FolderPickerSelected", { fg = is_light and norm_fg or "#ffffff", bg = vis_bg, bold = true })
+  vim.api.nvim_set_hl(0, "FolderPickerSelected", { fg = is_light and norm_fg or "#ffffff", bg = vis_bg, bold = true, blend = 0 })
   apply_theme_picker_highlights()
   if _G.apply_statusline_capsule_highlights then
     pcall(_G.apply_statusline_capsule_highlights)
@@ -586,7 +631,7 @@ function ThemeEngine.apply_theme(theme_id, opts)
 
   -- Re-apply TODO/FIXME/HACK editor highlights (capitalized only) so they survive theme switches
   for _, tp in ipairs(_todo_pats) do
-    pcall(vim.api.nvim_set_hl, 0, tp.hl, { fg = tp.fg, bg = tp.bg, bold = true })
+    pcall(vim.api.nvim_set_hl, 0, tp.hl, { fg = tp.fg, bg = tp.bg, bold = true, blend = 0 })
   end
   ThemeEngine.apply_todos()
   ThemeEngine._last_applied = theme_id
@@ -929,6 +974,12 @@ M.open_theme_picker = function()
       cancel_selection()
     end
   end, { buffer = buf, nowait = true })
+
+  -- The picker is often opened from a scheduled insert-mode chord; force a
+  -- paint so it appears at once instead of waiting for the next input event.
+  vim.schedule(function()
+    pcall(vim.cmd, "redraw")
+  end)
 end
 
 -- =============================================================================
