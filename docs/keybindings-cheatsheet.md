@@ -1,7 +1,7 @@
 # Minimal Keybindings Cheat Sheet
 
 > **Tip:** Press `Ctrl+P` → "Shortcuts" for the live, searchable shortcut panel.  
-> **Rebind:** `Ctrl+P` → "Keybindings Editor" (`<leader>kk`) to customize any shortcut.
+> **Rebind:** `Ctrl+P` → "Keybindings Editor" (`\kk`) to customize any shortcut.
 
 ---
 
@@ -40,11 +40,11 @@
 
 | Action | Shortcut |
 |---|---|
-| Toggle fold under cursor | `<leader>za` (or `za`) |
-| Open fold under cursor | `<leader>zo` (or `zo`) |
-| Close fold under cursor | `<leader>zc` (or `zc`) |
-| Close all folds | `<leader>zM` (or `zM`) |
-| Open all folds | `<leader>zR` (or `zR`) |
+| Toggle fold under cursor | `\za` (or `za`) |
+| Open fold under cursor | `\zo` (or `zo`) |
+| Close fold under cursor | `\zc` (or `zc`) |
+| Close all folds | `\zM` (or `zM`) |
+| Open all folds | `\zR` (or `zR`) |
 
 > Fold gutter uses large `▼` / `▶` markers. Enable folding and the fold column in Settings → Editor.
 
@@ -99,7 +99,7 @@
 | Focus sidebar | `Ctrl+0` |
 | New terminal tab | `Ctrl+Shift+\`` |
 | Kill terminal | `Ctrl+Shift+\`` (in terminal) |
-| Split editor down / right (asks which file; Esc keeps duplicate) | `Ctrl+K Ctrl+\` / `Space vs` (`:SplitRight`) |
+| Split editor down / right (asks which file; Esc keeps duplicate) | `Ctrl+K Ctrl+\` / `\vs` (`:SplitRight`) |
 | Zen Mode | `F11` |
 | Focus Mode | `:FocusMode` |
 | Toggle word wrap | `Alt+Z` |
@@ -112,22 +112,22 @@
 |---|---|
 | Start / Continue | `F5` |
 | Step over | `F10` |
-| Step into | `F11` (conflicts with Zen; use `<leader>di`) |
+| Step into | `F11` (conflicts with Zen; use `\di`) |
 | Step out | `Shift+F11` |
 | Stop debugging | `Shift+F5` |
 | Restart | `Ctrl+Shift+F5` |
-| Toggle breakpoint | `<leader>db` |
-| Conditional breakpoint | `<leader>dB` |
-| Logpoint | `<leader>dL` |
-| Run last config | `<leader>dr` |
-| Hover variables | `<leader>dh` |
-| Evaluate expression | `<leader>de` |
-| View call stack | `<leader>ds` |
-| Toggle DAP UI | `<leader>du` |
-| Repl console | `<leader>dR` |
-| Breakpoint list | `<leader>dl` |
-| **Keybindings editor** | `<leader>kk` / `Ctrl+P` → "Keybindings" |
-| Reset all keybindings | `<leader>kr` (in editor) |
+| Toggle breakpoint | `\db` |
+| Conditional breakpoint | `\dB` |
+| Logpoint | `\dL` |
+| Run last config | `\dr` |
+| Hover variables | `\dh` |
+| Evaluate expression | `\de` |
+| View call stack | `\ds` |
+| Toggle DAP UI | `\du` |
+| Repl console | `\dR` |
+| Breakpoint list | `\dl` |
+| **Keybindings editor** | `\kk` / `Ctrl+P` → "Keybindings" |
+| Reset all keybindings | `\kr` (in editor) |
 
 ---
 
@@ -141,9 +141,9 @@
 | Reset hunk | `gr` |
 | Stage buffer | `gS` |
 | Undo stage hunk | `gu` |
-| Blame line | `<leader>gb` |
-| Blame toggle | `<leader>gB` |
-| Diff this file | `<leader>gd` / `:GitDiffThis` |
+| Blame line | `\gb` |
+| Blame toggle | `\gB` |
+| Diff this file | `\gd` / `:GitDiffThis` |
 | Git status panel | `Ctrl+Shift+G` |
 | Commit | `Ctrl+Enter` (in SCM input) |
 | Pull / Push | via Command Palette |
@@ -155,8 +155,8 @@
 
 | Action | Shortcut |
 |---|---|
-| Run nearest test | `<leader>tn` |
-| Run nearest test (inline) | `<leader>tN` |
+| Run nearest test | `\tn` |
+| Run nearest test (inline) | `\tN` |
 | Run nearest test (again) | `<Space>tn` |
 | Run nearest test inline | `<Space>tN` |
 | Keybindings editor | `<Space>kk` |
@@ -169,9 +169,9 @@
 | Action | Shortcut |
 |---|---|
 | Accept suggestion / expand snippet | `Tab` |
-| List snippets | `<leader>sn` / `:Snippets` |
-| New snippet | `<leader>sp` / `:SnippetNew` |
-| Edit snippet | `<leader>se` / `:SnippetEdit` |
+| List snippets | `\sn` / `:Snippets` |
+| New snippet | `\sp` / `:SnippetNew` |
+| Edit snippet | `\se` / `:SnippetEdit` |
 | Next tab-stop | `Tab` |
 | Prev tab-stop | `Shift+Tab` |
 
@@ -183,10 +183,10 @@
 
 | Action | Command |
 |---|---|
-| Add folder | `:WorkspaceAdd <path>` / `<leader>wa` |
-| Remove folder | `:WorkspaceRemove <path>` / `<leader>wr` |
-| List folders | `:WorkspaceList` / `<leader>wl` |
-| Switch workspace | `:WorkspaceSwitch <name>` / `<leader>ws` |
+| Add folder | `:WorkspaceAdd <path>` / `\wa` |
+| Remove folder | `:WorkspaceRemove <path>` / `\wr` |
+| List folders | `:WorkspaceList` / `\wl` |
+| Switch workspace | `:WorkspaceSwitch <name>` / `\ws` |
 
 ---
 
@@ -226,7 +226,7 @@
 |---|---|
 | Toggle terminal | `Ctrl+\`` |
 | New terminal | `Ctrl+Shift+\`` |
-| Split editor down / right (asks which file; Esc keeps duplicate) | `Ctrl+K Ctrl+\` / `Space vs` (`:SplitRight`) |
+| Split editor down / right (asks which file; Esc keeps duplicate) | `Ctrl+K Ctrl+\` / `\vs` (`:SplitRight`) |
 | Next/prev terminal | `Ctrl+PageDown` / `Ctrl+PageUp` |
 | Kill terminal | `Ctrl+Shift+\`` (in terminal) |
 | Clear terminal | `Ctrl+L` (in terminal) |
@@ -243,7 +243,7 @@
 | Close editor | `Ctrl+W` |
 | Close all editors | `Ctrl+K Ctrl+W` |
 | Reopen closed editor | `Ctrl+Shift+T` |
-| Split editor right (asks which file; Esc keeps duplicate) | `Space vs` / `:SplitRight` |
+| Split editor right (asks which file; Esc keeps duplicate) | `\vs` / `:SplitRight` |
 | Split editor down (asks which file; Esc keeps duplicate) | `Ctrl+K Ctrl+\` |
 | Focus next/prev group | `Ctrl+K Ctrl+Right/Left` |
 | Move focus between all windows | `Ctrl+W` (prefix, native) |
@@ -271,9 +271,9 @@ Toggle with `Alt+;`. When enabled, standard Vim motions work:
 
 ## 🔑 Leader Key
 
-Default leader: `Space`. All `<leader>` shortcuts use Space as prefix.
+Default leader: `Space`. All `\` shortcuts use Space as prefix.
 
-Example: `<leader>kk` = Space, then k, then k.
+Example: `\kk` = Space, then k, then k.
 
 ---
 
