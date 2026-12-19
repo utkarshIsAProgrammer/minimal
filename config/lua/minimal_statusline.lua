@@ -70,8 +70,7 @@ _G.get_minimal_statusline = function()
   local focus_on = (_G._minimal_focus and _G._minimal_focus.active == true)
   local sw = _G._minimal_stopwatch
   local sw_running = (type(sw) == "table" and sw.running == true)
-  local _sb_style = p.statusBarItems or "all"
-  local minimal_items = (_sb_style == "minimal" or _sb_style == "focus")
+  local _sb_style = p.statusBarItems or "full"
   local sw_elapsed = 0
   if type(sw) == "table" then
     if type(sw.elapsed) == "function" then
@@ -155,49 +154,47 @@ _G.get_minimal_statusline = function()
     if ok_sw and type(s2) == "string" and s2 ~= "" then sw_seg = s2 end
   end
 
-  -- Status style presets (Settings > Status Bar Items).
-  -- focus style: mode + stopwatch only, even outside Focus Mode.
-  -- compact: mode + file + (stopwatch) + Ln/Col.
-  -- dev: compact plus file type, Git branch, problem count.
-  -- All preset changes read p.statusBarItems fresh each draw.
-  if not focus_on and _sb_style == "focus" then
-    local mode_hl_f = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
-    local out_f = "%#" .. mode_hl_f .. "# " .. mode_str .. " "
-    if sw_seg ~= "" then out_f = out_f .. sep .. "%#StatusLine# " .. sw_seg end
-    return out_f .. " "
-  end
-  if not focus_on and (_sb_style == "compact" or _sb_style == "dev") then
-    local mode_hl_c = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
-    local out_c = active_dot .. "%#" .. mode_hl_c .. "# " .. mode_str .. " " .. sep .. "%#StatusLineFileName# " .. fname .. "%#StatusLine#" .. modified
-    if _sb_style == "dev" then
-      if ft ~= "" and ft ~= "NvimTree" then
-        local pretty_c = ft:gsub("^%l", string.upper)
-        out_c = out_c .. sep .. "%#StatusLineLang# " .. pretty_c:gsub("%%", "%%%%")
-      end
-      local gs = package.loaded["gitsigns"]
-      local branch = nil
-      if gs and gs.status_dict and gs.status_dict.head and gs.status_dict.head ~= "" then branch = gs.status_dict.head end
-      if branch then out_c = out_c .. sep .. "%#StatusLineMuted# " .. tostring(branch):gsub("%%", "%%%%") end
-      local tot_c = _diag_total(buf)
-      if tot_c > 0 then out_c = out_c .. sep .. "%#StatusLineMuted# \u{26a0} " .. tot_c end
+  -- Status Bar profiles: dev, minimal, full.
+  --   dev:    mode + file name + file type + Git branch + problems + stopwatch + line/col
+  --   minimal: file name only; stopwatch when running
+  --   full:   mode + file name + file type + problems + stopwatch + line/col
+  if not focus_on and _sb_style == "dev" then
+    local mode_hl = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
+    local out = active_dot .. "%#" .. mode_hl .. "# " .. mode_str .. " " .. sep .. "%#StatusLineFileName# " .. fname .. "%#StatusLine#" .. modified
+    if ft ~= "" and ft ~= "NvimTree" then
+      local pretty = ft:gsub("^%l", string.upper)
+      out = out .. sep .. "%#StatusLineLang# " .. pretty:gsub("%%", "%%%%")
     end
-    if sw_seg ~= "" then out_c = out_c .. sep .. "%#StatusLine# " .. sw_seg end
+    local gs = package.loaded["gitsigns"]
+    local branch = nil
+    if gs and gs.status_dict and gs.status_dict.head and gs.status_dict.head ~= "" then branch = gs.status_dict.head end
+    if branch then out = out .. sep .. "%#StatusLineMuted# " .. tostring(branch):gsub("%%", "%%%%") end
+    local tot_c = _diag_total(buf)
+    if tot_c > 0 then out = out .. sep .. "%#StatusLineMuted# \u{26a0} " .. tot_c end
+    if sw_seg ~= "" then out = out .. sep .. "%#StatusLine# " .. sw_seg end
     local cur_c = vim.api.nvim_win_get_cursor(win)
     if cur_c and cur_c[1] then
-      out_c = out_c .. "%=%#StatusLineMuted# Ln " .. cur_c[1] .. ", Col " .. (cur_c[2] + 1) .. " "
+      out = out .. "%=%#StatusLineMuted# Ln " .. cur_c[1] .. ", Col " .. (cur_c[2] + 1) .. " "
     end
-    return out_c
+    return out
+  end
+
+  if not focus_on and _sb_style == "minimal" then
+    local m_left = (active_dot ~= "" and active_dot or "") .. "%#" .. fname_hl .. "# " .. fname .. modified
+    if sw_seg ~= "" then
+      return m_left .. sep .. "%#StatusLine# " .. sw_seg .. " "
+    end
+    return m_left .. " "
   end
 
   if focus_on then
-    -- Focus mode: mode + FOCUS/task/pomodoro + stopwatch. Nothing else.
     local focus_seg = ""
     if _G.minimal_focus_status_segment then
       local ok_f, seg = pcall(_G.minimal_focus_status_segment)
       if ok_f and type(seg) == "string" and seg ~= "" then focus_seg = seg end
     end
     local out
-    if minimal_items then
+    if _sb_style == "minimal" then
       out = "%#StatusLineFocus# " .. focus_seg
     else
       local mode_hl = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
@@ -207,10 +204,6 @@ _G.get_minimal_statusline = function()
     return out .. " "
   end
 
-  -- Normal bar, All: mode | file name | file type | problems | stopwatch,
-  -- with Ln/Col at the right end.
-  -- Normal bar, Minimal: file name only; stopwatch only when it runs
-  -- or has a time. No wide empty gap before the stopwatch.
   -- Mode badge formatted as a compact 3-stop theme-gradient capsule (stops 1..3 for Normal, 4..6 for Insert).
   local function format_mode_capsule(mstr)
     if not _grad_hl_available() then
@@ -225,27 +218,16 @@ _G.get_minimal_statusline = function()
     return "%#StatusLineGrad" .. base .. "# " .. p1 .. "%#StatusLineGrad" .. math.min(6, base + 1) .. "#" .. p2 .. "%#StatusLineGrad" .. math.min(6, base + 2) .. "# "
   end
 
+  -- full: mode | file name | file type | problems | stopwatch | line/col
   local rec_reg = vim.fn.reg_recording()
   local rec_seg = (rec_reg ~= "") and (sep .. "%#StatusLineRec#● REC @" .. rec_reg) or ""
 
   local left
-  if minimal_items then
-    left = active_dot .. "%#" .. fname_hl .. "# " .. fname .. modified
-  elseif multi_win and not is_active_win then
+  if multi_win and not is_active_win then
     left = "%#" .. fname_hl .. "# " .. fname .. modified
   else
     left = active_dot .. format_mode_capsule(mode_str) .. sep .. "%#StatusLineFileName# " .. fname .. "%#StatusLine#" .. modified
   end
-  if minimal_items then
-    -- Minimal preset: only mode word + stopwatch. No file name, no language.
-    local m_left = format_mode_capsule(mode_str)
-    if sw_seg ~= "" then
-      return m_left .. sep .. "%#StatusLine# " .. sw_seg .. rec_seg .. " "
-    end
-    return m_left .. rec_seg .. " "
-  end
-  -- All only: file type and problem count (only when problems exist),
-  -- then stopwatch. Line/column sits at the right end.
   local ft_label = ""
   if ft ~= "" and ft ~= "NvimTree" then
     local pretty = ft:gsub("^%l", string.upper)
