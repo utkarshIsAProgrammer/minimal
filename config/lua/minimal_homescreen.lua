@@ -90,12 +90,12 @@ local function get_home_git_summary(cwd)
 end
 
 local banner_lines = {
-  "███╗   ███╗██╗███╗   ██╗██╗███╗   ███╗ █████╗ ██╗     ",
-  "████╗ ████║██║████╗  ██║██║████╗ ████║██╔══██╗██║     ",
-  "██╔████╔██║██║██╔██╗ ██║██║██╔████╔██║███████║██║     ",
-  "██║╚██╔╝██║██║██║╚██╗██║██║██║╚██╔╝██║██╔══██║██║     ",
-  "██║ ╚═╝ ██║██║██║ ╚████║██║██║ ╚═╝ ██║██║  ██║███████╗",
-  "╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚══════╝",
+  "  ▄██████▄  ▄██████▄  ▄██████▄   ▄██████▄   ▄██████▄  ",
+  " ███    ███ ███    ███ ███    ███ ███    ███ ███    ███ ",
+  " ███    ███ ███    ███ ███    ███ ███    ███ ███    ███ ",
+  " ███    ███ ███    ███ ███    ███ ███    ███ ███    ███ ",
+  " ███    ███ ███    ███ ███    ███ ███    ███ ███    ███ ",
+  " ▀██████▀   ▀██████▀   ▀██████▀   ▀██████▀   ▀██████▀  ",
 }
 
 local home_actions = {
@@ -480,6 +480,8 @@ local function ensure_home_extra_hls()
   pcall(vim.api.nvim_set_hl, 0, "MinimalHomeHover", { bg = hover_bg, bold = true })
   pcall(vim.api.nvim_set_hl, 0, "MinimalHomeContinue", { fg = ok_fg, bold = true })
   pcall(vim.api.nvim_set_hl, 0, "MinimalHomeToday", { fg = norm_fg, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeSparkle", { fg = accent3, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeGreeting", { fg = accent1, bold = true })
 end
 
 function Homescreen.render()
@@ -560,10 +562,22 @@ function Homescreen.render()
     local banner_width = 54
     local banner_pad = math.max(0, math.floor((win_w - banner_width) / 2))
     local b_pad_str = string.rep(" ", banner_pad)
+
+    -- Sparkle line above banner
+    local sparkle_line = "✨  ·  ✨  ·  ✨  ·  ✨  ·  ✨  ·  ✨"
+    local sp_pad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(sparkle_line)) / 2))
+    table.insert(content_lines, string.rep(" ", sp_pad) .. sparkle_line)
+    table.insert(hl_spans, { #content_lines, sp_pad, -1, "MinimalHomeSparkle" })
+
     for row_i, bl in ipairs(banner_lines) do
       table.insert(content_lines, b_pad_str .. bl)
       table.insert(hl_spans, { #content_lines, banner_pad, -1, "MinimalHomeBanner" .. row_i })
     end
+    -- Sparkle line below banner
+    local sp2_pad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(sparkle_line)) / 2))
+    table.insert(content_lines, string.rep(" ", sp2_pad) .. sparkle_line)
+    table.insert(hl_spans, { #content_lines, sp2_pad, -1, "MinimalHomeSparkle" })
+
     local tagline = "crafted by indiedev"
     local tagline_pad = math.max(0, banner_pad + banner_width - #tagline)
     local tagline_str = string.rep(" ", tagline_pad) .. tagline
@@ -601,6 +615,26 @@ function Homescreen.render()
     add_hitbox(l_idx, "palette_swatch", d_vc0 + 1, d_vc0 + d_w, d_byte0, d_byte0 + #dots_part, function()
       minimal_themes.open_theme_picker()
     end)
+  end
+
+  -- 1c. Time-of-day greeting + soft divider
+  do
+    local hour = tonumber(os.date("%H")) or 12
+    local greet = (hour < 12) and "Good morning"
+      or (hour < 17) and "Good afternoon"
+      or "Good evening"
+    local greet_txt = greet .. "  ·  welcome back to Minimal"
+    local gpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(greet_txt)) / 2))
+    table.insert(content_lines, "")
+    table.insert(content_lines, string.rep(" ", gpad) .. greet_txt)
+    local l_idx = #content_lines
+    table.insert(hl_spans, { l_idx, gpad, gpad + #greet, "MinimalHomeGreeting" })
+    table.insert(hl_spans, { l_idx, gpad + #greet, -1, "MinimalHomeHint" })
+    local divider = string.rep("═", math.min(40, win_w - 4))
+    local dpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(divider)) / 2))
+    table.insert(content_lines, string.rep(" ", dpad) .. divider)
+    local l2 = #content_lines
+    table.insert(hl_spans, { l2, dpad, dpad + vim.fn.strdisplaywidth(divider), "MinimalHomeCardBorder" })
   end
 
   -- 2. Sleek Segmented 24-hour "Today" progress bar + continuous Best focus streak + optional Focus indicator
@@ -847,7 +881,7 @@ function Homescreen.render()
     table.insert(hl_spans, { #content_lines, card_pad, -1, "MinimalHomeCardBorder" })
 
     -- Build Left Rows (heading + actions)
-    local h_act = "   󰌌  QUICK ACTIONS"
+    local h_act = "   󰌌   QUICK ACTIONS"
     local left_rows = {
       { is_head = true, text = h_act, disp_w = vim.fn.strdisplaywidth(h_act) },
     }
@@ -856,7 +890,7 @@ function Homescreen.render()
     end
 
     -- Build Right Rows (Recent Projects + Recent Files)
-    local h_proj = "   󰉋  RECENT PROJECTS"
+    local h_proj = "   󰉋   RECENT PROJECTS"
     local right_rows = {
       { is_head = true, text = h_proj, disp_w = vim.fn.strdisplaywidth(h_proj) },
     }
@@ -870,7 +904,7 @@ function Homescreen.render()
       end
     end
     table.insert(right_rows, { text = "", disp_w = 0 })
-    local h_files = "   󰈙  RECENT FILES"
+    local h_files = "   󰈙   RECENT FILES"
     table.insert(right_rows, { is_head = true, text = h_files, disp_w = vim.fn.strdisplaywidth(h_files) })
     local file_base = proj_base + #projects
     if #Homescreen.recent_files == 0 then
@@ -970,7 +1004,7 @@ function Homescreen.render()
     local proj_base = #actions
     if #projects > 0 and #content_lines + 4 < win_h - 3 then
       table.insert(content_lines, "")
-      table.insert(content_lines, pad_s .. "   󰉋  RECENT PROJECTS")
+      table.insert(content_lines, pad_s .. "   󰉋   RECENT PROJECTS")
       table.insert(hl_spans, { #content_lines, box_pad + 3, -1, "MinimalHomeHeader" })
       for i, p in ipairs(projects) do
         local R = format_project_entry(p, i, proj_base + i, box_w)
@@ -994,7 +1028,7 @@ function Homescreen.render()
     local file_base = proj_base + #projects
     if #Homescreen.recent_files > 0 and #content_lines + 4 < win_h - 3 then
       table.insert(content_lines, "")
-      table.insert(content_lines, pad_s .. "   󰈙  RECENT FILES")
+      table.insert(content_lines, pad_s .. "   󰈙   RECENT FILES")
       table.insert(hl_spans, { #content_lines, box_pad + 3, -1, "MinimalHomeHeader" })
       for i, rf in ipairs(Homescreen.recent_files) do
         local R = format_file_entry(rf, i, file_base + i, box_w)
