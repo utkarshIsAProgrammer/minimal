@@ -60,7 +60,7 @@ M.defaults = {
   autoSaveDelayMs = 1500,
   autoReload = true,
   restoreSession = true,
-  largeFileLimitMB = 1.5,
+  largeFileLimitMB = 1.0,
   -- Explorer & Tabs
   explorerShowOnStartup = true,
   explorerShowHidden = true,

@@ -218,10 +218,14 @@ safe_autocmd("FileType", {
     local b = args.buf
     local ft = vim.bo[b].filetype
     if ft == "NvimTree" or ft == "minimal_home" or vim.bo[b].buftype ~= "" then return end
+    if vim.b[b].minimal_large_file then return end
     local name = vim.api.nvim_buf_get_name(b)
     if name ~= "" then
       local st = vim.uv.fs_stat(name)
-      if st and st.size > 262144 then return end
+      if st and st.size > 262144 then
+        vim.b[b].minimal_large_file = true
+        return
+      end
     end
     if ensure_treesitter_configured() then
       local started = pcall(vim.treesitter.start, b)

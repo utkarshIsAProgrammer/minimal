@@ -2266,16 +2266,20 @@ _G.safe_autocmd("BufReadPre", {
       vim.b[args.buf].minimal_large_file = true
       vim.bo[args.buf].undofile = false
       vim.bo[args.buf].swapfile = false
+      vim.bo[args.buf].synmaxcol = 300
       vim.b[args.buf].gitsigns_disable = true
       vim.b[args.buf].ibl_disable = true
       vim.schedule(function()
         if vim.api.nvim_buf_is_valid(args.buf) then
-          pcall(vim.cmd, "syntax off")
+          pcall(function() vim.bo[args.buf].syntax = "OFF" end)
+          pcall(vim.treesitter.stop, args.buf)
           for _, w in ipairs(vim.fn.win_findbuf(args.buf)) do
             if vim.api.nvim_win_is_valid(w) then
               vim.wo[w].spell = false
               vim.wo[w].wrap = false
               vim.wo[w].foldmethod = "manual"
+              vim.wo[w].foldenable = false
+              vim.wo[w].conceallevel = 0
             end
           end
         end
