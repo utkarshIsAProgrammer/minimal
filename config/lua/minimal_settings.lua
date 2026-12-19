@@ -1668,7 +1668,7 @@ function M.open(initial_cat)
   vim.bo[buf].undolevels = -1
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
-  local width = math.min(108, math.max(88, math.floor(ui.width * 0.78)))
+  local width = math.min(140, math.max(108, math.floor(ui.width * 0.85)))
   if width > ui.width - 4 then width = math.max(60, ui.width - 4) end
   local height = math.min(34, math.max(22, math.floor(ui.height * 0.82)))
   if height > ui.height - 4 then height = math.max(16, ui.height - 4) end
