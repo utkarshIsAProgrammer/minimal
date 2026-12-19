@@ -187,7 +187,7 @@ ensure_dependencies() {
   if command -v neovide &>/dev/null; then
     log_success "Neovide GUI engine detected ($(neovide --version | head -n1))."
   else
-    log_step "Neovide is not installed; Minimal will run in high-speed terminal mode."
+    log_step "Neovide is not installed; Minimal requires a GPU and Neovide."
     log_step "To enable frosted glass GUI visuals later, install Neovide (https://neovide.dev)."
   fi
 }
@@ -585,7 +585,7 @@ run_doctor() {
   else
     log_warn "Launcher not found at $bin_dir/${BIN_NAME:-minimal}"
   fi
-  if command -v neovide &>/dev/null; then log_success "Neovide GUI available"; else log_step "Neovide not installed (terminal mode only)"; fi
+  if command -v neovide &>/dev/null; then log_success "Neovide GUI available"; else log_warn "Neovide not installed (GUI required)"; fi
 }
 
 # 10. Summary & Completion

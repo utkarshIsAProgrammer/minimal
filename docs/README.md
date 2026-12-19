@@ -8,7 +8,7 @@ snippets, multi-root workspaces, and a visual settings UI.
 
 ### One-command GUI bundle (recommended)
 
-**Linux (`x86_64` GUI + terminal / `aarch64` terminal fallback, glibc or musl):**
+**Linux (`x86_64` GUI only / `aarch64` GUI when available, glibc or musl):**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui.sh | bash
@@ -128,7 +128,7 @@ x86_64 and aarch64. Ubuntu, Debian, Fedora, Arch, openSUSE, Alpine, macOS, Windo
 ## Troubleshooting
 
 - `minimal: command not found` — add `~/.local/bin` to PATH.
-- No GUI — graphics libs missing; terminal fallback.
+- No GUI — graphics libs missing; install will fail.
 - E486 suppressed automatically.
 - Missing LSP — run `:Onboard`.
 - Slow first launch — first run builds Neovim Lua bytecode cache (`luac`).

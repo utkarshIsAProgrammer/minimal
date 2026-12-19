@@ -171,12 +171,12 @@ if [ -n "$NEOVIDE_ARCH" ]; then
       chmod +x "$STAGE/bin/neovide"
       ok "Neovide ready"
     else
-      warn "Neovide binary not found in archive — terminal fallback will be used."
+      error "Neovide binary not found in archive — GUI required."
     fi
     rm -rf "$STAGE/bin/neovide-extract"
   fi
 else
-  log "Neovide Linux prebuilt is x86_64 only — using terminal mode on $ARCH."
+  error "Neovide Linux prebuilt is x86_64 only — GUI required on $ARCH."
 fi
 
 # --- Sync Minimal config & assets ---
@@ -349,7 +349,7 @@ if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
   echo "  minimal <directory>         Open directory in editor"
   echo "  minimal --diff <f1> <f2>    Compare two files side-by-side"
   echo "  minimal --gui [args...]     Launch in Neovide GUI mode (default when available)"
-  echo "  minimal --tui [args...]     Launch inside terminal"
+# echo "  minimal --tui [args...]     Launch inside terminal" (disabled)
   echo "  minimal --version           Show version information"
   echo "  minimal --help              Show this help message"
   exit 0
