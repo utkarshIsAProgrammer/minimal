@@ -2401,7 +2401,13 @@ M.open_todo_panel = function()
   if minimal_ui_state.set_picker_cursor then
     pcall(minimal_ui_state.set_picker_cursor, "MenuCursorHidden")
   end
-  safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  local _picker_opened_at = (vim.uv or vim.loop).now()
+  safe_autocmd("WinLeave", { buffer = buf, once = true, callback = function()
+    if (vim.uv or vim.loop).now() - _picker_opened_at < 800 then
+      return
+    end
+    close_fn()
+  end })
 
   local TODO_PATTERNS = M.TODO_PATTERNS
 
