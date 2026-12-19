@@ -155,28 +155,14 @@ _G.get_minimal_statusline = function()
   end
 
   -- Status Bar profiles: dev, minimal, full.
-  --   dev:    mode + file name + file type + Git branch + problems + stopwatch + line/col
+  --   dev:    mode + file name + stopwatch (pomodoro)
   --   minimal: file name only; stopwatch when running
   --   full:   mode + file name + file type + problems + stopwatch + line/col
   if not focus_on and _sb_style == "dev" then
     local mode_hl = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
     local out = active_dot .. "%#" .. mode_hl .. "# " .. mode_str .. " " .. sep .. "%#StatusLineFileName# " .. fname .. "%#StatusLine#" .. modified
-    if ft ~= "" and ft ~= "NvimTree" then
-      local pretty = ft:gsub("^%l", string.upper)
-      out = out .. sep .. "%#StatusLineLang# " .. pretty:gsub("%%", "%%%%")
-    end
-    local gs = package.loaded["gitsigns"]
-    local branch = nil
-    if gs and gs.status_dict and gs.status_dict.head and gs.status_dict.head ~= "" then branch = gs.status_dict.head end
-    if branch then out = out .. sep .. "%#StatusLineMuted# " .. tostring(branch):gsub("%%", "%%%%") end
-    local tot_c = _diag_total(buf)
-    if tot_c > 0 then out = out .. sep .. "%#StatusLineMuted# \u{26a0} " .. tot_c end
     if sw_seg ~= "" then out = out .. sep .. "%#StatusLine# " .. sw_seg end
-    local cur_c = vim.api.nvim_win_get_cursor(win)
-    if cur_c and cur_c[1] then
-      out = out .. "%=%#StatusLineMuted# Ln " .. cur_c[1] .. ", Col " .. (cur_c[2] + 1) .. " "
-    end
-    return out
+    return out .. " "
   end
 
   if not focus_on and _sb_style == "minimal" then

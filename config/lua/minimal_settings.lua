@@ -1312,7 +1312,7 @@ local function build_schema()
       options = {
         { value = "full", label = "Full", desc = "Mode, file name, file type, problem count, stopwatch, and line/column." },
         { value = "minimal", label = "Minimal", desc = "File name only. Stopwatch shows only when running or paused with a time." },
-        { value = "dev", label = "Dev", desc = "Mode, file name, file type, Git branch, problems, stopwatch, line/column." },
+        { value = "dev", label = "Dev", desc = "Mode, file name, and stopwatch (pomodoro) only." },
       },
       pref_key = "statusBarItems",
     }),
