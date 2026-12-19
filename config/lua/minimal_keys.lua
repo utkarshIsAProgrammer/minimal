@@ -1644,6 +1644,22 @@ M.fold_action = function(op)
   if vim.bo[b].buftype ~= "" or vim.bo[b].filetype == "NvimTree" or vim.bo[b].filetype == "minimal_home" then
     return
   end
+  -- Auto-enable folding on first use so the keybinds just work.
+  if not vim.wo[w].foldenable then
+    pcall(function()
+      local folding = require("minimal_folding")
+      if folding and folding.sync_window_editor_options then
+        local p = _G.minimal_prefs or {}
+        if not p.prefs then p.prefs = {} end
+        p.prefs.foldEnabled = true
+        folding.sync_window_editor_options(w, { apply_indent_open = true })
+      else
+        vim.wo[w].foldenable = true
+        vim.wo[w].foldmethod = "expr"
+        vim.wo[w].foldexpr = "v:lua.minimal_indent_foldexpr(v:lnum)"
+      end
+    end)
+  end
   if not vim.wo[w].foldenable then
     vim.notify("Turn on Folding in Settings", vim.log.levels.INFO)
     return
