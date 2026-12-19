@@ -1398,20 +1398,43 @@ local function ensure_completion_and_snippets()
           end, { "i", "s" }),
           ["<Esc>"] = cmp.mapping.abort(),
         }),
-        -- "buffer" source removed: it suggests plain words from open files,
-        -- which feels like bloat in normal text/code editing.
+        -- Filetype-scoped sources: only show suggestions that match the file type.
+        -- Buffer-word source is removed (bloat). Emmet/nvim_lua are added per filetype below.
         sources = cmp.config.sources({
           { name = "nvim_lsp" },
-          { name = "emmet" },
           { name = "luasnip" },
-          { name = "path", keyword_length = 2 },
-          { name = "nvim_lua", keyword_length = 2 },
         }),
         experimental = {
           -- Ghost text paints virtual text inline on every keystroke; it adds
           -- a redraw per character on top of the completion menu.
           ghost_text = false,
         },
+      })
+
+      -- Filetype-scoped completion sources: only show suggestions that match
+      -- the current file type, so .md shows markdown snippets, .html shows
+      -- HTML/Emmet, .lua shows Lua API, etc.
+      cmp.setup.filetype({ "html", "css", "scss", "less", "javascript", "javascriptreact", "typescript", "typescriptreact", "vue", "svelte" }, {
+        sources = cmp.config.sources({
+          { name = "nvim_lsp" },
+          { name = "emmet" },
+          { name = "luasnip" },
+          { name = "path", keyword_length = 2 },
+        }),
+      })
+      cmp.setup.filetype("lua", {
+        sources = cmp.config.sources({
+          { name = "nvim_lsp" },
+          { name = "luasnip" },
+          { name = "nvim_lua", keyword_length = 2 },
+          { name = "path", keyword_length = 2 },
+        }),
+      })
+      cmp.setup.filetype({ "markdown", "text", "txt" }, {
+        sources = cmp.config.sources({
+          { name = "luasnip" },
+          { name = "path", keyword_length = 2 },
+        }),
       })
 
       -- Use buffer source for `/` and `?` (disabled by default)
