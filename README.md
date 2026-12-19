@@ -102,7 +102,7 @@ Real, unedited captures from **Minimal `v0.3.0-beta.1`** running in **Neovide** 
 - **Navigation & Search:** Fast Open (`Ctrl+Shift+N`), File Outline (`Space oo` / `:Outline`), Project Search with split open + replace preview (`Ctrl+Shift+F`), Open Exact Path (`Ctrl+O`), Drive/Mount Switcher (`Ctrl+K Ctrl+O`), Multi-Buffer live editor (`Alt+E`), and Workspaces (`:WorkspaceAdd`, `:WorkspaceSwitch`).
 - **Command Palette (`Ctrl+Shift+P`):** Unified prefix modes — type `>` for commands, `@` for symbols, `:` for line jump, `~` for browse, or fuzzy-search files with MRU ranking.
 - **Settings & Keybindings UI:** Configure **94 live options** in `Ctrl+,` (`:OpenSettings`) and rebind any key visually in `Space kk` (`:KeybindingsEditor`).
-- **Terminal Drawer (`Ctrl+\``):** Persistent multi-tab terminal (`Alt+N T`, `Ctrl+PgUp` / `Ctrl+PgDn`), auto-synced theme ANSI palette. Runs inside the GUI window.
+- **Terminal Drawer (`Ctrl+\``):** Persistent multi-tab terminal (`Alt+N T`, `Ctrl+PgUp` / `Ctrl+PgDn`), auto-synced theme ANSI palette, and `minimal <file>` support that opens files directly back in the active editor.
 - **Markdown & Focus:** Live side preview (`Ctrl+K Ctrl+V` / `Alt+P`), checkbox toggle (`Alt+X`), table align (`:MdTableAlign`), Zen Mode (`F11`), Focus Mode (`:FocusMode`), Pomodoro (`Alt+Shift+T` + clickable status-bar timer), Quick Notes (`Space nn`), and Calm Timer (`Space ct`).
 
 <p align="center">
@@ -187,7 +187,7 @@ Installed command: **`minimal`** · App name: **`minimal`** · Desktop icon & la
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui.sh | bash
 ```
 
-> Supports `x86_64` and `aarch64` (GUI only, requires GPU), both `glibc` and `musl`. Add `--update-deps` to refresh binaries or `--clean` for a full reset.
+> Supports `x86_64` (GUI + terminal) and `aarch64` (terminal/GUI when available), both `glibc` and `musl`. Add `--update-deps` to refresh binaries or `--clean` for a full reset.
 
 ### macOS (Apple Silicon & Intel)
 
@@ -225,9 +225,10 @@ Pre-built bundles (including Beta `v0.3.0-beta.1` preview and Stable `v0.2.0`) a
 ### First Launch & Update
 
 ```bash
-minimal                  # Homescreen (GUI only, requires GPU)
+minimal                  # Homescreen (GUI if available, else TUI)
 minimal .                # Open current folder as workspace
 minimal src/main.go      # Open a file rooted at its project
+minimal --tui            # Force terminal mode
 minimal --gui            # Force Neovide GUI mode
 minimal --version        # Show version
 ```
