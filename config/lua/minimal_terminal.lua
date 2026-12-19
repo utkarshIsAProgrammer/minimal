@@ -1723,46 +1723,6 @@ _G.click_select_terminal = M.click_select_terminal
 _G.click_close_terminal = M.click_close_terminal
 _G.terminal_winbar = M.terminal_winbar
 
--- Agent launcher: open terminal drawer and run an AI coding tool.
-M.launch_agent = function(tool)
-  tool = tool or "codex"
-  -- Check if the tool is available
-  if vim.fn.executable(tool) ~= 1 then
-    -- Try common alternatives
-    for _, alt in ipairs({ "claude", "aider", "codex" }) do
-      if vim.fn.executable(alt) == 1 then
-        tool = alt
-        break
-      end
-    end
-  end
-  if vim.fn.executable(tool) ~= 1 then
-    vim.notify("No AI agent found. Install codex, claude, or aider.", vim.log.levels.WARN)
-    return
-  end
-  -- Open terminal drawer if not already open
-  if not is_valid_win(term_win) then
-    M.toggle_terminal()
-  end
-  -- Wait for terminal to be ready, then send the command
-  vim.defer_fn(function()
-    if is_valid_win(term_win) then
-      local buf = vim.api.nvim_win_get_buf(term_win)
-      local job_id = vim.b[buf].terminal_job_id
-      if job_id then
-        vim.fn.chansend(job_id, tool .. "\n")
-      end
-    end
-  end, 300)
-end
-
-_G.launch_agent = M.launch_agent
-
--- :Agent command
-vim.api.nvim_create_user_command("Agent", function(opts)
-  M.launch_agent(opts.args ~= "" and opts.args or nil)
-end, { nargs = "?", desc = "Launch AI Coding Tool in Terminal" })
-
 _G.get_term_win = M.get_term_win
 
 return M

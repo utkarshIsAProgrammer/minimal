@@ -3888,9 +3888,6 @@ map("t", "<C-S-e>", "<C-\\><C-n><cmd>lua _G.toggle_sidebar_focus()<cr>", { desc 
 map({ "i", "n", "v", "s" }, "<C-`>", function()
   require("minimal_terminal").toggle_terminal()
 end, { desc = "Toggle Built-in Terminal" })
-map({ "i", "n", "v", "s" }, "\\aa", function()
-  require("minimal_terminal").launch_agent()
-end, { desc = "Agent: Launch AI Coding Tool" })
 map("t", "<C-`>", "<C-\\><C-n><cmd>lua _G.toggle_terminal()<cr>", { desc = "Toggle Built-in Terminal" })
 
 -- Duplicate line / selection (Ctrl+Shift+D)
@@ -6593,7 +6590,7 @@ M.list_alt_shortcuts = function()
     -1,
     -1,
     false,
-    { "", "Fallbacks: Ctrl+Shift+P (command palette), Ctrl+P (shortcuts), * keys." }
+    { "", "Fallbacks: Ctrl+Shift+P (command palette), Ctrl+P (shortcuts), \* keys." }
   )
   vim.bo[buf].modifiable = false
   local width = 92
