@@ -1596,7 +1596,26 @@ local map = function(modes, lhs, rhs, opts)
       return result
     end
   end
-  return _orig_map(modes, lhs, rhs, opts)
+  -- In modeless (non-vim) use, also register backslash chords in insert mode so
+  -- they work without fighting enforce_buffer_mode. Wrap callback with stopinsert.
+  local result = _orig_map(modes, lhs, rhs, opts)
+  if type(lhs) == "string" and lhs:sub(1, 8) == "<Bslash>" and type(rhs) == "function" then
+    local modes_list = (type(modes) == "table") and modes or { modes }
+    local has_n = false
+    for _, m in ipairs(modes_list) do
+      if m == "n" then has_n = true end
+    end
+    if has_n then
+      local i_opts = vim.tbl_extend("force", opts or {}, { desc = (opts and opts.desc) or nil, nowait = true, silent = true })
+      local i_cb = function(...)
+        pcall(vim.cmd, "stopinsert")
+        return rhs(...)
+      end
+      -- wrap with same error handling by reusing orig (no double-notify)
+      pcall(_orig_map, "i", lhs, i_cb, i_opts)
+    end
+  end
+  return result
 end
 M._minimal_keymap = map
 
