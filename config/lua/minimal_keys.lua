@@ -4432,19 +4432,26 @@ end
 -- Split chords use backslash directly (see direct <Bslash> maps below).
 -- Removed <leader>vs/hs/vc/vo to avoid duplicate keybinds in the control panel.
 -- Direct backslash chords (do not rely on <Bslash> -> <Space> remap,
--- which may not chain with the leader timeout).
-map("n", "<Bslash>vs", function()
-  M.split_right()
-end, { desc = "Split Right", nowait = true })
-map("n", "<Bslash>hs", function()
-  M.split_below()
-end, { desc = "Split Below", nowait = true })
-map("n", "<Bslash>vc", function()
-  M.close_split()
-end, { desc = "Close Split", nowait = true })
-map("n", "<Bslash>vo", function()
-  M.window_only()
-end, { desc = "Only This Split", nowait = true })
+-- which may not chain with the leader timeout). Work in both normal and
+-- insert mode so they are usable without fighting enforce_buffer_mode.
+for _, _m in ipairs({ "n", "i" }) do
+  map(_m, "<Bslash>vs", function()
+    vim.cmd("stopinsert")
+    M.split_right()
+  end, { desc = "Split Right", nowait = true })
+  map(_m, "<Bslash>hs", function()
+    vim.cmd("stopinsert")
+    M.split_below()
+  end, { desc = "Split Below", nowait = true })
+  map(_m, "<Bslash>vc", function()
+    vim.cmd("stopinsert")
+    M.close_split()
+  end, { desc = "Close Split", nowait = true })
+  map(_m, "<Bslash>vo", function()
+    vim.cmd("stopinsert")
+    M.window_only()
+  end, { desc = "Only This Split", nowait = true })
+end
 map("n", "<leader>ve", function()
   M.window_equalize()
 end, { desc = "Equalize Splits" })
