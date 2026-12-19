@@ -1589,6 +1589,14 @@ local map = function(modes, lhs, rhs, opts)
           local key_lbl = tostring(lhs or "keymap")
           vim.schedule(function()
             vim.notify("Keymap error [" .. key_lbl .. "]: " .. err_txt, vim.log.levels.WARN)
+            pcall(function()
+              local logf = (vim.fn.stdpath("state") or "") .. "/keymap_errors.log"
+              local fh = io.open(logf, "a")
+              if fh then
+                fh:write(os.date("%Y-%m-%d %H:%M:%S") .. " [" .. key_lbl .. "] " .. err_txt .. "\n")
+                fh:close()
+              end
+            end)
           end)
         end
         return nil
