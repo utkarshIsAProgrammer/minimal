@@ -507,7 +507,8 @@ local function build_schema()
       kind = "enum",
       options = {
         { value = "inline", label = "Inline (End of Line)", desc = "Shows complete message at end of affected lines." },
-        { value = "current_line", label = "Current Line", desc = "Shows diagnostics below cursor line only." },
+        { value = "current_line", label = "Arrows (Current Line)", desc = "Shows diagnostics below cursor line only." },
+        { value = "virtual_lines", label = "Arrows & Multiline", desc = "Points arrows to error column, displays full wrapped message below the line." },
         { value = "off", label = "Off", desc = "Hides inline diagnostics." },
       },
       pref_key = "inlineDiagnosticStyle",

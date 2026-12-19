@@ -151,6 +151,14 @@ M.apply_config = function()
           return table.concat(wrap_diagnostic_lines(diag), "\n")
         end,
       }
+    elseif style == "virtual_lines" then
+      virt_lines = {
+        severity = { min = sev },
+        current_line = nil,
+        format = function(diag)
+          return table.concat(wrap_diagnostic_lines(diag), "\n")
+        end,
+      }
     end
   end
 

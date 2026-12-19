@@ -235,6 +235,7 @@ function M.cycle_inline_diagnostic_style()
   local order = {
     { value = "inline", label = "Inline (End of Line)" },
     { value = "current_line", label = "Arrows (Current Line)" },
+    { value = "virtual_lines", label = "Arrows & Multiline" },
   }
   minimal_prefs.prefs = minimal_prefs.prefs or {}
   local cur = minimal_prefs.prefs.inlineDiagnosticStyle or "inline"
@@ -1319,6 +1320,7 @@ local function build_command_list()
     { name = "Settings: Cycle Inline Diagnostic Style (" .. (({
       inline = "Inline (End of Line)",
       current_line = "Arrows (Current Line)",
+      virtual_lines = "Arrows & Multiline",
     })[p.inlineDiagnosticStyle or "inline"] or "Inline (End of Line)") .. ")", hint = "", run = function() M.cycle_inline_diagnostic_style() end },
     { name = "Settings: Toggle Word Wrap " .. flag(p.wrap ~= false), hint = "", run = function() M.toggle_word_wrap() end },
     { name = "Settings: Toggle Auto-Save " .. flag(minimal_prefs.prefs.autoSave ~= "off"), hint = "", run = function() pcall(vim.cmd, "AutoSaveToggle") end },
