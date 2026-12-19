@@ -1717,18 +1717,12 @@ end, { desc = "Fold: close block under cursor", nowait = true })
 map({ "i", "n", "v", "s" }, "<C-{>", function()
   M.fold_action("zc")
 end, { desc = "Fold: close block under cursor", nowait = true })
-map({ "i", "n", "v", "s" }, "<M-[>", function()
-  M.fold_action("zc")
-end, { desc = "Fold: close block under cursor (terminal-friendly)", nowait = true })
 map({ "i", "n", "v", "s" }, "<C-S-]>", function()
   M.fold_action("zo")
 end, { desc = "Fold: open block under cursor", nowait = true })
 map({ "i", "n", "v", "s" }, "<C-}>", function()
   M.fold_action("zo")
 end, { desc = "Fold: open block under cursor", nowait = true })
-map({ "i", "n", "v", "s" }, "<M-]>", function()
-  M.fold_action("zo")
-end, { desc = "Fold: open block under cursor (terminal-friendly)", nowait = true })
 
 -- Multi-cursor aware copy/cut helpers: collect every selection (main visual
 -- area + each virtual cursor's visual area), or every cursor line when no
