@@ -348,6 +348,24 @@ M.sync_window_editor_options = function(w, opts)
   if vim.wo[w].foldmethod ~= target_fm then
     vim.wo[w].foldmethod = target_fm
   end
+  -- Rebuild fold levels whenever the method is expr and folding is on, so
+  -- zc/zo work without the user having to re-apply settings. Guard with the
+  -- changedtick cache so we do not recompute on every sync.
+  if target_fm == "expr" and vim.wo[w].foldenable then
+    local bname = vim.api.nvim_buf_get_name(b)
+    if bname ~= "" then
+      local _buf_tick = vim.b[b].changedtick or 0
+      local _cache = rawget(_G, "_minimal_fold_expr_cache")
+      local _state = _cache and _cache[b] or nil
+      if not _state or _state.tick ~= _buf_tick then
+        pcall(function()
+          vim.api.nvim_win_call(w, function()
+            pcall(vim.cmd, "silent! normal! zx")
+          end)
+        end)
+      end
+    end
+  end
   if vim.wo[w].foldenable ~= target_fe then
     vim.wo[w].foldenable = target_fe
   end
