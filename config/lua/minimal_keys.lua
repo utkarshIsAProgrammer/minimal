@@ -2295,7 +2295,7 @@ local function _ck_insert_dispatch()
     key = "s"
   elseif c == "b" or c == "B" then
     key = "b"
-  elseif c == "f" or c == "F" then
+  elseif b == 6 or kt == "<C-F>" or kt == "<C-f>" or c == "f" or c == "F" then
     key = "<C-f>"
   end
   -- Return <Cmd>...<CR> so the action runs in a clean command context.
