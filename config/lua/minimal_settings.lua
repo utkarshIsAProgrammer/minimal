@@ -98,6 +98,8 @@ local CATEGORIES = {
   "Explorer",
   "Terminal",
   "Appearance",
+  "Animations",
+  "Productivity",
   "All",
 }
 
@@ -1275,7 +1277,7 @@ local function build_schema()
     }),
     pref_item({
       id = "workbench.focusMode",
-      category = "Appearance",
+      category = "Productivity",
       label = "Focus Mode",
       desc = "Task + Pomodoro timer + quiet view. Hides the sidebar and the tab bar.",
       kind = "bool",
@@ -1285,7 +1287,7 @@ local function build_schema()
     }),
     pref_item({
       id = "workbench.focusPomodoro",
-      category = "Appearance",
+      category = "Productivity",
       label = "Focus Timer (minutes)",
       desc = "Work round length for the Focus Mode timer.",
       kind = "number",
@@ -1299,7 +1301,7 @@ local function build_schema()
     }),
     pref_item({
       id = "workbench.focusBreak",
-      category = "Appearance",
+      category = "Productivity",
       label = "Focus Break (minutes)",
       desc = "Short break after each work round. It starts on its own.",
       kind = "number",
@@ -1313,7 +1315,7 @@ local function build_schema()
     }),
     pref_item({
       id = "workbench.focusLongBreak",
-      category = "Appearance",
+      category = "Productivity",
       label = "Focus Long Break (minutes)",
       desc = "Long break after a set number of work sessions.",
       kind = "number",
@@ -1327,7 +1329,7 @@ local function build_schema()
     }),
     pref_item({
       id = "workbench.focusLongBreakEvery",
-      category = "Appearance",
+      category = "Productivity",
       label = "Focus Long Break Every (sessions)",
       desc = "Number of finished work sessions before a long break.",
       kind = "number",
@@ -1341,7 +1343,7 @@ local function build_schema()
     }),
     pref_item({
       id = "workbench.zenDim",
-      category = "Appearance",
+      category = "Productivity",
       label = "Zen Dim",
       desc = "Dim inactive editor windows for focus.",
       kind = "bool",
@@ -1368,7 +1370,7 @@ local function build_schema()
     }),
     pref_item({
       id = "workbench.reducedMotion",
-      category = "Appearance",
+      category = "Animations",
       label = "Reduced Motion",
       desc = "Disable all cursor/scroll animations for accessibility or minimal feel.",
       kind = "bool",
@@ -1378,7 +1380,7 @@ local function build_schema()
     }),
     pref_item({
       id = "workbench.animationsEnabled",
-      category = "Appearance",
+      category = "Animations",
       label = "Animations",
       desc = "Enable smooth animations across panels, menus, sidebar, terminal drawer, and reload.",
       kind = "bool",
@@ -1388,7 +1390,7 @@ local function build_schema()
     }),
     pref_item({
       id = "appearance.panelAnimations",
-      category = "Appearance",
+      category = "Animations",
       label = "Panel & Sidebar Motion",
       desc = "Motion curve & speed for floating panels, menus, and sidebar edge gleam.",
       kind = "enum",
@@ -1401,7 +1403,7 @@ local function build_schema()
     }),
     pref_item({
       id = "appearance.panelTrailVfx",
-      category = "Appearance",
+      category = "Animations",
       label = "Panel & Sidebar Accent Glow",
       desc = "Subtle theme-accent border & separator gleam when panels or sidebar open.",
       kind = "bool",
@@ -1411,7 +1413,7 @@ local function build_schema()
     }),
     pref_item({
       id = "appearance.reloadAnimation",
-      category = "Appearance",
+      category = "Animations",
       label = "Reload Transition",
       desc = "Smooth fade-out and reveal curtain when reloading with Ctrl+Shift+R.",
       kind = "bool",
@@ -1431,7 +1433,7 @@ local function build_schema()
     }),
     pref_item({
       id = "workbench.cursorVfx",
-      category = "Appearance",
+      category = "Animations",
       label = "Cursor VFX",
       desc = "Particle trail effect on cursor movement (Neovide).",
       kind = "enum",
@@ -1448,7 +1450,7 @@ local function build_schema()
     }),
     pref_item({
       id = "appearance.cursorSmoothness",
-      category = "Appearance",
+      category = "Animations",
       label = "Cursor Smoothness",
       desc = "Neovide cursor animation style.",
       kind = "enum",
@@ -1461,7 +1463,7 @@ local function build_schema()
     }),
     pref_item({
       id = "appearance.cursorTrail",
-      category = "Appearance",
+      category = "Animations",
       label = "Cursor Trail VFX",
       desc = "Enable cursor visual effects.",
       kind = "bool",
