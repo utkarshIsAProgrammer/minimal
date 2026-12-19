@@ -75,6 +75,7 @@ M.defaults = {
   cursorTrail = true,
   fontLigatures = true,
   statusBarItems = "full",
+  neovideOpacity = 0.78,
   cursorVfxMode = "",
   iconTheme = "signature",
   reducedMotion = true,

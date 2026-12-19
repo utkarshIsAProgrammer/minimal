@@ -740,6 +740,9 @@ _G.apply_neovide_instant_settings = function()
   end
 
   local op = 1.0
+  if p and p.neovideOpacity then
+    op = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 1.0))
+  end
   if not is_win or op < 0.999 then
     vim.g.neovide_opacity = op
   end

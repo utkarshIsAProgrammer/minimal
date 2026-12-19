@@ -146,6 +146,7 @@ local function pref_item(spec)
     max = spec.max,
     step = spec.step,
     unit = spec.unit,
+    visible = spec.visible,
     get = spec.get or function()
       local p = prefs.prefs or prefs.defaults or {}
       return p[key]
@@ -1171,6 +1172,24 @@ local function build_schema()
       off_desc = "Keeps editor brightness unchanged behind floating menus.",
     }),
     pref_item({
+      id = "appearance.opacity",
+      category = "Appearance",
+      label = "Window Opacity",
+      desc = "Neovide window background transparency (GUI only).",
+      kind = "number",
+      min = 0.4,
+      max = 1.0,
+      step = 0.05,
+      round = function(v) return math.floor(v * 100 + 0.5) / 100 end,
+      pref_key = "neovideOpacity",
+      visible = function() return vim.g.neovide == true end,
+      value_desc = function(v)
+        local n = tonumber(v) or 1.0
+        if n >= 0.999 then return "Fully opaque (1.00)" end
+        return string.format("Translucent at %.0f%% opacity", n * 100)
+      end,
+    }),
+    pref_item({
       id = "workbench.focusMode",
       category = "Productivity",
       label = "Focus Mode",
@@ -1459,6 +1478,16 @@ function M.open(initial_cat)
 
   local ed = core_utils.find_editor_win and core_utils.find_editor_win() or vim.api.nvim_get_current_win()
   local schema = build_schema()
+  -- Hide GUI-only settings (e.g. window opacity) when running in TUI.
+  if not vim.g.neovide then
+    local filtered = {}
+    for _, item in ipairs(schema) do
+      if item.visible == nil or type(item.visible) ~= "function" or item.visible() then
+        table.insert(filtered, item)
+      end
+    end
+    schema = filtered
+  end
   local cat_idx = 1
   if type(initial_cat) == "string" and initial_cat ~= "" then
     for i, c in ipairs(CATEGORIES) do
