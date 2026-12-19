@@ -342,7 +342,7 @@ function M.install_keymaps()
   end), "Undo Stage Hunk")
 
   -- windows / splits / groups
-  kmap("n", "<C-K><C-\\>", function() vim.cmd("SplitBelow") end, "Split Editor Down")
+  kmap("n", "<C-K><C-\\>", function() vim.cmd("SplitBelow") end, "Split Below")
   kmap("n", "<C-K><C-W>", close_all_editors, "Close All Editors")
   kmap("n", "<C-K><C-Right>", focus_next_group, "Focus Next Editor Group")
   kmap("n", "<C-K><C-Left>", focus_prev_group, "Focus Previous Editor Group")

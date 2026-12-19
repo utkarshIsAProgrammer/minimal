@@ -2148,6 +2148,11 @@ local function enforce_buffer_mode()
     if is_typeahead_or_snippet_busy() then
       return
     end
+    -- In split windows (more than one window), do not force insert mode so
+    -- normal-mode keybinds (backslash split chords) remain usable.
+    if vim.fn.winnr("$") > 1 then
+      return
+    end
     if vim.fn.mode() ~= "i" and vim.fn.mode() ~= "s" then
       pcall(vim.cmd, "startinsert")
     end
