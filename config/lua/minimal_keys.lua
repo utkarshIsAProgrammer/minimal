@@ -1599,7 +1599,7 @@ local map = function(modes, lhs, rhs, opts)
   -- In modeless (non-vim) use, also register backslash chords in insert mode so
   -- they work without fighting enforce_buffer_mode. Wrap callback with stopinsert.
   local result = _orig_map(modes, lhs, rhs, opts)
-  if type(lhs) == "string" and lhs:sub(1, 8) == "<Bslash>" and type(rhs) == "function" then
+  if type(lhs) == "string" and lhs:sub(1, 8) == "<Bslash>" and type(rhs) == "function" and (opts and opts.desc) ~= "Leader prefix (no-op)" then
     local modes_list = (type(modes) == "table") and modes or { modes }
     local has_n = false
     for _, m in ipairs(modes_list) do
@@ -1612,7 +1612,12 @@ local map = function(modes, lhs, rhs, opts)
         return rhs(...)
       end
       -- wrap with same error handling by reusing orig (no double-notify)
-      pcall(_orig_map, "i", lhs, i_cb, i_opts)
+      -- Only auto-register in insert mode for single-char chords (e.g. \k).
+      -- Multi-char chords (\sc, \wl) would interfere with typing in insert mode.
+      local chord = lhs:sub(9)  -- after "<Bslash>"
+      if #chord <= 1 then
+        pcall(_orig_map, "i", lhs, i_cb, i_opts)
+      end
     end
   end
   return result
@@ -1674,6 +1679,7 @@ end, { desc = "Fold: open under cursor" })
 map("n", "zc", function()
   M.fold_action("zc")
 end, { desc = "Fold: close under cursor" })
+map("n", "<Bslash>z", function() end, { desc = "Leader prefix (no-op)", nowait = false })
 map("n", "<Bslash>za", function()
   M.fold_action("za")
 end, { desc = "Fold: toggle under cursor" })
@@ -4475,6 +4481,7 @@ for _, _m in ipairs({ "n", "i" }) do
     M.window_equalize()
   end, { desc = "Equalize Splits", nowait = true })
 end
+map("n", "<Bslash>v", function() end, { desc = "Leader prefix (no-op)", nowait = false })
 map("n", "<Bslash>vH", function()
   win_cmd("wincmd H")
 end, { desc = "Move Split Far Left" })
@@ -6098,6 +6105,7 @@ for _, lhs in ipairs({ "<Bslash>kk" }) do
     end
   end, { desc = "Keybindings Editor" })
 end
+map("n", "<Bslash>s", function() end, { desc = "Leader prefix (no-op)", nowait = false })
 map("n", "<Bslash>sn", function()
   if M.snippet_new then
     M.snippet_new()
@@ -6113,11 +6121,13 @@ map("n", "<Bslash>se", function()
     M.snippet_edit()
   end
 end, { desc = "Snippet: Edit" })
+map("n", "<Bslash>o", function() end, { desc = "Leader prefix (no-op)", nowait = false })
 map("n", "<Bslash>on", function()
   if M.minimal_onboard then
     M.minimal_onboard()
   end
 end, { desc = "Onboarding" })
+map("n", "<Bslash>w", function() end, { desc = "Leader prefix (no-op)", nowait = false })
 map("n", "<Bslash>wa", function()
   if M.workspace_add then
     M.workspace_add()
@@ -6133,6 +6143,7 @@ map("n", "<Bslash>wl", function()
     M.workspace_list()
   end
 end, { desc = "Workspace: List" })
+map("n", "<Bslash>g", function() end, { desc = "Leader prefix (no-op)", nowait = false })
 map("n", "<Bslash>gd", function()
   if M.git_diff_this then
     M.git_diff_this()
@@ -6170,6 +6181,7 @@ map("n", "<F10>", function()
     d.step_over()
   end
 end, { desc = "DAP Step Over" })
+map("n", "<Bslash>d", function() end, { desc = "Leader prefix (no-op)", nowait = false })
 map("n", "<Bslash>di", function()
   local d = _dap()
   if d then
