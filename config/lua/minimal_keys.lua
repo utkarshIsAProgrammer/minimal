@@ -2295,14 +2295,15 @@ local function _ck_insert_dispatch()
     key = "s"
   elseif c == "b" or c == "B" then
     key = "b"
+  elseif c == "f" or c == "F" then
+    key = "<C-f>"
   end
   -- Return <Cmd>...<CR> so the action runs in a clean command context.
   -- Running inside an expr mapping (or via vim.schedule) can delay Neovide
   -- float rendering until the next input event.
   local cmd_actions = {
     ["<C-t>"] = "<Cmd>lua pcall(function() require('minimal_themes').open_theme_picker() end)<CR>",
-    ["<C-S-t>"] = "<Cmd>lua pcall(function() require('minimal_themes').open_font_picker() end)<CR>",
-
+    ["<C-f>"] = "<Cmd>lua pcall(function() require('minimal_themes').open_font_picker() end)<CR>",
     ["<C-o>"] = "<Cmd>lua pcall(function() require('minimal_pickers').open_folder_picker() end)<CR>",
     ["<C-v>"] = "<Cmd>lua pcall(function() require('minimal_markdown').toggle_markdown_preview() end)<CR>",
   }
@@ -3644,16 +3645,13 @@ map({ "n", "x" }, "<C-k><C-t>", function()
   end
 end, { desc = "Color Theme Picker" })
 
--- Desktop Fonts Picker (Ctrl+K Ctrl+Shift+T; also Ctrl+Shift+K Ctrl+Shift+T for users who press all modifiers)
+-- Desktop Fonts Picker (Ctrl+K Ctrl+F)
 local function open_font_picker_now()
   if get_themes().open_font_picker then
     get_themes().open_font_picker()
   end
 end
-map({ "n", "x" }, "<C-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
-map({ "n", "v", "i", "s" }, "<C-S-k>", function() end, { desc = "Font Picker Prefix (no-op)", nowait = false })
-map({ "n", "v", "i", "s" }, "<C-S-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker", nowait = true })
-map({ "n", "v", "i", "s" }, "<C-S-k>t", open_font_picker_now, { desc = "Desktop Font Picker", nowait = true })
+map({ "n", "x" }, "<C-k><C-f>", open_font_picker_now, { desc = "Desktop Font Picker" })
 
 -- Open Folder (Ctrl+K Ctrl+O)
 map({ "n", "x" }, "<C-k><C-o>", get_pickers().open_folder_picker, { desc = "Open Folder" })
