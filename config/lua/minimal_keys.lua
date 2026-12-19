@@ -3651,8 +3651,8 @@ local function open_font_picker_now()
   end
 end
 map({ "n", "x" }, "<C-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
-map({ "n", "v", "i", "s" }, "<C-S-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker" })
-map({ "n", "v", "i", "s" }, "<C-S-k>t", open_font_picker_now, { desc = "Desktop Font Picker" })
+map({ "n", "v", "i", "s" }, "<C-S-k><C-S-t>", open_font_picker_now, { desc = "Desktop Font Picker", nowait = true })
+map({ "n", "v", "i", "s" }, "<C-S-k>t", open_font_picker_now, { desc = "Desktop Font Picker", nowait = true })
 
 -- Open Folder (Ctrl+K Ctrl+O)
 map({ "n", "x" }, "<C-k><C-o>", get_pickers().open_folder_picker, { desc = "Open Folder" })
