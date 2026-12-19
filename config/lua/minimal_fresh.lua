@@ -1292,7 +1292,7 @@ local function build_command_list()
     { name = "View: Toggle Zen Mode", hint = "F11", run = function() if minimal_chrome.toggle_zen_mode then minimal_chrome.toggle_zen_mode() end end },
     { name = "View: Markdown Live Preview", hint = "Ctrl+K Ctrl+V", run = function() if minimal_markdown.toggle_markdown_preview then minimal_markdown.toggle_markdown_preview() end end },
     { name = "View: Color Theme Picker", hint = "Ctrl+K Ctrl+T", run = function() if minimal_themes.open_theme_picker then minimal_themes.open_theme_picker() end end },
-    { name = "View: Font & Display Settings", hint = "Ctrl+Shift+K+T", run = function() if minimal_themes.open_font_picker then minimal_themes.open_font_picker() end end },
+    { name = "View: Font & Display Settings", hint = "Ctrl+K Ctrl+F", run = function() if minimal_themes.open_font_picker then minimal_themes.open_font_picker() end end },
     { name = "Help: Keyboard Shortcuts Reference", hint = "Ctrl+P", run = function() if minimal_pickers.open_keybindings_panel then minimal_pickers.open_keybindings_panel() end end },
     { name = "Help: Language & LSP Status", hint = "", run = function() pcall(vim.cmd, "MinimalLangStatus") end },
     { name = "Help: Developer Stack Status", hint = "", run = function() pcall(vim.cmd, "MinimalDevStack") end },
