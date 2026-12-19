@@ -21,6 +21,20 @@ for arg in "$@"; do
   case "$arg" in
     --clean|-c) CLEAN_INSTALL=true ;;
     --update-deps|-u) UPDATE_DEPS=1 ;;
+    --uninstall)
+      INSTALL_DIR="${MINIMAL_INSTALL_DIR:-$HOME/.local/share/minimal-gui}"
+      if [ -f "$INSTALL_DIR/uninstall.sh" ]; then
+        bash "$INSTALL_DIR/uninstall.sh"
+      else
+        rm -rf "$INSTALL_DIR"
+        rm -f "$HOME/.local/bin/minimal"
+        rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/minimal.desktop"
+        rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.svg"
+        rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.png"
+        echo "Minimal uninstalled."
+      fi
+      exit 0
+      ;;
     --help|-h)
       echo "Minimal GUI Installer & Updater"
       echo "Usage: install-gui.sh [options]"
@@ -28,6 +42,7 @@ for arg in "$@"; do
       echo "Options:"
       echo "  --clean, -c        Re-download binaries, config, and plugins from scratch"
       echo "  --update-deps, -u  Re-download cached Neovim and Neovide binaries"
+      echo "  --uninstall        Remove Minimal and all its data"
       echo "  --help, -h         Show this help message"
       exit 0
       ;;
@@ -94,6 +109,16 @@ if [ "$CLEAN_INSTALL" = true ]; then
   rm -rf "$CACHE_DIR"
 fi
 mkdir -p "$CACHE_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
+
+# Clean old scattered data locations from previous installs (safe: only minimal*)
+if [ -d "$HOME/.local/state/minimal" ]; then
+  log "Cleaning old scattered state data..."
+  rm -rf "$HOME/.local/state/minimal" "$HOME/.local/state/minimal-gui" 2>/dev/null || true
+fi
+if [ -d "$HOME/.local/share/nvim/minimal" ] || [ -d "$HOME/.local/share/minimal" ]; then
+  log "Cleaning old scattered data..."
+  rm -rf "$HOME/.local/share/nvim/minimal" "$HOME/.local/share/minimal" 2>/dev/null || true
+fi
 
 step "Detecting platform"
 log "Platform: $ARCH / $LIBC"
@@ -282,6 +307,11 @@ ROOT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
 
 export NVIM_APPNAME="minimal"
 export MINIMAL_ROOT="$ROOT_DIR"
+# Keep all app data inside the install dir so uninstall is clean and simple.
+export XDG_DATA_HOME="$ROOT_DIR/xdg/data"
+export XDG_STATE_HOME="$ROOT_DIR/xdg/state"
+export XDG_CACHE_HOME="$ROOT_DIR/xdg/cache"
+mkdir -p "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
 export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
 
 detect_libc() {
@@ -454,7 +484,7 @@ fi
 ln -s "$MAIN_MINIMAL_SITE" "$GUI_SITE"
 
 # Clear stale Lua bytecode cache so updated config modules take effect immediately
-rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/minimal/luac"
+rm -rf "$INSTALL_DIR/xdg/cache/nvim/luac"
 
 # Compile spell dictionary and pre-warm bytecode cache
 if [ -x "$INSTALL_DIR/bin/nvim" ]; then
@@ -464,10 +494,12 @@ if [ -x "$INSTALL_DIR/bin/nvim" ]; then
   done
   if [ -f "$INSTALL_DIR/config/spell/en.utf-8.add" ] && [ ! -f "$INSTALL_DIR/config/spell/en.utf-8.add.spl" ]; then
     NVIM_APPNAME=minimal MINIMAL_ROOT="$INSTALL_DIR" VIMRUNTIME="$VIMRT" \
+      XDG_CACHE_HOME="$INSTALL_DIR/xdg/cache" XDG_DATA_HOME="$INSTALL_DIR/xdg/data" XDG_STATE_HOME="$INSTALL_DIR/xdg/state" \
       "$INSTALL_DIR/bin/nvim" --headless -u "$INSTALL_DIR/config/init.lua" \
       -c "silent! mkspell! $INSTALL_DIR/config/spell/en.utf-8.add" -c "qall!" 2>/dev/null || true
   fi
   NVIM_APPNAME=minimal MINIMAL_ROOT="$INSTALL_DIR" VIMRUNTIME="$VIMRT" \
+    XDG_CACHE_HOME="$INSTALL_DIR/xdg/cache" XDG_DATA_HOME="$INSTALL_DIR/xdg/data" XDG_STATE_HOME="$INSTALL_DIR/xdg/state" \
     "$INSTALL_DIR/bin/nvim" --headless -u "$INSTALL_DIR/config/init.lua" -c "qall!" 2>/dev/null || true
 fi
 
@@ -513,6 +545,29 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -f -t "$ICON_DIR/hicolor" 2>/dev/null || true
   gtk-update-icon-cache -f -t "$ICON_DIR" 2>/dev/null || true
 fi
+
+# --- Create uninstall script ---
+cat > "$INSTALL_DIR/uninstall.sh" <<'UNINSTALL'
+#!/usr/bin/env bash
+set -euo pipefail
+INSTALL_DIR="$(cd "$(dirname "$0")" && pwd)"
+echo "Uninstalling Minimal from $INSTALL_DIR"
+# Remove launcher symlink
+rm -f "$HOME/.local/bin/minimal"
+# Remove desktop entry and icons
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/minimal.desktop"
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.svg"
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.png"
+rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/minimal.svg"
+rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps/minimal.png"
+# Remove nvim luac cache for this app
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/nvim"
+# Remove the entire install directory (includes all xdg data/state/cache)
+rm -rf "$INSTALL_DIR"
+echo "Minimal uninstalled. All app data removed."
+UNINSTALL
+chmod +x "$INSTALL_DIR/uninstall.sh"
+ok "Uninstall script: $INSTALL_DIR/uninstall.sh"
 
 echo ""
 echo -e "${GREEN}${BOLD}  ✅ Installation complete!${RESET}"
