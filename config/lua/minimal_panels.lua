@@ -2017,6 +2017,7 @@ function M.open_font_family_picker()
       pcall(minimal_themes.FontEngine.save_config, prev_font)
       pcall(minimal_themes.FontEngine.apply_config, prev_font)
     end
+    _G.active_menu_close_fn = nil
     if _G.clear_active_menu then
       _G.clear_active_menu(close_fn)
     elseif minimal_ui_state.clear_active_menu then
@@ -2038,6 +2039,7 @@ function M.open_font_family_picker()
   if _reg then
     _reg(close_fn, win)
   end
+  _G.active_menu_close_fn = close_fn
   if minimal_ui_state.set_picker_cursor then
     pcall(minimal_ui_state.set_picker_cursor, "MenuCursorHidden")
   end
@@ -2294,6 +2296,12 @@ function M.open_font_family_picker()
 
   refilter()
   render()
+  if vim.api.nvim__redraw then
+    pcall(vim.api.nvim__redraw, { win = win, flush = true })
+  end
+  pcall(vim.cmd, "redraw!")
+  pcall(vim.cmd, "redrawstatus!")
+  pcall(vim.cmd, "redrawtabline")
 end
 
 -- =============================================================================
