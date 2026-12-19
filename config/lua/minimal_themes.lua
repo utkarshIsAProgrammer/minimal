@@ -1143,6 +1143,31 @@ local _font_defaults = {
   "Monospace",
 }
 
+-- Fonts that are unsuitable for a code editor grid: emoji/color/symbol/icon
+-- fonts are wide, colorful, or non-text glyphs that break alignment. Matched
+-- by category pattern so users never have to maintain a per-font denylist --
+-- Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, symbol/icon/dingbat
+-- fonts all fall out automatically regardless of the user's installed set.
+FontEngine.font_exclude_patterns = {
+  "emoji",
+  "color",
+  "symbol",
+  "icon",
+  "dingbat",
+  "wingdings",
+  "webdings",
+}
+
+local function is_excluded_font(name)
+  local lc = name:lower()
+  for _, pat in ipairs(FontEngine.font_exclude_patterns) do
+    if lc:find(pat, 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
 local function parse_font_lines(list)
   local filtered = {}
   local seen = {}
@@ -1152,7 +1177,7 @@ local function parse_font_lines(list)
     -- (first) name so the picker stays short and readable.
     local primary = tostring(line):match("^[^,\r\n]*") or tostring(line)
     local f = vim.trim(primary):gsub("^%s+", ""):gsub("%s+$", "")
-    if f ~= "" and not f:match("^[%.@]") then
+    if f ~= "" and not f:match("^[%.@]") and not is_excluded_font(f) then
       local lc = f:lower()
       if not seen_lc[lc] then
         seen_lc[lc] = true

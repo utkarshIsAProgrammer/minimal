@@ -222,9 +222,13 @@ safe_autocmd("FileType", {
     local name = vim.api.nvim_buf_get_name(b)
     if name ~= "" then
       local st = vim.uv.fs_stat(name)
-      if st and st.size > 262144 then
-        vim.b[b].minimal_large_file = true
-        return
+      if st and st.size > 0 then
+        local mb = math.max(0.25, tonumber((prefs.prefs and prefs.prefs.largeFileLimitMB) or 1.5) or 1.5)
+        local limit_bytes = math.floor(mb * 1024 * 1024)
+        if st.size > limit_bytes then
+          vim.b[b].minimal_large_file = true
+          return
+        end
       end
     end
     if ensure_treesitter_configured() then
