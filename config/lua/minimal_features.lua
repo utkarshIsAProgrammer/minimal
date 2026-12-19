@@ -1068,7 +1068,7 @@ M.toggle_notes = function()
       end
     end,
   })
-  vim.keymap.set({ "n", "i", "s", "v" }, "<leader>nn", function()
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Bslash>nn", function()
     M.toggle_notes()
   end, { buffer = notes_buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", function()
@@ -1400,12 +1400,12 @@ M.setup = function()
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-S-n>", function()
     M.open_fast_open()
   end, { desc = "Fast Open" })
-  for _, lhs in ipairs({ "<leader>ff" }) do
+  for _, lhs in ipairs({ "<Bslash>ff" }) do
     vim.keymap.set("n", lhs, function()
       M.open_fast_open()
     end, { desc = "Fast Open" })
   end
-  for _, lhs in ipairs({ "<leader>oo" }) do
+  for _, lhs in ipairs({ "<Bslash>oo" }) do
     vim.keymap.set("n", lhs, function()
       M.open_outline()
     end, { desc = "File Outline" })
@@ -1413,22 +1413,22 @@ M.setup = function()
   vim.keymap.set({ "n", "i" }, "<F9>", function()
     M.run_current_file()
   end, { desc = "Run Current File" })
-  for _, lhs in ipairs({ "<leader>rf" }) do
+  for _, lhs in ipairs({ "<Bslash>rf" }) do
     vim.keymap.set("n", lhs, function()
       M.run_current_file()
     end, { desc = "Run Current File" })
   end
-  for _, lhs in ipairs({ "<leader>rt" }) do
+  for _, lhs in ipairs({ "<Bslash>rt" }) do
     vim.keymap.set("n", lhs, function()
       M.run_tests()
     end, { desc = "Run Tests" })
   end
-  for _, lhs in ipairs({ "<leader>nn" }) do
+  for _, lhs in ipairs({ "<Bslash>nn" }) do
     vim.keymap.set("n", lhs, function()
       M.toggle_notes()
     end, { desc = "Quick Notes Pad" })
   end
-  for _, lhs in ipairs({ "<leader>ct" }) do
+  for _, lhs in ipairs({ "<Bslash>ct" }) do
     vim.keymap.set("n", lhs, function()
       M.toggle_calm_timer()
     end, { desc = "Calm Timer Toggle" })

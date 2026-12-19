@@ -1655,19 +1655,19 @@ end, { desc = "Fold: open under cursor" })
 map("n", "zc", function()
   M.fold_action("zc")
 end, { desc = "Fold: close under cursor" })
-map("n", "<leader>za", function()
+map("n", "<Bslash>za", function()
   M.fold_action("za")
 end, { desc = "Fold: toggle under cursor" })
-map("n", "<leader>zo", function()
+map("n", "<Bslash>zo", function()
   M.fold_action("zo")
 end, { desc = "Fold: open under cursor" })
-map("n", "<leader>zc", function()
+map("n", "<Bslash>zc", function()
   M.fold_action("zc")
 end, { desc = "Fold: close under cursor" })
-map("n", "<leader>zM", function()
+map("n", "<Bslash>zM", function()
   M.fold_action("zM")
 end, { desc = "Fold: close all" })
-map("n", "<leader>zR", function()
+map("n", "<Bslash>zR", function()
   M.fold_action("zR")
 end, { desc = "Fold: open all" })
 map({ "i", "n", "v", "s" }, "<C-S-[>", function()
@@ -4358,7 +4358,7 @@ map("n", "<C-w>", function()
   end
   return "<C-w>"
 end, { expr = true, replace_keycodes = true, desc = "Close Active File / Window Prefix" })
-map({ "i", "n", "v", "s" }, "<leader>bd", function()
+map({ "i", "n", "v", "s" }, "<Bslash>bd", function()
   get_chrome().close_buffer()
 end, { desc = "Close Active File" })
 
@@ -4430,7 +4430,7 @@ M.prev_diagnostic = function()
   end
 end
 -- Split chords use backslash directly (see direct <Bslash> maps below).
--- Removed <leader>vs/hs/vc/vo to avoid duplicate keybinds in the control panel.
+-- Removed <Bslash>vs/hs/vc/vo to avoid duplicate keybinds in the control panel.
 -- Direct backslash chords (do not rely on <Bslash> -> <Space> remap,
 -- which may not chain with the leader timeout). Work in both normal and
 -- insert mode so they are usable without fighting enforce_buffer_mode.
@@ -4456,19 +4456,16 @@ for _, _m in ipairs({ "n", "i" }) do
     M.window_equalize()
   end, { desc = "Equalize Splits", nowait = true })
 end
-map("n", "<leader>ve", function()
-  M.window_equalize()
-end, { desc = "Equalize Splits" })
-map("n", "<leader>vH", function()
+map("n", "<Bslash>vH", function()
   win_cmd("wincmd H")
 end, { desc = "Move Split Far Left" })
-map("n", "<leader>vJ", function()
+map("n", "<Bslash>vJ", function()
   win_cmd("wincmd J")
 end, { desc = "Move Split Far Below" })
-map("n", "<leader>vK", function()
+map("n", "<Bslash>vK", function()
   win_cmd("wincmd K")
 end, { desc = "Move Split Far Above" })
-map("n", "<leader>vL", function()
+map("n", "<Bslash>vL", function()
   win_cmd("wincmd L")
 end, { desc = "Move Split Far Right" })
 map("n", "<C-A-Left>", function()
@@ -5933,7 +5930,7 @@ end
 vim.api.nvim_create_user_command("RunNearestTest", function()
   M.run_nearest_test()
 end, {})
-for _, lhs in ipairs({ "<leader>tn" }) do
+for _, lhs in ipairs({ "<Bslash>tn" }) do
   map("n", lhs, function()
     M.run_nearest_test()
   end, { desc = "Run Nearest Test" })
@@ -6068,66 +6065,66 @@ end
 vim.api.nvim_create_user_command("RunNearestTestInline", function()
   M.run_nearest_test_inline()
 end, {})
-for _, lhs in ipairs({ "<leader>tN" }) do
+for _, lhs in ipairs({ "<Bslash>tN" }) do
   map("n", lhs, function()
     M.run_nearest_test_inline()
   end, { desc = "Run Nearest Test (inline)" })
 end
 
 -- New feature keybinds
-for _, lhs in ipairs({ "<leader>kk" }) do
+for _, lhs in ipairs({ "<Bslash>kk" }) do
   map("n", lhs, function()
     if M.open_keybindings_editor then
       M.open_keybindings_editor()
     end
   end, { desc = "Keybindings Editor" })
 end
-map("n", "<leader>sn", function()
+map("n", "<Bslash>sn", function()
   if M.snippet_new then
     M.snippet_new()
   end
 end, { desc = "Snippet: New" })
-map("n", "<leader>sp", function()
+map("n", "<Bslash>sp", function()
   if M.snippet_picker then
     M.snippet_picker()
   end
 end, { desc = "Snippet: Picker" })
-map("n", "<leader>se", function()
+map("n", "<Bslash>se", function()
   if M.snippet_edit then
     M.snippet_edit()
   end
 end, { desc = "Snippet: Edit" })
-map("n", "<leader>on", function()
+map("n", "<Bslash>on", function()
   if M.minimal_onboard then
     M.minimal_onboard()
   end
 end, { desc = "Onboarding" })
-map("n", "<leader>wa", function()
+map("n", "<Bslash>wa", function()
   if M.workspace_add then
     M.workspace_add()
   end
 end, { desc = "Workspace: Add Folder" })
-map("n", "<leader>ws", function()
+map("n", "<Bslash>ws", function()
   if M.workspace_switch then
     M.workspace_switch()
   end
 end, { desc = "Workspace: Switch" })
-map("n", "<leader>wl", function()
+map("n", "<Bslash>wl", function()
   if M.workspace_list then
     M.workspace_list()
   end
 end, { desc = "Workspace: List" })
-map("n", "<leader>gd", function()
+map("n", "<Bslash>gd", function()
   if M.git_diff_this then
     M.git_diff_this()
   end
 end, { desc = "Git: Diff This (split)" })
-map("n", "<leader>sc", function()
+map("n", "<Bslash>sc", function()
   if get_panels().open_ship_check then
     get_panels().open_ship_check()
   end
 end, { desc = "Ship Check" })
-map("n", "<leader>gD", function()
+map("n", "<Bslash>gD", function()
   if M.git_diff_split then
     M.git_diff_split()
   end
@@ -6154,7 +6151,7 @@ map("n", "<F10>", function()
     d.step_over()
   end
 end, { desc = "DAP Step Over" })
-map("n", "<leader>di", function()
+map("n", "<Bslash>di", function()
   local d = _dap()
   if d then
     d.step_into()
@@ -6166,13 +6163,13 @@ map("n", "<S-F11>", function()
     d.step_out()
   end
 end, { desc = "DAP Step Out" })
-map("n", "<leader>db", function()
+map("n", "<Bslash>db", function()
   local d = _dap()
   if d then
     d.toggle_breakpoint()
   end
 end, { desc = "DAP Toggle Breakpoint" })
-map("n", "<leader>dB", function()
+map("n", "<Bslash>dB", function()
   local d = _dap()
   if d and _G.dap_conditional_breakpoint then
     _G.dap_conditional_breakpoint()
@@ -6180,7 +6177,7 @@ map("n", "<leader>dB", function()
     vim.notify("DAP not ready", vim.log.levels.WARN)
   end
 end, { desc = "DAP Conditional Breakpoint" })
-map("n", "<leader>dL", function()
+map("n", "<Bslash>dL", function()
   local d = _dap()
   if d and _G.dap_logpoint then
     _G.dap_logpoint()
@@ -6188,13 +6185,13 @@ map("n", "<leader>dL", function()
     vim.notify("DAP not ready", vim.log.levels.WARN)
   end
 end, { desc = "DAP Logpoint" })
-map("n", "<leader>dr", function()
+map("n", "<Bslash>dr", function()
   local d = _dap()
   if d then
     d.run_last()
   end
 end, { desc = "DAP Run Last" })
-map("n", "<leader>du", function()
+map("n", "<Bslash>du", function()
   _dap()
   if _G.dapui then
     _G.dapui.toggle()

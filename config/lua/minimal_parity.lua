@@ -5,7 +5,7 @@
 -- and README.md must exist and do what the docs say.
 --
 -- This module closes the three gaps testing found:
---   1. <leader> resolved to backslash (vim.g.mapleader was never set), so every
+--   1. <Bslash> resolved to backslash (vim.g.mapleader was never set), so every
 --      documented <Space>xx shortcut was actually bound to \xx.
 --   2. Nine :Commands referenced by the docs were never registered.
 --   3. Twenty-odd documented keybindings had no binding at all.
@@ -36,8 +36,8 @@ local function get_chrome()
 end
 
 -- ── 1. the leader key ────────────────────────────────────────────────────────
--- The cheat sheet documents <Space>kk, <leader>sc, ... With mapleader unset,
--- nvim expands <leader> to "\". Set it once, before any <leader> map is made.
+-- The cheat sheet documents <Space>kk, <Bslash>sc, ... With mapleader unset,
+-- nvim expands <Bslash> to "\". Set it once, before any <Bslash> map is made.
 if vim.g.mapleader == nil or vim.g.mapleader == "" then
   vim.g.mapleader = " "
 end
@@ -296,26 +296,26 @@ function M.install_keymaps()
     if keys.show_hover_doc then keys.show_hover_doc() end
   end, "Hover Documentation")
 
-  -- debug adapter (documented <leader>d* family, completed)
-  kmap("n", "<leader>dh", dap_guard("hover", function(dap)
+  -- debug adapter (documented <Bslash>d* family, completed)
+  kmap("n", "<Bslash>dh", dap_guard("hover", function(dap)
     local w = require("dap.ui.widgets")
     w.hover()
   end), "Hover Variables (DAP)")
-  kmap("n", "<leader>de", dap_guard("evaluate", function(dap)
+  kmap("n", "<Bslash>de", dap_guard("evaluate", function(dap)
     local ok_ui, dapui = pcall(require, "dapui")
     if ok_ui and dapui.eval then dapui.eval() else
       local w = require("dap.ui.widgets")
       w.hover()
     end
   end), "Evaluate Expression (DAP)")
-  kmap("n", "<leader>ds", dap_guard("call stack", function(dap)
+  kmap("n", "<Bslash>ds", dap_guard("call stack", function(dap)
     local ok_ui, dapui = pcall(require, "dapui")
     if ok_ui and dapui.open then dapui.open() end
   end), "View Call Stack (DAP)")
-  kmap("n", "<leader>dR", dap_guard("repl", function(dap)
+  kmap("n", "<Bslash>dR", dap_guard("repl", function(dap)
     if dap.repl and dap.repl.open then dap.repl.open() end
   end), "Open DAP REPL")
-  kmap("n", "<leader>dl", dap_guard("breakpoints", function(dap)
+  kmap("n", "<Bslash>dl", dap_guard("breakpoints", function(dap)
     if dap.list_breakpoints then dap.list_breakpoints() end
   end), "List Breakpoints (DAP)")
   kmap({ "n", "t" }, "<S-F5>", dap_guard("stop", function(dap)
@@ -328,10 +328,10 @@ function M.install_keymaps()
   end), "Restart Debugging (DAP)")
 
   -- git (documented blame / stage-buffer rows)
-  kmap({ "n", "v" }, "<leader>gb", function()
+  kmap({ "n", "v" }, "<Bslash>gb", function()
     if keys.git_blame_line then keys.git_blame_line() end
   end, "Blame Line")
-  kmap("n", "<leader>gB", gitsigns_guard(function(gs)
+  kmap("n", "<Bslash>gB", gitsigns_guard(function(gs)
     if gs.toggle_current_line_blame then gs.toggle_current_line_blame() end
   end), "Blame Toggle")
   kmap("n", "gS", gitsigns_guard(function(gs)
@@ -366,10 +366,10 @@ function M.install_keymaps()
   -- panels
   kmap("n", "<C-S-U>", function() vim.cmd("MinimalLogs") end, "Output / Logs Panel")
 
-  -- Legacy leader alias: backslash acts as Space (leader) so every Space+...
-  -- chord also works as \+... . Direct <Bslash>vs/hs/... maps in minimal_keys
-  -- take precedence (longer match) and provide nowait + insert-mode support.
-  vim.keymap.set("n", "<Bslash>", "<Space>", { remap = true, silent = true, desc = "Leader (legacy backslash alias)" })
+  -- Legacy leader alias: Space acts as Backslash (leader) so every \+...
+  -- chord also works as Space+... . This keeps backward compat for users
+  -- who press Space.
+  vim.keymap.set("n", "<Space>", "<Bslash>", { remap = true, silent = true, nowait = true, desc = "Leader (legacy space alias)" })
 
   -- LuaSnip's dot-repeat <Plug> throws before any snippet was ever expanded
   -- (session.last_expand_snip is nil). It is a <Plug> users can reach through
