@@ -2267,7 +2267,14 @@ end, { desc = "Copy Line" })
 map("n", "<C-x>", function()
   cut_action()
 end, { desc = "Cut Line" })
-map("i", "<C-c>", "<C-c>", { desc = "Interrupt (native)" })
+-- VS Code parity: in Insert mode (Minimal's default), Ctrl+C copies the whole
+-- line and Ctrl+X cuts the whole line instead of Vim's interrupt/completion.
+map("i", "<C-c>", function()
+  copy_action()
+end, { desc = "Copy Line" })
+map("i", "<C-x>", function()
+  cut_action()
+end, { desc = "Cut Line" })
 
 -- Paste (Ctrl+V) — safe in all modes (never triggers Normal-mode redo <C-r>)
 local function _schedule_format_after_paste()
