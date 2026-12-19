@@ -1288,6 +1288,7 @@ local function build_command_list()
     { name = "Edit: Redo", hint = "Ctrl+Shift+Z", run = function() pcall(vim.cmd, "silent! redo") end },
     { name = "View: Toggle Sidebar Explorer", hint = "Ctrl+B", run = function() local k = require("minimal_keys"); if k.toggle_tree then k.toggle_tree() end end },
     { name = "View: Toggle Terminal Drawer", hint = "Ctrl+`", run = function() if minimal_terminal.toggle_terminal then minimal_terminal.toggle_terminal() end end },
+    { name = "Agent: Launch AI Coding Tool", hint = "\\aa", run = function() if minimal_terminal.launch_agent then minimal_terminal.launch_agent() end end },
     { name = "View: New Terminal Tab", hint = "Alt+N T", run = function() if minimal_terminal.new_terminal then minimal_terminal.new_terminal() end end },
     { name = "View: Toggle Zen Mode", hint = "F11", run = function() if minimal_chrome.toggle_zen_mode then minimal_chrome.toggle_zen_mode() end end },
     { name = "View: Markdown Live Preview", hint = "Ctrl+K Ctrl+V", run = function() if minimal_markdown.toggle_markdown_preview then minimal_markdown.toggle_markdown_preview() end end },
