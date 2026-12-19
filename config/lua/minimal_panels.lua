@@ -1377,7 +1377,7 @@ function M.open_project_search(initial_query)
   local ui_mod = require("minimal_ui")
   local cwd = (safe_getcwd and safe_getcwd()) or vim.fn.getcwd()
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
-  local total_w = math.min(94, math.max(60, math.floor(ui.width * 0.74)))
+  local total_w = math.min(120, math.max(80, math.floor(ui.width * 0.82)))
   local total_h = math.min(18, math.max(10, math.floor(ui.height * 0.56)))
   local list_w = math.max(30, math.floor(total_w * 0.48))
   local prev_w = total_w - list_w - 3
@@ -2328,7 +2328,7 @@ end
 M.open_todo_panel = function()
   local ui_mod = require("minimal_ui")
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
-  local width = math.min(86, math.max(50, math.floor(ui.width * 0.62)))
+  local width = math.min(110, math.max(70, math.floor(ui.width * 0.72)))
   local height = math.min(20, math.max(8, math.floor(ui.height * 0.55)))
   local row = math.max(1, math.floor((ui.height - height) / 2.5))
   local col = math.max(1, math.floor((ui.width - width) / 2))

@@ -967,7 +967,7 @@ M.open_keybindings_panel = function()
   vim.bo[buf].undolevels = -1
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
-  local width = math.min(96, math.max(72, ui.width - 6))
+  local width = math.min(120, math.max(90, ui.width - 6))
   local height = math.min(24, math.max(10, ui.height - 6))
   local row = math.max(1, math.floor((ui.height - height) / 3))
   local col = math.max(1, math.floor((ui.width - width) / 2))
