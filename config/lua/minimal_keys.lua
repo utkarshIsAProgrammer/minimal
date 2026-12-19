@@ -4451,6 +4451,10 @@ for _, _m in ipairs({ "n", "i" }) do
     vim.cmd("stopinsert")
     M.window_only()
   end, { desc = "Only This Split", nowait = true })
+  map(_m, "<Bslash>ve", function()
+    vim.cmd("stopinsert")
+    M.window_equalize()
+  end, { desc = "Equalize Splits", nowait = true })
 end
 map("n", "<leader>ve", function()
   M.window_equalize()
