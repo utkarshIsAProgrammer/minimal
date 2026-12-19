@@ -1398,51 +1398,12 @@ local function ensure_completion_and_snippets()
           end, { "i", "s" }),
           ["<Esc>"] = cmp.mapping.abort(),
         }),
+        -- "buffer" source removed: it suggests plain words from open files,
+        -- which feels like bloat in normal text/code editing.
         sources = cmp.config.sources({
           { name = "nvim_lsp" },
           { name = "emmet" },
           { name = "luasnip" },
-          {
-            name = "buffer",
-            -- The buffer source scans every loaded buffer; wait for 3 chars so
-            -- it does not run on every 1-2 character keystroke.
-            keyword_length = 3,
-            option = {
-              get_bufnrs = function()
-                local current = vim.api.nvim_get_current_buf()
-                local ft = vim.bo[current].filetype
-                local markers = {
-                  "tsconfig.json", "jsconfig.json", "package.json", "go.mod",
-                  "Cargo.toml", "pyproject.toml", "setup.py", "composer.json",
-                  "pom.xml", "build.gradle", ".git",
-                }
-                local function get_cached_root(buf)
-                  local c = vim.b[buf]._minimal_cmp_root
-                  if c and c.gen == cmp_root_gen then
-                    return c.root
-                  end
-                  local r = vim.fs.root(buf, markers) or vim.fn.getcwd()
-                  vim.b[buf]._minimal_cmp_root = { gen = cmp_root_gen, root = r }
-                  return r
-                end
-                local root = get_cached_root(current)
-                local result = {}
-                for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-                  if vim.api.nvim_buf_is_loaded(buf)
-                    and vim.bo[buf].buftype == ""
-                    and vim.bo[buf].filetype == ft
-                    and vim.api.nvim_buf_line_count(buf) < 20000
-                  then
-                    local name = vim.api.nvim_buf_get_name(buf)
-                    if name ~= "" and get_cached_root(buf) == root then
-                      table.insert(result, buf)
-                    end
-                  end
-                end
-                return #result > 0 and result or { current }
-              end,
-            },
-          },
           { name = "path", keyword_length = 2 },
           { name = "nvim_lua", keyword_length = 2 },
         }),
