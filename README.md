@@ -111,7 +111,7 @@ Real, unedited captures from **Minimal `v0.3.0-beta.1`** running in **Neovide** 
 
 ## `03` — Shortcuts & Commands
 
-The **leader key is `Space`** — every `<leader>` shortcut in the docs and palette means *press Space*. Open the searchable cheatsheet in-app anytime with **`Ctrl+P`** (`:Keybindings`), or rebind keys visually with **`Space kk`** (`:KeybindingsEditor`).
+The **leader key is backslash (`\`)** — every shortcut in the docs and palette means *press backslash*. Space also works as an alias. Open the searchable cheatsheet in-app anytime with **`Ctrl+P`** (`:Keybindings`), or rebind keys visually with **`\kk`** (`:KeybindingsEditor`).
 
 ### Essential Keys
 

@@ -10,7 +10,7 @@ Check the code and README before you treat any item as final.
 - **Customization depth** — settings UI, themes, icon sets, modal Vim toggle.
 - **Integrated terminal tabs**, color picker, Markdown preview, quick Git panel.
 - **Session restore** — session save/restore and crash-flag recovery code exist.
-- **Settings and keybind tools** — `:Settings` (`Ctrl+,`) and `:KeybindingsEditor` (`Space+kk`) exist.
+- **Settings and keybind tools** — `:Settings` (`Ctrl+,`) and `:KeybindingsEditor` (`\kk`) exist.
 - **Onboarding** — `:Onboard` / `:MinimalOnboard` shows tooling checks.
 - **Snippets** — snippet commands exist (`:Snippets`, `:SnippetNew`, `:SnippetEdit`) and Tab can expand snippets.
 - **Debugging (DAP, built-in adapters)** — DAP + DAP UI load on demand (`opt/`), with adapter configs for Python/Go/C/C++/Rust/Node/TypeScript/PHP and Java (`jdtls` attach). `.vscode/launch.json` load is present in code. Full GUI flow still needs real install checks per platform.

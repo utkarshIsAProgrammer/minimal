@@ -4362,7 +4362,7 @@ end
 
 -- Close File (Ctrl+Shift+W) & Quit (Ctrl+Q)
 -- Normal mode: <C-w> is the native window prefix again (h, j, k, l, arrows, s, v, c, o, =).
--- Insert/Visual/Select modes and Space+bd close the active file.
+-- Insert/Visual/Select modes and \bd close the active file.
 map({ "i", "v", "s" }, "<C-w>", function()
   get_chrome().close_buffer()
 end, { desc = "Close Active File" })
@@ -4387,7 +4387,7 @@ map({ "i", "n", "v", "s" }, "<Bslash>bd", function()
   get_chrome().close_buffer()
 end, { desc = "Close Active File" })
 
--- Split View Keys (Space+v*, Ctrl+Alt+Arrows resize, ]d/[d problems)
+-- Split View Keys (\v*, Ctrl+Alt+Arrows resize, ]d/[d problems)
 local function win_cmd(c)
   local win = vim.api.nvim_get_current_win()
   if not win or vim.api.nvim_win_get_config(win).relative ~= "" then
@@ -6590,7 +6590,7 @@ M.list_alt_shortcuts = function()
     -1,
     -1,
     false,
-    { "", "Fallbacks: Ctrl+Shift+P (command palette), Ctrl+P (shortcuts), Space+* keys." }
+    { "", "Fallbacks: Ctrl+Shift+P (command palette), Ctrl+P (shortcuts), \* keys." }
   )
   vim.bo[buf].modifiable = false
   local width = 92

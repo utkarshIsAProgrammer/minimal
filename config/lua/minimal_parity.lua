@@ -367,7 +367,7 @@ function M.install_keymaps()
   kmap("n", "<C-S-U>", function() vim.cmd("MinimalLogs") end, "Output / Logs Panel")
 
   -- Legacy leader alias: Space acts as Backslash (leader) so every \+...
-  -- chord also works as Space+... . This keeps backward compat for users
+  -- chord also works as \+... . This keeps backward compat for users
   -- who press Space.
   vim.keymap.set("n", "<Space>", "<Bslash>", { remap = true, silent = true, nowait = true, desc = "Leader (legacy space alias)" })
 

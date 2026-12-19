@@ -7,8 +7,9 @@ if vim.loader then
   vim.loader.enable()
 end
 
--- The leader is Space everywhere in the docs (<Space>kk, <leader>sc, ...).
--- It must be set BEFORE the first <leader> mapping is created, otherwise nvim
+-- The leader is backslash everywhere in the docs (\kk, \sc, ...).
+-- Space is kept as an alias via a remap in minimal_parity.lua.
+-- It must be set BEFORE the first <Bslash> mapping is created, otherwise nvim
 -- silently binds every documented shortcut to "" instead.
 if vim.g.mapleader == nil or vim.g.mapleader == "" then
   vim.g.mapleader = " "

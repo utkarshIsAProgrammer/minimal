@@ -442,7 +442,7 @@ local function build_schema()
       desc = "Allow collapsing code regions.",
       kind = "bool",
       pref_key = "foldEnabled",
-      on_desc = "Enables code folding (collapse/expand blocks with arrows or Space+za/zc/zM/zR).",
+      on_desc = "Enables code folding (collapse/expand blocks with arrows or \za/zc/zM/zR).",
       off_desc = "Disables code folding; all blocks stay expanded.",
     }),
     pref_item({
