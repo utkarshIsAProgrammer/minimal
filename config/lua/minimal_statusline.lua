@@ -270,12 +270,8 @@ end
 vim.opt_global.statusline = "%!v:lua._G.get_minimal_statusline()"
 vim.opt.statusline = "%!v:lua._G.get_minimal_statusline()"
 
--- Refresh statusline on mode / buffer / resize changes only (main parity).
--- No WinEnter redraw: each window bar is evaluated per window, and the
--- active-split dot moves with focus by itself. A global redrawstatus on
--- every split switch caused visible lag with 2+ splits.
 if _G.safe_autocmd then
-  _G.safe_autocmd({ "BufEnter", "BufWritePost", "ModeChanged", "VimResized" }, {
+  _G.safe_autocmd({ "BufEnter", "BufWritePost", "VimResized" }, {
     callback = function()
       pcall(vim.cmd, "redrawstatus")
     end,
