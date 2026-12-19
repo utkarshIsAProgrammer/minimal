@@ -2033,6 +2033,18 @@ function M.open_font_family_picker()
     if ed and vim.api.nvim_win_is_valid(ed) then
       pcall(vim.api.nvim_set_current_win, ed)
     end
+    local _cb = vim.api.nvim_get_current_buf()
+    if
+      _cb
+      and vim.api.nvim_buf_is_valid(_cb)
+      and vim.bo[_cb].buftype == ""
+      and vim.bo[_cb].modifiable
+      and not vim.bo[_cb].readonly
+      and vim.bo[_cb].filetype ~= "minimal_home"
+      and not vim.b[_cb].is_homescreen
+    then
+      pcall(vim.cmd, "startinsert")
+    end
   end
 
   local _reg = _G.register_active_menu or minimal_ui_state.register_active_menu
@@ -2043,7 +2055,13 @@ function M.open_font_family_picker()
   if minimal_ui_state.set_picker_cursor then
     pcall(minimal_ui_state.set_picker_cursor, "MenuCursorHidden")
   end
-  safe_autocmd("WinLeave", { buffer = buf, once = true, callback = close_fn })
+  local _font_picker_opened_at = (vim.uv or vim.loop).now()
+  safe_autocmd("WinLeave", { buffer = buf, once = true, callback = function()
+    if (vim.uv or vim.loop).now() - _font_picker_opened_at < 800 then
+      return
+    end
+    close_fn()
+  end })
 
   local function refilter()
     local q = (sb and sb.text:lower() or "")
