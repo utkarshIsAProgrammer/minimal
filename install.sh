@@ -607,7 +607,7 @@ finish() {
   echo -e "    • ${BOLD}Ctrl+B${RESET}        Toggle sidebar file explorer"
   echo -e "    • ${BOLD}Ctrl+\`${RESET}        Toggle bottom integrated terminal drawer"
   echo -e "    • ${BOLD}Ctrl+K Ctrl+T${RESET} Color themes picker (darkmagic, cyberaurora, nocturne)"
-  echo -e "    • ${BOLD}Ctrl+Shift+K+T${RESET} Font & Settings picker"
+  echo -e "    • ${BOLD}Ctrl+K Ctrl+F${RESET} Font & Settings picker"
   echo -e "    • ${BOLD}Ctrl+P${RESET}        Keybindings cheatsheet & commands"
   echo -e "    • ${BOLD}Ctrl+D${RESET}        Multi-cursor & multi-selection"
   echo -e "    • ${BOLD}Alt+Up / Down${RESET} Move line up or down"

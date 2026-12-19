@@ -989,7 +989,7 @@ M.open_theme_picker = function()
 end
 
 -- =============================================================================
--- UNIFIED APPEARANCE & FONT CONFIGURATION ENGINE (Ctrl+Shift+K+T)
+-- UNIFIED APPEARANCE & FONT CONFIGURATION ENGINE (Ctrl+K Ctrl+F)
 -- Multi-target control:
 --   1: Editor   -> Family (live filter), Size (9..24pt), Weight (b/w500/w600), Spacing
 --   2: Sidebar  -> Combined Scale Presets, Width, Icon Padding, Indent Depth, Chevrons, Git Badges

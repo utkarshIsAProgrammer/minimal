@@ -32,7 +32,7 @@
 | Ctrl+D | Ctrl+D | Add selection to next match |
 | Ctrl+Shift+L | Ctrl+Shift+L | Select all occurrences |
 | Ctrl+/ | Ctrl+/ | Toggle comment |
-| Ctrl+Shift+K | Ctrl+Shift+K | Delete line |
+| Ctrl+Shift+K | Shift+Del | Delete line |
 | Home/End | Home/End | Line start/end |
 | Ctrl+Home/End | Ctrl+Home/End | File start/end |
 | Ctrl+Shift+Left/Right | Ctrl+Shift+Left/Right | Select word |

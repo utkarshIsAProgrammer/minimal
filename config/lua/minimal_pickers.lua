@@ -838,7 +838,7 @@ M.open_keybindings_panel = function()
     { cat = "PALETTES", key = "Ctrl + O / :OpenPath", desc = "Open file or exact path" },
     { cat = "PALETTES", key = "Ctrl + E", desc = "Recent Files switcher" },
     { cat = "PALETTES", key = "Ctrl + K Ctrl + T", desc = "Color Themes picker" },
-    { cat = "PALETTES", key = "Ctrl + Shift + K T", desc = "Desktop Fonts picker" },
+    { cat = "PALETTES", key = "Ctrl + K Ctrl + F", desc = "Desktop Fonts picker" },
     { cat = "PALETTES", key = "Ctrl + = / - / 0", desc = "Zoom font size in / out / reset" },
     { cat = "PALETTES", key = "Ctrl + ,", desc = "Open Settings menu" },
     { cat = "PALETTES", key = "Ctrl + Shift + M", desc = "Problems panel ([[ ]] rows, Alt+R refresh, split-open)" },

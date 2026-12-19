@@ -15,7 +15,7 @@
 | Select all | `Ctrl+A` |
 | Select word | `Ctrl+D` (repeat to add next match) |
 | Select all occurrences | `Ctrl+Shift+L` |
-| Delete line | `Ctrl+Shift+K` |
+| Delete line | `Shift+Del` |
 | Move line up/down | `Alt+Up` / `Alt+Down` |
 | Duplicate line up/down | `Shift+Alt+Up` / `Shift+Alt+Down` |
 | Select word (keyboard) | `Ctrl+Shift+Left` / `Ctrl+Shift+Right` |

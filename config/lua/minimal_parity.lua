@@ -270,7 +270,7 @@ function M.install_keymaps()
   local fresh_ok, fresh = pcall(require, "minimal_fresh")
 
   -- editing
-  -- Ctrl+Shift+K is reserved for font picker prefix; delete line is on Shift+Del.
+  -- Ctrl+K Ctrl+F is the font picker; delete line is on Shift+Del.
   kmap({ "n", "v" }, "<M-Z>", function()
     if fresh and fresh.toggle_word_wrap then fresh.toggle_word_wrap() end
   end, "Toggle Word Wrap")
