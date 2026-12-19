@@ -188,16 +188,12 @@ step "Syncing plugins"
 MAIN_MINIMAL_SITE="$HOME/.local/share/minimal/site"
 mkdir -p "$MAIN_MINIMAL_SITE/pack/plugins/start" "$MAIN_MINIMAL_SITE/pack/plugins/opt"
 
-# Symlink GUI site to main minimal site (single plugin tree)
-SITE_DIR="$INSTALL_DIR/site"
-if [ -L "$SITE_DIR" ] || [ -d "$SITE_DIR" ]; then
-  rm -rf "$SITE_DIR"
-fi
-ln -sf "$MAIN_MINIMAL_SITE" "$SITE_DIR"
+# Migration references use the unified main minimal site.
+SITE_DIR="$MAIN_MINIMAL_SITE"
 
 OPT_PLUGINS_DIR="$MAIN_MINIMAL_SITE/pack/plugins/opt"
 
-plugin_json="$INSTALL_DIR/config/plugins.json"
+plugin_json="$STAGE/config/plugins.json"
 PLUGINS=()
 if command -v jq >/dev/null 2>&1 && [ -f "$plugin_json" ]; then
   mapfile -t PLUGINS < <(jq -r '.core_plugins[], .opt_plugins[]' "$plugin_json" 2>/dev/null)
@@ -449,6 +445,13 @@ step "Installing"
 rm -rf "$INSTALL_DIR"
 mkdir -p "$INSTALL_DIR"
 cp -a "$STAGE/." "$INSTALL_DIR/"
+
+# Symlink GUI site to the unified main minimal site (single plugin tree)
+GUI_SITE="$INSTALL_DIR/site"
+if [ -L "$GUI_SITE" ] || [ -d "$GUI_SITE" ]; then
+  rm -rf "$GUI_SITE"
+fi
+ln -s "$MAIN_MINIMAL_SITE" "$GUI_SITE"
 
 # Clear stale Lua bytecode cache so updated config modules take effect immediately
 rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/minimal/luac"

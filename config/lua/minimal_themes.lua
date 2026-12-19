@@ -676,7 +676,7 @@ M.open_theme_picker = function()
     title = " Themes ",
     title_pos = "center",
   })
-
+  pcall(vim.api.nvim_set_current_win, win)
   vim.cmd("stopinsert")
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
@@ -719,10 +719,12 @@ M.open_theme_picker = function()
     then
       pcall(vim.cmd, "startinsert")
     end
+    _G.active_menu_close_fn = nil
     minimal_ui_state.clear_active_menu(cancel_selection)
   end
 
   minimal_ui_state.register_active_menu(cancel_selection, win)
+  _G.active_menu_close_fn = cancel_selection
 
   apply_theme_picker_highlights()
   if _G.apply_statusline_capsule_highlights then
@@ -879,6 +881,12 @@ M.open_theme_picker = function()
   pickers.bind_searchbar_keys(buf, sb)
 
   render(false)
+  if vim.api.nvim__redraw then
+    pcall(vim.api.nvim__redraw, { win = win, flush = true })
+  end
+  pcall(vim.cmd, "redraw!")
+  pcall(vim.cmd, "redrawstatus!")
+  pcall(vim.cmd, "redrawtabline")
 
   local function confirm_selection()
     if _picker_closed then
@@ -910,6 +918,7 @@ M.open_theme_picker = function()
     then
       pcall(vim.cmd, "startinsert")
     end
+    _G.active_menu_close_fn = nil
     minimal_ui_state.clear_active_menu(cancel_selection)
   end
 
@@ -940,9 +949,6 @@ M.open_theme_picker = function()
     buffer = buf,
     once = true,
     callback = function()
-      -- Ignore the spurious WinLeave fired while the picker is being
-      -- opened/programmatically focused; a real user leave happens later
-      -- (Esc/q/<CR> still cancel/confirm immediately via buffer maps).
       if (vim.uv or vim.loop).now() - _picker_opened_at < 800 then
         return
       end

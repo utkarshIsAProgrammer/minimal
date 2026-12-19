@@ -2271,31 +2271,21 @@ local function _ck_insert_dispatch()
   elseif c == "b" or c == "B" then
     key = "b"
   end
+  -- Return <Cmd>...<CR> so the action runs in a clean command context.
+  -- Running inside an expr mapping (or via vim.schedule) can delay Neovide
+  -- float rendering until the next input event.
+  local cmd_actions = {
+    ["<C-t>"] = "<Cmd>lua pcall(function() require('minimal_themes').open_theme_picker() end)<CR>",
+    ["<C-S-t>"] = "<Cmd>lua pcall(function() require('minimal_themes').open_font_picker() end)<CR>",
+    ["<C-o>"] = "<Cmd>lua pcall(function() require('minimal_pickers').open_folder_picker() end)<CR>",
+    ["<C-v>"] = "<Cmd>lua pcall(function() require('minimal_markdown').toggle_markdown_preview() end)<CR>",
+  }
+  local cmd = cmd_actions[key]
+  if cmd then
+    return cmd
+  end
+
   local actions = {
-    ["<C-t>"] = function()
-      local ok_th, th = pcall(require, "minimal_themes")
-      if ok_th and th.open_theme_picker then
-        vim.schedule(th.open_theme_picker)
-      end
-    end,
-    ["<C-S-t>"] = function()
-      local ok_th, th = pcall(require, "minimal_themes")
-      if ok_th and th.open_font_picker then
-        vim.schedule(th.open_font_picker)
-      end
-    end,
-    ["<C-o>"] = function()
-      local ok_p, pk = pcall(require, "minimal_pickers")
-      if ok_p and pk.open_folder_picker then
-        vim.schedule(pk.open_folder_picker)
-      end
-    end,
-    ["<C-v>"] = function()
-      local ok_m, md = pcall(require, "minimal_markdown")
-      if ok_m and md.toggle_markdown_preview then
-        vim.schedule(md.toggle_markdown_preview)
-      end
-    end,
     ["s"] = function()
       if M.surround_with then
         vim.schedule(M.surround_with)

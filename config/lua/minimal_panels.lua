@@ -2017,7 +2017,9 @@ function M.open_font_family_picker()
       pcall(minimal_themes.FontEngine.save_config, prev_font)
       pcall(minimal_themes.FontEngine.apply_config, prev_font)
     end
-    if minimal_ui_state.clear_active_menu then
+    if _G.clear_active_menu then
+      _G.clear_active_menu(close_fn)
+    elseif minimal_ui_state.clear_active_menu then
       minimal_ui_state.clear_active_menu(close_fn)
     end
     if minimal_ui_state.restore_picker_cursor then
@@ -2032,8 +2034,9 @@ function M.open_font_family_picker()
     end
   end
 
-  if minimal_ui_state.register_active_menu then
-    minimal_ui_state.register_active_menu(close_fn, win)
+  local _reg = _G.register_active_menu or minimal_ui_state.register_active_menu
+  if _reg then
+    _reg(close_fn, win)
   end
   if minimal_ui_state.set_picker_cursor then
     pcall(minimal_ui_state.set_picker_cursor, "MenuCursorHidden")
