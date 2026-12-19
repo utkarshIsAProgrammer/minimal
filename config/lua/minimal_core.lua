@@ -291,10 +291,20 @@ if not _G._minimal_reload_registered then
           end
         end
       end
+      -- Save modified buffers before restart so :restart does not block on
+      -- :confirm prompts that are hard to see in the UI.
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buflisted and vim.bo[b].buftype == "" and vim.bo[b].modified then
+          local name = vim.api.nvim_buf_get_name(b)
+          if name ~= "" then
+            pcall(vim.api.nvim_buf_call, b, function() vim.cmd("silent! write") end)
+          end
+        end
+      end
       if vim.fn.exists(":restart") == 2 then
-        vim.cmd("restart")
+        vim.cmd("restart!")
       else
-        vim.cmd("qall")
+        vim.cmd("qall!")
       end
     end
 
