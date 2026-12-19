@@ -4429,18 +4429,8 @@ M.prev_diagnostic = function()
     end)
   end
 end
-map("n", "<leader>vs", function()
-  M.split_right()
-end, { desc = "Split Right" })
-map("n", "<leader>hs", function()
-  M.split_below()
-end, { desc = "Split Below" })
-map("n", "<leader>vc", function()
-  M.close_split()
-end, { desc = "Close Split" })
-map("n", "<leader>vo", function()
-  M.window_only()
-end, { desc = "Only This Split" })
+-- Split chords use backslash directly (see direct <Bslash> maps below).
+-- Removed <leader>vs/hs/vc/vo to avoid duplicate keybinds in the control panel.
 -- Direct backslash chords (do not rely on <Bslash> -> <Space> remap,
 -- which may not chain with the leader timeout).
 map("n", "<Bslash>vs", function()
