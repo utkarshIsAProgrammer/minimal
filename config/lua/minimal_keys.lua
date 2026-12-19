@@ -780,8 +780,7 @@ local function mc_set_fast_ui(active, buf)
     if
       p.inline_diagnostics ~= false
       and (
-        p.inlineDiagnosticStyle == "virtual_lines"
-        or p.inlineDiagnosticStyle == "current_line"
+        p.inlineDiagnosticStyle == "current_line"
         or not p.inlineDiagnosticStyle
       )
     then
@@ -2279,9 +2278,6 @@ end, { desc = "Cut Line" })
 -- Paste (Ctrl+V) — safe in all modes (never triggers Normal-mode redo <C-r>)
 local function _schedule_format_after_paste()
   local p = get_prefs().prefs or {}
-  if not p.formatOnPaste then
-    return
-  end
   vim.schedule(function()
     vim.schedule(function()
       pcall(
@@ -3155,18 +3151,12 @@ for key, pair in pairs(surround_pairs) do
     local in_select = (m == "s" or m == "S" or m == "\19")
     if
       is_active_snippet_placeholder_selection()
-      or (in_select and get_prefs().prefs and get_prefs().prefs.surroundSelection == false)
     then
       -- Replace active snippet placeholders (e.g. gopls `name string`) instead of wrapping them in quotes/brackets.
       -- Queue key BEFORE typeahead with remap ("mi") so autopairs runs, then prepend noremap delete-select ("ni").
       local replace_keys = vim.api.nvim_replace_termcodes('<C-g>"_c', true, false, true)
       vim.api.nvim_feedkeys(key, "mi", false)
       vim.api.nvim_feedkeys(replace_keys, "ni", false)
-      return
-    end
-    if get_prefs().prefs and get_prefs().prefs.surroundSelection == false then
-      local fallback = key
-      vim.api.nvim_feedkeys(fallback, "ni", false)
       return
     end
     surround_selection(pair[1], pair[2])

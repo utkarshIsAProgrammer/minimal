@@ -48,7 +48,7 @@ end
 -- 5. Colorful Rainbow Indentations & Rainbow Delimiters (7-color indent blocks)
 local function apply_rainbow_hls()
   local is_light = (vim.o.background == "light")
-  local use_blocks = (minimal_prefs.prefs == nil or minimal_prefs.prefs.rainbowIndentBlocks ~= false)
+  local use_blocks = (minimal_prefs.prefs == nil or minimal_prefs.prefs.indentGuides == "rainbow")
   if use_blocks then
     if is_light then
       vim.api.nvim_set_hl(0, "RainbowRed", { fg = "#d1152c", bg = "#fcedee" })
@@ -130,7 +130,7 @@ vim.defer_fn(function()
     }
 
     ibl.setup({
-      enabled = minimal_prefs.prefs.indent_guides ~= false,
+      enabled = (minimal_prefs.prefs.indentGuides or "off") ~= "off",
       debounce = 250,
       viewport_buffer = {
         min = 20,
@@ -164,9 +164,6 @@ vim.defer_fn(function()
   if ok_rd then
     rd.setup({
       condition = function(bufnr)
-        if minimal_prefs.prefs and minimal_prefs.prefs.rainbowBrackets == false then
-          return false
-        end
         if bufnr and vim.api.nvim_buf_is_valid(bufnr) and vim.b[bufnr].minimal_large_file then
           return false
         end
@@ -217,7 +214,7 @@ M.ensure_gitsigns = function()
       word_diff = false,
       watch_gitdir = { interval = 3000, follow_files = true },
       attach_to_untracked = true,
-      current_line_blame = ((minimal_prefs.prefs or {}).gitBlameInline == true),
+      current_line_blame = false,
       current_line_blame_opts = {
         delay = 100,
         virt_text = true,
@@ -2364,10 +2361,7 @@ M.ensure_ui_chrome = function()
       bufferline.setup({
         options = {
           mode = "buffers",
-          style_preset = (
-            ((minimal_prefs.prefs or {}).tabBarStyle == "slim") and bufferline.style_preset.minimal
-            or bufferline.style_preset.default
-          ),
+          style_preset = bufferline.style_preset.default,
           themable = true,
           numbers = "none",
           close_command = function(bufnr)
@@ -2404,7 +2398,7 @@ M.ensure_ui_chrome = function()
           end,
           indicator = {
             icon = "▎",
-            style = ((minimal_prefs.prefs or {}).tabBarStyle == "slim") and "none" or "icon",
+            style = "icon",
           },
           buffer_close_icon = "󰅖",
           modified_icon = "●",
@@ -2416,7 +2410,7 @@ M.ensure_ui_chrome = function()
           -- 34 padded every tab far wider than its name (bufferline splits the
           -- surplus left/right around the filename). 20 keeps one space of air
           -- on each side; the slim setting goes tighter still.
-          tab_size = ((minimal_prefs.prefs or {}).tabBarStyle == "slim") and 16 or 20,
+          tab_size = 20,
           name_formatter = function(buf)
             if not buf.name or buf.name == "" or buf.name == "[No Name]" then
               return "Untitled"
@@ -2449,12 +2443,14 @@ M.ensure_ui_chrome = function()
             return icon, hl or "DevIconDefault"
           end,
           show_buffer_icons = ((minimal_prefs.prefs or {}).showFileIcons ~= false),
-          show_buffer_close_icons = ((minimal_prefs.prefs or {}).tabBarStyle ~= "slim"),
+          show_buffer_close_icons = true,
           show_close_icon = false,
-          show_tab_indicators = ((minimal_prefs.prefs or {}).tabBarStyle ~= "slim"),
+          show_tab_indicators = true,
           persist_buffer_sort = true,
-          separator_style = (((minimal_prefs.prefs or {}).tabBarStyle == "slim") and "thin" or "none"),
           enforce_regular_tabs = false,
+          always_show_bufferline = true,
+          auto_toggle_bufferline = false,
+          separator_style = "none",
           always_show_bufferline = true,
           auto_toggle_bufferline = false,
           custom_filter = function(buf_number)
@@ -3335,20 +3331,15 @@ end
 _focus_work_sec_fwd = _focus_work_sec
 
 local function _focus_break_sec()
-  local mins = tonumber(_focus_prefs().focusBreakMinutes) or 5
-  mins = math.max(1, math.min(60, mins))
-  return math.floor(mins * 60)
+  return 300
 end
 
 local function _focus_long_break_sec()
-  local mins = tonumber(_focus_prefs().focusLongBreakMinutes) or 15
-  mins = math.max(1, math.min(60, mins))
-  return math.floor(mins * 60)
+  return 900
 end
 
 local function _focus_long_every()
-  local n = math.floor(tonumber(_focus_prefs().focusLongBreakEvery) or 4)
-  return math.max(1, math.min(12, n))
+  return 0
 end
 
 -- True when the break after this work round must be a long break.

@@ -1091,7 +1091,7 @@ M.setup_markdown_buffer = function(b)
   if cur_win and vim.api.nvim_win_is_valid(cur_win) and vim.api.nvim_win_get_buf(cur_win) == b and not vim.wo[cur_win].diff then
     vim.wo[cur_win].wrap = not (minimal_prefs.prefs and minimal_prefs.prefs.wrap == false)
     vim.wo[cur_win].linebreak = true
-    vim.wo[cur_win].spell = not (minimal_prefs.prefs and minimal_prefs.prefs.spell_in_prose == false)
+    vim.wo[cur_win].spell = not (minimal_prefs.prefs and minimal_prefs.prefs.spellCheck == false)
     vim.bo[b].spellcapcheck = ""
     local m0 = vim.fn.mode():sub(1, 1)
     vim.wo[cur_win].conceallevel = (m0 == "i" or m0 == "s") and 0 or 2

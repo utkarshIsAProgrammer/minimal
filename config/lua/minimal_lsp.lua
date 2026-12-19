@@ -325,7 +325,7 @@ if diagnostics.apply_config then
 end
 
 -- Guard diagnostic handlers against out-of-bounds line numbers (e.g. stale diagnostics on buffer switch)
-for _, handler_name in ipairs({ "underline", "virtual_text", "virtual_lines", "signs" }) do
+for _, handler_name in ipairs({ "underline", "virtual_text", "signs" }) do
   local handler = vim.diagnostic.handlers[handler_name]
   if handler and handler.show then
     local orig_show = handler.show
@@ -1563,9 +1563,6 @@ safe_autocmd("LspAttach", {
     local bufnr = args.buf
     if not client or not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
     local p = prefs.prefs or prefs.defaults or {}
-    if p.formatOnType ~= false and client.supports_method and client:supports_method("textDocument/onTypeFormatting") then
-      pcall(vim.lsp.on_type_formatting.enable, true, { client_id = client.id, bufnr = bufnr })
-    end
     if p.inlayHints == true and vim.lsp.inlay_hint and client.supports_method and client:supports_method("textDocument/inlayHint") then
       pcall(vim.lsp.inlay_hint.enable, true, { bufnr = bufnr })
     end

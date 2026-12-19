@@ -131,22 +131,22 @@ M.apply_config = function()
   end
 
   local enabled = (p.inline_diagnostics ~= false)
-  local style = p.inlineDiagnosticStyle or "virtual_lines"
+  local style = p.inlineDiagnosticStyle or "inline"
   local virt_lines = false
   local virt_text = false
   if enabled then
-    if style == "inline" or style == "inline_current" then
+    if style == "inline" then
       virt_text = {
         prefix = " · ",
         spacing = 3,
         severity = { min = sev },
-        current_line = (style == "inline_current") and true or nil,
+        current_line = nil,
         format = format_inline_diagnostic,
       }
-    else
+    elseif style == "current_line" then
       virt_lines = {
         severity = { min = sev },
-        current_line = (style == "current_line") and true or nil,
+        current_line = true,
         format = function(diag)
           return table.concat(wrap_diagnostic_lines(diag), "\n")
         end,

@@ -167,7 +167,7 @@ function M.toggle_spell_check()
   local buf = vim.api.nvim_get_current_buf()
   local win = vim.api.nvim_get_current_win()
   if vim.bo[buf].buftype ~= "" or vim.bo[buf].filetype == "NvimTree" then
-    M.toggle_pref("spell_in_code", "Spell Check in Code Comments")
+    M.toggle_pref("spellCheck", "Spell Check")
     return
   end
   local new_val = not vim.wo[win].spell
@@ -202,12 +202,25 @@ function M.toggle_breadcrumbs()
 end
 
 function M.toggle_indent_guides()
-  M.toggle_pref("indent_guides", "Indent Guides", function(val)
-    local ok, ibl = pcall(require, "ibl")
-    if ok and ibl.update then
-      pcall(ibl.update, { enabled = val })
+  local order = { "off", "mono", "rainbow" }
+  local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
+  local cur = p.indentGuides or "off"
+  local nxt = "off"
+  for i, v in ipairs(order) do
+    if v == cur then
+      nxt = order[(i % #order) + 1]
+      break
     end
-  end)
+  end
+  if prefs.prefs == nil then prefs.prefs = vim.deepcopy(prefs.defaults or {}) end
+  prefs.prefs.indentGuides = nxt
+  if prefs.save then pcall(prefs.save) end
+  schedule_apply({ indentGuides = true }, true)
+  local ok, ibl = pcall(require, "ibl")
+  if ok and ibl.update then
+    pcall(ibl.update, { enabled = (nxt ~= "off") })
+  end
+  vim.notify("Indent Guides: " .. nxt, vim.log.levels.INFO)
 end
 
 function M.toggle_inline_diagnostics()
@@ -220,13 +233,11 @@ end
 
 function M.cycle_inline_diagnostic_style()
   local order = {
-    { value = "virtual_lines", label = "Arrows & Multiline" },
-    { value = "current_line", label = "Arrows (Current Line)" },
     { value = "inline", label = "Inline (End of Line)" },
-    { value = "inline_current", label = "Inline (Current Line)" },
+    { value = "current_line", label = "Arrows (Current Line)" },
   }
   minimal_prefs.prefs = minimal_prefs.prefs or {}
-  local cur = minimal_prefs.prefs.inlineDiagnosticStyle or "virtual_lines"
+  local cur = minimal_prefs.prefs.inlineDiagnosticStyle or "inline"
   local next_idx = 1
   for i, item in ipairs(order) do
     if item.value == cur then
@@ -1299,18 +1310,16 @@ local function build_command_list()
     { name = "Settings: Open Settings Menu", hint = "Ctrl+,", run = function() if minimal_settings.open then minimal_settings.open() end end },
     { name = "Settings: Reset All Settings to Defaults", hint = "", run = function() if minimal_settings.reset_all then minimal_settings.reset_all() end end },
     { name = "Settings: Toggle Spell Check (This File)", hint = "", run = function() M.toggle_spell_check() end },
-    { name = "Settings: Toggle Spell Check in Code Comments " .. flag(p.spell_in_code), hint = "", run = function() M.toggle_pref("spell_in_code", "Spell Check in Code Comments") end },
+    { name = "Settings: Toggle Spell Check " .. flag(p.spellCheck), hint = "", run = function() M.toggle_pref("spellCheck", "Spell Check") end },
     { name = "Settings: Toggle Relative Line Numbers " .. flag(p.relativenumber), hint = "", run = function() M.toggle_relative_numbers() end },
     { name = "Settings: Toggle Breadcrumbs Bar " .. flag(p.breadcrumbs), hint = "", run = function() M.toggle_breadcrumbs() end },
     { name = "Settings: Toggle Sticky Scope Header " .. flag(p.stickyScope), hint = "", run = function() M.toggle_pref("stickyScope", "Sticky Scope Header") end },
-    { name = "Settings: Toggle Indent Guides " .. flag(p.indent_guides ~= false), hint = "", run = function() M.toggle_indent_guides() end },
+    { name = "Settings: Toggle Indent Guides " .. flag((p.indentGuides or "off") ~= "off"), hint = "", run = function() M.toggle_indent_guides() end },
     { name = "Settings: Toggle Inline Diagnostics " .. flag(p.inline_diagnostics ~= false), hint = "", run = function() M.toggle_inline_diagnostics() end },
     { name = "Settings: Cycle Inline Diagnostic Style (" .. (({
-      virtual_lines = "Arrows & Multiline",
-      current_line = "Arrows (Current Line)",
       inline = "Inline (End of Line)",
-      inline_current = "Inline (Current Line)",
-    })[p.inlineDiagnosticStyle or "virtual_lines"] or "Arrows & Multiline") .. ")", hint = "", run = function() M.cycle_inline_diagnostic_style() end },
+      current_line = "Arrows (Current Line)",
+    })[p.inlineDiagnosticStyle or "inline"] or "Inline (End of Line)") .. ")", hint = "", run = function() M.cycle_inline_diagnostic_style() end },
     { name = "Settings: Toggle Word Wrap " .. flag(p.wrap ~= false), hint = "", run = function() M.toggle_word_wrap() end },
     { name = "Settings: Toggle Auto-Save " .. flag(minimal_prefs.prefs.autoSave ~= "off"), hint = "", run = function() pcall(vim.cmd, "AutoSaveToggle") end },
     { name = "Settings: Toggle Reload Transition " .. flag(p.reloadAnimation ~= false), hint = "", run = function() M.toggle_pref("reloadAnimation", "Reload Transition") end },

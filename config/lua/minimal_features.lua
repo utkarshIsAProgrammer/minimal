@@ -1181,7 +1181,7 @@ local function calm_phase_seconds()
     p = prefs.prefs or prefs.defaults or {}
   end
   if calm.phase == "break" then
-    return math.max(60, math.floor((tonumber(p.focusBreakMinutes) or 5) * 60))
+    return 300
   end
   return math.max(60, math.floor((tonumber(p.focusPomodoroMinutes) or 25) * 60))
 end

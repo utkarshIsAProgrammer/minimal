@@ -739,7 +739,7 @@ _G.apply_neovide_instant_settings = function()
     end
   end
 
-  local op = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 1.0))
+  local op = 1.0
   if not is_win or op < 0.999 then
     vim.g.neovide_opacity = op
   end
@@ -954,9 +954,8 @@ M.apply_minimal_prefs = function(opts)
 
   vim.opt_global.listchars = { tab = "→ ", trail = "·", nbsp = "␣", space = "·", extends = "›", precedes = "‹" }
 
-  vim.opt_global.confirm = (p.confirmUnsavedOnQuit ~= false)
+  vim.opt_global.confirm = false
   vim.opt_global.autoindent = (p.autoIndent ~= false)
-  vim.opt_global.smartindent = (p.smartIndent ~= false)
   vim.opt_global.smoothscroll = (p.smoothScroll ~= false)
   _G.minimal_autosave_enabled = (p.autoSave ~= "off")
 
@@ -985,21 +984,8 @@ M.apply_minimal_prefs = function(opts)
   if package.loaded["ibl"] then
     local ok_i, ibl = pcall(require, "ibl")
     if ok_i and ibl.update then
-      pcall(ibl.update, { enabled = (p.indent_guides ~= false) })
-    end
-  end
-  if package.loaded["rainbow-delimiters"] then
-    local ok_rd, rd = pcall(require, "rainbow-delimiters")
-    if ok_rd then
-      for _, b in ipairs(vim.api.nvim_list_bufs()) do
-        if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" and not vim.b[b].minimal_large_file then
-          if p.rainbowBrackets ~= false and rd.enable then
-            pcall(rd.enable, b)
-          elseif p.rainbowBrackets == false and rd.disable then
-            pcall(rd.disable, b)
-          end
-        end
-      end
+      local ig = (p.indentGuides or "off")
+      pcall(ibl.update, { enabled = (ig ~= "off") })
     end
   end
   if _G.apply_terminal_ansi_colors then pcall(_G.apply_terminal_ansi_colors) end
@@ -1030,9 +1016,8 @@ M.apply_minimal_prefs = function(opts)
     local ok_ch, ch = pcall(require, "minimal_chrome")
     if ok_ch and ch.restore_stopwatch_state then pcall(ch.restore_stopwatch_state) end
   end
-  if _G.apply_zen_dim then pcall(_G.apply_zen_dim, p.zenDim) end
   if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
-  -- LIVE spell (spell_in_code/prose) + cursorStyle/terminal blink + statusline in place
+  -- LIVE spell (spellCheck) + cursorStyle/terminal blink + statusline in place
   pcall(function() local _u = require("minimal_ui_state"); if _u and _u.apply_spell_windows then _u.apply_spell_windows() end end)
   pcall(function() local _pr = require("minimal_prefs"); if _pr and _pr.get_default_guicursor then vim.opt.guicursor = _pr.get_default_guicursor() end end)
   do
@@ -1622,13 +1607,6 @@ lazy_global("minimal_markdown", "open_markdown_outline")
 -- matches the editor bg; in translucent Neovide the float bg must be see-through
 -- so it blends with the editor behind instead of showing as a solid container.
 _G.minimal_float_winblend = function()
-  if vim.g.neovide then
-    local p = _G.minimal_prefs or _G.minimal_default_prefs or {}
-    local op = tonumber(p.neovideOpacity) or 1.0
-    if op < 0.999 then
-      return 100
-    end
-  end
   return 6
 end
 _G.style_minimal_float_win = function(win, opts)

@@ -407,7 +407,6 @@ M.sync_window_editor_options = function(w, opts)
   end
   vim.bo[b].fixeol = (p.insertFinalNewline ~= false)
   vim.bo[b].autoindent = (p.autoIndent ~= false)
-  vim.bo[b].smartindent = (p.smartIndent ~= false)
 end
 
 -- Safe fold normal check

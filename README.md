@@ -25,7 +25,7 @@
 > **[`v0.3.0-beta.1` (Public Beta)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.3.0-beta.1)** — Early preview of the v0.3.0 release (new 2-column Homescreen, 24h Peak work bar, Spotlight panel motion, scrollable Git & Diff fixes, `:KeybindingsEditor`, and cross-OS `:MinimalUpdate`). Looking for the previous stable build? Download **[`v0.2.0` (Latest Stable)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.2.0)**. Your personal `~/.config/nvim` is never touched (`NVIM_APPNAME=minimal`).
 
 <p align="center">
-  <img src="assets/readme/swiss-figures.svg" alt="3+27 plugins, 121 commands, 153 mapped shortcuts, 94 settings and 10 themes" width="100%" />
+  <img src="assets/readme/swiss-figures.svg" alt="3+27 plugins, 121 commands, 153 mapped shortcuts, 67 settings and 10 themes" width="100%" />
 </p>
 
 | Need | Heavy IDE (VS Code) | Raw Neovim | **Minimal (`v0.3.0-beta.1`)** |

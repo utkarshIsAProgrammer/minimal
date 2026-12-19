@@ -304,7 +304,7 @@ M.ensure_code_spell = function(buf, win)
     vim.bo[buf].spelloptions = next_spo
   end
   local prefs = _G.minimal_prefs or {}
-  local want_spell = (is_prose and (prefs.spell_in_prose ~= false)) or (prefs.spell_in_code and has_ts)
+  local want_spell = prefs.spellCheck ~= false
   if vim.b[buf].spell_override ~= nil then
     want_spell = vim.b[buf].spell_override
   end
