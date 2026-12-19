@@ -435,8 +435,12 @@ has_gl() {
   return 1
 }
 
-# Try Neovide (GUI) first unless --tui or MINIMAL_TERMINAL=1
-if [ "$FORCE_TUI" = false ] && [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -x "$ROOT_DIR/bin/neovide" ] && has_gl; then
+# Use Neovide (GUI) permanently. Terminal fallback is disabled.
+if [ "$FORCE_TUI" = false ] && [ -x "$ROOT_DIR/bin/neovide" ]; then
+  if ! has_gl; then
+    echo "Error: Graphics libraries (libGL/libEGL/libVulkan) not found. Neovide requires them." >&2
+    exit 1
+  fi
   export NEOVIDE_APP_ID="minimal"
   export NEOVIDE_WM_CLASS="minimal"
   export NEOVIDE_WM_CLASS_INSTANCE="minimal"
@@ -449,24 +453,14 @@ if [ "$FORCE_TUI" = false ] && [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -x "$ROO
   exec "$ROOT_DIR/bin/neovide" "${NEOVIDE_ARGS[@]}" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "${NVIM_EXTRA_ARGS[@]}" "$@"
 fi
 
-# Fallback to terminal (spawn terminal window if launched without a TTY)
-if [ ! -t 0 ] && [ ! -t 1 ]; then
-  TERM_CMD=""
-  for t in x-terminal-emulator kitty alacritty wezterm gnome-terminal konsole xfce4-terminal foot xterm; do
-    if command -v "$t" >/dev/null 2>&1; then TERM_CMD="$t"; break; fi
-  done
-  if [ -n "$TERM_CMD" ]; then
-    case "$TERM_CMD" in
-      gnome-terminal) exec gnome-terminal -- "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
-      konsole) exec konsole -e "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
-      wezterm) exec wezterm start -- "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
-      foot) exec foot "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
-      *) exec "$TERM_CMD" -e "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
-    esac
-  fi
+# Terminal mode only when explicitly requested via --tui
+if [ "$FORCE_TUI" = true ]; then
+  exec "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "${NVIM_EXTRA_ARGS[@]}" "$@"
 fi
 
-exec "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "${NVIM_EXTRA_ARGS[@]}" "$@"
+# No terminal fallback: Neovide is required.
+echo "Error: Neovide not available. Install requires graphics libraries." >&2
+exit 1
 LAUNCHER
 chmod +x "$STAGE/minimal"
 
