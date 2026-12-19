@@ -4721,8 +4721,17 @@ local function mc_collapse_on_click_schedule(target_buf)
   end)
 end
 
--- Single LeftMouse click in Normal mode enters Insert mode immediately (keep native drag/select intact)
+-- Track mouse drag globally so a click-and-drag selection is not cancelled
+-- by the scheduled startinsert below.
+_G._minimal_drag_happened = false
+map({ "n", "i", "v", "x", "s" }, "<LeftDrag>", function()
+  _G._minimal_drag_happened = true
+  return "<LeftDrag>"
+end, { expr = true, replace_keycodes = true, silent = true, desc = "Mouse drag (native)" })
+
+
 map("n", "<LeftMouse>", function()
+  _G._minimal_drag_happened = false
   local cur_bt = vim.bo.buftype
   local mp = vim.fn.getmousepos()
   local target_win = (mp and mp.winid and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid)) and mp.winid or nil
@@ -4739,7 +4748,10 @@ map("n", "<LeftMouse>", function()
       and target_ft ~= "minimal_home"
       and not vim.b[target_buf].is_homescreen
     then
-      vim.schedule(function()
+      vim.defer_fn(function()
+        if _G._minimal_drag_happened then
+          return
+        end
         if get_ui_state().vim_mode_active then
           return
         end
