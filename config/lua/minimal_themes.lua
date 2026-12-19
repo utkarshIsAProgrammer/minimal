@@ -1146,10 +1146,16 @@ local _font_defaults = {
 local function parse_font_lines(list)
   local filtered = {}
   local seen = {}
+  local seen_lc = {}
   for _, line in ipairs(list or {}) do
-    for part in tostring(line):gmatch("[^,\r\n]+") do
-      local f = vim.trim(part):gsub("^%s+", ""):gsub("%s+$", "")
-      if f ~= "" and not f:match("^[%.@]") and not seen[f] then
+    -- fc-list prints comma-separated aliases per font; keep only the primary
+    -- (first) name so the picker stays short and readable.
+    local primary = tostring(line):match("^[^,\r\n]*") or tostring(line)
+    local f = vim.trim(primary):gsub("^%s+", ""):gsub("%s+$", "")
+    if f ~= "" and not f:match("^[%.@]") then
+      local lc = f:lower()
+      if not seen_lc[lc] then
+        seen_lc[lc] = true
         seen[f] = true
         table.insert(filtered, f)
       end
@@ -1185,13 +1191,13 @@ function FontEngine.refresh_installed_fonts(on_done)
       }
     end
   else
-    cmd_argv = { "fc-list", ":", "family" }
+    cmd_argv = { "fc-list", ":spacing=100", "family" }
   end
 
   local function finish(raw_lines)
     local filtered = parse_font_lines(raw_lines)
     FontEngine.cached_fonts = filtered
-    local cache_path = vim.fn.stdpath("state") .. "/font_cache.json"
+    local cache_path = vim.fn.stdpath("state") .. "/font_cache_v2.json"
     pcall(vim.fn.mkdir, vim.fn.fnamemodify(cache_path, ":p:h"), "p")
     pcall(vim.fn.writefile, { vim.fn.json_encode(filtered) }, cache_path)
     if type(on_done) == "function" then
@@ -1225,7 +1231,7 @@ function FontEngine.get_installed_fonts(on_ready)
   if FontEngine.cached_fonts then
     return FontEngine.cached_fonts
   end
-  local cache_path = vim.fn.stdpath("state") .. "/font_cache.json"
+  local cache_path = vim.fn.stdpath("state") .. "/font_cache_v2.json"
   if vim.fn.filereadable(cache_path) == 1 then
     local lines = vim.fn.readfile(cache_path)
     if lines and #lines > 0 then
