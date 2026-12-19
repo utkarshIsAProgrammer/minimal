@@ -2302,6 +2302,7 @@ local function _ck_insert_dispatch()
   local cmd_actions = {
     ["<C-t>"] = "<Cmd>lua pcall(function() require('minimal_themes').open_theme_picker() end)<CR>",
     ["<C-S-t>"] = "<Cmd>lua pcall(function() require('minimal_themes').open_font_picker() end)<CR>",
+
     ["<C-o>"] = "<Cmd>lua pcall(function() require('minimal_pickers').open_folder_picker() end)<CR>",
     ["<C-v>"] = "<Cmd>lua pcall(function() require('minimal_markdown').toggle_markdown_preview() end)<CR>",
   }
@@ -3741,7 +3742,7 @@ end, { desc = "Open Problems Panel" })
 map({ "i", "n", "v", "s" }, "<C-S-g>", function()
   open_git_panel()
 end, { desc = "Open Git Changes Panel" })
-map({ "i", "n", "v", "s" }, "<C-S-t>", function()
+map({ "i", "n", "v", "s" }, "\\td", function()
   get_panels().open_todo_panel()
 end, { desc = "Open Todo Panel" })
 vim.api.nvim_create_user_command("Problems", function(opts)
