@@ -357,12 +357,33 @@ M.sync_window_editor_options = function(w, opts)
       local _buf_tick = vim.b[b].changedtick or 0
       local _cache = rawget(_G, "_minimal_fold_expr_cache")
       local _state = _cache and _cache[b] or nil
-      if not _state or _state.tick ~= _buf_tick then
-        pcall(function()
-          vim.api.nvim_win_call(w, function()
-            pcall(vim.cmd, "silent! normal! zx")
+      local _needs = (not _state or _state.tick ~= _buf_tick)
+      if _needs then
+        local m = vim.api.nvim_get_mode().mode
+        local busy = (m == "i" or m == "s" or m == "S" or m == "R" or m:match("^[vV\22]") or m == "\19") or (vim.fn.pumvisible() == 1)
+        if busy then
+          if not vim.b[b]._minimal_fold_rebuild_pending then
+            vim.b[b]._minimal_fold_rebuild_pending = true
+            vim.defer_fn(function()
+              if vim.api.nvim_buf_is_valid(b) then
+                vim.b[b]._minimal_fold_rebuild_pending = false
+              end
+              if vim.api.nvim_win_is_valid(w) and vim.api.nvim_buf_is_valid(b) and vim.wo[w].foldenable and vim.wo[w].foldmethod == "expr" then
+                pcall(function()
+                  vim.api.nvim_win_call(w, function()
+                    pcall(vim.cmd, "silent! normal! zx")
+                  end)
+                end)
+              end
+            end, 80)
+          end
+        else
+          pcall(function()
+            vim.api.nvim_win_call(w, function()
+              pcall(vim.cmd, "silent! normal! zx")
+            end)
           end)
-        end)
+        end
       end
     end
   end
