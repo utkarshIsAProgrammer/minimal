@@ -6590,7 +6590,7 @@ M.list_alt_shortcuts = function()
     -1,
     -1,
     false,
-    { "", "Fallbacks: Ctrl+Shift+P (command palette), Ctrl+P (shortcuts), \* keys." }
+    { "", "Fallbacks: Ctrl+Shift+P (command palette), Ctrl+P (shortcuts), * keys." }
   )
   vim.bo[buf].modifiable = false
   local width = 92
