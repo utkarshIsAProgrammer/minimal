@@ -366,9 +366,10 @@ function M.install_keymaps()
   -- panels
   kmap("n", "<C-S-U>", function() vim.cmd("MinimalLogs") end, "Output / Logs Panel")
 
-  -- Backslash is NOT remapped to Space; direct <Bslash>vs/hs/... maps in
-  -- minimal_keys handle split chords. Keeping the remap caused \ to fire as
-  -- Space and broke chord timing.
+  -- Legacy leader alias: backslash acts as Space (leader) so every Space+...
+  -- chord also works as \+... . Direct <Bslash>vs/hs/... maps in minimal_keys
+  -- take precedence (longer match) and provide nowait + insert-mode support.
+  vim.keymap.set("n", "<Bslash>", "<Space>", { remap = true, silent = true, desc = "Leader (legacy backslash alias)" })
 
   -- LuaSnip's dot-repeat <Plug> throws before any snippet was ever expanded
   -- (session.last_expand_snip is nil). It is a <Plug> users can reach through
