@@ -651,7 +651,10 @@ local function restore_session()
     if has_cwd then
       pcall(t_api.tree.change_root, data.cwd)
     end
-    if data.sidebar_open ~= false then
+    -- The "Open Explorer On Launch" setting controls startup in both
+    -- directions; the session's sidebar_open flag no longer overrides it
+    -- (previously the setting was dead on this restore path).
+    if want_explorer then
       local _ch_pre = get_chrome()
       local _pre_w = _ch_pre.sidebar_width or 24
       if _pre_w < 16 then _pre_w = 16 end
