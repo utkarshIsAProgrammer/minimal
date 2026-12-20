@@ -1,18 +1,17 @@
 <p align="center">
-  <img src="assets/readme/swiss-hero.svg" alt="Minimal — Fast like Neovim. Familiar like VS Code." width="100%" />
+  <img src="assets/readme/swiss-hero.svg" alt="Minimal — A Neovim distribution with VS Code-style keys." width="100%" />
 </p>
 
 <p align="center">
   <a href="https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.3.0-beta.1"><img src="https://img.shields.io/badge/Beta-v0.3.0--beta.1-e0432b?style=flat-square&labelColor=101010" alt="Beta v0.3.0-beta.1" /></a>
   <a href="https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/Stable-v0.2.0-f2f1ed?style=flat-square&labelColor=101010" alt="Stable v0.2.0" /></a>
   <a href="https://github.com/utkarshIsAProgrammer/minimal/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-f2f1ed?style=flat-square&labelColor=101010" alt="License MIT" /></a>
-  <img src="https://img.shields.io/badge/Electron-0%20MB-e0432b?style=flat-square&labelColor=101010" alt="Zero Electron" />
-  <img src="https://img.shields.io/badge/Commands-121%20Built%20In-f2f1ed?style=flat-square&labelColor=101010" alt="121 Commands" />
-  <img src="https://img.shields.io/badge/Shortcuts-153%20Mapped-f2f1ed?style=flat-square&labelColor=101010" alt="153 Shortcuts" />
+  <img src="https://img.shields.io/badge/Neovim-Distribution-e0432b?style=flat-square&labelColor=101010" alt="Neovim Distribution" />
+  <img src="https://img.shields.io/badge/Config-Isolated-f2f1ed?style=flat-square&labelColor=101010" alt="Isolated Config" />
 </p>
 
 <p align="center">
-  <a href="#01--features">01 Features</a> ·
+  <a href="#01--what-minimal-is">01 What it is</a> ·
   <a href="#02--visual-tour">02 Visual Tour</a> ·
   <a href="#03--shortcuts--commands">03 Shortcuts</a> ·
   <a href="#04--ten-palettes-live-in-app">04 Themes</a> ·
@@ -22,21 +21,52 @@
   <a href="docs/README.md">Docs</a>
 </p>
 
-> **[`v0.3.0-beta.1` (Public Beta)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.3.0-beta.1)** — Early preview of the v0.3.0 release (new 2-column Homescreen, 24h Peak work bar, Spotlight panel motion, scrollable Git & Diff fixes, `:KeybindingsEditor`, and cross-OS `:MinimalUpdate`). Looking for the previous stable build? Download **[`v0.2.0` (Latest Stable)](https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.2.0)**. Your personal `~/.config/nvim` is never touched (`NVIM_APPNAME=minimal`).
+> **Minimal is a Neovim distribution.** It runs on Neovim and Neovide. It ships VS Code-style keys, a home screen, themes, a Git panel, and an installer. Your own `~/.config/nvim` is never touched (`NVIM_APPNAME=minimal`).
 
 <p align="center">
   <img src="assets/readme/swiss-figures.svg" alt="3+27 plugins, 121 commands, 153 mapped shortcuts, 67 settings and 10 themes" width="100%" />
 </p>
 
-| Need | Heavy IDE (VS Code) | Raw Neovim | **Minimal (`v0.3.0-beta.1`)** |
+| Need | Raw Neovim | LazyVim / NvChad | **Minimal** |
 | :--- | :--- | :--- | :--- |
-| **First boot** | Familiar at once | Blank screen, no panels | **2-column Homescreen, tree, tabs & status bar** |
-| **Default feel** | Heavy Electron runtime | Fast, requires weeks of Lua | **Neovide GPU speed + pre-wired workflow** |
-| **Typing keys** | `Ctrl+S`, `Ctrl+F`, `Ctrl+D` | Modal by default | **Insert-first VS Code keys + optional Vim (`Alt+;`)** |
-| **Language intelligence** | Built in | Wire plugins & servers manually | **LSP, formatter, linter & inline diagnostics ready** |
-| **Git & code review** | Built in | Plugin by plugin | **Scrollable Git panel, recent commits & `HEAD` diff** |
-| **Pre-ship check** | External tasks | Manual scripts | **One-key Ship Check (`Space sc` / `:ShipCheck`)** |
-| **Focus & work log** | Extensions required | Not included | **Focus Mode, Pomodoro, Calm Timer & 24h Peak bar** |
+| **First boot** | Blank screen | Pre-wired, Vim keys | **VS Code keys + home screen** |
+| **Config safety** | You own it all | Replaces `~/.config/nvim` | **Isolated: `~/.config/minimal`** |
+| **Key style** | Modal by default | Modal by default | **Insert-first VS Code keys + optional Vim (`Alt+;`)** |
+| **Theme switch** | Manual | Manual / plugin | **10 themes, live, no restart** |
+| **GUI** | None built in | None built in | **Neovide bundle included** |
+
+<p align="center">
+  <img src="assets/readme/swiss-rule.svg" alt="" width="100%" />
+</p>
+
+## `01` — What Minimal is
+
+Minimal is a curated Neovim setup. It does not have its own editor engine. It configures Neovim, adds plugins, and ships defaults so you get a working editor on day one.
+
+What is yours (built by us):
+- The installer and isolated runtime (`NVIM_APPNAME=minimal`).
+- The VS Code-style keymap layer and the optional Vim mode toggle.
+- The 2-column home screen and the 24h Peak work bar.
+- The Git panel, scrollable diff, and Ship Check.
+- The settings UI (94 options) and the visual keybindings editor.
+- The 10 color themes and the terminal color sync.
+- The reload curtain and panel motion.
+
+What is wrapped (Neovim + plugins):
+- The editor engine, LSP client, and Treesitter.
+- lazy.nvim for plugin loading.
+- Neovide for the GUI window.
+
+Minimal is honest about this. If you want a from-scratch editor, this is not it. If you want Neovim that feels like VS Code on day one, without touching your existing config, this is it.
+
+### Why not just use LazyVim or NvChad?
+- They are great. They are Vim-first. Minimal is VS Code-first.
+- They replace `~/.config/nvim`. Minimal keeps your config in `~/.config/minimal`.
+- They do not ship a GUI bundle. Minimal ships Neovide.
+
+### Why not just install the plugins yourself?
+- You can. Minimal saves you the wiring, the defaults, and the testing.
+- It also gives you the home screen, the settings UI, and the keybindings editor.
 
 <p align="center">
   <img src="assets/readme/swiss-rule.svg" alt="" width="100%" />
@@ -86,32 +116,9 @@ Real, unedited captures from **Minimal `v0.3.0-beta.1`** running in **Neovide** 
   <img src="assets/readme/swiss-rule.svg" alt="" width="100%" />
 </p>
 
-## `01` — Features
-
-| # | Area | What's built in | Key triggers |
-| :-: | :--- | :--- | :--- |
-| **`01`** | **Insert first, Vim on demand** | Start typing immediately with VS Code shortcuts. Enable **Modal Vim Mode** in Settings (`Ctrl+,`) to toggle full Normal mode (`Alt+;`) for motions, registers, macros, and text objects. | `Alt+;` `Ctrl+S` `Ctrl+F` |
-| **`02`** | **Homescreen & 24h Peak** | Clean 2-column dashboard with Quick Actions (`n/o/c/s/t`), Recent Projects (`1..3` jump), Recent Files, live Git status badge, and a 24-hour **Peak** work progress bar. | `Ctrl+Alt+H` `:Home` |
-| **`03`** | **Spotlight motion & smooth reload** | Floating panels and menus open with fixed-layout Spotlight drop-in, quartic fade, and subtle border gleam (`panelAnimations` / `panelTrailVfx`). `Ctrl+Shift+R` restarts cleanly via a reveal curtain while preserving splits, sidebar width, and terminal height. | `Ctrl+Shift+R` `Ctrl+,` |
-| **`04`** | **Multi-cursor & column edit** | Grab next occurrence (`Ctrl+D`), all occurrences (`Ctrl+Shift+L`), drop cursors (`Alt+Click`) with trails across all cursors, delete word across cursors (`Ctrl+Backspace`), or box-select (`Ctrl+Shift+B`). | `Ctrl+D` `Ctrl+Shift+L` `Alt+Click` |
-| **`05`** | **LSP, tests & DAP debug** | Jump to definition (`F12` / `Ctrl+Click`), find references (`Shift+F12`), rename across project (`F2`), quick fixes (`Ctrl+.`), project/nearest test runner (`:RunTests`, `Space tn`), and `.vscode/launch.json` DAP debugging (`F5`). | `F12` `F2` `Space tn` |
-| **`06`** | **Git panel, diff & Ship Check** | `Ctrl+Shift+G` opens a scrollable Git & commit history panel; stage/unstage, commit, discard, open side-by-side diff vs `HEAD` (`d` or `Space gD`, close with `Esc` or `q`), or run pre-ship checks (`Space sc`). | `Ctrl+Shift+G` `Space gD` `Space sc` |
-
-### Built-In Workflow Tools
-
-- **Navigation & Search:** Fast Open (`Ctrl+Shift+N`), File Outline (`Space oo` / `:Outline`), Project Search with split open + replace preview (`Ctrl+Shift+F`), Open Exact Path (`Ctrl+O`), Drive/Mount Switcher (`Ctrl+K Ctrl+O`), Multi-Buffer live editor (`Alt+E`), and Workspaces (`:WorkspaceAdd`, `:WorkspaceSwitch`).
-- **Command Palette (`Ctrl+Shift+P`):** Unified prefix modes — type `>` for commands, `@` for symbols, `:` for line jump, `~` for browse, or fuzzy-search files with MRU ranking.
-- **Settings & Keybindings UI:** Configure **94 live options** in `Ctrl+,` (`:OpenSettings`) and rebind any key visually in `Space kk` (`:KeybindingsEditor`).
-- **Terminal Drawer (`Ctrl+\``):** Persistent multi-tab terminal (`Alt+N T`, `Ctrl+PgUp` / `Ctrl+PgDn`), auto-synced theme ANSI palette, and `minimal <file>` support that opens files directly back in the active editor.
-- **Markdown & Focus:** Live side preview (`Ctrl+K Ctrl+V` / `Alt+P`), checkbox toggle (`Alt+X`), table align (`:MdTableAlign`), Zen Mode (`F11`), Focus Mode (`:FocusMode`), Pomodoro (`Alt+Shift+T` + clickable status-bar timer), Quick Notes (`Space nn`), and Calm Timer (`Space ct`).
-
-<p align="center">
-  <img src="assets/readme/swiss-rule.svg" alt="" width="100%" />
-</p>
-
 ## `03` — Shortcuts & Commands
 
-The **leader key is backslash (`\`)** — every shortcut in the docs and palette means *press backslash*. Space also works as an alias. Open the searchable cheatsheet in-app anytime with **`Ctrl+P`** (`:Keybindings`), or rebind keys visually with **`\kk`** (`:KeybindingsEditor`).
+The **leader key is backslash (`\\`)** — every shortcut in the docs and palette means *press backslash*. Space also works as an alias. Open the searchable cheatsheet in-app anytime with **`Ctrl+P`** (`:Keybindings`), or rebind keys visually with **`\\kk`** (`:KeybindingsEditor`).
 
 ### Essential Keys
 
@@ -248,7 +255,7 @@ Minimal ships **3 core plugins** and **27 optional plugins** that load only when
   <img src="assets/readme/architecture-flow.svg" alt="Minimal startup architecture flow" width="100%" />
 </p>
 
-- **Entry & Isolation:** [config/init.lua](config/init.lua) resolves runtime paths and isolates state via `NVIM_APPNAME=minimal` (`~/.config/minimal`, `~/.local/share/minimal`, `~/.cache/minimal` on Unix; `%LOCALAPPDATA%\minimal*` on Windows).
+- **Entry & Isolation:** [config/init.lua](config/init.lua) resolves runtime paths and isolates state via `NVIM_APPNAME=minimal` (`~/.config/minimal`, `~/.local/share/minimal`, `~/.cache/minimal` on Unix; `%LOCALAPPDATA%\\minimal*` on Windows).
 - **Modular Lua Core (`config/lua/`):**
   - `minimal_core.lua`, `minimal_core_utils.lua`, `minimal_runtime.lua` — bootstrap, reload, `:MinimalUpdate`, shared palette/gradient & diff utilities.
   - `minimal_chrome.lua`, `minimal_statusline.lua`, `minimal_homescreen.lua` — sidebar explorer, tabline, Focus/Pomodoro bar, 2-column Homescreen & 24h Peak tracker.
@@ -263,6 +270,20 @@ Minimal ships **3 core plugins** and **27 optional plugins** that load only when
 </p>
 
 ## `07` — FAQ
+
+<details>
+  <summary><strong>Is Minimal its own editor?</strong></summary>
+
+No. Minimal runs on Neovim. It does not have its own editor engine. It is a Neovim distribution with VS Code-style keys, an installer, and isolated config.
+
+</details>
+
+<details>
+  <summary><strong>Does it touch my existing Neovim config?</strong></summary>
+
+No. Minimal uses `NVIM_APPNAME=minimal`. Your `~/.config/nvim` stays as it is.
+
+</details>
 
 <details>
   <summary><strong>How do splits work? Why didn't <code>Space vs</code> work right away?</strong></summary>
