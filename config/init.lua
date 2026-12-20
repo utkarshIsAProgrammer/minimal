@@ -137,6 +137,12 @@ vim.g.loaded_python3_provider = 0
 -- Disable unused slow built-in Vim runtime plugins
 vim.g.loaded_netrw = 1
 vim.g.loaded_netrwPlugin = 1
+
+-- TUI: do not query the terminal for its background color (DSR). Some
+-- terminals do not answer, which stalls startup and leaves the screen blank.
+-- The theme sets the real value later.
+pcall(function() vim.o.t_RB = "" end)
+pcall(function() vim.o.background = "dark" end)
 vim.g.loaded_gzip = 1
 vim.g.loaded_tarPlugin = 1
 vim.g.loaded_zipPlugin = 1
