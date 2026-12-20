@@ -735,10 +735,12 @@ _G.apply_neovide_instant_settings = function()
   end
   -- Split lag fix: cursor glide/trail animate on every key and mouse move.
   -- With 2+ editor panes that cost multiplies. Turn them off in splits,
-  -- restore the saved setting when back to one pane.
+  -- restore the saved setting when back to one pane. Count only windows in
+  -- the CURRENT tab — windows in other tabs are not rendered and must not
+  -- silently disable animation on a single-pane view.
   do
     local nw = 0
-    for _, w in ipairs(vim.api.nvim_list_wins()) do
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
       if vim.api.nvim_win_is_valid(w) then
         local cfg = vim.api.nvim_win_get_config(w)
         local b = vim.api.nvim_win_get_buf(w)
@@ -1027,7 +1029,8 @@ M.apply_minimal_prefs = function(opts)
     if _okf and _ft.FontEngine and _ft.FontEngine.apply_config then
       _ft.FontEngine.apply_config(_ft.FontEngine.get_config())
     end
-  elseif opts.apply_explorer then
+  end
+  if opts.apply_explorer then
     pcall(function()
       local _okc, _chi = pcall(require, "minimal_chrome")
       if _okc and _chi.apply_explorer_prefs then _chi.apply_explorer_prefs() end
