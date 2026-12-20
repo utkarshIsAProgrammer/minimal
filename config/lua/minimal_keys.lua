@@ -3513,6 +3513,167 @@ vim.api.nvim_create_user_command("OpenPath", function(opts)
   pcall(vim.cmd, "silent! edit " .. vim.fn.fnameescape(resolved))
   pcall(vim.cmd, "startinsert")
 end, { nargs = "?", complete = "file" })
+
+-- ============================================================================
+-- SSH / Remote helpers
+-- ============================================================================
+local SSH_HOSTS_FILE = vim.fn.stdpath("config") .. "/ssh_hosts.json"
+local function load_ssh_hosts()
+  local f = io.open(SSH_HOSTS_FILE, "r")
+  if not f then return {} end
+  local raw = f:read("*a")
+  f:close()
+  local ok, data = pcall(vim.json.decode, raw)
+  if not ok or type(data) ~= "table" then return {} end
+  return data
+end
+local function save_ssh_hosts(hosts)
+  local f = io.open(SSH_HOSTS_FILE, "w")
+  if not f then return false end
+  f:write(vim.json.encode(hosts))
+  f:close()
+  return true
+end
+
+local function ssh_connect(host)
+  if not host or host == "" then
+    vim.notify("Usage: :SshConnect <user@host>", vim.log.levels.WARN)
+    return
+  end
+  local term = require("minimal_terminal")
+  if not term or not term.toggle_terminal then
+    vim.notify("Terminal module not available", vim.log.levels.ERROR)
+    return
+  end
+  -- Ensure terminal drawer is open
+  local ok_win = false
+  if term.get_term_win then
+    local tw = term.get_term_win()
+    ok_win = tw and vim.api.nvim_win_is_valid(tw)
+  end
+  if not ok_win then
+    pcall(term.toggle_terminal)
+  end
+  -- Send ssh command to the active terminal buffer
+  vim.defer_fn(function()
+    local tw = term.get_term_win and term.get_term_win() or nil
+    local buf = tw and vim.api.nvim_win_is_valid(tw) and vim.api.nvim_win_get_buf(tw) or vim.api.nvim_get_current_buf()
+    local chan = vim.b[buf].terminal_job_id
+    if chan and chan > 0 then
+      pcall(vim.api.nvim_chan_send, chan, "ssh " .. host .. "\n")
+      if tw and vim.api.nvim_win_is_valid(tw) then
+        vim.api.nvim_set_current_win(tw)
+        vim.cmd("startinsert")
+      end
+    else
+      vim.notify("No terminal channel found. Open the terminal and try again.", vim.log.levels.WARN)
+    end
+  end, 350)
+end
+
+vim.api.nvim_create_user_command("Ssh", function(opts)
+  vim.cmd("SshConnect " .. (opts.args or ""))
+end, { nargs = "?", complete = "shellcmd" })
+vim.api.nvim_create_user_command("SshHosts", function()
+  local hosts = load_ssh_hosts()
+  if #hosts == 0 then
+    vim.notify("No saved hosts. Use :SshAddHost <user@host>", vim.log.levels.INFO)
+    return
+  end
+  vim.ui.select(hosts, { prompt = "SSH host:" }, function(choice)
+    if choice then ssh_connect(choice) end
+  end)
+end, {})
+vim.api.nvim_create_user_command("SshConnect", function(opts)
+  local host = vim.trim(opts.args or "")
+  if host == "" then
+    -- Pick from saved hosts
+    local hosts = load_ssh_hosts()
+    if #hosts == 0 then
+      vim.notify("No saved hosts. Use :SshAddHost <user@host>", vim.log.levels.INFO)
+      return
+    end
+    vim.ui.select(hosts, { prompt = "SSH host:" }, function(choice)
+      if choice then ssh_connect(choice) end
+    end)
+  else
+    ssh_connect(host)
+  end
+end, { nargs = "?", complete = "shellcmd" })
+
+vim.api.nvim_create_user_command("SshAddHost", function(opts)
+  local host = vim.trim(opts.args or "")
+  if host == "" then
+    vim.notify("Usage: :SshAddHost <user@host>", vim.log.levels.WARN)
+    return
+  end
+  local hosts = load_ssh_hosts()
+  for _, h in ipairs(hosts) do
+    if h == host then
+      vim.notify("Host already saved", vim.log.levels.INFO)
+      return
+    end
+  end
+  table.insert(hosts, host)
+  if save_ssh_hosts(hosts) then
+    vim.notify("Saved host: " .. host, vim.log.levels.INFO)
+  else
+    vim.notify("Failed to save host", vim.log.levels.ERROR)
+  end
+end, { nargs = 1 })
+
+vim.api.nvim_create_user_command("SshRemoveHost", function(opts)
+  local host = vim.trim(opts.args or "")
+  local hosts = load_ssh_hosts()
+  local new = {}
+  for _, h in ipairs(hosts) do
+    if h ~= host then table.insert(new, h) end
+  end
+  if save_ssh_hosts(new) then
+    vim.notify("Removed host: " .. host, vim.log.levels.INFO)
+  end
+end, { nargs = 1, complete = function() return load_ssh_hosts() end })
+
+vim.api.nvim_create_user_command("SshMount", function(opts)
+  local arg = vim.trim(opts.args or "")
+  -- Usage: :SshMount user@host:/remote/path /local/mountpoint
+  local parts = vim.split(arg, "%s+", { trimempty = true })
+  if #parts < 2 then
+    vim.notify("Usage: :SshMount <user@host:/remote/path> <local-mountpoint>", vim.log.levels.WARN)
+    return
+  end
+  local remote, mountpoint = parts[1], parts[2]
+  if vim.fn.executable("sshfs") == 0 then
+    vim.notify("sshfs not installed. Install it: sudo apt install sshfs", vim.log.levels.ERROR)
+    return
+  end
+  vim.fn.mkdir(mountpoint, "p")
+  local cmd = string.format("sshfs %s %s", vim.fn.shellescape(remote), vim.fn.shellescape(mountpoint))
+  vim.notify("Mounting " .. remote .. " -> " .. mountpoint, vim.log.levels.INFO)
+  vim.fn.jobstart(cmd, {
+    on_exit = function(_, code)
+      if code == 0 then
+        vim.notify("Mounted. Open with :OpenPath " .. mountpoint, vim.log.levels.INFO)
+      else
+        vim.notify("Mount failed (exit " .. code .. ")", vim.log.levels.ERROR)
+      end
+    end,
+  })
+end, { nargs = "+" })
+
+vim.api.nvim_create_user_command("SshUnmount", function(opts)
+  local mountpoint = vim.trim(opts.args or "")
+  if mountpoint == "" then
+    vim.notify("Usage: :SshUnmount <mountpoint>", vim.log.levels.WARN)
+    return
+  end
+  vim.fn.jobstart({ "fusermount", "-u", mountpoint }, {
+    on_exit = function(_, code)
+      if code == 0 then vim.notify("Unmounted " .. mountpoint, vim.log.levels.INFO)
+      else vim.notify("Unmount failed", vim.log.levels.ERROR) end
+    end,
+  })
+end, { nargs = 1, complete = "dir" })
 vim.api.nvim_create_user_command("CommandPalette", function()
   core_utils.open_file_finder(">")
 end, {})

@@ -97,12 +97,57 @@ bash packaging/build-appimage.sh 0.1.0
 | `:Problems` | Diagnostics list (multiline wrapped) |
 | `:CycleInlineDiagnosticStyle` | Cycle inline diagnostic style (Arrows / Inline) |
 | `:OpenPath` | Open exact path, drive (`C:`/`D:`), `file://`, or UNC path |
+| `:SshConnect` / `:Ssh` | Open SSH session in terminal drawer |
+| `:SshHosts` | Pick from saved SSH hosts |
+| `:SshAddHost` | Save an SSH host |
+| `:SshMount` / `:SshUnmount` | Mount/unmount remote folder via SSHFS |
 | `:RunNearestTest` | Run nearest test |
 | `:SnippetNew` / `:Snippets` | Snippet manager |
 | `:WorkspaceAdd` / `:WorkspaceList` | Multi-root workspaces |
 | `:Onboard` | Tooling detection |
 | `:FocusMode` / `:ZenMode` | Focus / Zen mode |
 | `:GitDiffThis` | Diff current file |
+
+## Remote / SSH
+
+Minimal supports two remote workflows.
+
+### 1. TUI over SSH (recommended for editing remote files)
+
+Install Minimal on the remote server, then SSH in and run:
+
+```bash
+ssh user@server
+minimal --tui
+```
+
+You get the full editor on the remote machine: LSP, Git, commands, themes.
+Clipboard works over SSH via OSC52 (automatic when `SSH_TTY` is set).
+
+### 2. SSHFS (GUI, edit remote files locally)
+
+Mount a remote folder locally, then open it in the GUI:
+
+```bash
+:SshMount user@host:/remote/path /local/mountpoint
+:OpenPath /local/mountpoint
+```
+
+Unmount with `:SshUnmount /local/mountpoint`. Requires `sshfs` installed.
+
+### 3. SSH terminal (quick commands)
+
+Open an SSH session in the integrated terminal drawer:
+
+```vim
+:SshConnect user@host
+:SshAddHost user@host     " save for reuse
+:SshHosts                " pick from saved hosts
+```
+
+### Saved hosts
+
+Stored in `~/.config/minimal/ssh_hosts.json`. Edit by hand or via `:SshAddHost` / `:SshRemoveHost`.
 
 ## Accessibility
 

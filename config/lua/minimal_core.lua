@@ -82,6 +82,25 @@ vim.opt.laststatus = 2
 vim.opt.termguicolors = true             -- True color support (main parity; missing set caused '&termguicolors must be set' and 256-color hl)
 
 -- Base editor options (main-bundle parity: clipboard/fillchars/latency opts were never set in modular split)
+-- Over SSH in TUI, use OSC52 for copy so yanking works back to the local machine.
+-- Paste stays local to avoid slow/unreliable OSC52 paste prompts.
+do
+  local is_ssh = (vim.env.SSH_TTY and vim.env.SSH_TTY ~= "") or (vim.env.SSH_CONNECTION and vim.env.SSH_CONNECTION ~= "")
+  local is_gui = (vim.g.neovide == true)
+  if is_ssh and not is_gui then
+    local ok, osc52 = pcall(require, "vim.ui.clipboard.osc52")
+    if ok and type(osc52) == "table" and osc52.copy then
+      local copy_plus = osc52.copy("+")
+      local copy_star = osc52.copy("*")
+      vim.g.clipboard = {
+        name = "osc52-ssh",
+        copy = { ["+"] = copy_plus, ["*"] = copy_star },
+        paste = { ["+"] = function() return { vim.fn.split(vim.fn.getreg(""), "\n"), vim.fn.getregtype("") } end,
+                  ["*"] = function() return { vim.fn.split(vim.fn.getreg(""), "\n"), vim.fn.getregtype("") } end },
+      }
+    end
+  end
+end
 vim.opt.clipboard = "unnamedplus"
 vim.opt.numberwidth = 3
 vim.opt.breakindent = true
