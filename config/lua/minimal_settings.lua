@@ -1126,6 +1126,7 @@ local function build_schema()
       options = {
         { value = "signature", label = "Signature", desc = "Balanced curated colors with clean contrast." },
         { value = "vivid", label = "Vivid", desc = "High-saturation vibrant file and folder icon palette." },
+        { value = "mono", label = "Monochrome", desc = "Grayscale icons — matches the Monochrome theme." },
       },
       get = function()
         local p = prefs.prefs or prefs.defaults or {}

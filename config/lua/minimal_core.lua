@@ -651,20 +651,9 @@ _G.sync_top_tabline = function()
   local cft = (cb and vim.api.nvim_buf_is_valid(cb)) and vim.bo[cb].filetype or ""
   local on_home = (cb and vim.api.nvim_buf_is_valid(cb)) and (cft == "minimal_home" or vim.b[cb].is_homescreen == true)
   local listed = _G.get_listed_editor_bufs and _G.get_listed_editor_bufs() or {}
-  local has_untitled = false
-  if #listed == 0 then
-    for _, b in ipairs(vim.api.nvim_list_bufs()) do
-      if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buflisted and vim.bo[b].buftype == "" then
-        local ft_b = vim.bo[b].filetype
-        local nm_b = vim.api.nvim_buf_get_name(b)
-        if ft_b ~= "NvimTree" and ft_b ~= "minimal_home" and not vim.b[b].is_homescreen and not vim.b[b].is_picker and nm_b ~= "minimal" then
-          has_untitled = true
-          break
-        end
-      end
-    end
-  end
-  local target = (on_home or (#listed == 0 and not has_untitled)) and 0 or 2
+  -- Minimal chrome: the top tab bar only earns its row when two or more
+  -- real files are open. A lone file is identified by the statusline.
+  local target = (on_home or #listed < 2) and 0 or 2
   vim.opt_global.showtabline = target
   vim.opt.showtabline = target
 end
