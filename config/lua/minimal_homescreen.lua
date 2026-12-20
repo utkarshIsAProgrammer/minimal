@@ -89,7 +89,12 @@ local function get_home_git_summary(cwd)
   return hit
 end
 
-
+-- Slim 2-row half-block cut of the MINIMAL mark (same gradient shading as
+-- before, but a lighter, narrower logo)
+local banner_lines = {
+  "█▀▄▀█ █ █▄ █ █▀▄▀█ █▀█ █▀",
+  "█ ▀ █ █ █ ▀█ █ █ ▀ █ █▀█ █▄",
+}
 local home_actions = {
   {
     key = "n",
@@ -435,6 +440,13 @@ local function ensure_home_extra_hls()
   local ok_fg = str_hl.fg or pal[5] or accent1
   local muted_fg = comm_hl.fg or (is_light and 0x7c8494 or 0x565f89)
 
+  -- Multi-stop gradient from the current active theme's real palette across the 6 banner rows
+  for i = 1, 6 do
+    local t = (i - 1) / 5
+    local col = (t <= 0.5) and blend_rgb(accent1, accent2, t * 2) or blend_rgb(accent2, accent3, (t - 0.5) * 2)
+    pcall(vim.api.nvim_set_hl, 0, "MinimalHomeBanner" .. i, { fg = col, bold = true })
+  end
+
   -- 6 live theme palette swatch colors (slots 3..8 of the active theme palette, with blended fallback)
   local sw_fallbacks = {
     accent1,
@@ -540,36 +552,49 @@ function Homescreen.render()
     end
   end
 
-  -- 1. Minimal wordmark: emblem + byline. No gradient banner, no chrome —
-  -- the typography carries the identity (quiet by design).
-  do
-    local mark = "◆  M I N I M A L"
-    local byline = "crafted by indiedev"
-    local mpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(mark)) / 2))
-    table.insert(content_lines, string.rep(" ", mpad) .. mark)
-    table.insert(hl_spans, { #content_lines, mpad, -1, "MinimalHomeBanner" })
-    local bpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(byline)) / 2))
-    table.insert(content_lines, string.rep(" ", bpad) .. byline)
-    table.insert(hl_spans, { #content_lines, bpad, -1, "MinimalHomeTagline" })
+  -- 1. Gradient Header (full 6-row banner when vertical room allows, sleek 1-line emblem on compact splits)
+  if win_h >= 27 then
+    local banner_width = 26
+    local banner_pad = math.max(0, math.floor((win_w - banner_width) / 2))
+    local b_pad_str = string.rep(" ", banner_pad)
+    for row_i, bl in ipairs(banner_lines) do
+      table.insert(content_lines, b_pad_str .. bl)
+      table.insert(hl_spans, { #content_lines, banner_pad, -1, "MinimalHomeBanner" .. row_i })
+    end
+    local tagline = "crafted by indiedev"
+    local tagline_pad = math.max(0, banner_pad + math.floor((banner_width - #tagline) / 2))
+    local tagline_str = string.rep(" ", tagline_pad) .. tagline
+    table.insert(content_lines, tagline_str)
+    table.insert(hl_spans, { #content_lines, tagline_pad, -1, "MinimalHomeTagline" })
+  else
+    local mini_hdr = "◆  M I N I M A L   ·   crafted by indiedev"
+    local mpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(mini_hdr)) / 2))
+    table.insert(content_lines, string.rep(" ", mpad) .. mini_hdr)
+    table.insert(hl_spans, { #content_lines, mpad, -1, "MinimalHomeBanner1" })
   end
 
-  -- 1b. Live theme palette ribbon — six theme swatches doubling as the
-  -- divider under the wordmark (click/tap opens the theme picker).
+  -- 1b. Pure-aesthetic Live Theme Palette Swatch Ribbon (updates dynamically with active theme)
   do
-    local dots_part = (win_w >= 64) and "●   ●   ●   ●   ●   ●" or "● ● ● ● ● ●"
-    local strip_w = vim.fn.strdisplaywidth(dots_part)
+    local rule_w = (win_w >= 64) and 10 or 5
+    local left_rule = string.rep("─", rule_w) .. "   "
+    local right_rule = "   " .. string.rep("─", rule_w)
+    local dots_part = "●  ●  ●  ●  ●  ●"
+    local strip = left_rule .. dots_part .. right_rule
+    local strip_w = vim.fn.strdisplaywidth(strip)
     local spad = math.max(0, math.floor((win_w - strip_w) / 2))
     table.insert(content_lines, "")
-    table.insert(content_lines, string.rep(" ", spad) .. dots_part)
+    table.insert(content_lines, string.rep(" ", spad) .. strip)
     local l_idx = #content_lines
-    local d_byte0 = spad
+    local b0 = spad
+    local d_byte0 = b0 + #left_rule
+    table.insert(hl_spans, { l_idx, b0, d_byte0, "MinimalHomeCardBorder" })
     for di = 1, 6 do
-      local step = (win_w >= 64) and 6 or 4 -- "●" (3 bytes) + separator
-      local off = (di - 1) * step
+      local off = (di - 1) * 5 -- "●" (3 bytes) + "  " (2 bytes) = 5 bytes
       table.insert(hl_spans, { l_idx, d_byte0 + off, d_byte0 + off + 3, "MinimalHomeSwatch" .. di })
     end
-    local d_vc0 = spad
-    local d_w = strip_w
+    table.insert(hl_spans, { l_idx, d_byte0 + #dots_part, -1, "MinimalHomeCardBorder" })
+    local d_vc0 = spad + vim.fn.strdisplaywidth(left_rule)
+    local d_w = vim.fn.strdisplaywidth(dots_part)
     add_hitbox(l_idx, "palette_swatch", d_vc0 + 1, d_vc0 + d_w, d_byte0, d_byte0 + #dots_part, function()
       minimal_themes.open_theme_picker()
     end)
@@ -612,7 +637,7 @@ function Homescreen.render()
       end
     end
 
-    local pre_s = "Today  "
+    local pre_s = "⚡ Today  "
     local mid_s = "  " .. work_str .. peak_str .. focus_seg
     local full_txt = pre_s .. fill_s .. empty_s .. mid_s
     if win_w > 12 and vim.fn.strdisplaywidth(full_txt) > win_w - 2 and work_sec > 0 then
@@ -684,7 +709,7 @@ function Homescreen.render()
     local is_sel = (Homescreen.active_idx == item_idx)
     local pointer = is_sel and " ▎ " or "   "
     local key_part = "[" .. (3 + num_idx) .. "] "
-    local icon = ""
+    local icon = "󰉋  "
     local g_info = get_home_git_summary(proj.path)
     local health_dot = (g_info and g_info.is_git) and " ●" or ""
     local health_hl = (g_info and g_info.is_git)
@@ -799,36 +824,42 @@ function Homescreen.render()
     Homescreen.active_idx = 1
   end
 
-  -- 3. Body: two hairline-ruled columns on wide splits, single column on narrow ones.
-  -- No box-drawing frame — hairline rules and whitespace do the structuring.
+  -- 3. Rounded Split-Card Body (2-Column vs Compact Single Column)
   table.insert(content_lines, "")
   if two_col then
     local col1_w = 34
     local col2_w = 36
-    local gap_w = 6
-    local card_w = col1_w + col2_w + gap_w
+    local card_w = col1_w + col2_w + 7 -- "│ " + col1 + " │ " + col2 + " │"
     local card_pad = math.max(1, math.floor((win_w - card_w) / 2))
     local pad_s = string.rep(" ", card_pad)
 
+    -- Rounded top frame: ╭───┬───╮
+    local top_border = pad_s
+      .. "╭"
+      .. string.rep("─", col1_w + 2)
+      .. "┬"
+      .. string.rep("─", col2_w + 2)
+      .. "╮"
+    table.insert(content_lines, top_border)
+    table.insert(hl_spans, { #content_lines, card_pad, -1, "MinimalHomeCardBorder" })
+
     -- Build Left Rows (heading + actions)
-    local h_act = "  QUICK ACTIONS"
+    local h_act = "   󰌌  QUICK ACTIONS"
     local left_rows = {
       { is_head = true, text = h_act, disp_w = vim.fn.strdisplaywidth(h_act) },
-      { is_rule = true, text = string.rep("─", col1_w), disp_w = col1_w },
     }
     for idx, a in ipairs(actions) do
       table.insert(left_rows, format_action_entry(a, idx, card_pad, col1_w))
     end
 
     -- Build Right Rows (Recent Projects + Recent Files)
-    local h_proj = "  RECENT PROJECTS"
+    local h_proj = "   󰉋  RECENT PROJECTS"
     local right_rows = {
       { is_head = true, text = h_proj, disp_w = vim.fn.strdisplaywidth(h_proj) },
-      { is_rule = true, text = string.rep("─", col2_w), disp_w = col2_w },
     }
     local proj_base = #actions
     if #projects == 0 then
-      local empty_p = "  No saved projects yet"
+      local empty_p = "   No saved projects yet"
       table.insert(right_rows, { is_muted = true, text = empty_p, disp_w = vim.fn.strdisplaywidth(empty_p) })
     else
       for i, p in ipairs(projects) do
@@ -836,12 +867,11 @@ function Homescreen.render()
       end
     end
     table.insert(right_rows, { text = "", disp_w = 0 })
-    local h_files = "  RECENT FILES"
+    local h_files = "   󰈙  RECENT FILES"
     table.insert(right_rows, { is_head = true, text = h_files, disp_w = vim.fn.strdisplaywidth(h_files) })
-    table.insert(right_rows, { is_rule = true, text = string.rep("─", col2_w), disp_w = col2_w })
     local file_base = proj_base + #projects
     if #Homescreen.recent_files == 0 then
-      local empty_f = "  No recent files yet"
+      local empty_f = "   No recent files yet"
       table.insert(right_rows, { is_muted = true, text = empty_f, disp_w = vim.fn.strdisplaywidth(empty_f) })
     else
       for i, rf in ipairs(Homescreen.recent_files) do
@@ -849,23 +879,26 @@ function Homescreen.render()
       end
     end
 
-    local gap_s = string.rep(" ", gap_w)
+    local l_border_str = "│ "
+    local m_border_str = " │ "
+    local r_border_str = " │"
     local max_rows = math.max(#left_rows, #right_rows)
     for r = 1, max_rows do
       local L = left_rows[r] or { text = "", disp_w = 0 }
       local R = right_rows[r] or { text = "", disp_w = 0 }
       local pad_L = string.rep(" ", math.max(0, col1_w - L.disp_w))
       local pad_R = string.rep(" ", math.max(0, col2_w - R.disp_w))
-      local line_str = pad_s .. L.text .. pad_L .. gap_s .. R.text .. pad_R
+      local line_str = pad_s .. l_border_str .. L.text .. pad_L .. m_border_str .. R.text .. pad_R .. r_border_str
       table.insert(content_lines, line_str)
       local l_idx = #content_lines
 
-      local left_byte0 = card_pad
-      local left_vcol0 = card_pad
+      -- Highlight card vertical borders
+      table.insert(hl_spans, { l_idx, card_pad, card_pad + 3, "MinimalHomeCardBorder" })
+
+      local left_byte0 = card_pad + #l_border_str
+      local left_vcol0 = card_pad + 2
       if L.is_head then
         table.insert(hl_spans, { l_idx, left_byte0, left_byte0 + #L.text, "MinimalHomeHeader" })
-      elseif L.is_rule then
-        table.insert(hl_spans, { l_idx, left_byte0, left_byte0 + #L.text, "MinimalHomeCardBorder" })
       elseif L.highlights then
         for _, h in ipairs(L.highlights) do
           table.insert(hl_spans, { l_idx, left_byte0 + h[1], left_byte0 + h[2], h[3] })
@@ -878,12 +911,13 @@ function Homescreen.render()
         end
       end
 
-      local right_byte0 = card_pad + col1_w + gap_w
-      local right_vcol0 = right_byte0
+      local mid_byte0 = left_byte0 + #L.text + #pad_L
+      table.insert(hl_spans, { l_idx, mid_byte0 + 1, mid_byte0 + 4, "MinimalHomeCardBorder" })
+
+      local right_byte0 = mid_byte0 + #m_border_str
+      local right_vcol0 = left_vcol0 + math.max(col1_w, L.disp_w) + 3
       if R.is_head then
         table.insert(hl_spans, { l_idx, right_byte0, right_byte0 + #R.text, "MinimalHomeHeader" })
-      elseif R.is_rule then
-        table.insert(hl_spans, { l_idx, right_byte0, right_byte0 + #R.text, "MinimalHomeCardBorder" })
       elseif R.is_muted then
         table.insert(hl_spans, { l_idx, right_byte0, right_byte0 + #R.text, "Comment" })
       elseif R.highlights then
@@ -897,7 +931,20 @@ function Homescreen.render()
           raw_recent_map[l_idx] = { path = R.legacy_file, s_col = s_vc, e_col = e_vc }
         end
       end
+
+      local right_border_byte0 = right_byte0 + #R.text + #pad_R + 1
+      table.insert(hl_spans, { l_idx, right_border_byte0, right_border_byte0 + 3, "MinimalHomeCardBorder" })
     end
+
+    -- Rounded bottom frame: ╰───┴───╯
+    local bot_border = pad_s
+      .. "╰"
+      .. string.rep("─", col1_w + 2)
+      .. "┴"
+      .. string.rep("─", col2_w + 2)
+      .. "╯"
+    table.insert(content_lines, bot_border)
+    table.insert(hl_spans, { #content_lines, card_pad, -1, "MinimalHomeCardBorder" })
   else
     -- Compact single-column layout on narrow splits (< 80 cols)
     local box_w = math.min(48, math.max(30, win_w - 4))
@@ -920,10 +967,8 @@ function Homescreen.render()
     local proj_base = #actions
     if #projects > 0 and #content_lines + 4 < win_h - 3 then
       table.insert(content_lines, "")
-      table.insert(content_lines, pad_s .. "  RECENT PROJECTS")
-      table.insert(hl_spans, { #content_lines, box_pad + 2, -1, "MinimalHomeHeader" })
-      table.insert(content_lines, pad_s .. string.rep("─", box_w))
-      table.insert(hl_spans, { #content_lines, box_pad, -1, "MinimalHomeCardBorder" })
+      table.insert(content_lines, pad_s .. "   󰉋  RECENT PROJECTS")
+      table.insert(hl_spans, { #content_lines, box_pad + 3, -1, "MinimalHomeHeader" })
       for i, p in ipairs(projects) do
         local R = format_project_entry(p, i, proj_base + i, box_w)
         table.insert(content_lines, pad_s .. R.text)
@@ -946,10 +991,8 @@ function Homescreen.render()
     local file_base = proj_base + #projects
     if #Homescreen.recent_files > 0 and #content_lines + 4 < win_h - 3 then
       table.insert(content_lines, "")
-      table.insert(content_lines, pad_s .. "  RECENT FILES")
-      table.insert(hl_spans, { #content_lines, box_pad + 2, -1, "MinimalHomeHeader" })
-      table.insert(content_lines, pad_s .. string.rep("─", box_w))
-      table.insert(hl_spans, { #content_lines, box_pad, -1, "MinimalHomeCardBorder" })
+      table.insert(content_lines, pad_s .. "   󰈙  RECENT FILES")
+      table.insert(hl_spans, { #content_lines, box_pad + 3, -1, "MinimalHomeHeader" })
       for i, rf in ipairs(Homescreen.recent_files) do
         local R = format_file_entry(rf, i, file_base + i, box_w)
         table.insert(content_lines, pad_s .. R.text)
@@ -965,13 +1008,13 @@ function Homescreen.render()
     end
   end
 
-  -- 4. Single-Line Interactive Footer (cwd · ⎇ branch · N changed)
+  -- 4. Single-Line Interactive Footer (📁 cwd · ⎇ branch · N changed) + Calm Craft Quote
   do
     local cwd_short = vim.fn.fnamemodify(cwd, ":~")
     if vim.fn.strdisplaywidth(cwd_short) > 36 then
       cwd_short = "…" .. vim.fn.strcharpart(cwd_short, math.max(0, vim.fn.strchars(cwd_short) - 34))
     end
-    local folder_badge = cwd_short
+    local folder_badge = "󰉋 " .. cwd_short
     local git_info = get_home_git_summary(cwd)
     local git_badge = ""
     local sep_s = ""
