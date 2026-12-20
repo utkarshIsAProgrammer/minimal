@@ -634,6 +634,15 @@ function ThemeEngine.apply_theme(theme_id, opts)
     pcall(vim.api.nvim_set_hl, 0, tp.hl, { fg = tp.fg, bg = tp.bg, bold = true, blend = 0 })
   end
   ThemeEngine.apply_todos()
+  -- Sync the host terminal's background color to the theme so any terminal
+  -- emulator padding blends in instead of showing a contrasting border.
+  if vim.g.neovide ~= true then
+    local osc_bg = norm_bg
+    if type(osc_bg) == "string" and osc_bg:match("^#%x%x%x%x%x%x$") then
+      pcall(vim.api.nvim_chan_send, vim.v.stderr, "\027]11;" .. osc_bg .. "\007")
+    end
+  end
+
   ThemeEngine._last_applied = theme_id
   ThemeEngine._last_applied_bg = vim.o.background
   _minimal_theme_applied_at = (vim.uv or vim.loop).now()

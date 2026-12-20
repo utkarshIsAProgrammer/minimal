@@ -2304,6 +2304,8 @@ end)
 safe_autocmd("BufWinLeave", { pattern = "*", callback = function(args) if _G.save_fold_view then pcall(_G.save_fold_view, args.buf) end end })
 safe_autocmd("BufWritePost", { pattern = "*", callback = function(args) if _G.save_fold_view then pcall(_G.save_fold_view, args.buf) end end })
 safe_autocmd("VimLeavePre", { callback = function() for _, b in ipairs(vim.api.nvim_list_bufs()) do if _G.save_fold_view then pcall(_G.save_fold_view, b) end end end })
+-- Restore the host terminal's default background color on exit (TUI only).
+safe_autocmd("VimLeavePre", { callback = function() if vim.g.neovide ~= true then pcall(vim.api.nvim_chan_send, vim.v.stderr, "\027]111\007") end end })
 
 -- WinNew: sync editor options into new windows (main parity)
 safe_autocmd("WinNew", { pattern = "*", callback = function() if _G.sync_window_editor_options then pcall(_G.sync_window_editor_options, vim.api.nvim_get_current_win()) end end })
