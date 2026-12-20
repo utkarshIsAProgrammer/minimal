@@ -1135,6 +1135,9 @@ local mc_trail_ns = vim.api.nvim_create_namespace("minimal_mc_trails")
 local mc_trail_timer = nil
 local mc_trail_prev = {}
 local mc_trail_marks = {}
+-- Normal cursor trail (independent of multiple-cursors): fading ghost
+-- cursors along big cursor jumps. Works in Neovide AND plain terminals.
+local cur_trail_prev = nil -- { buf, win, lnum, col }
 local mc_trail_hls_ready = false
 
 local function _mc_blend_hex(fg_int, bg_int, alpha)
@@ -1266,6 +1269,27 @@ local function _mc_trail_emit(buf, l0, c0, l1, c1, base_ttl)
   end
 end
 
+-- Emit a comet tail of fading ghost cursors between the previous and the
+-- current cursor position. Handles jumps far larger than the MC trail cap;
+-- step count is bounded so long page/search jumps stay a few ghosts.
+local function _cursor_trail_emit(buf, l0, c0, l1, c1, base_ttl)
+  local dl = math.abs(l1 - l0)
+  local dc = math.abs(c1 - c0)
+  if dl == 0 and dc == 0 then
+    return
+  end
+  local steps = math.min(8, math.max(2, math.ceil(dl / 3), math.ceil(dc / 12)))
+  for s = 1, steps do
+    local t = s / (steps + 1) -- 0..1 along the path, never on the cursor itself
+    local rl = math.floor(l0 + (l1 - l0) * t + 0.5)
+    local rc = math.floor(c0 + (c1 - c0) * t + 0.5)
+    -- comet: strongest ghost nearest the cursor, faintest at the origin
+    local tier = t >= 0.66 and 1 or (t >= 0.33 and 2 or 3)
+    local ttl = math.max(45, math.floor(base_ttl * (0.45 + 0.55 * t)))
+    _mc_trail_add_step(buf, rl, math.max(1, rc), "MinimalMcTrail" .. tier, ttl)
+  end
+end
+
 local function _mc_trail_update()
   if not vim.g.minimal_mc_active then
     return
@@ -1342,6 +1366,43 @@ safe_autocmd({ "CursorMoved", "CursorMovedI", "TextChanged", "TextChangedI" }, {
   callback = function()
     if vim.g.minimal_mc_active then
       pcall(_mc_trail_update)
+    end
+  end,
+})
+
+safe_autocmd({ "CursorMoved", "CursorMovedI" }, {
+  callback = function()
+    if vim.g.minimal_mc_active then
+      return -- the MC trail paints ghosts for every virtual cursor
+    end
+    local p = get_prefs().prefs or get_prefs().defaults or {}
+    if p.cursorTrail == false or p.reducedMotion == true or p.cursorSmoothness == "instant" then
+      cur_trail_prev = nil
+      return
+    end
+    local buf = vim.api.nvim_get_current_buf()
+    if not buf or not vim.api.nvim_buf_is_valid(buf) or not is_editable_buffer(buf) then
+      cur_trail_prev = nil
+      return
+    end
+    local pos = vim.api.nvim_win_get_cursor(0)
+    local cur = { buf = buf, win = vim.api.nvim_get_current_win(), lnum = pos[1], col = pos[2] + 1 }
+    local prev = cur_trail_prev
+    cur_trail_prev = cur
+    if not prev or prev.buf ~= cur.buf or prev.win ~= cur.win then
+      return
+    end
+    local dl = math.abs(cur.lnum - prev.lnum)
+    local dc = math.abs(cur.col - prev.col)
+    if dl < 2 and dc < 12 then
+      return -- typing and small steps stay clean; only real moves comet
+    end
+    _mc_trail_ensure_hls()
+    local base_ttl = (p.cursorSmoothness == "subtle") and 95 or 160
+    _cursor_trail_emit(buf, prev.lnum, prev.col, cur.lnum, cur.col, base_ttl)
+    if #mc_trail_marks > 0 and not mc_trail_timer then
+      mc_trail_timer = vim.uv.new_timer()
+      mc_trail_timer:start(35, 35, vim.schedule_wrap(_mc_trail_tick))
     end
   end,
 })
