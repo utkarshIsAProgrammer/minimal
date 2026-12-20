@@ -89,6 +89,16 @@ local function get_home_git_summary(cwd)
   return hit
 end
 
+-- Classic homescreen banner (shown when homescreenHeader = "classic")
+local banner_lines = {
+  "███╗   ███╗██╗███╗   ██╗██╗███╗   ███╗ █████╗ ██╗     ",
+  "████╗ ████║██║████╗  ██║██║████╗ ████║██╔══██╗██║     ",
+  "██╔████╔██║██║██╔██╗ ██║██║██╔████╔██║███████║██║     ",
+  "██║╚██╔╝██║██║██║╚██╗██║██║██║╚██╔╝██║██╔══██║██║     ",
+  "██║ ╚═╝ ██║██║██║ ╚████║██║██║ ╚═╝ ██║██║  ██║███████╗",
+  "╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚══════╝",
+}
+
 local home_actions = {
   {
     key = "n",
@@ -540,17 +550,53 @@ function Homescreen.render()
     end
   end
 
-  -- 1. Header: one plain line. The old 6-row ASCII banner (and its
-  -- per-row gradient) was removed for a minimal homescreen.
-  do
+  -- 1. Header. "plain" (default): one plain line. "classic": the original
+  -- six-row ASCII banner, tagline, and theme-palette swatch ribbon.
+  local hs_style = (minimal_prefs.prefs or minimal_prefs.defaults or {}).homescreenHeader or "plain"
+  if hs_style == "classic" and win_h >= 27 then
+    local banner_width = 54
+    local banner_pad = math.max(0, math.floor((win_w - banner_width) / 2))
+    local b_pad_str = string.rep(" ", banner_pad)
+    for row_i, bl in ipairs(banner_lines) do
+      table.insert(content_lines, b_pad_str .. bl)
+      table.insert(hl_spans, { #content_lines, banner_pad, -1, "MinimalHomeBanner" .. row_i })
+    end
+    local tagline = "crafted by indiedev"
+    local tagline_pad = math.max(0, banner_pad + banner_width - #tagline)
+    local tagline_str = string.rep(" ", tagline_pad) .. tagline
+    table.insert(content_lines, tagline_str)
+    table.insert(hl_spans, { #content_lines, tagline_pad, -1, "MinimalHomeTagline" })
+
+    -- Decorative live theme-palette swatch ribbon (doubles as a picker hitbox).
+    local rule_w = (win_w >= 64) and 10 or 5
+    local left_rule = string.rep("─", rule_w) .. "   "
+    local right_rule = "   " .. string.rep("─", rule_w)
+    local dots_part = "●  ●  ●  ●  ●  ●"
+    local strip = left_rule .. dots_part .. right_rule
+    local strip_w = vim.fn.strdisplaywidth(strip)
+    local spad = math.max(0, math.floor((win_w - strip_w) / 2))
+    table.insert(content_lines, "")
+    table.insert(content_lines, string.rep(" ", spad) .. strip)
+    local l_idx = #content_lines
+    local b0 = spad
+    local d_byte0 = b0 + #left_rule
+    table.insert(hl_spans, { l_idx, b0, d_byte0, "MinimalHomeCardBorder" })
+    for di = 1, 6 do
+      local off = (di - 1) * 5 -- "●" (3 bytes) + "  " (2 bytes) = 5 bytes
+      table.insert(hl_spans, { l_idx, d_byte0 + off, d_byte0 + off + 3, "MinimalHomeSwatch" .. di })
+    end
+    table.insert(hl_spans, { l_idx, d_byte0 + #dots_part, -1, "MinimalHomeCardBorder" })
+    local d_vc0 = spad + vim.fn.strdisplaywidth(left_rule)
+    local d_w = vim.fn.strdisplaywidth(dots_part)
+    add_hitbox(l_idx, "palette_swatch", d_vc0 + 1, d_vc0 + d_w, d_byte0, d_byte0 + #dots_part, function()
+      minimal_themes.open_theme_picker()
+    end)
+  else
     local mini_hdr = "◆  M I N I M A L   ·   crafted by indiedev"
     local mpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(mini_hdr)) / 2))
     table.insert(content_lines, string.rep(" ", mpad) .. mini_hdr)
     table.insert(hl_spans, { #content_lines, mpad, -1, "MinimalHomeBanner1" })
   end
-
-  -- (The decorative theme-palette swatch ribbon was removed; the theme
-  -- picker is still one keystroke away via Ctrl+K Ctrl+T.)
 
   -- 2. Sleek Segmented 24-hour "Today" progress bar + continuous Best focus streak + optional Focus indicator
   do

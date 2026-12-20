@@ -70,6 +70,8 @@ M.defaults = {
   showTerminalBar = true,
   terminalCursorBlink = true,
   -- Appearance
+  homescreenHeader = "plain",
+  minimalTabBar = true,
   dimMenuBackdrop = false,
   cursorSmoothness = "flowing",
   cursorTrail = false,
