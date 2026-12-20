@@ -1561,6 +1561,7 @@ M.toggle_terminal = function()
       local ed = find_editor_win()
       if ed and vim.api.nvim_win_is_valid(ed) then
         vim.api.nvim_set_current_win(ed)
+        pcall(function() require("minimal_keys").cursor_landing_flare() end)
       end
       if vim.api.nvim_win_is_valid(closed_win) then
         pcall(vim.api.nvim_win_hide, closed_win)
@@ -1707,6 +1708,7 @@ M.focus_editor_from_terminal = function()
     local ed = find_editor_win()
     if ed and is_valid_win(ed) then
       vim.api.nvim_set_current_win(ed)
+      pcall(function() require("minimal_keys").cursor_landing_flare() end)
       local eb = vim.api.nvim_win_get_buf(ed)
       if is_editable_buffer(eb) then
         pcall(vim.cmd, "startinsert")

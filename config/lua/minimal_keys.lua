@@ -1290,6 +1290,38 @@ local function _cursor_trail_emit(buf, l0, c0, l1, c1, base_ttl)
   end
 end
 
+-- Landing flare: when focus returns to the editor from the terminal drawer,
+-- the animated cursor has no "from" position (the PTY cursor is drawn
+-- separately while a terminal is focused), so the jump teleports. Emit a
+-- short upward comet of fading ghosts from the drawer side into the landing
+-- cursor so the return still reads as motion.
+M.cursor_landing_flare = function()
+  local p = get_prefs().prefs or get_prefs().defaults or {}
+  if p.cursorTrail == false or p.reducedMotion == true or p.cursorSmoothness == "instant" then
+    return
+  end
+  local buf = vim.api.nvim_get_current_buf()
+  if not buf or not vim.api.nvim_buf_is_valid(buf) or not is_editable_buffer(buf) then
+    return
+  end
+  local pos = vim.api.nvim_win_get_cursor(0)
+  local lnum, col = pos[1], pos[2] + 1
+  local max_lines = vim.api.nvim_buf_line_count(buf)
+  local base_ttl = (p.cursorSmoothness == "subtle") and 110 or 190
+  _mc_trail_ensure_hls()
+  -- rise from below: furthest ghost faintest, closest ghost strongest
+  if lnum + 2 <= max_lines then
+    _mc_trail_add_step(buf, lnum + 2, col, "MinimalMcTrail3", base_ttl)
+  end
+  if lnum + 1 <= max_lines then
+    _mc_trail_add_step(buf, lnum + 1, col, "MinimalMcTrail2", base_ttl + 40)
+  end
+  if #mc_trail_marks > 0 and not mc_trail_timer then
+    mc_trail_timer = vim.uv.new_timer()
+    mc_trail_timer:start(35, 35, vim.schedule_wrap(_mc_trail_tick))
+  end
+end
+
 local function _mc_trail_update()
   if not vim.g.minimal_mc_active then
     return
