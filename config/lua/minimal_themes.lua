@@ -25,14 +25,6 @@ end
 local ThemeEngine = {}
 ThemeEngine.themes = {
   {
-    id = "monochrome",
-    name = "Monochrome",
-    desc = "Flat grayscale on clean paper (#ffffff) — matches the Minimal website",
-    is_light = true,
-    accent = "#1a1a1a",
-    palette = { "#ffffff", "#1a1a1a", "#1a1a1a", "#555555", "#888888", "#ececec", "#f5f5f5", "#e0e0e0" },
-  },
-  {
     id = "cyberaurora",
     name = "Aurora",
     desc = "High-contrast Electric Aurora on Deep Midnight",
@@ -120,7 +112,7 @@ function ThemeEngine.is_light_theme(theme_id)
       return t.is_light == true
     end
   end
-  return theme_id == "daylight" or theme_id == "monochrome"
+  return theme_id == "daylight"
 end
 
 ThemeEngine.palette_cache = ThemeEngine.palette_cache or {}
@@ -301,7 +293,7 @@ function ThemeEngine.get_active_theme()
       end
     end
   end
-  return "monochrome"
+  return "cyberaurora"
 end
 
 function ThemeEngine.save_active_theme(theme_id)

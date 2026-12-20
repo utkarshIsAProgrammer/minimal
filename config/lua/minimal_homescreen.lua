@@ -89,7 +89,6 @@ local function get_home_git_summary(cwd)
   return hit
 end
 
--- Classic homescreen banner (shown when homescreenHeader = "classic")
 local banner_lines = {
   "███╗   ███╗██╗███╗   ██╗██╗███╗   ███╗ █████╗ ██╗     ",
   "████╗ ████║██║████╗  ██║██║████╗ ████║██╔══██╗██║     ",
@@ -383,8 +382,14 @@ local function hex_to_int(s)
   return h and tonumber(h, 16) or nil
 end
 
--- Shared color blending (byte-identical implementation lives in core_utils).
-local blend_rgb = core_utils.blend_rgb
+local function blend_rgb(c1, c2, t)
+  local r1, g1, b1 = math.floor(c1 / 65536) % 256, math.floor(c1 / 256) % 256, c1 % 256
+  local r2, g2, b2 = math.floor(c2 / 65536) % 256, math.floor(c2 / 256) % 256, c2 % 256
+  local r = math.floor(r1 + (r2 - r1) * t + 0.5)
+  local g = math.floor(g1 + (g2 - g1) * t + 0.5)
+  local b = math.floor(b1 + (b2 - b1) * t + 0.5)
+  return r * 65536 + g * 256 + b
+end
 
 local function get_theme_palette_ints()
   local out = {}
@@ -550,10 +555,8 @@ function Homescreen.render()
     end
   end
 
-  -- 1. Header. "plain" (default): one plain line. "classic": the original
-  -- six-row ASCII banner, tagline, and theme-palette swatch ribbon.
-  local hs_style = (minimal_prefs.prefs or minimal_prefs.defaults or {}).homescreenHeader or "plain"
-  if hs_style == "classic" and win_h >= 27 then
+  -- 1. Gradient Header (full 6-row banner when vertical room allows, sleek 1-line emblem on compact splits)
+  if win_h >= 27 then
     local banner_width = 54
     local banner_pad = math.max(0, math.floor((win_w - banner_width) / 2))
     local b_pad_str = string.rep(" ", banner_pad)
@@ -566,8 +569,15 @@ function Homescreen.render()
     local tagline_str = string.rep(" ", tagline_pad) .. tagline
     table.insert(content_lines, tagline_str)
     table.insert(hl_spans, { #content_lines, tagline_pad, -1, "MinimalHomeTagline" })
+  else
+    local mini_hdr = "◆  M I N I M A L   ·   crafted by indiedev"
+    local mpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(mini_hdr)) / 2))
+    table.insert(content_lines, string.rep(" ", mpad) .. mini_hdr)
+    table.insert(hl_spans, { #content_lines, mpad, -1, "MinimalHomeBanner1" })
+  end
 
-    -- Decorative live theme-palette swatch ribbon (doubles as a picker hitbox).
+  -- 1b. Pure-aesthetic Live Theme Palette Swatch Ribbon (updates dynamically with active theme)
+  do
     local rule_w = (win_w >= 64) and 10 or 5
     local left_rule = string.rep("─", rule_w) .. "   "
     local right_rule = "   " .. string.rep("─", rule_w)
@@ -591,11 +601,6 @@ function Homescreen.render()
     add_hitbox(l_idx, "palette_swatch", d_vc0 + 1, d_vc0 + d_w, d_byte0, d_byte0 + #dots_part, function()
       minimal_themes.open_theme_picker()
     end)
-  else
-    local mini_hdr = "◆  M I N I M A L   ·   crafted by indiedev"
-    local mpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(mini_hdr)) / 2))
-    table.insert(content_lines, string.rep(" ", mpad) .. mini_hdr)
-    table.insert(hl_spans, { #content_lines, mpad, -1, "MinimalHomeBanner1" })
   end
 
   -- 2. Sleek Segmented 24-hour "Today" progress bar + continuous Best focus streak + optional Focus indicator

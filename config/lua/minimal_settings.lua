@@ -1126,7 +1126,6 @@ local function build_schema()
       options = {
         { value = "signature", label = "Signature", desc = "Balanced curated colors with clean contrast." },
         { value = "vivid", label = "Vivid", desc = "High-saturation vibrant file and folder icon palette." },
-        { value = "mono", label = "Monochrome", desc = "Grayscale icons — matches the Monochrome theme." },
       },
       get = function()
         local p = prefs.prefs or prefs.defaults or {}
@@ -1322,28 +1321,6 @@ local function build_schema()
       pref_key = "fontLigatures",
       on_desc = "Enables font ligatures (e.g. =>, !=, ===) when supported by your font.",
       off_desc = "Renders multi-character operators as separate individual glyphs.",
-    }),
-    pref_item({
-      id = "appearance.homescreenHeader",
-      category = "Appearance",
-      label = "Homescreen Header",
-      desc = "Plain single-line header, or the classic ASCII banner with the theme swatch ribbon.",
-      kind = "enum",
-      options = {
-        { value = "plain", label = "Plain", desc = "One plain header line. Minimal by default." },
-        { value = "classic", label = "Classic", desc = "Six-row ASCII banner, tagline, and clickable theme swatch ribbon." },
-      },
-      pref_key = "homescreenHeader",
-    }),
-    pref_item({
-      id = "appearance.minimalTabBar",
-      category = "Appearance",
-      label = "Minimal Tab Bar",
-      desc = "Show the top tab bar only when it carries information.",
-      kind = "bool",
-      on_desc = "Top tab bar appears only when two or more files are open.",
-      off_desc = "Top tab bar always shows for any open file (previous behavior).",
-      pref_key = "minimalTabBar",
     }),
     pref_item({
       id = "appearance.statusBarItems",
