@@ -764,11 +764,16 @@ function M.create_decorator(api)
 
   function MinimalIconDecorator:icon_node(node)
     if not node then return nil end
+    -- Respect the explorer icon settings; without this the decorator drew
+    -- icons regardless of Show File/Folder Icons being toggled off.
+    local pp = (require("minimal_prefs").prefs) or {}
     if node.type == "directory" then
+      if pp.showFolderIcons == false then return nil end
       local is_empty = (node.has_children == false) and (#(node.nodes or {}) == 0)
       local icon_str, hl_grp = M.resolve_folder_icon(node.name, node.open, is_empty)
       return { str = icon_str, hl = { hl_grp } }
     elseif node.type == "file" then
+      if pp.showFileIcons == false then return nil end
       local icon_str, hl_grp = M.resolve_file_icon(node.name, node.extension, nil)
       return { str = icon_str, hl = { hl_grp } }
     end

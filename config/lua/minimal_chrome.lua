@@ -2549,6 +2549,16 @@ M.ensure_ui_chrome = function()
             deleted = "D",
             ignored = "\194\183",
           }
+          -- Re-running nvim-tree.setup() mid-flight breaks a visible explorer
+          -- (empty window), so close it first and reopen after — otherwise
+          -- toggling explorer settings (icons, hidden files, chevrons) makes
+          -- the sidebar vanish or render blank.
+          local was_visible = false
+          do
+            local ok_pre, api_pre = pcall(require, "nvim-tree.api")
+            was_visible = (ok_pre and api_pre.tree and api_pre.tree.is_visible and api_pre.tree.is_visible()) or false
+            if was_visible and api_pre.tree.close then pcall(api_pre.tree.close) end
+          end
           pcall(function()
             local ok_nc, nc = pcall(require, "nvim-tree.config")
             local prev = (ok_nc and nc.u_clone and nc.u_clone()) or {}
@@ -2593,6 +2603,10 @@ M.ensure_ui_chrome = function()
             }))
             local ok_a, api = pcall(require, "nvim-tree.api")
             if ok_a and api and api.tree then
+              if was_visible and api.tree.is_visible and not api.tree.is_visible() then
+                -- setup() closed it; bring the sidebar back so the change is visible
+                pcall(api.tree.open, { focus = false })
+              end
               if api.tree.is_visible and api.tree.is_visible() then
                 if api.tree.reload then
                   pcall(api.tree.reload)
