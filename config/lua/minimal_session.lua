@@ -435,7 +435,10 @@ M.reapply_after_session_load = function()
         end
       end
     end
-    if data.sidebar_open ~= false then
+    -- Same rule as launch: the "Open Explorer On Launch" setting wins.
+    local _rp = (require("minimal_prefs").prefs or {})
+    local _want_explorer = not (_rp.explorerShowOnStartup == false)
+    if _want_explorer and data.sidebar_open ~= false then
       local ok_t, t_api = pcall(require, "nvim-tree.api")
       if ok_t and t_api and t_api.tree then
         local cur_tw = t_api.tree.winid()
