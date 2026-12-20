@@ -68,6 +68,21 @@ Minimal is honest about this. If you want a from-scratch editor, this is not it.
 - You can. Minimal saves you the wiring, the defaults, and the testing.
 - It also gives you the home screen, the settings UI, and the keybindings editor.
 
+### How Minimal compares to other Neovim distributions
+
+Minimal targets a different user than LazyVim, AstroNvim, NvChad and LunarVim: someone coming from VS Code who wants familiar keys, a GUI plus terminal, zero config and an isolated profile. The full per-distribution comparison (what each has better, extra features, and what Minimal lacks) is in [docs/comparison.md](docs/comparison.md).
+
+| Distribution | Stars (approx.) | Best at | Minimal's edge |
+| :--- | :--- | :--- | :--- |
+| **LazyVim** | ~27.7k | Extras/language packs, docs, maturity | VS Code keys, GUI bundle, settings UI, isolated profile |
+| **AstroNvim** | ~14.5k | UI polish, AstroCommunity packs | VS Code keys, GUI bundle, MIT license, SSH helpers |
+| **NvChad** | ~28.5k | Startup speed, 70-90 themes | VS Code keys, settings UI, active 2026 releases, SSH |
+| **LunarVim** | ~19.3k | Out-of-box IDE + AI, isolated `lvim` binary | Actively developed, VS Code keys, no fragile abstraction layer |
+| **kickstart.nvim** | ~31.7k | Teaching, single file | Ready product, GUI, themes, updater |
+| **SpaceVim** | archived | Vim + Neovim compat (legacy) | Pure Lua, modern Neovim, faster |
+
+**Nearest to beat:** LunarVim. It is in maintenance/coast mode (unmaintained since 2025) and shares the "isolated install, your config stays untouched" story. Minimal adds VS Code keys, a GUI bundle, a settings UI, Ship Check, an in-app updater and SSH support.
+
 <p align="center">
   <img src="assets/readme/swiss-rule.svg" alt="" width="100%" />
 </p>
