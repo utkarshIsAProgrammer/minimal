@@ -167,7 +167,7 @@ end
 -- (colors_name stayed nil at boot; theme looked unpersisted).
 do
   local theme_state_file = vim.fn.stdpath("state") .. "/active_theme.txt"
-  local active_id = "cyberaurora"
+  local active_id = "monochrome"
   local tf = io.open(theme_state_file, "r")
   if tf then
     local raw = tf:read("*l")
@@ -182,7 +182,7 @@ do
     end
     _G._minimal_boot_theme_applied = true
   else
-    local light_themes = { daylight = true, mint_breeze = true, noctis_lux = true }
+    local light_themes = { daylight = true, mint_breeze = true, noctis_lux = true, monochrome = true }
     vim.o.background = light_themes[active_id] and "light" or "dark"
     pcall(vim.cmd, "colorscheme " .. active_id)
   end

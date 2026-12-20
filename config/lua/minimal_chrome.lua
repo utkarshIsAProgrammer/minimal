@@ -1731,12 +1731,9 @@ M.ensure_ui_chrome = function()
       -- Sidebar selection/cursor line: derived from the active theme (mix of
       -- Normal background and an accent) so it changes per theme, but shifted
       -- so it is never identical to the editor's Visual selection color.
+      -- Shared "#RRGGBB" parser (same signature; lives in core_utils).
       local function hex_to_rgb(h)
-        h = (h or ""):gsub("#", "")
-        if #h ~= 6 then
-          return nil
-        end
-        return tonumber(h:sub(1, 2), 16), tonumber(h:sub(3, 4), 16), tonumber(h:sub(5, 6), 16)
+        return core_utils.hex_to_rgb(h)
       end
       local function rgb_to_hex(r, g, b)
         r = math.max(0, math.min(255, math.floor(r + 0.5)))

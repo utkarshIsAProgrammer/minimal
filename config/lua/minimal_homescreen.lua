@@ -382,14 +382,8 @@ local function hex_to_int(s)
   return h and tonumber(h, 16) or nil
 end
 
-local function blend_rgb(c1, c2, t)
-  local r1, g1, b1 = math.floor(c1 / 65536) % 256, math.floor(c1 / 256) % 256, c1 % 256
-  local r2, g2, b2 = math.floor(c2 / 65536) % 256, math.floor(c2 / 256) % 256, c2 % 256
-  local r = math.floor(r1 + (r2 - r1) * t + 0.5)
-  local g = math.floor(g1 + (g2 - g1) * t + 0.5)
-  local b = math.floor(b1 + (b2 - b1) * t + 0.5)
-  return r * 65536 + g * 256 + b
-end
+-- Shared color blending (byte-identical implementation lives in core_utils).
+local blend_rgb = core_utils.blend_rgb
 
 local function get_theme_palette_ints()
   local out = {}

@@ -399,15 +399,9 @@ local function build(opts)
     return grp
   end
 
-  local function hex_to_rgb(hex)
-    if type(hex) ~= "string" then return nil end
-    local clean = hex:gsub("^#", "")
-    if #clean ~= 6 then return nil end
-    local r = tonumber(clean:sub(1, 2), 16)
-    local g = tonumber(clean:sub(3, 4), 16)
-    local b = tonumber(clean:sub(5, 6), 16)
-    if not r or not g or not b then return nil end
-    return r, g, b
+  -- Shared "#RRGGBB" parser (same signature; lives in core_utils).
+  local hex_to_rgb = function(hex)
+    return require("minimal_core_utils").hex_to_rgb(hex)
   end
 
   adapt_hex_for_bg = function(hex)

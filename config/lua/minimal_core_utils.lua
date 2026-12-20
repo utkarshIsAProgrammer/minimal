@@ -421,6 +421,18 @@ function M.hex_to_int(s)
   return h and tonumber(h, 16) or nil
 end
 
+--- Parse "#RRGGBB" into r, g, b (0-255). Returns nil on malformed input.
+function M.hex_to_rgb(hex)
+  if type(hex) ~= "string" then return nil end
+  local clean = hex:gsub("^#", "")
+  if #clean ~= 6 then return nil end
+  local r = tonumber(clean:sub(1, 2), 16)
+  local g = tonumber(clean:sub(3, 4), 16)
+  local b = tonumber(clean:sub(5, 6), 16)
+  if not r or not g or not b then return nil end
+  return r, g, b
+end
+
 --- Linearly blend two 24-bit RGB colors (t in [0, 1]).
 function M.blend_rgb(c1, c2, t)
   local r1, g1, b1 = math.floor(c1 / 65536) % 256, math.floor(c1 / 256) % 256, c1 % 256
