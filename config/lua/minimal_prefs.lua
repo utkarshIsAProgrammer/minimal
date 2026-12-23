@@ -84,6 +84,7 @@ M.defaults = {
   panelTrailVfx = true,
   reloadAnimation = true,
   oledBlack = false,
+  highContrast = false,
   disableAltShortcuts = false,
   -- Productivity
   focusMode = false,

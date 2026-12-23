@@ -1276,6 +1276,16 @@ local function build_schema()
       off_desc = "Uses the active Color Theme's native background colors.",
     }),
     pref_item({
+      id = "workbench.highContrast",
+      category = "Appearance",
+      label = "High Contrast",
+      desc = "Boost text/background contrast for readability.",
+      kind = "bool",
+      pref_key = "highContrast",
+      on_desc = "Forces high-contrast foreground/background colors.",
+      off_desc = "Uses the active Color Theme's native contrast.",
+    }),
+    pref_item({
       id = "workbench.cursorVfx",
       category = "Animations",
       label = "Cursor VFX",

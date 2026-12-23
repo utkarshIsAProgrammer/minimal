@@ -555,8 +555,8 @@ function Homescreen.render()
     end
   end
 
-  -- 1. Gradient Header (full 6-row banner when vertical room allows, sleek 1-line emblem on compact splits)
-  if win_h >= 27 then
+  -- 1. Gradient Header (always the full 6-row banner)
+  do
     local banner_width = 54
     local banner_pad = math.max(0, math.floor((win_w - banner_width) / 2))
     local b_pad_str = string.rep(" ", banner_pad)
@@ -569,11 +569,6 @@ function Homescreen.render()
     local tagline_str = string.rep(" ", tagline_pad) .. tagline
     table.insert(content_lines, tagline_str)
     table.insert(hl_spans, { #content_lines, tagline_pad, -1, "MinimalHomeTagline" })
-  else
-    local mini_hdr = "◆  M I N I M A L   ·   crafted by indiedev"
-    local mpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(mini_hdr)) / 2))
-    table.insert(content_lines, string.rep(" ", mpad) .. mini_hdr)
-    table.insert(hl_spans, { #content_lines, mpad, -1, "MinimalHomeBanner1" })
   end
 
   -- 1b. Pure-aesthetic Live Theme Palette Swatch Ribbon (updates dynamically with active theme)

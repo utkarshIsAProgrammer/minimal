@@ -1160,9 +1160,11 @@ local function _mc_trail_ensure_hls()
   local accent_bg = cur_hl.bg or vis_hl.bg or 0x61afef
   local norm_bg = norm.bg or ((vim.o.background == "light") and 0xfafafa or 0x1e1e2e)
   local norm_fg = norm.fg
-  local alphas = { 0.55, 0.34, 0.18 }
+  -- Stronger alphas so the ghost trail is visible on the extra (virtual) cursors.
+  -- Neovide animates only the real cursor; this is the only motion cue for the rest.
+  local alphas = { 0.72, 0.48, 0.28 }
   for i, a in ipairs(alphas) do
-    local spec = { bg = _mc_blend_hex(accent_bg, norm_bg, a) }
+    local spec = { bg = _mc_blend_hex(accent_bg, norm_bg, a), bold = (i == 1) }
     if norm_fg then
       spec.fg = norm_fg
     end
@@ -1307,7 +1309,7 @@ M.cursor_landing_flare = function()
   local pos = vim.api.nvim_win_get_cursor(0)
   local lnum, col = pos[1], pos[2] + 1
   local max_lines = vim.api.nvim_buf_line_count(buf)
-  local base_ttl = (p.cursorSmoothness == "subtle") and 110 or 190
+  local base_ttl = (p.cursorSmoothness == "subtle") and 160 or 260
   _mc_trail_ensure_hls()
   -- rise from below: furthest ghost faintest, closest ghost strongest
   if lnum + 2 <= max_lines then
@@ -1358,7 +1360,7 @@ local function _mc_trail_update()
     cur_list[#cur_list + 1] = { lnum = mc_cur[1], col = mc_cur[2] + 1 }
   end
 
-  local base_ttl = (p.cursorSmoothness == "subtle") and 95 or 160
+  local base_ttl = (p.cursorSmoothness == "subtle") and 140 or 230
   local prev = mc_trail_prev[buf]
   if prev and #prev > 0 then
     local used = {}
@@ -1373,7 +1375,7 @@ local function _mc_trail_update()
           end
         end
       end
-      if best_idx and best_d > 0 and best_d <= 80 then
+      if best_idx and best_d > 0 and best_d <= 200 then
         used[best_idx] = true
         local pp = prev[best_idx]
         _mc_trail_emit(buf, pp.lnum, pp.col, curp.lnum, curp.col, base_ttl)
@@ -3261,6 +3263,29 @@ map({ "i", "n" }, "<C-Right>", M.move_word_right, { desc = "Jump Word Right" })
 map({ "i", "n" }, "<C-Left>", M.move_word_left, { desc = "Jump Word Left" })
 
 -- Arrow Selection (Shift+Up / Down / Left / Right — expr mappings stay cleanly in Select mode without boundary errors)
+local function _mc_active()
+  if vim.g.minimal_mc_active == true then return true end
+  local ok_vc, vc_mod = pcall(require, "multiple-cursors.virtual_cursors")
+  return ok_vc and vc_mod.get_num_virtual_cursors and vc_mod.get_num_virtual_cursors() > 0
+end
+
+local function _mc_setup_visual_and_move(motion)
+  local ok_vc, vc_mod = pcall(require, "multiple-cursors.virtual_cursors")
+  if not ok_vc then return end
+  -- Save visual_start for every virtual cursor (so they have a selection anchor).
+  pcall(vc_mod.visit_all, function(vc)
+    if vc.visual_start_lnum == 0 or vc.visual_start_col == 0 then
+      vc.visual_start_lnum = vc.lnum
+      vc.visual_start_col = vc.col
+    end
+  end)
+  -- Defer moving virtual cursors so it doesn't race the primary's visual motion.
+  vim.schedule(function()
+    if not _mc_active() then return end
+    pcall(vc_mod.move_with_normal_command, 0, motion)
+  end)
+end
+
 local function shift_select_expr(dir)
   local m = vim.fn.mode()
   local cur = vim.api.nvim_win_get_cursor(0)
@@ -3278,12 +3303,31 @@ local function shift_select_expr(dir)
   end
 
   local motion = ({ up = "g<Up>", down = "g<Down>", left = "h", right = "l" })[dir]
+  local mc = _mc_active()
   if m == "i" then
+    -- During multi-cursor, stay in Visual (not Select) so plugin can move all cursors.
+    if mc then
+      _mc_setup_visual_and_move(motion)
+      return "<Esc>v" .. motion
+    end
     return "<C-o>v" .. motion .. "<C-g>"
   elseif m == "s" or m == "S" then
+    if mc then
+      _mc_setup_visual_and_move(motion)
+      return "<C-g>" .. motion
+    end
     return "<C-g>" .. motion .. "<C-g>"
   elseif m == "n" then
+    if mc then
+      _mc_setup_visual_and_move(motion)
+      return "v" .. motion
+    end
     return "v" .. motion .. "<C-g>"
+  elseif m == "v" or m == "V" or m == "\22" then
+    if mc then
+      _mc_setup_visual_and_move(motion)
+    end
+    return motion
   end
   return motion
 end
@@ -3301,7 +3345,7 @@ for _, spec in ipairs({
 end
 
 -- Plain navigation from Select mode cleanly exits selection and moves in Insert mode
-for _, nav in ipairs({ "<Up>", "<Down>", "<Left>", "<Right>", "<Home>", "<End>" }) do
+for _, nav in ipairs({ "<Up>", "<Down>", "<Left>", "<Right>" }) do
   map("s", nav, function()
     local cur = vim.api.nvim_win_get_cursor(0)
     local line = vim.api.nvim_get_current_line()
@@ -3310,6 +3354,19 @@ for _, nav in ipairs({ "<Up>", "<Down>", "<Left>", "<Right>", "<Home>", "<End>" 
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(nav, true, false, true), "n", false)
   end, { desc = "Exit Selection and Move" })
 end
+map("s", "<Home>", function()
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g><Esc>", true, false, true), "nx", false)
+  local row = vim.api.nvim_win_get_cursor(0)[1]
+  pcall(vim.api.nvim_win_set_cursor, 0, { row, 0 })
+  safe_startinsert(0)
+end, { desc = "Exit Selection and Move Home" })
+map("s", "<End>", function()
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-g><Esc>", true, false, true), "nx", false)
+  local row = vim.api.nvim_win_get_cursor(0)[1]
+  local line = vim.api.nvim_get_current_line()
+  pcall(vim.api.nvim_win_set_cursor, 0, { row, #line })
+  safe_startinsert(0, true)
+end, { desc = "Exit Selection and Move End" })
 map("s", "<C-Left>", function()
   vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "nx", false)
   safe_startinsert(0)
@@ -3328,12 +3385,30 @@ local function ctrl_shift_word_select_expr(dir)
   end
   local m = vim.fn.mode()
   local motion = (dir == "right") and "w" or "b"
+  local mc = _mc_active()
   if m == "i" then
+    if mc then
+      _mc_setup_visual_and_move(motion)
+      return "<Esc>v" .. motion
+    end
     return "<C-o>v" .. motion .. "<C-g>"
   elseif m == "s" or m == "S" then
+    if mc then
+      _mc_setup_visual_and_move(motion)
+      return "<C-g>" .. motion
+    end
     return "<C-g>" .. motion .. "<C-g>"
   elseif m == "n" then
+    if mc then
+      _mc_setup_visual_and_move(motion)
+      return "v" .. motion
+    end
     return "v" .. motion .. "<C-g>"
+  elseif m == "v" or m == "V" or m == "\22" then
+    if mc then
+      _mc_setup_visual_and_move(motion)
+    end
+    return motion
   end
   return motion
 end
@@ -3417,8 +3492,17 @@ end
 map({ "i", "n", "v", "s" }, "<C-.>", smart_quick_fix, { desc = "Quick Fix / Auto Import / Spell" })
 
 -- Home / End Navigation
+map("n", "<End>", function()
+  local row = vim.api.nvim_win_get_cursor(0)[1]
+  local line = vim.api.nvim_get_current_line()
+  pcall(vim.api.nvim_win_set_cursor, 0, { row, math.max(0, #line - 1) })
+end, { desc = "Line End" })
 map("i", "<Home>", "<C-o>0", { desc = "Line Start" })
-map("i", "<End>", "<C-o>$", { desc = "Line End" })
+map("i", "<End>", function()
+  local row = vim.api.nvim_win_get_cursor(0)[1]
+  local line = vim.api.nvim_get_current_line()
+  pcall(vim.api.nvim_win_set_cursor, 0, { row, #line })
+end, { desc = "Line End" })
 map("i", "<C-Home>", "<C-o>gg<C-o>0", { desc = "Document Start" })
 map("i", "<C-End>", function()
   local lines = vim.api.nvim_buf_line_count(0)

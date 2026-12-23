@@ -972,6 +972,29 @@ M.apply_minimal_prefs = function(opts)
     pcall(vim.api.nvim_set_hl, 0, "SignColumn", { bg = "#000000" })
     pcall(vim.api.nvim_set_hl, 0, "EndOfBuffer", { bg = "#000000" })
   end
+  -- High contrast: re-apply theme on toggle, then boost fg/bg contrast.
+  if _G.minimal_last_highcontrast ~= nil then
+    if (_G.minimal_last_highcontrast ~= (p.highContrast == true)) then
+      local ok_th, th = pcall(require, "minimal_themes")
+      local te = (ok_th and th.ThemeEngine) or _G.ThemeEngine
+      if te and te.apply_theme then
+        local t = (te.get_active_theme and te.get_active_theme()) or p.colorTheme or vim.g.colors_name or "nocturne"
+        pcall(te.apply_theme, t)
+      end
+    end
+  end
+  _G.minimal_last_highcontrast = (p.highContrast == true)
+  if p.highContrast == true then
+    local hc_bg = (vim.o.background == "light") and "#ffffff" or "#000000"
+    local hc_fg = (vim.o.background == "light") and "#000000" or "#ffffff"
+    pcall(vim.api.nvim_set_hl, 0, "Normal", { fg = hc_fg, bg = hc_bg })
+    pcall(vim.api.nvim_set_hl, 0, "NormalNC", { fg = hc_fg, bg = hc_bg })
+    pcall(vim.api.nvim_set_hl, 0, "LineNr", { fg = hc_fg })
+    pcall(vim.api.nvim_set_hl, 0, "CursorLineNr", { fg = hc_fg, bold = true })
+    pcall(vim.api.nvim_set_hl, 0, "WinSeparator", { fg = hc_fg })
+    pcall(vim.api.nvim_set_hl, 0, "SignColumn", { bg = hc_bg })
+    pcall(vim.api.nvim_set_hl, 0, "EndOfBuffer", { bg = hc_bg })
+  end
   if _G.active_menu_close_fn == nil and _G.restore_picker_cursor then
     pcall(_G.restore_picker_cursor)
   end

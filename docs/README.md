@@ -4,6 +4,11 @@ Minimal is a VS Code-like editing experience built on Neovim. Insert-first editi
 Ctrl/Alt shortcuts, LSP, formatting, git, debugging, terminal tabs, themes,
 snippets, multi-root workspaces, and a visual settings UI.
 
+- `QA_SYSTEM.md` — 3-agent QA loop (Tester/Developer/Verifier)
+- `TEST_MATRIX.md` — full test checklist
+- `ARCHITECTURE.md` — system architecture
+- `AGENT_PROMPTS.md` — copy-paste prompts
+
 ## Quick start
 
 ### One-command GUI bundle (recommended)
