@@ -5122,7 +5122,7 @@ map("n", "<LeftMouse>", function()
         then
           pcall(vim.cmd, "startinsert")
         end
-      end)
+      end, 20)
     end
   end
   return "<LeftMouse>"
