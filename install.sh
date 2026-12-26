@@ -395,6 +395,16 @@ provision_language_tools() {
     log_step "Installing tree-sitter-cli via npm for universal syntax parsers..."
     npm install -g --prefix "$HOME/.local" tree-sitter-cli --quiet 2>/dev/null || true
   fi
+  if command -v tree-sitter &>/dev/null && ! tree-sitter --version &>/dev/null; then
+    local ts_cli_dir="$HOME/.local/lib/node_modules/tree-sitter-cli"
+    if [ -f "$ts_cli_dir/install.js" ] && command -v node &>/dev/null; then
+      log_step "Repairing tree-sitter-cli binary..."
+      (cd "$ts_cli_dir" && node install.js >/dev/null 2>&1) || true
+    fi
+    if ! tree-sitter --version &>/dev/null; then
+      log_warn "tree-sitter CLI is not working. Syntax parsers will be skipped until it is fixed."
+    fi
+  fi
 
   if command -v java &>/dev/null && ! command -v jdtls &>/dev/null; then
     local jdtls_dir="$DATA_DIR/lsp/jdtls"
@@ -449,7 +459,7 @@ provision_language_tools() {
     fi
   fi
 
-  if command -v tree-sitter &>/dev/null; then
+  if command -v tree-sitter &>/dev/null && tree-sitter --version &>/dev/null; then
     log_step "Pre-installing core Tree-sitter language parsers..."
     NVIM_APPNAME="${APP_NAME}" nvim --headless \
       -c "lua vim.opt.runtimepath:prepend('$OPT_PLUGINS_DIR/nvim-treesitter'); local ok, ts = pcall(require, 'nvim-treesitter'); if ok then ts.setup({ install_dir = '$DATA_DIR/site' }); local t = ts.install({ 'java', 'javadoc', 'python', 'javascript', 'typescript', 'tsx', 'c', 'cpp', 'go', 'gomod', 'gosum', 'gowork', 'gotmpl', 'helm', 'rust', 'lua', 'bash', 'html', 'css', 'json', 'yaml', 'toml', 'sql', 'properties', 'requirements', 'erlang', 'ruby', 'php', 'c_sharp', 'kotlin', 'swift', 'dart', 'zig', 'scala', 'haskell', 'elixir', 'markdown', 'markdown_inline', 'dockerfile', 'xml', 'vue', 'svelte' }); if t and t.pwait then pcall(function() t:pwait(180000) end) end end" \

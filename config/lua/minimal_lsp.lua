@@ -171,9 +171,26 @@ local function has_c_toolchain()
   return false
 end
 
+local ts_cli_ok = nil
+local function has_working_ts_cli()
+  if ts_cli_ok ~= nil then return ts_cli_ok end
+  ts_cli_ok = false
+  if vim.fn.executable("tree-sitter") ~= 1 then return false end
+  local ok, res = pcall(function()
+    if type(vim.system) ~= "function" then
+      vim.fn.system({ "tree-sitter", "--version" })
+      return vim.v.shell_error == 0
+    end
+    local out = vim.system({ "tree-sitter", "--version" }, { text = true }):wait(3000)
+    return out ~= nil and out.code == 0
+  end)
+  ts_cli_ok = ok and res == true
+  return ts_cli_ok
+end
+
 local function maybe_install_treesitter_parser(ft)
   if not ft or ft == "" then return end
-  if vim.fn.executable("tree-sitter") ~= 1 then return end
+  if not has_working_ts_cli() then return end
   -- nvim-treesitter ships parser sources only. Without a C toolchain the build
   -- always fails, and each attempt clones a repo and stalls the editor, so skip.
   if not has_c_toolchain() then return end
@@ -255,6 +272,10 @@ vim.api.nvim_create_user_command("TSInstallLang", function(opts)
   end
   if vim.fn.executable("tree-sitter") ~= 1 then
     vim.notify("Need tree-sitter CLI", vim.log.levels.WARN)
+    return
+  end
+  if not has_working_ts_cli() then
+    vim.notify("tree-sitter CLI cannot run (missing binary). Reinstall tree-sitter-cli.", vim.log.levels.WARN)
     return
   end
   if not has_c_toolchain() then
