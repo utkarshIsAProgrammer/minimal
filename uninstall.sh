@@ -69,7 +69,8 @@ rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/minimal"
 rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/minimal"
 rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/minimal-gui-build"
 rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/minimal-build"
-rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/nvim"
+# Do not remove ${XDG_CACHE_HOME:-$HOME/.cache}/nvim: that belongs to the
+# user's normal Neovim install, not to Minimal.
 echo -e "  ${GREEN}✔${RESET} Purged data, plugins, and cache"
 
 # 3b. Remove tool symlinks the installer created (only if they are symlinks,

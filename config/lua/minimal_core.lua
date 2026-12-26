@@ -207,15 +207,43 @@ if not vim.g._minimal_paths_added then
   vim.g._minimal_paths_added = true
 end
 
--- Load all modules
-require("minimal_core_utils")
-require("minimal_prefs")
-local minimal_chrome = require("minimal_chrome")
-require("minimal_folding")
-require("minimal_diagnostics")
-require("minimal_terminal_colors")
-require("minimal_ui_state")
-require("minimal_statusline")
+-- Some state files are written before the first frame. Make sure the state
+-- directory exists even on a fresh install where nothing created it yet.
+pcall(vim.fn.mkdir, vim.fn.stdpath("state"), "p")
+
+-- Load modules defensively: one broken optional module must not stop the whole
+-- editor from starting. The failure is logged to startup_error.log and kept in
+-- :MinimalLogs so it can still be diagnosed.
+local function _safe_require_mod(name)
+  local ok, mod = pcall(require, name)
+  if ok then
+    return mod
+  end
+  local msg = "Minimal: module '" .. name .. "' failed to load: " .. tostring(mod)
+  local state_dir = vim.fn.stdpath("state")
+  pcall(vim.fn.mkdir, state_dir, "p")
+  local fh = io.open(state_dir .. "/startup_error.log", "a")
+  if fh then
+    fh:write(os.date("%Y-%m-%d %H:%M:%S") .. " " .. msg .. "\n")
+    fh:close()
+  end
+  if type(_minimal_log_suppressed) == "function" then
+    _minimal_log_suppressed(msg, vim.log.levels.WARN)
+  end
+  vim.schedule(function()
+    pcall(vim.notify, msg, vim.log.levels.WARN)
+  end)
+  return {}
+end
+
+_safe_require_mod("minimal_core_utils")
+_safe_require_mod("minimal_prefs")
+local minimal_chrome = _safe_require_mod("minimal_chrome")
+_safe_require_mod("minimal_folding")
+_safe_require_mod("minimal_diagnostics")
+_safe_require_mod("minimal_terminal_colors")
+local _ui_state_mod = _safe_require_mod("minimal_ui_state")
+_safe_require_mod("minimal_statusline")
 
 -- Reload app (Ctrl+Shift+R) + :MinimalReload. Registered here, before
 -- VimEnter boot, because minimal_runtime (and minimal_keys) load only
@@ -374,7 +402,7 @@ local prose_spell_fts = {
   "org", "rst", "tex", "plaintex", "typst", "latex", "context", "norg",
 }
 _G._prose_spell_fts = prose_spell_fts
-_G.ensure_code_spell = require("minimal_ui_state").ensure_code_spell or function() end
+_G.ensure_code_spell = _ui_state_mod.ensure_code_spell or function() end
 
 -- Highlight appliers (main-bundle parity; were only referenced via _G and
 -- via chrome/themes which never defined them in the modular split).
@@ -463,8 +491,8 @@ _G.update_window_winbar = function(win)
   pcall(function() vim.wo[win].winbar = "" end)
 end
 -- _G.enforce_buffer_mode published below after the real local def (ui_state stub only toggles modifiable)
-_G.hide_sidebar_cursor = require("minimal_ui_state").hide_sidebar_cursor
-_G.restore_sidebar_cursor = require("minimal_ui_state").restore_sidebar_cursor
+_G.hide_sidebar_cursor = _ui_state_mod.hide_sidebar_cursor or function() end
+_G.restore_sidebar_cursor = _ui_state_mod.restore_sidebar_cursor or function() end
 
 -- Main-bundle parity: menu theme highlights + Neovide instant settings (ported, strength->cursor_smooth)
 local _parity_is_win = (vim.fn.has("win32") == 1)
@@ -874,19 +902,21 @@ local function _unblock_ctrl_keys()
     pcall(vim.keymap.del, { "i", "n", "v", "s" }, k)
   end
 end
-_G.set_vim_mode = require("minimal_ui_state").set_vim_mode
-_G.toggle_vim_mode = require("minimal_ui_state").toggle_vim_mode
+_G.set_vim_mode = _ui_state_mod.set_vim_mode or function() end
+_G.toggle_vim_mode = _ui_state_mod.toggle_vim_mode or function() end
 -- Lazy homescreen entry points so :Home/:Minimal/<C-M-h> work at boot without
 -- eagerly parsing minimal_homescreen/minimal_panels/minimal_terminal when opening files.
-vim.api.nvim_create_user_command("Minimal", function()
-  require("minimal_homescreen").open_homescreen()
-end, {})
-vim.api.nvim_create_user_command("Home", function()
-  require("minimal_homescreen").open_homescreen()
-end, {})
-vim.keymap.set({ "n", "i", "v", "s" }, "<C-M-h>", function()
-  require("minimal_homescreen").open_homescreen()
-end, { desc = "Go to Minimal Homescreen" })
+local function _open_homescreen_safe()
+  local ok, hs = pcall(require, "minimal_homescreen")
+  if ok and hs and hs.open_homescreen then
+    pcall(hs.open_homescreen)
+  else
+    pcall(vim.notify, "Homescreen module failed to load", vim.log.levels.WARN)
+  end
+end
+vim.api.nvim_create_user_command("Minimal", _open_homescreen_safe, {})
+vim.api.nvim_create_user_command("Home", _open_homescreen_safe, {})
+vim.keymap.set({ "n", "i", "v", "s" }, "<C-M-h>", _open_homescreen_safe, { desc = "Go to Minimal Homescreen" })
 
 local M = {}
 pcall(function()
@@ -1567,8 +1597,12 @@ local function load_bookmarks()
   if ok and type(dec) == "table" then _G.minimal_bookmarks = dec end
 end
 local function save_bookmarks()
+  pcall(vim.fn.mkdir, vim.fn.fnamemodify(bm_file, ":p:h"), "p")
   local f = io.open(bm_file, "w")
-  if f then f:write(vim.fn.json_encode(_G.minimal_bookmarks)); f:close() end
+  if f then
+    f:write(vim.fn.json_encode(_G.minimal_bookmarks))
+    f:close()
+  end
 end
 load_bookmarks()
 _G.toggle_bookmark = function()

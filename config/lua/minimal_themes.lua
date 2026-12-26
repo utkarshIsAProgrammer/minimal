@@ -1009,6 +1009,8 @@ local FontEngine = M.FontEngine
 FontEngine.config_file = vim.fn.stdpath("state") .. "/font_config.json"
 FontEngine.legacy_file = vim.fn.stdpath("state") .. "/active_font.txt"
 FontEngine.cached_fonts = nil
+FontEngine._fonts_verified = false
+FontEngine._font_refresh_waiters = {}
 
 FontEngine.font_sizes =
   { "9", "9.5", "10", "10.5", "11", "11.5", "12", "12.5", "13", "14", "15", "16", "18", "20", "24" }
@@ -1203,9 +1205,36 @@ local function parse_font_lines(list)
 end
 
 local _font_refresh_inflight = false
+local function notify_font_waiters(list)
+  local waiters = FontEngine._font_refresh_waiters
+  FontEngine._font_refresh_waiters = {}
+  for _, cb in ipairs(waiters) do
+    pcall(cb, list)
+  end
+end
+
 function FontEngine.refresh_installed_fonts(on_done)
+  if type(on_done) == "function" then
+    table.insert(FontEngine._font_refresh_waiters, on_done)
+  end
+  local is_win = (vim.fn.has("win32") == 1)
+  -- No font lister available: keep the known defaults for the picker, but do
+  -- NOT treat them as verified installed fonts (they are only guesses).
+  if not is_win and vim.fn.executable("fc-list") == 0 then
+    FontEngine.cached_fonts = vim.deepcopy(_font_defaults)
+    FontEngine._fonts_verified = false
+    if not _font_refresh_inflight then
+      _font_refresh_inflight = true
+      vim.schedule(function()
+        _font_refresh_inflight = false
+        notify_font_waiters(FontEngine.cached_fonts)
+      end)
+    end
+    return FontEngine.cached_fonts
+  end
+
   local cmd_argv
-  if vim.fn.has("win32") == 1 then
+  if is_win then
     if vim.fn.executable("powershell.exe") == 1 then
       cmd_argv = {
         "powershell.exe",
@@ -1229,30 +1258,44 @@ function FontEngine.refresh_installed_fonts(on_done)
   end
 
   local function finish(raw_lines)
-    local filtered = parse_font_lines(raw_lines)
+    local has_lines = type(raw_lines) == "table" and #raw_lines > 0
+    local filtered = parse_font_lines(has_lines and raw_lines or {})
     FontEngine.cached_fonts = filtered
-    local cache_path = vim.fn.stdpath("state") .. "/font_cache_v2.json"
-    pcall(vim.fn.mkdir, vim.fn.fnamemodify(cache_path, ":p:h"), "p")
-    pcall(vim.fn.writefile, { vim.fn.json_encode(filtered) }, cache_path)
-    if type(on_done) == "function" then
-      pcall(on_done, filtered)
+    FontEngine._fonts_verified = has_lines
+    if has_lines then
+      local cache_path = vim.fn.stdpath("state") .. "/font_cache_v2.json"
+      pcall(vim.fn.mkdir, vim.fn.fnamemodify(cache_path, ":p:h"), "p")
+      pcall(vim.fn.writefile, { vim.fn.json_encode(filtered) }, cache_path)
     end
+    notify_font_waiters(filtered)
     return filtered
   end
 
   if vim.system then
     if not _font_refresh_inflight then
       _font_refresh_inflight = true
-      vim.system(cmd_argv, { text = true }, function(res)
-        _font_refresh_inflight = false
-        local lines = {}
-        if res.code == 0 and res.stdout then
-          lines = vim.split(res.stdout, "\n", { plain = true, trimempty = true })
+      local ok_spawn = pcall(
+        vim.system,
+        cmd_argv,
+        { text = true },
+        function(res)
+          _font_refresh_inflight = false
+          local lines = {}
+          if res and res.code == 0 and res.stdout then
+            lines = vim.split(res.stdout, "\n", { plain = true, trimempty = true })
+          end
+          vim.schedule(function()
+            finish(lines)
+          end)
         end
+      )
+      if not ok_spawn then
+        _font_refresh_inflight = false
+        FontEngine._fonts_verified = false
         vim.schedule(function()
-          finish(lines)
+          notify_font_waiters(FontEngine.cached_fonts or vim.deepcopy(_font_defaults))
         end)
-      end)
+      end
     end
     return FontEngine.cached_fonts or vim.deepcopy(_font_defaults)
   end
@@ -1265,14 +1308,27 @@ function FontEngine.get_installed_fonts(on_ready)
   if FontEngine.cached_fonts then
     return FontEngine.cached_fonts
   end
-  local cache_path = vim.fn.stdpath("state") .. "/font_cache_v2.json"
-  if vim.fn.filereadable(cache_path) == 1 then
-    local lines = vim.fn.readfile(cache_path)
-    if lines and #lines > 0 then
-      local ok, data = pcall(vim.fn.json_decode, table.concat(lines, "\n"))
-      if ok and type(data) == "table" and #data > 0 then
-        FontEngine.cached_fonts = data
-        return data
+  -- Read both cache versions so existing installs keep working.
+  local state_dir = vim.fn.stdpath("state")
+  for _, cache_name in ipairs({ "font_cache_v2.json", "font_cache.json" }) do
+    local cache_path = state_dir .. "/" .. cache_name
+    if vim.fn.filereadable(cache_path) == 1 then
+      local lines = vim.fn.readfile(cache_path)
+      if lines and #lines > 0 then
+        local ok, data = pcall(vim.fn.json_decode, table.concat(lines, "\n"))
+        if ok and type(data) == "table" and #data > 0 then
+          local clean = {}
+          for _, f in ipairs(data) do
+            if type(f) == "string" and f ~= "" then
+              clean[#clean + 1] = f
+            end
+          end
+          if #clean > 0 then
+            FontEngine.cached_fonts = clean
+            FontEngine._fonts_verified = true
+            return clean
+          end
+        end
       end
     end
   end
@@ -1418,51 +1474,95 @@ function FontEngine.save_config(cfg)
   pcall(vim.fn.writefile, { ed.family }, FontEngine.legacy_file)
 end
 
--- Windows: the shipped default (CaskaydiaCove Nerd Font) is often not
--- installed, and the font picker can hand back a proportional system face
--- (Arial Black, Segoe UI, ...). Either way icons lose their glyphs and the
--- grid misaligns, so snap to an installed monospace/Nerd face before applying.
-function FontEngine.sanitize_family(fam)
-  if vim.fn.has("win32") ~= 1 then
-    return fam
+-- Preferred fallback fonts, in order. Used when the saved font family is not
+-- installed so the app never passes a missing family to Neovide (which shows
+-- a startup error dialog for any family it cannot load).
+FontEngine.font_preferences = {
+  "CaskaydiaCove Nerd Font Mono",
+  "CaskaydiaCove Nerd Font",
+  "CaskaydiaMono Nerd Font Mono",
+  "CaskaydiaMono Nerd Font",
+  "JetBrainsMono Nerd Font Mono",
+  "JetBrainsMono Nerd Font",
+  "JetBrainsMono NFM",
+  "JetBrainsMono NF",
+  "FiraCode Nerd Font Mono",
+  "FiraCode Nerd Font",
+  "0xProto Nerd Font",
+  "VictorMono Nerd Font",
+  "GeistMono Nerd Font",
+  "CommitMono Nerd Font",
+  "Cascadia Mono",
+  "Consolas",
+  "DejaVu Sans Mono",
+  "Liberation Mono",
+  "Ubuntu Mono",
+  "Noto Sans Mono",
+  "Source Code Pro",
+  "Menlo",
+  "Monaco",
+}
+
+local function font_looks_monospace(name)
+  local lc = tostring(name or ""):lower()
+  return lc:find("mono", 1, true) ~= nil
+    or lc:find("nerd", 1, true) ~= nil
+    or lc:find("code", 1, true) ~= nil
+    or lc:find("consolas", 1, true) ~= nil
+    or lc:find("courier", 1, true) ~= nil
+    or lc:match(" nfm$") ~= nil
+    or lc:match(" nf$") ~= nil
+end
+
+-- Resolve a requested family to an actually installed family name, or nil.
+function FontEngine.resolve_family(fam, installed)
+  if type(installed) ~= "table" or #installed == 0 then
+    return nil
   end
+  local by_lower = {}
+  for _, f in ipairs(installed) do
+    if type(f) == "string" and f ~= "" then
+      by_lower[f:lower()] = f
+    end
+  end
+  local base = vim.trim(tostring(fam or ""):match("^%s*([^,]*)") or "")
+  if base ~= "" then
+    if by_lower[base:lower()] then
+      return by_lower[base:lower()]
+    end
+    -- Accept common "Nerd Font"/"NF" spelling variants.
+    local alt = base:gsub("Nerd Font Mono", "NFM"):gsub("Nerd Font", "NF")
+    if by_lower[alt:lower()] then
+      return by_lower[alt:lower()]
+    end
+    alt = base:gsub(" NFM$", " Nerd Font Mono"):gsub(" NF$", " Nerd Font")
+    if by_lower[alt:lower()] then
+      return by_lower[alt:lower()]
+    end
+  end
+  for _, pref in ipairs(FontEngine.font_preferences) do
+    if by_lower[pref:lower()] then
+      return by_lower[pref:lower()]
+    end
+  end
+  for _, f in ipairs(installed) do
+    if font_looks_monospace(f) then
+      return f
+    end
+  end
+  return nil
+end
+
+function FontEngine.sanitize_family(fam)
   fam = tostring(fam or "")
   if fam == "" then
     return fam
   end
   local installed = FontEngine.get_installed_fonts() or {}
-  local by_lower = {}
-  for _, f in ipairs(installed) do
-    by_lower[f:lower()] = f
-  end
-  local base = vim.trim(fam:match("^%s*([^,]*)") or fam)
-  local looks_mono = base:lower():find("nerd", 1, true)
-    or base:lower():find("nfm", 1, true)
-    or base:lower():match(" nf$")
-    or base:lower():find("mono", 1, true)
-    or base:lower():find("code", 1, true)
-    or base:lower():find("consolas", 1, true)
-  if by_lower[base:lower()] and looks_mono then
-    return fam
-  end
-  for _, p in ipairs({
-    "caskaydiacove nerd font mono",
-    "caskaydiacove nerd font",
-    "jetbrainsmono nfm",
-    "jetbrainsmono nf",
-    "firacode nerd font mono",
-    "hack nerd font mono",
-    "cascadia mono",
-    "consolas",
-  }) do
-    if by_lower[p] then
-      return by_lower[p]
-    end
-  end
-  for _, f in ipairs(installed) do
-    local l = f:lower()
-    if l:find("nerd", 1, true) or l:match(" nfm$") or l:match(" nf$") then
-      return f
+  if FontEngine._fonts_verified then
+    local resolved = FontEngine.resolve_family(fam, installed)
+    if resolved then
+      return resolved
     end
   end
   return fam
@@ -1475,42 +1575,50 @@ function FontEngine.apply_config(cfg, opts)
   end
   local ed = cfg.editor or cfg
   if ed and ed.family and ed.family ~= "" then
-    local fam = FontEngine.sanitize_family(ed.family)
-    local compact_icons = (prefs.prefs == nil or prefs.prefs.compactIcons ~= false)
-    if vim.fn.has("win32") == 1 then
-      -- Keep only the resolved family on Windows: appending families that are
-      -- not installed makes the GUI log fallbacks and re-shape glyphs.
-      fam = vim.trim((fam:match("^%s*([^,]*)") or fam))
-    elseif compact_icons then
-      fam = fam:gsub("Nerd Font Propo", "Nerd Font Mono"):gsub("NFP", "NFM")
-      if not fam:lower():find("nerd") and not fam:lower():find("nf") then
-        fam = fam .. ",CaskaydiaCove Nerd Font Mono,BlexMono Nerd Font Mono,JetBrainsMono Nerd Font Mono"
-      elseif not fam:lower():find("mono") and not fam:lower():find("nfm") then
-        fam = fam .. ",CaskaydiaCove Nerd Font Mono,BlexMono Nerd Font Mono"
+    local function apply_resolved_font()
+      local installed = FontEngine.get_installed_fonts() or {}
+      local fam = FontEngine.resolve_family(ed.family, installed)
+      if not fam then
+        return
       end
-    else
-      if not fam:lower():find("nerd") and not fam:lower():find("nf") then
-        fam = fam .. ",CaskaydiaCove Nerd Font Propo,JetBrainsMono Nerd Font Propo"
+      -- Set exactly ONE verified installed family. Extra fallback families
+      -- that are not installed make Neovide raise a font error on startup.
+      local font_str = fam .. ":h" .. (ed.size or "11.5")
+      font_str = font_str .. FontEngine.weight_suffix(ed.weight, ed.bold)
+      if vim.o.guifont == font_str then
+        -- init.lua already applied this exact font pre-paint; re-setting it
+        -- would make Neovide re-shape every glyph (visible horizontal shift).
+        FontEngine._last_font_str = font_str
+      elseif FontEngine._last_font_str ~= font_str then
+        FontEngine._last_font_str = font_str
+        pcall(function()
+          vim.o.guifont = font_str
+        end)
+        if not opts.skip_redraw then
+          pcall(vim.cmd, "redraw")
+        end
       end
-    end
-    local font_str = fam .. ":h" .. (ed.size or "11.5")
-    font_str = font_str .. FontEngine.weight_suffix(ed.weight, ed.bold)
-    if vim.o.guifont == font_str then
-      -- init.lua already applied this exact font pre-paint; re-setting it
-      -- would make Neovide re-shape every glyph (visible horizontal shift).
-      FontEngine._last_font_str = font_str
-    elseif FontEngine._last_font_str ~= font_str then
-      FontEngine._last_font_str = font_str
-      pcall(function()
-        vim.o.guifont = font_str
-      end)
-      if not opts.skip_redraw then
-        pcall(vim.cmd, "redraw")
+      if vim.g.neovide then
+        pcall(function()
+          vim.g.neovide_line_space = tonumber(ed.line_space) or 0
+        end)
       end
     end
-    if vim.g.neovide then
-      pcall(function()
-        vim.g.neovide_line_space = tonumber(ed.line_space) or 0
+    if FontEngine._fonts_verified then
+      apply_resolved_font()
+    elseif not FontEngine._auto_refreshing_fonts then
+      -- First launch: no verified installed-font list yet. Refresh once in the
+      -- background, then apply only if the list is real.
+      FontEngine._auto_refreshing_fonts = true
+      FontEngine.refresh_installed_fonts(function()
+        FontEngine._auto_refreshing_fonts = false
+        if FontEngine._fonts_verified then
+          vim.schedule(function()
+            if FontEngine._fonts_verified then
+              apply_resolved_font()
+            end
+          end)
+        end
       end)
     end
   end

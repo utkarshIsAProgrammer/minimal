@@ -15,59 +15,138 @@ if vim.g.mapleader == nil or vim.g.mapleader == "" then
   vim.g.mapleader = " "
 end
 
--- Apply the saved GUI font before the UI is created. Neovide otherwise starts
--- with the generic "monospace" family (which does not exist on Windows), skips
--- it, and then re-shapes the whole grid when the config applies the font later
--- — that shows up as distorted text and a slow, redraw-heavy startup.
+-- Some state files are written before the first frame. Make sure the state
+-- directory exists even on a fresh install where nothing created it yet.
+pcall(vim.fn.mkdir, vim.fn.stdpath("state"), "p")
+
+-- Apply the saved GUI font before the UI is created, but ONLY when the font
+-- family is verified as installed. Neovide shows a startup error dialog (and
+-- exits quickly) when any family in guifont is missing, so never guess here.
 do
   pcall(function()
-    local cfg_file = vim.fn.stdpath("state") .. "/font_config.json"
-    local f = io.open(cfg_file, "r")
-    if f then
+    local state_dir = vim.fn.stdpath("state")
+    local function read_json(path)
+      local f = io.open(path, "r")
+      if not f then
+        return nil
+      end
       local raw = f:read("*a")
       f:close()
       local ok, data = pcall(vim.json.decode, raw)
-      local ed = ok and type(data) == "table" and data.editor or nil
-      if ed and type(ed.family) == "string" and ed.family ~= "" then
-        local family = ed.family
-        if vim.fn.has("win32") == 1 then
-          family = vim.trim((family:match("^%s*([^,]*)") or family))
-          local installed = {}
-          local cf = io.open(vim.fn.stdpath("state") .. "/font_cache.json", "r")
-          if cf then
-            local craw = cf:read("*a")
-            cf:close()
-            local ok_c, list = pcall(vim.json.decode, craw)
-            if ok_c and type(list) == "table" then
-              for _, fam_name in ipairs(list) do
-                installed[fam_name:lower()] = fam_name
-              end
-            end
-          end
-          if next(installed) and not installed[family:lower()] then
-            for _, pref in ipairs({
-              "jetbrainsmono nfm",
-              "jetbrainsmono nf",
-              "caskaydiacove nerd font mono",
-              "cascadia mono",
-              "consolas",
-            }) do
-              if installed[pref] then
-                family = installed[pref]
-                break
-              end
-            end
+      if ok then
+        return data
+      end
+      return nil
+    end
+
+    local data = read_json(state_dir .. "/font_config.json")
+    local ed = type(data) == "table" and data.editor or nil
+    if not ed and type(data) == "table" and type(data.family) == "string" then
+      ed = { family = data.family, size = data.size, weight = data.weight, bold = data.bold }
+    end
+    if not (type(ed) == "table" and type(ed.family) == "string" and ed.family ~= "") then
+      return
+    end
+
+    local is_win = (vim.fn.has("win32") == 1)
+    local installed = {}
+    local verified = false
+    for _, cache_name in ipairs({ "font_cache_v2.json", "font_cache.json" }) do
+      local list = read_json(state_dir .. "/" .. cache_name)
+      if type(list) == "table" and #list > 0 then
+        for _, name in ipairs(list) do
+          if type(name) == "string" and name ~= "" then
+            installed[#installed + 1] = name
           end
         end
-        local font_str = family .. ":h" .. tostring(ed.size or "11.5")
-        if ed.bold == true or ed.weight == "bold" then
-          font_str = font_str .. ":b"
-        elseif type(ed.weight) == "string" and ed.weight ~= "" and ed.weight ~= "regular" then
-          font_str = font_str .. ":" .. ed.weight
+        if #installed > 0 then
+          verified = true
+          break
         end
-        vim.o.guifont = font_str
       end
     end
+
+    local function clean_family(s)
+      return vim.trim(tostring(s or ""):match("^%s*([^,]*)") or "")
+    end
+    local by_lower = {}
+    for _, name in ipairs(installed) do
+      by_lower[name:lower()] = name
+    end
+
+    local preferred = {
+      "CaskaydiaCove Nerd Font Mono",
+      "CaskaydiaCove Nerd Font",
+      "CaskaydiaMono Nerd Font Mono",
+      "CaskaydiaMono Nerd Font",
+      "JetBrainsMono Nerd Font Mono",
+      "JetBrainsMono Nerd Font",
+      "JetBrainsMono NFM",
+      "JetBrainsMono NF",
+      "FiraCode Nerd Font Mono",
+      "FiraCode Nerd Font",
+      "0xProto Nerd Font",
+      "VictorMono Nerd Font",
+      "GeistMono Nerd Font",
+      "CommitMono Nerd Font",
+      "Cascadia Mono",
+      "Consolas",
+      "DejaVu Sans Mono",
+      "Liberation Mono",
+      "Ubuntu Mono",
+      "Noto Sans Mono",
+      "Source Code Pro",
+      "Menlo",
+      "Monaco",
+    }
+
+    local family = nil
+    local base = clean_family(ed.family)
+    if verified then
+      if base ~= "" and by_lower[base:lower()] then
+        family = by_lower[base:lower()]
+      end
+      if not family and base ~= "" then
+        local alt = base:gsub("Nerd Font Mono", "NFM"):gsub("Nerd Font", "NF")
+        family = by_lower[alt:lower()]
+      end
+      if not family then
+        for _, cand in ipairs(preferred) do
+          if by_lower[cand:lower()] then
+            family = by_lower[cand:lower()]
+            break
+          end
+        end
+      end
+      if not family then
+        for _, name in ipairs(installed) do
+          local lc = name:lower()
+          if lc:find("mono", 1, true) or lc:find("code", 1, true) or lc:find("nerd", 1, true) or lc:find(" nf", 1, true) then
+            family = name
+            break
+          end
+        end
+      end
+    elseif is_win then
+      -- Unverified list on Windows: Consolas ships with every Windows install.
+      family = "Consolas"
+    end
+    if not family then
+      -- Leave the GUI default font alone instead of passing a missing family.
+      return
+    end
+
+    local font_str = family .. ":h" .. tostring(ed.size or "11.5")
+    if ed.bold == true or ed.weight == "bold" then
+      font_str = font_str .. ":b"
+    elseif type(ed.weight) == "string" and ed.weight ~= "" and ed.weight ~= "regular" then
+      local wmap = { light = 50, medium = 100, semibold = 180, demibold = 180 }
+      local w = wmap[ed.weight]
+      if w then
+        font_str = font_str .. ":weight=" .. w
+      end
+    end
+    vim.o.guifont = font_str
   end)
 end
 
@@ -288,4 +367,27 @@ if is_dir_fast(ts_queries_dir) and not opt_has_path(vim.o.runtimepath, ts_querie
   vim.opt.runtimepath:append(ts_queries_dir)
 end
 
-require("minimal_core")
+-- Load the main config. If anything inside the core fails, log the real error
+-- and still give the user a working editor instead of exiting with a red error
+-- that flashes and disappears.
+local _ok_core, _err_core = pcall(require, "minimal_core")
+if not _ok_core then
+  local _state_dir = vim.fn.stdpath("state")
+  pcall(vim.fn.mkdir, _state_dir, "p")
+  local _log = io.open(_state_dir .. "/startup_error.log", "a")
+  if _log then
+    _log:write(os.date("%Y-%m-%d %H:%M:%S") .. " init.lua: " .. tostring(_err_core) .. "\n")
+    _log:close()
+  end
+  pcall(function()
+    vim.o.number = true
+    vim.o.ruler = true
+    vim.o.showcmd = true
+    vim.o.termguicolors = true
+    vim.o.laststatus = 2
+    vim.o.mouse = "a"
+  end)
+  vim.schedule(function()
+    pcall(vim.notify, "Minimal failed to load its config (see :MinimalLogs and startup_error.log): " .. tostring(_err_core), vim.log.levels.ERROR)
+  end)
+end

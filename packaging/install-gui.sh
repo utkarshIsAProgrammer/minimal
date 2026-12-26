@@ -110,14 +110,16 @@ if [ "$CLEAN_INSTALL" = true ]; then
 fi
 mkdir -p "$CACHE_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 
-# Clean old scattered data locations from previous installs (safe: only minimal*)
+# Clean old scattered state/cache locations from previous installs, but keep
+# the shared plugin tree (~/.local/share/minimal/site) so updates are fast and
+# do not re-download every plugin.
 if [ -d "$HOME/.local/state/minimal" ]; then
   log "Cleaning old scattered state data..."
   rm -rf "$HOME/.local/state/minimal" "$HOME/.local/state/minimal-gui" 2>/dev/null || true
 fi
-if [ -d "$HOME/.local/share/nvim/minimal" ] || [ -d "$HOME/.local/share/minimal" ]; then
+if [ -d "$HOME/.local/share/nvim/minimal" ]; then
   log "Cleaning old scattered data..."
-  rm -rf "$HOME/.local/share/nvim/minimal" "$HOME/.local/share/minimal" 2>/dev/null || true
+  rm -rf "$HOME/.local/share/nvim/minimal" 2>/dev/null || true
 fi
 
 step "Detecting platform"
@@ -472,9 +474,22 @@ chmod +x "$STAGE/minimal"
 
 # --- Install ---
 step "Installing"
+# Keep user data (settings, fonts, sessions) from a previous install so an
+# update never wipes the user's configuration.
+SAVED_XDG=""
+if [ -d "$INSTALL_DIR/xdg" ]; then
+  SAVED_XDG="$WORK/saved-xdg"
+  mkdir -p "$SAVED_XDG"
+  cp -a "$INSTALL_DIR/xdg/." "$SAVED_XDG/" 2>/dev/null || true
+fi
 rm -rf "$INSTALL_DIR"
 mkdir -p "$INSTALL_DIR"
 cp -a "$STAGE/." "$INSTALL_DIR/"
+if [ -n "$SAVED_XDG" ] && [ -d "$SAVED_XDG" ]; then
+  mkdir -p "$INSTALL_DIR/xdg"
+  cp -a "$SAVED_XDG/." "$INSTALL_DIR/xdg/" 2>/dev/null || true
+fi
+mkdir -p "$INSTALL_DIR/xdg/data" "$INSTALL_DIR/xdg/state" "$INSTALL_DIR/xdg/cache"
 
 # Symlink GUI site to the unified main minimal site (single plugin tree)
 GUI_SITE="$INSTALL_DIR/site"
@@ -560,9 +575,8 @@ rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.svg"
 rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.png"
 rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/minimal.svg"
 rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps/minimal.png"
-# Remove nvim luac cache for this app
-rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/nvim"
-# Remove the entire install directory (includes all xdg data/state/cache)
+# Remove the entire install directory (includes all app xdg data/state/cache).
+# Never touch the user's own ~/.cache/nvim used by regular Neovim.
 rm -rf "$INSTALL_DIR"
 echo "Minimal uninstalled. All app data removed."
 UNINSTALL

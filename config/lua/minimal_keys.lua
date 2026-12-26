@@ -3705,6 +3705,7 @@ local function load_ssh_hosts()
   return data
 end
 local function save_ssh_hosts(hosts)
+  pcall(vim.fn.mkdir, vim.fn.fnamemodify(SSH_HOSTS_FILE, ":p:h"), "p")
   local f = io.open(SSH_HOSTS_FILE, "w")
   if not f then return false end
   f:write(vim.json.encode(hosts))
@@ -3824,7 +3825,11 @@ vim.api.nvim_create_user_command("SshMount", function(opts)
     vim.notify("sshfs not installed. Install it: sudo apt install sshfs", vim.log.levels.ERROR)
     return
   end
-  vim.fn.mkdir(mountpoint, "p")
+  local ok_mk, mk_err = pcall(vim.fn.mkdir, mountpoint, "p")
+  if not ok_mk then
+    vim.notify("Cannot create mount point '" .. mountpoint .. "': " .. tostring(mk_err), vim.log.levels.ERROR)
+    return
+  end
   local cmd = string.format("sshfs %s %s", vim.fn.shellescape(remote), vim.fn.shellescape(mountpoint))
   vim.notify("Mounting " .. remote .. " -> " .. mountpoint, vim.log.levels.INFO)
   vim.fn.jobstart(cmd, {
@@ -6620,7 +6625,7 @@ end, {})
 
 -- Snippet Manager (VS Code-style snippets)
 local snippets_dir = vim.fn.stdpath("config") .. "/snippets"
-vim.fn.mkdir(snippets_dir, "p")
+pcall(vim.fn.mkdir, snippets_dir, "p")
 
 M.snippet_file_for_ft = function(ft)
   ft = ft or vim.bo.filetype
@@ -6830,6 +6835,7 @@ local function load_workspaces()
   end
 end
 local function save_workspaces()
+  pcall(vim.fn.mkdir, vim.fn.fnamemodify(workspace_state_file, ":p:h"), "p")
   local f = io.open(workspace_state_file, "w")
   if f then
     f:write(vim.fn.json_encode(M.workspace_folders))

@@ -2179,6 +2179,18 @@ function M.open_font_family_picker()
           end
           local ed_cfg = (prev_font and prev_font.editor) or {}
           local size = tostring(ed_cfg.size or "11.5")
+          -- Only preview a font family that is verified as installed, else
+          -- Neovide shows a font error dialog for the missing family.
+          local fe = minimal_themes.FontEngine
+          if fe and fe._fonts_verified and fe.resolve_family then
+            local resolved = fe.resolve_family(f2, fe.cached_fonts or {})
+            if not resolved then
+              return
+            end
+            f2 = resolved
+          elseif not (fe and fe._fonts_verified) then
+            return
+          end
           local font_str = f2 .. ":h" .. size
           if minimal_themes.FontEngine and minimal_themes.FontEngine.weight_suffix then
             font_str = font_str .. minimal_themes.FontEngine.weight_suffix(ed_cfg.weight, ed_cfg.bold)
@@ -2186,7 +2198,9 @@ function M.open_font_family_picker()
             font_str = font_str .. ":b"
           end
           if vim.o.guifont ~= font_str then
-            vim.o.guifont = font_str
+            pcall(function()
+              vim.o.guifont = font_str
+            end)
           end
         end)
       )

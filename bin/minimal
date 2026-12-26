@@ -52,15 +52,44 @@ for cand in "$GUI_ROOT/bin/$LIBC/share/nvim/runtime" "$GUI_ROOT/bin/glibc/share/
   if [ -d "$cand" ]; then export VIMRUNTIME="$cand"; break; fi
 done
 
+BUNDLED_NVIM=false
 NVIM_BIN=""
 for cand in "$GUI_ROOT/bin/$LIBC/nvim" "$GUI_ROOT/bin/glibc/nvim" "$GUI_ROOT/bin/nvim"; do
-  if [ -x "$cand" ]; then NVIM_BIN="$cand"; break; fi
+  if [ -x "$cand" ]; then NVIM_BIN="$cand"; BUNDLED_NVIM=true; break; fi
 done
-[ -z "$NVIM_BIN" ] && { echo "Error: bundled Neovim not found under $GUI_ROOT/bin (system nvim is not supported)." >&2; exit 1; }
-[ -n "${VIMRUNTIME:-}" ] || { echo "Error: VIMRUNTIME not set (bundled runtime missing under $GUI_ROOT/bin)." >&2; exit 1; }
+if [ -z "$NVIM_BIN" ]; then
+  # CLI install (install.sh) has no GUI bundle. Use the system Neovim 0.10+
+  # that the installer verified instead of failing to start at all.
+  if command -v nvim >/dev/null 2>&1; then
+    NVIM_BIN="$(command -v nvim)"
+  else
+    echo "Error: Neovim not found. Run the installer again or install Neovim 0.10+." >&2
+    exit 1
+  fi
+fi
+if [ "$BUNDLED_NVIM" = true ] && [ -z "${VIMRUNTIME:-}" ]; then
+  echo "Error: VIMRUNTIME not set (bundled runtime missing under $GUI_ROOT/bin)." >&2
+  exit 1
+fi
+
+# Config entry point: repo/bundle config first, then the deployed XDG config.
+CONFIG_INIT="$ROOT_DIR/config/init.lua"
+if [ ! -f "$CONFIG_INIT" ]; then
+  for cand in "${XDG_CONFIG_HOME:-$HOME/.config}/$APP_NAME/init.lua" "${XDG_CONFIG_HOME:-$HOME/.config}/minimal/init.lua" "$HOME/.config/$APP_NAME/init.lua"; do
+    if [ -f "$cand" ]; then CONFIG_INIT="$cand"; break; fi
+  done
+fi
+if [ ! -f "$CONFIG_INIT" ]; then
+  echo "Error: Minimal config not found (looked in $ROOT_DIR/config and ${XDG_CONFIG_HOME:-$HOME/.config}/$APP_NAME). Re-run the installer." >&2
+  exit 1
+fi
 
 if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-v" ]; then
-  echo "Minimal ($APP_NAME) - bundled Neovim"
+  if [ "$BUNDLED_NVIM" = true ]; then
+    echo "Minimal ($APP_NAME) - bundled Neovim"
+  else
+    echo "Minimal ($APP_NAME) - system Neovim"
+  fi
   "$NVIM_BIN" --version | head -n1
   exit 0
 fi
@@ -105,7 +134,7 @@ has_gl() {
   compgen -G '/usr/lib64/libGL.so*' >/dev/null && return 0
   return 1
 }
-if [ "$FORCE_TUI" = false ] && [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -x "$GUI_ROOT/bin/neovide" ] && has_gl; then
+if [ "$FORCE_TUI" = false ] && [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ "$BUNDLED_NVIM" = true ] && [ -x "$GUI_ROOT/bin/neovide" ] && has_gl; then
   export NEOVIDE_APP_ID="$APP_NAME"
   export NEOVIDE_WM_CLASS="$APP_NAME"
   export NEOVIDE_WM_CLASS_INSTANCE="$APP_NAME"
@@ -113,7 +142,7 @@ if [ "$FORCE_TUI" = false ] && [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -x "$GUI
   ICON_PATH="$ROOT_DIR/assets/minimal.png"
   [ -f "$ICON_PATH" ] || ICON_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.png"
   if [ -f "$ICON_PATH" ]; then NEOVIDE_ARGS+=(--icon "$ICON_PATH"); fi
-  exec "$GUI_ROOT/bin/neovide" "${NEOVIDE_ARGS[@]}" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "$@"
+  exec "$GUI_ROOT/bin/neovide" "${NEOVIDE_ARGS[@]}" --neovim-bin "$NVIM_BIN" -- -u "$CONFIG_INIT" "$@"
 fi
 
-exec "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "$@"
+exec "$NVIM_BIN" -u "$CONFIG_INIT" "$@"

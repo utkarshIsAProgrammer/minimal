@@ -231,7 +231,8 @@ sync_repository() {
     fi
   else
     log_info "Fetching latest Minimal from GitHub..."
-    local repo_url="git@github.com:utkarshIsAProgrammer/minimal.git"
+    # HTTPS so a fresh machine without GitHub SSH keys can install.
+    local repo_url="https://github.com/utkarshIsAProgrammer/minimal.git"
     if [ -d "$INSTALL_DIR/.git" ]; then
       log_step "Updating existing clone in $INSTALL_DIR..."
       git -C "$INSTALL_DIR" fetch --depth 1 origin main --quiet 2>/dev/null || true
@@ -239,8 +240,16 @@ sync_repository() {
     else
       log_step "Cloning Minimal into $INSTALL_DIR..."
       rm -rf "$INSTALL_DIR"
-      git clone --depth 1 "$repo_url" "$INSTALL_DIR" --quiet
+      mkdir -p "$(dirname "$INSTALL_DIR")"
+      if ! git clone --depth 1 "$repo_url" "$INSTALL_DIR" --quiet; then
+        log_error "Could not fetch the Minimal repository from GitHub."
+        exit 1
+      fi
     fi
+  fi
+  if [ ! -f "$INSTALL_DIR/config/init.lua" ]; then
+    log_error "Minimal config missing after sync (expected $INSTALL_DIR/config/init.lua)."
+    exit 1
   fi
   log_success "Minimal repository synced."
 }
@@ -269,9 +278,10 @@ provision_plugins() {
 
   local plugin_json="$INSTALL_DIR/config/plugins.json"
   if [ ! -f "$plugin_json" ]; then
-    log_error "Plugin list not found at $plugin_json"
-    return 1
+    log_warn "Plugin list not found at $plugin_json; skipping plugin download."
+    return 0
   fi
+  mkdir -p "$PLUGINS_DIR" "$OPT_PLUGINS_DIR"
 
   local core_plugins=()
   local opt_plugins=()
@@ -346,12 +356,20 @@ provision_plugins() {
 
   if [ ${#pending[@]} -gt 0 ]; then
     log_step "Cloning ${#pending[@]} missing plugins..."
+    local failed_plugins=()
     for item in "${pending[@]}"; do
       local pname="${item##*/}"
       local purl="https://github.com/${item}.git"
-      git clone --depth 1 "$purl" "$OPT_PLUGINS_DIR/$pname" --quiet 2>/dev/null &
+      (
+        rm -rf "$OPT_PLUGINS_DIR/$pname"
+        git clone --depth 1 "$purl" "$OPT_PLUGINS_DIR/$pname" --quiet 2>/dev/null || exit 1
+      ) || failed_plugins+=("$item") &
     done
     wait
+    if [ ${#failed_plugins[@]} -gt 0 ]; then
+      log_warn "Could not fetch ${#failed_plugins[@]} plugin(s): ${failed_plugins[*]}"
+      log_warn "Affected features may be unavailable. Re-run the installer to retry."
+    fi
   fi
 
   # Generate compiled spell file if not present
@@ -472,6 +490,10 @@ provision_formatters() {
 # 8. Install CLI Launcher
 install_launcher() {
   log_info "Installing '$BIN_NAME' command launcher..."
+  if [ ! -f "$INSTALL_DIR/bin/minimal" ]; then
+    log_error "Launcher missing at $INSTALL_DIR/bin/minimal."
+    exit 1
+  fi
   chmod +x "$INSTALL_DIR/bin/minimal"
   chmod +x "$CONFIG_DIR/terminal_rc.sh" 2>/dev/null || true
   ln -sf "$INSTALL_DIR/bin/minimal" "$BIN_DIR/$BIN_NAME"
