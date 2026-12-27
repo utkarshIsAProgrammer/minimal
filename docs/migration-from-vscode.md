@@ -53,7 +53,7 @@ Use `:ExportKeybindings` / `:ImportKeybindings` with a JSON file of overrides.
 - Minimal is insert-first (no Normal mode by default). Toggle Modal Vim Mode with `Alt+;` (stable, not experimental).
 - Extensions: no marketplace; use the Lua config and curated plugins.
 - Debugging: DAP with launch.json support (`.vscode/launch.json` is read automatically).
-- Remote dev: use `minimal --tui` over SSH for full remote editing, or `:SshMount` (SSHFS) to mount remote folders locally. There is no VS Code-style Remote-SSH extension.
+- Remote dev: use `:SshMount` (SSHFS) to mount remote folders locally, or `:SshConnect <host>` to run a remote session in the terminal drawer. There is no VS Code-style Remote-SSH extension, and no terminal frontend.
 - Notebooks / settings sync are not yet supported.
 
 ## OS-level Alt key conflicts

@@ -314,8 +314,8 @@ try {
   }
 }
 
-# 7. Install CLI Launcher & User PATH (no System PATH, no $PROFILE edits)
-Write-Info "Installing 'minimal' launcher to $BinDir..."
+# 7. Install GUI Launcher & User PATH (no System PATH, no $PROFILE edits)
+Write-Info "Installing GUI launcher 'minimal' to $BinDir..."
 Copy-Item -Path (Join-Path $RepoDir "bin\minimal.cmd") -Destination (Join-Path $BinDir "minimal.cmd") -Force
 
 $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
@@ -352,7 +352,7 @@ if (-not $NoShortcuts) {
       $LnkPath = Join-Path $Dir "Minimal.lnk"
       $Shortcut = $WshShell.CreateShortcut($LnkPath)
       $Shortcut.TargetPath = $CmdPath
-      $Shortcut.Arguments  = "--gui"
+      $Shortcut.Arguments  = ""
       $Shortcut.WindowStyle = 7
       $Shortcut.Description = "Minimal - The Fluent, Modeless Code Editor"
       if (Test-Path $IconPath) {       $Shortcut.IconLocation = "$IconPath,0" }
@@ -371,7 +371,6 @@ Write-Host "  Launch from Start Menu / Desktop ('Minimal') or a new terminal:"
 Write-Host "    minimal              # Opens Neovide GUI (all keybinds work cleanly)" -ForegroundColor Cyan
 Write-Host "    minimal .            # Open current folder" -ForegroundColor Cyan
 Write-Host "    minimal main.py      # Open or create file" -ForegroundColor Cyan
-Write-Host "    minimal --tui        # Run inside Windows Terminal / PowerShell" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Note: Neither PowerShell profiles nor cmd.exe settings were modified." -ForegroundColor DarkGray
 Write-Host ""

@@ -11,7 +11,7 @@ Copy this to `qa/bugs/<ID>.md` and fill it in.
 - Command/Setting/Keybind: <name>
 
 ## Environment
-- Mode: GUI / TUI
+- Mode: GUI (Minimal is GUI-only)
 - OS: <os>
 - Neovim: <version>
 - Minimal: <version/commit>

@@ -7,7 +7,7 @@ Copy-paste these prompts into the agent sessions.
 You are the Tester for the Minimal Neovim distribution.
 Read `docs/QA_SYSTEM.md` and `docs/TEST_MATRIX.md`.
 Pick the next row with status OPEN. Test only that one item.
-Test in both GUI (`minimal`) and TUI (`minimal --tui`) when it applies.
+Test in the GUI (`minimal`, which always opens the Neovide window).
 Try normal use, edge cases, and wrong input.
 Try to break the feature. Use maximum effort.
 Write a bug report in `qa/bugs/<id>.md` using `qa/LOG_TEMPLATE.md` if it fails.
@@ -29,7 +29,7 @@ Hand back to the Verifier with a short note of what changed and why.
 
 You are the Verifier for the Minimal Neovim distribution.
 Read the bug report and the Developer's note.
-Re-run the exact steps from the Tester report in both GUI and TUI.
+Re-run the exact steps from the Tester report in the GUI.
 Check that the same area did not regress.
 Mark the row PASS only with evidence (screenshot, log, or command output).
 If it still fails, send it back to the Developer with new notes.

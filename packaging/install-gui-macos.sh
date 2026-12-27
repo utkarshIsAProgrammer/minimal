@@ -244,12 +244,9 @@ if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-v" ]; then
 fi
 
 DIFF_MODE=false
-FORCE_TUI=false
 ARGS=()
 for a in "$@"; do
   case "$a" in
-    --gui) ;;
-    --tui|--cli) FORCE_TUI=true ;;
     --diff|-d) DIFF_MODE=true ;;
     *) ARGS+=("$a") ;;
   esac
@@ -312,11 +309,12 @@ if [ "$DIFF_MODE" = true ]; then
   NVIM_EXTRA_ARGS+=(-d)
 fi
 
-if [ "$FORCE_TUI" = false ] && [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -x "$ROOT_DIR/bin/Neovide.app/Contents/MacOS/neovide" ]; then
-  exec "$ROOT_DIR/bin/Neovide.app/Contents/MacOS/neovide" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "${NVIM_EXTRA_ARGS[@]}" "$@"
+# Minimal is a GUI-only editor: Neovide is the only frontend.
+if [ ! -x "$ROOT_DIR/bin/Neovide.app/Contents/MacOS/neovide" ]; then
+  echo "Error: Neovide is missing from the install. Re-run packaging/install-gui-macos.sh." >&2
+  exit 1
 fi
-
-exec "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "${NVIM_EXTRA_ARGS[@]}" "$@"
+exec "$ROOT_DIR/bin/Neovide.app/Contents/MacOS/neovide" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "${NVIM_EXTRA_ARGS[@]}" "$@"
 LAUNCHER
 chmod +x "$STAGE/minimal"
 

@@ -1,44 +1,18 @@
 #!/usr/bin/env bash
-# Minimal (backup-aware) launcher. One script, two isolated apps:
-#   minimal         -> main instance   (gui bundle under ~/.local/share/minimal-gui)
-#   minimal-backup  -> backup instance (this repo, NVIM_APPNAME=minimal-backup)
-# Dispatch is by argv[0] basename; MINIMAL_APPNAME overrides when invoked as `minimal`.
-# Unlike the old generic launcher this NEVER falls back to a system `nvim`
-# (which lacks the bundled runtime -> config dies at startup) and never
-# launches Neovide without --neovim-bin/-u pointing at the bundled binaries.
+# Minimal launcher — GUI only (Neovide). There is no terminal/CLI frontend.
 set -euo pipefail
 
-APP_NAME="${MINIMAL_APPNAME:-}"
-case "$(basename "${BASH_SOURCE[0]}")" in
-  minimal-backup) APP_NAME="minimal-backup" ;;
-esac
-[ -n "$APP_NAME" ] || APP_NAME="minimal"
-case "$APP_NAME" in
-  minimal|minimal-backup) ;;
-  *) echo "Error: unsupported MINIMAL_APPNAME '$APP_NAME' (expected: minimal or minimal-backup)" >&2; exit 1 ;;
-esac
+APP_NAME="${MINIMAL_APPNAME:-minimal}"
 export NVIM_APPNAME="$APP_NAME"
 export MINIMAL_APPNAME="$APP_NAME"
 export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
 
-# Root: this repo when the launcher was installed from it (main or backup);
-# otherwise the installed main repo, then the gui bundle.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUI_ROOT="${MINIMAL_GUI_ROOT:-$HOME/.local/share/minimal-gui}"
-if [ "$APP_NAME" = "minimal-backup" ]; then
-  ROOT_DIR="${MINIMAL_BACKUP_ROOT:-}"
-  if [ -z "$ROOT_DIR" ] && [ -f "$SCRIPT_DIR/../config/init.lua" ]; then
-    ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-  fi
-  [ -z "$ROOT_DIR" ] && ROOT_DIR="$HOME/Projects/minimal-backup"
+if [ -f "$SCRIPT_DIR/../config/init.lua" ]; then
+  ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 else
-  if [ -f "$SCRIPT_DIR/../config/init.lua" ]; then
-    ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-  elif [ -f "$HOME/.local/share/minimal/repo/config/init.lua" ]; then
-    ROOT_DIR="$HOME/.local/share/minimal/repo"
-  else
-    ROOT_DIR="$GUI_ROOT"
-  fi
+  ROOT_DIR="$GUI_ROOT"
 fi
 export MINIMAL_ROOT="$ROOT_DIR"
 
@@ -58,53 +32,38 @@ for cand in "$GUI_ROOT/bin/$LIBC/nvim" "$GUI_ROOT/bin/glibc/nvim" "$GUI_ROOT/bin
   if [ -x "$cand" ]; then NVIM_BIN="$cand"; BUNDLED_NVIM=true; break; fi
 done
 if [ -z "$NVIM_BIN" ]; then
-  # CLI install (install.sh) has no GUI bundle. Use the system Neovim 0.10+
-  # that the installer verified instead of failing to start at all.
-  if command -v nvim >/dev/null 2>&1; then
-    NVIM_BIN="$(command -v nvim)"
-  else
-    echo "Error: Neovim not found. Run the installer again or install Neovim 0.10+." >&2
-    exit 1
-  fi
-fi
-if [ "$BUNDLED_NVIM" = true ] && [ -z "${VIMRUNTIME:-}" ]; then
-  echo "Error: VIMRUNTIME not set (bundled runtime missing under $GUI_ROOT/bin)." >&2
+  echo "Error: the bundled Neovim is missing. Run packaging/install-gui.sh again." >&2
   exit 1
 fi
 
-# Config entry point: repo/bundle config first, then the deployed XDG config.
 CONFIG_INIT="$ROOT_DIR/config/init.lua"
 if [ ! -f "$CONFIG_INIT" ]; then
-  for cand in "${XDG_CONFIG_HOME:-$HOME/.config}/$APP_NAME/init.lua" "${XDG_CONFIG_HOME:-$HOME/.config}/minimal/init.lua" "$HOME/.config/$APP_NAME/init.lua"; do
+  for cand in "${XDG_CONFIG_HOME:-$HOME/.config}/$APP_NAME/init.lua" "${XDG_CONFIG_HOME:-$HOME/.config}/minimal/init.lua"; do
     if [ -f "$cand" ]; then CONFIG_INIT="$cand"; break; fi
   done
 fi
 if [ ! -f "$CONFIG_INIT" ]; then
-  echo "Error: Minimal config not found (looked in $ROOT_DIR/config and ${XDG_CONFIG_HOME:-$HOME/.config}/$APP_NAME). Re-run the installer." >&2
+  echo "Error: Minimal config not found. Re-run the installer." >&2
   exit 1
 fi
 
 if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-v" ]; then
-  if [ "$BUNDLED_NVIM" = true ]; then
-    echo "Minimal ($APP_NAME) - bundled Neovim"
-  else
-    echo "Minimal ($APP_NAME) - system Neovim"
-  fi
+  echo "Minimal ($APP_NAME) - GUI editor"
   "$NVIM_BIN" --version | head -n1
   exit 0
 fi
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
-  echo "Usage: $APP_NAME [--gui|--tui] [file|directory...]"
-  echo "  (no flag)  Neovide GUI   --tui  terminal mode   --gui  force GUI"
+  echo "Usage: $APP_NAME [file|directory...]"
+  echo "Minimal is a GUI-only editor. It always opens in Neovide."
   exit 0
 fi
 
-FORCE_TUI=false
+FORCE_GUI=true
 ARGS=()
 for a in "$@"; do
   case "$a" in
     --gui) ;;
-    --tui|--cli) FORCE_TUI=true ;;
+    --diff|-d) ARGS+=("$a") ;;
     *) ARGS+=("$a") ;;
   esac
 done
@@ -126,7 +85,6 @@ if [ -n "${NVIM:-}" ]; then
   exit 0
 fi
 
-# GUI (Neovide) unless --tui / MINIMAL_TERMINAL=1
 has_gl() {
   if ldconfig -p 2>/dev/null | grep -qiE 'libGL|libEGL|libvulkan'; then return 0; fi
   compgen -G '/usr/lib/libGL.so*' >/dev/null && return 0
@@ -134,15 +92,19 @@ has_gl() {
   compgen -G '/usr/lib64/libGL.so*' >/dev/null && return 0
   return 1
 }
-if [ "$FORCE_TUI" = false ] && [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ "$BUNDLED_NVIM" = true ] && [ -x "$GUI_ROOT/bin/neovide" ] && has_gl; then
-  export NEOVIDE_APP_ID="$APP_NAME"
-  export NEOVIDE_WM_CLASS="$APP_NAME"
-  export NEOVIDE_WM_CLASS_INSTANCE="$APP_NAME"
-  NEOVIDE_ARGS=(--wayland-app-id "$APP_NAME" --x11-wm-class "$APP_NAME" --x11-wm-class-instance "$APP_NAME")
-  ICON_PATH="$ROOT_DIR/assets/minimal.png"
-  [ -f "$ICON_PATH" ] || ICON_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.png"
-  if [ -f "$ICON_PATH" ]; then NEOVIDE_ARGS+=(--icon "$ICON_PATH"); fi
-  exec "$GUI_ROOT/bin/neovide" "${NEOVIDE_ARGS[@]}" --neovim-bin "$NVIM_BIN" -- -u "$CONFIG_INIT" "$@"
+if [ ! -x "$GUI_ROOT/bin/neovide" ]; then
+  echo "Error: Neovide is missing. Re-run packaging/install-gui.sh." >&2
+  exit 1
+fi
+if ! has_gl; then
+  echo "Error: Minimal needs OpenGL/Vulkan. Install your GPU drivers and try again." >&2
+  exit 1
 fi
 
-exec "$NVIM_BIN" -u "$CONFIG_INIT" "$@"
+export NEOVIDE_APP_ID="$APP_NAME"
+export NEOVIDE_WM_CLASS="$APP_NAME"
+export NEOVIDE_WM_CLASS_INSTANCE="$APP_NAME"
+NEOVIDE_ARGS=(--wayland-app-id "$APP_NAME" --x11-wm-class "$APP_NAME" --x11-wm-class-instance "$APP_NAME")
+ICON_PATH="$ROOT_DIR/assets/minimal.png"
+if [ -f "$ICON_PATH" ]; then NEOVIDE_ARGS+=(--icon "$ICON_PATH"); fi
+exec "$GUI_ROOT/bin/neovide" "${NEOVIDE_ARGS[@]}" --neovim-bin "$NVIM_BIN" -- -u "$CONFIG_INIT" "$@"

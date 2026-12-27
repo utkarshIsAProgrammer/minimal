@@ -13,7 +13,7 @@ snippets, multi-root workspaces, and a visual settings UI.
 
 ### One-command GUI bundle (recommended)
 
-**Linux (`x86_64` GUI + terminal / `aarch64` terminal fallback, glibc or musl):**
+**Linux (`x86_64`, glibc or musl) — bundles Neovim + Neovide:**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui.sh | bash
@@ -36,20 +36,6 @@ minimal
 
 Bundles or installs Neovim + Neovide. Re-running the same command updates Minimal to the latest `main`.
 
-### System install (Linux)
-
-1. Install Neovim 0.10+ (or let the installer fetch it).
-2. Run `bash install.sh` (Linux) or `install.ps1` (Windows).
-3. Launch with `minimal` (or `NVIM_APPNAME=minimal nvim`).
-
-### Portable bundle (no system Neovim needed)
-
-```bash
-bash packaging/build-portable.sh 0.1.0
-tar -xzf dist/minimal-0.1.0-linux-x86_64.tar.gz
-./minimal-0.1.0-linux-x86_64/minimal
-```
-
 ### GUI bundle (manual)
 
 ```bash
@@ -58,7 +44,7 @@ tar -xzf dist/minimal-gui-0.1.0-linux-x86_64.tar.gz
 ./minimal-gui-0.1.0-linux-x86_64/minimal
 ```
 
-Prefers Neovide GUI when graphics libs present, falls back to terminal.
+Always opens in Neovide — there is no terminal frontend.
 
 ### AppImage
 
@@ -69,9 +55,7 @@ bash packaging/build-appimage.sh 0.1.0
 
 ### Other packaging
 
-- Flatpak: `packaging/flatpak/com.indiedev.Minimal.yml`
 - Debian: `packaging/deb/control`
-- RPM: `packaging/minimal.spec`
 
 ## Core concepts
 
@@ -115,21 +99,9 @@ bash packaging/build-appimage.sh 0.1.0
 
 ## Remote / SSH
 
-Minimal supports two remote workflows.
+Minimal is a GUI-only editor, so remote work happens through the editor itself.
 
-### 1. TUI over SSH (recommended for editing remote files)
-
-Install Minimal on the remote server, then SSH in and run:
-
-```bash
-ssh user@server
-minimal --tui
-```
-
-You get the full editor on the remote machine: LSP, Git, commands, themes.
-Clipboard works over SSH via OSC52 (automatic when `SSH_TTY` is set).
-
-### 2. SSHFS (GUI, edit remote files locally)
+### 1. SSHFS (edit remote files locally)
 
 Mount a remote folder locally, then open it in the GUI:
 
@@ -140,7 +112,7 @@ Mount a remote folder locally, then open it in the GUI:
 
 Unmount with `:SshUnmount /local/mountpoint`. Requires `sshfs` installed.
 
-### 3. SSH terminal (quick commands)
+### 2. SSH terminal (quick commands)
 
 Open an SSH session in the integrated terminal drawer:
 
@@ -166,10 +138,10 @@ Stored in `~/.config/minimal/ssh_hosts.json`. Edit by hand or via `:SshAddHost` 
 
 ## Supported platforms
 
-**GUI installer (Linux):** Linux `x86_64` (GUI + terminal) and `aarch64` (terminal), glibc or musl.
+**GUI installer (Linux):** Linux `x86_64`, glibc or musl. Neovide is bundled — Minimal always opens as a GUI window.
 **GUI installer (macOS):** Apple Silicon (`arm64`) and Intel (`x86_64`).
-**Portable/AppImage:** Linux `x86_64` + `aarch64` (glibc/musl).
-**System/Isolated install:** Linux (`install.sh`), Windows (`install.ps1`).
+**Portable/AppImage:** Linux `x86_64` (glibc/musl).
+**Windows:** `install.ps1` (GUI shortcut via Neovide).
 
 ## Supported targets
 
@@ -178,7 +150,7 @@ x86_64 and aarch64. Ubuntu, Debian, Fedora, Arch, openSUSE, Alpine, macOS, Windo
 ## Troubleshooting
 
 - `minimal: command not found` — add `~/.local/bin` to PATH.
-- No GUI — graphics libs missing; terminal fallback.
+- No window opens — install OpenGL/Vulkan drivers; Minimal has no terminal fallback.
 - E486 suppressed automatically.
 - Missing LSP — run `:Onboard`.
 - Slow first launch — first run builds Neovim Lua bytecode cache (`luac`).

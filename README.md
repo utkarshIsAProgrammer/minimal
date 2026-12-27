@@ -210,7 +210,7 @@ Installed command: **`minimal`** · App name: **`minimal`** · Desktop icon & la
 curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/packaging/install-gui.sh | bash
 ```
 
-> Supports `x86_64` (GUI + terminal) and `aarch64` (terminal/GUI when available), both `glibc` and `musl`. Add `--update-deps` to refresh binaries or `--clean` for a full reset.
+> Minimal is a GUI-only editor: it always opens in the bundled Neovide window. Supports `glibc` and `musl`. Add `--update-deps` to refresh binaries or `--clean` for a full reset.
 
 ### macOS (Apple Silicon & Intel)
 
@@ -228,17 +228,10 @@ irm https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.
 
 > Isolated per-user install under `%LOCALAPPDATA%` with a Start Menu / Desktop shortcut (`minimal.ico`). No admin required; PowerShell profiles and CMD remain untouched. Pass `-Clean` for a fresh reset.
 
-### Linux Without GUI Bundle (System Neovim 0.10+)
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/utkarshIsAProgrammer/minimal/main/install.sh | bash
-```
-
-### Build Portable / GUI / AppImage Bundles (`v0.3.0-beta.1`)
+### Build GUI / AppImage Bundles (`v0.3.0-beta.1`)
 
 ```bash
 git clone https://github.com/utkarshIsAProgrammer/minimal.git && cd minimal
-bash packaging/build-portable.sh 0.3.0-beta.1   # Portable CLI tarball
 bash packaging/build-gui.sh 0.3.0-beta.1        # GUI + Neovide bundle
 bash packaging/build-appimage.sh 0.3.0-beta.1   # Linux AppImage
 ```
@@ -248,11 +241,9 @@ Pre-built bundles (including Beta `v0.3.0-beta.1` preview and Stable `v0.2.0`) a
 ### First Launch & Update
 
 ```bash
-minimal                  # Homescreen (GUI if available, else TUI)
+minimal                  # Open the editor (always the Neovide GUI window)
 minimal .                # Open current folder as workspace
 minimal src/main.go      # Open a file rooted at its project
-minimal --tui            # Force terminal mode
-minimal --gui            # Force Neovide GUI mode
 minimal --version        # Show version
 ```
 

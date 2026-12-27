@@ -7,7 +7,7 @@ Minimal's own strengths are listed first so the rest is read in context.
 ## What Minimal has that the others do not
 
 - **VS Code keys by default.** Insert-first mode. `Ctrl+S`, `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+B`, multi-cursor, block select. Vim mode is opt-in (`Alt+;`).
-- **A shipped GUI.** Neovide bundle included, plus `minimal --tui` for the terminal. One config for both.
+- **A shipped GUI.** Neovide bundle included. Minimal is GUI-only — there is no terminal frontend.
 - **Isolated profile.** `NVIM_APPNAME=minimal`. `~/.config/nvim` is never read or changed.
 - **Settings UI + visual keybindings editor.** 94 options, no Lua needed.
 - **Home screen with a 24-hour Peak work bar** plus focus, Pomodoro, calm, stopwatch and quick notes.
@@ -193,8 +193,8 @@ Stars: ~3.4k. License: BSD-3. Structured Lua config with a branch per Neovim ver
 4. **AI integration.** None yet (Copilot/Codeium/Tabnine).
 5. **Extras/language-pack system.** No `:LazyExtras`-style toggles.
 6. **Extension marketplace.** No marketplace at all; Neovim plugins only.
-7. **TUI polish.** Border/padding and Ctrl+Shift keybind limits in terminals.
+7. **GUI polish.** Border/padding, motion and Ctrl+Shift keybind handling in the Neovide window.
 
 ## Honest summary
 
-Minimal is not trying to out-feature LazyVim or out-speed NvChad. It targets a different user: someone coming from VS Code who wants familiar keys, a GUI plus terminal, zero config, and an isolated profile. Against that goal, the closest competitor to displace is LunarVim, which is unmaintained and shares the isolation story. The main work left is community growth, docs, themes, AI integration and TUI polish.
+Minimal is not trying to out-feature LazyVim or out-speed NvChad. It targets a different user: someone coming from VS Code who wants familiar keys, a fast native GUI, zero config, and an isolated profile. Against that goal, the closest competitor to displace is LunarVim, which is unmaintained and shares the isolation story. The main work left is community growth, docs, themes, AI integration and GUI polish.

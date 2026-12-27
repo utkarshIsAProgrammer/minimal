@@ -18,7 +18,6 @@ Only one row is worked on at a time (see `docs/QA_SYSTEM.md`).
 | ID | Item | Test | Expected | Status |
 |---|---|---|---|---|
 | A-001 | Launch GUI | run `minimal` | Homescreen shows, no errors | PASS (GUI screenshot: /tmp/minimal_qa/a001_small.png; homescreen rendered, no error dialogs) |
-| A-002 | Launch TUI | run `minimal --tui` | Editor loads in terminal | PASS (TUI captured /tmp/minimal_qa/tui.log, 32768 bytes, no error/panic strings) |
 | A-003 | Open folder | `minimal <dir>` | Workspace opens, explorer shows | PASS (GUI: explorer sidebar + README.md in editor, cwd=project, filetype=markdown) |
 | A-004 | Open file | `minimal <file>` | File opens rooted at project | PASS (GUI: cwd=project, buf=config/init.lua, ft=lua) |
 | A-005 | `--version` | run `minimal --version` | Version prints | PASS (`Minimal Code Editor (GUI Bundle) - crafted by indiedev` + `NVIM v0.13.0`, exit 0) |
@@ -246,7 +245,7 @@ terminal colors must update with no restart and no errors.
 ## E. Keybind groups
 
 Source: `docs/keybindings-cheatsheet.md` and `minimal_keys.lua`.
-Tester tests each listed shortcut in GUI and TUI (note GUI-only ones).
+Tester tests each listed shortcut in the GUI (Minimal is GUI-only).
 
 | ID | Group | Status |
 |---|---|---|

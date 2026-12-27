@@ -87,8 +87,15 @@ ARCH="$(uname -m)"
 case "$ARCH" in
   x86_64|amd64) NVIM_ARCH="x86_64"; NEOVIDE_ARCH="x86_64" ;;
   aarch64|arm64) NVIM_ARCH="arm64"; NEOVIDE_ARCH="" ;;
-  *) err "Unsupported arch: $ARCH (supported: x86_64, aarch64)"; exit 1 ;;
+  *) err "Unsupported arch: $ARCH (supported: x86_64)"; exit 1 ;;
 esac
+
+# Minimal is GUI-only: it needs Neovide, which ships Linux prebuilds for x86_64 only.
+if [ -z "$NEOVIDE_ARCH" ]; then
+  err "Minimal needs Neovide, which has no prebuilt for $ARCH."
+  log "Install Neovide from your package manager, or use an x86_64 machine."
+  exit 1
+fi
 
 detect_libc() {
   if [ -f /lib/ld-musl-x86_64.so.1 ] || [ -f /lib/ld-musl-aarch64.so.1 ]; then echo musl; return; fi
@@ -173,12 +180,11 @@ if [ -n "$NEOVIDE_ARCH" ]; then
       chmod +x "$STAGE/bin/neovide"
       ok "Neovide ready"
     else
-      warn "Neovide binary not found in archive — terminal fallback will be used."
+      err "Neovide binary not found in the archive. Minimal cannot run without it."
+      exit 1
     fi
     rm -rf "$STAGE/bin/neovide-extract"
   fi
-else
-  log "Neovide Linux prebuilt is x86_64 only — using terminal mode on $ARCH."
 fi
 
 # --- Sync Minimal config & assets ---
@@ -350,20 +356,15 @@ if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
   echo "  minimal <file>              Open or create file"
   echo "  minimal <directory>         Open directory in editor"
   echo "  minimal --diff <f1> <f2>    Compare two files side-by-side"
-  echo "  minimal --gui [args...]     Launch in Neovide GUI mode (default when available)"
-  echo "  minimal --tui [args...]     Launch inside terminal"
   echo "  minimal --version           Show version information"
   echo "  minimal --help              Show this help message"
   exit 0
 fi
 
 DIFF_MODE=false
-FORCE_TUI=false
 ARGS=()
 for a in "$@"; do
   case "$a" in
-    --gui) ;;
-    --tui|--cli) FORCE_TUI=true ;;
     --diff|-d) DIFF_MODE=true ;;
     *) ARGS+=("$a") ;;
   esac
@@ -437,38 +438,26 @@ has_gl() {
   return 1
 }
 
-# Try Neovide (GUI) first unless --tui or MINIMAL_TERMINAL=1
-if [ "$FORCE_TUI" = false ] && [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -x "$ROOT_DIR/bin/neovide" ] && has_gl; then
-  export NEOVIDE_APP_ID="minimal"
-  export NEOVIDE_WM_CLASS="minimal"
-  export NEOVIDE_WM_CLASS_INSTANCE="minimal"
-  NEOVIDE_ARGS=(--wayland-app-id minimal --x11-wm-class minimal --x11-wm-class-instance minimal)
-  ICON_PATH="$ROOT_DIR/assets/minimal.png"
-  [ -f "$ICON_PATH" ] || ICON_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.png"
-  if [ -f "$ICON_PATH" ]; then
-    NEOVIDE_ARGS+=(--icon "$ICON_PATH")
-  fi
-  exec "$ROOT_DIR/bin/neovide" "${NEOVIDE_ARGS[@]}" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "${NVIM_EXTRA_ARGS[@]}" "$@"
+# Minimal is a GUI-only editor: Neovide is the only frontend.
+if [ ! -x "$ROOT_DIR/bin/neovide" ]; then
+  echo "Error: Neovide is missing from the install. Re-run packaging/install-gui.sh." >&2
+  exit 1
+fi
+if ! has_gl; then
+  echo "Error: Minimal needs OpenGL/Vulkan. Install your GPU drivers and try again." >&2
+  exit 1
 fi
 
-# Fallback to terminal (spawn terminal window if launched without a TTY)
-if [ ! -t 0 ] && [ ! -t 1 ]; then
-  TERM_CMD=""
-  for t in x-terminal-emulator kitty alacritty wezterm gnome-terminal konsole xfce4-terminal foot xterm; do
-    if command -v "$t" >/dev/null 2>&1; then TERM_CMD="$t"; break; fi
-  done
-  if [ -n "$TERM_CMD" ]; then
-    case "$TERM_CMD" in
-      gnome-terminal) exec gnome-terminal -- "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
-      konsole) exec konsole -e "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
-      wezterm) exec wezterm start -- "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
-      foot) exec foot "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
-      *) exec "$TERM_CMD" -e "$ROOT_DIR/minimal" --tui "${NVIM_EXTRA_ARGS[@]}" "$@" ;;
-    esac
-  fi
+export NEOVIDE_APP_ID="minimal"
+export NEOVIDE_WM_CLASS="minimal"
+export NEOVIDE_WM_CLASS_INSTANCE="minimal"
+NEOVIDE_ARGS=(--wayland-app-id minimal --x11-wm-class minimal --x11-wm-class-instance minimal)
+ICON_PATH="$ROOT_DIR/assets/minimal.png"
+[ -f "$ICON_PATH" ] || ICON_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/icons/minimal.png"
+if [ -f "$ICON_PATH" ]; then
+  NEOVIDE_ARGS+=(--icon "$ICON_PATH")
 fi
-
-exec "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "${NVIM_EXTRA_ARGS[@]}" "$@"
+exec "$ROOT_DIR/bin/neovide" "${NEOVIDE_ARGS[@]}" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "${NVIM_EXTRA_ARGS[@]}" "$@"
 LAUNCHER
 chmod +x "$STAGE/minimal"
 
@@ -540,7 +529,7 @@ Version=1.0
 Name=Minimal
 Comment=The Fluent, Modeless Code Editor for Linux
 GenericName=Code Editor
-Exec=$INSTALL_DIR/minimal --gui %F
+Exec=$INSTALL_DIR/minimal %F
 Icon=minimal
 Type=Application
 Categories=Development;TextEditor;IDE;

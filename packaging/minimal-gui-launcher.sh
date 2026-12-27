@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Minimal GUI launcher — prefers Neovide (GUI), falls back to terminal nvim.
+# Minimal GUI launcher — Neovide only. Minimal is a GUI-only editor.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,35 +19,24 @@ for cand in "$ROOT_DIR/bin/$LIBC/share/nvim/runtime" "$ROOT_DIR/bin/glibc/share/
   if [ -d "$cand" ]; then export VIMRUNTIME="$cand"; break; fi
 done
 
-# Try Neovide first (GUI) if available and graphics work
 NEOVIDE=""
 for cand in "$ROOT_DIR/bin/neovide" "$ROOT_DIR/bin/neovide-linux-x86_64/neovide"; do
   if [ -x "$cand" ]; then NEOVIDE="$cand"; break; fi
 done
+if [ -z "$NEOVIDE" ]; then
+  echo "Error: Neovide is missing from this bundle. Reinstall Minimal." >&2
+  exit 1
+fi
 
-# Prefer terminal nvim binary
 NVIM_BIN=""
 for cand in "$ROOT_DIR/bin/$LIBC/nvim" "$ROOT_DIR/bin/glibc/nvim" "$ROOT_DIR/bin/nvim"; do
   if [ -x "$cand" ]; then NVIM_BIN="$cand"; break; fi
 done
-[ -z "$NVIM_BIN" ] && command -v nvim >/dev/null 2>&1 && NVIM_BIN="$(command -v nvim)"
-
-# If GUI requested (default) and neovide present, use it
-if [ "${MINIMAL_TERMINAL:-0}" != "1" ] && [ -n "$NEOVIDE" ]; then
-  if [ -e /usr/lib/libGL.so.1 ] || [ -e /usr/lib64/libGL.so.1 ] || [ -e /usr/lib/x86_64-linux-gnu/libGL.so.1 ] || \
-     [ -e /usr/lib/aarch64-linux-gnu/libGL.so.1 ] || [ -e /usr/lib/libvulkan.so.1 ] || \
-     compgen -G '/usr/lib/libGL.so*' >/dev/null || compgen -G '/usr/lib/*/libGL.so*' >/dev/null || \
-     ldconfig -p 2>/dev/null | grep -qiE 'libGL|libEGL|libvulkan'; then
-    export NVIM_APPNAME=minimal
-    export MINIMAL_ROOT="$ROOT_DIR"
-    exec "$NEOVIDE" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "$@"
-  fi
-fi
-
-# Fallback to terminal
 if [ -z "$NVIM_BIN" ]; then
-  echo "Neovim not found." >&2; exit 1
+  echo "Error: the bundled Neovim is missing. Reinstall Minimal." >&2
+  exit 1
 fi
+
 export NVIM_APPNAME=minimal
 export MINIMAL_ROOT="$ROOT_DIR"
-exec "$NVIM_BIN" -u "$ROOT_DIR/config/init.lua" "$@"
+exec "$NEOVIDE" --neovim-bin "$NVIM_BIN" -- -u "$ROOT_DIR/config/init.lua" "$@"

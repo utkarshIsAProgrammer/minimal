@@ -14,7 +14,7 @@ One item is fixed fully before anyone touches the next item.
 ### 1. Tester agent
 
 - Picks the next unchecked item from `docs/TEST_MATRIX.md`.
-- Tests it by hand in the real app (GUI and TUI when both apply).
+- Tests it by hand in the real app (the Neovide GUI window).
 - Tries normal use, edge cases, and wrong input.
 - Records exact steps, expected result, actual result, and evidence.
 - Writes one bug report per failure into `qa/bugs/`.
@@ -32,7 +32,7 @@ One item is fixed fully before anyone touches the next item.
 ### 3. Verifier agent
 
 - Re-runs the exact steps from the Tester report.
-- Checks the fix in GUI and TUI.
+- Checks the fix in the GUI.
 - Checks that no other item in the same area broke.
 - Marks the item PASS only with evidence.
 - If it still fails, sends it back to the Developer with new notes.

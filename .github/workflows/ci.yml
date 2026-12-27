@@ -37,7 +37,6 @@ jobs:
 
       - name: Shell syntax check
         run: |
-          bash -n install.sh
           bash -n uninstall.sh
           for f in packaging/*.sh; do bash -n "$f"; done
           echo SH_OK
@@ -92,10 +91,6 @@ jobs:
           cat /tmp/mintest/smoke.txt || echo "no smoke.txt produced"
           grep -q "^SMOKE_PASS$" /tmp/mintest/smoke.txt
 
-      - name: install.sh --check (informational only)
-        continue-on-error: true
-        run: bash install.sh --check || true
-
   macos:
     runs-on: macos-latest
     timeout-minutes: 5
@@ -105,7 +100,6 @@ jobs:
         run: python3 -m json.tool config/plugins.json > /dev/null && echo JSON_OK
       - name: Shell syntax check
         run: |
-          bash -n install.sh
           bash -n uninstall.sh
           for f in packaging/*.sh; do bash -n "$f"; done
           echo SH_OK

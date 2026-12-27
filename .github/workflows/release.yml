@@ -24,8 +24,6 @@ jobs:
           fi
       - name: Build Linux GUI bundle (x86_64)
         run: bash packaging/build-gui.sh "${{ steps.ver.outputs.version }}"
-      - name: Build Linux portable bundle (x86_64)
-        run: bash packaging/build-portable.sh "${{ steps.ver.outputs.version }}"
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
