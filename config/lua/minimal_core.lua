@@ -103,6 +103,8 @@ end
 vim.opt.clipboard = "unnamedplus"
 vim.opt.numberwidth = 3
 vim.opt.breakindent = true
+vim.opt.linespace = 2
+vim.opt.signcolumn = "auto:1"
 vim.opt.breakindentopt = "shift:2,min:40"
 vim.opt.linebreak = true
 vim.opt.showbreak = "↳ "
@@ -177,7 +179,13 @@ do
   if ok_themes_pre and themes_pre.ThemeEngine then
     pcall(themes_pre.ThemeEngine.apply_theme, active_id, { skip_redraw = true })
     if themes_pre.FontEngine then
-      pcall(themes_pre.FontEngine.apply_config, themes_pre.FontEngine.get_config(), { skip_redraw = true })
+      if vim.o.guifont ~= "" then
+        vim.schedule(function()
+          pcall(themes_pre.FontEngine.apply_config, themes_pre.FontEngine.get_config(), { skip_redraw = true })
+        end)
+      else
+        pcall(themes_pre.FontEngine.apply_config, themes_pre.FontEngine.get_config(), { skip_redraw = true })
+      end
     end
     _G._minimal_boot_theme_applied = true
   else
@@ -374,8 +382,9 @@ if not _G._minimal_reload_registered then
   vim.api.nvim_create_user_command("MinimalReload", _minimal_reload_dispatch, { desc = "Reload App" })
 end
 
--- Initialize UI chrome (loads nvim-tree, bufferline, gitsigns, etc.)
-pcall(minimal_chrome.ensure_ui_chrome)
+-- UI chrome (nvim-tree, bufferline, devicons, gitsigns) is initialized lazily
+-- after UIEnter first paint (line ~1143), on sidebar toggle, or during session
+-- restore — removing the eager sync call here cuts ~100ms off cold boot.
 pcall(function() if _G.apply_menu_theme_highlights then _G.apply_menu_theme_highlights() end end)
 pcall(function() if _G.apply_neovide_instant_settings then _G.apply_neovide_instant_settings() end end)
 pcall(function() if vim.g.neovide then vim.g.neovide_padding_top = 8; vim.g.neovide_padding_bottom = 2; vim.g.neovide_padding_left = 10; vim.g.neovide_padding_right = 10; vim.g.neovide_remember_window_size = true end end)
@@ -538,7 +547,7 @@ _G.apply_menu_theme_highlights = function()
   vim.api.nvim_set_hl(0, "FontItemInactive", { fg = inactive_fg })
   vim.api.nvim_set_hl(0, "FontDivider", { fg = border_fg })
   vim.api.nvim_set_hl(0, "FontSearchPrompt", { fg = fn_fg, bold = true })
-  vim.api.nvim_set_hl(0, "FontSearchPlaceholder", { fg = comm_fg, italic = true })
+  vim.api.nvim_set_hl(0, "FontSearchPlaceholder", { fg = comm_fg, italic = false })
 
   vim.api.nvim_set_hl(0, "KeybindCatHeader", { fg = fn_fg, bold = true })
   vim.api.nvim_set_hl(0, "KeybindKey", { fg = kw_fg, bold = true })
@@ -548,7 +557,7 @@ _G.apply_menu_theme_highlights = function()
   vim.api.nvim_set_hl(0, "FolderPickerSelected", { fg = is_light and norm_fg or "#ffffff", bg = vis_bg, bold = true, blend = 0 })
   vim.api.nvim_set_hl(0, "FolderPickerAction", { fg = fn_fg, bold = true })
   vim.api.nvim_set_hl(0, "FolderPickerDir", { fg = kw_fg })
-  vim.api.nvim_set_hl(0, "FolderPickerMuted", { fg = comm_fg, italic = true })
+  vim.api.nvim_set_hl(0, "FolderPickerMuted", { fg = comm_fg, italic = false })
   vim.api.nvim_set_hl(0, "FolderPickerSearch", { fg = fn_fg, bold = true })
   vim.api.nvim_set_hl(0, "FolderPickerSep", { fg = border_fg })
 end
@@ -627,14 +636,6 @@ end
 _G.set_picker_cursor = function(hl_group)
   pcall(function()
     local hl = hl_group or "MenuCursorHidden"
-    -- The homescreen shows a real cursor on its selected item now, so the old
-    -- "hidden homescreen cursor" simply restores the normal visible cursor.
-    if hl == "HomescreenCursorHidden" then
-      if _G.get_default_guicursor then
-        vim.opt.guicursor = _G.get_default_guicursor()
-      end
-      return
-    end
     local is_light = (vim.o.background == "light")
     local norm_hl = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
     local norm_bg = (norm_hl and norm_hl.bg) and string.format("#%06x", norm_hl.bg) or (is_light and "#f6f4ef" or "#1e222a")
@@ -642,14 +643,15 @@ _G.set_picker_cursor = function(hl_group)
     local float_bg = (float_hl and float_hl.bg) and string.format("#%06x", float_hl.bg) or (is_light and "#f0ede6" or "#1e222a")
     local vis_hl = vim.api.nvim_get_hl(0, { name = "Visual", link = false })
     local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg) or (is_light and "#dce4f0" or "#2d3545")
-    local accent = is_light and "#0052cc" or "#61afef"
-    -- Finder/search bars draw a fake ▏ glyph in the text. Hide the real
-    -- cursor so only that one shows. blend=100 alone still showed a block
-    -- in Neovide, so fg/bg must match the float/homescreen bg too.
+    -- Menus, sidebar, pickers, and homescreen all draw their own selection bar/row.
+    -- Hide the real cursor consistently so only that selection indicator shows.
+    -- blend=100 alone still shows a block in Neovide, so fg/bg must match the row bg.
     if hl == "FolderCursorHidden" then
       vim.api.nvim_set_hl(0, "FolderCursorHidden", { blend = 100, nocombine = true, fg = float_bg, bg = float_bg })
     elseif hl == "HomescreenCursorHidden" then
-      vim.api.nvim_set_hl(0, "HomescreenCursorHidden", { blend = 100, nocombine = true, fg = norm_bg, bg = norm_bg })
+      local sel_hl = vim.api.nvim_get_hl(0, { name = "MinimalHomeSelBg", link = false })
+      local h_bg = (sel_hl and sel_hl.bg) and string.format("#%06x", sel_hl.bg) or norm_bg
+      vim.api.nvim_set_hl(0, "HomescreenCursorHidden", { blend = 100, nocombine = true, fg = h_bg, bg = h_bg })
     elseif hl == "SidebarCursorHidden" then
       local nt_cl = vim.api.nvim_get_hl(0, { name = "NvimTreeCursorLine", link = false })
       local sb_bg = (nt_cl and nt_cl.bg) and string.format("#%06x", nt_cl.bg) or _G._sidebar_sel_bg_focused or vis_bg
@@ -691,7 +693,8 @@ _G.sync_top_tabline = function()
       end
     end
   end
-  local target = (on_home or (#listed == 0 and not has_untitled)) and 0 or 2
+  -- Single-Tab Zen Rule: hide the tabline on the homescreen or when only 1 file is open
+  local target = (on_home or #listed <= 1) and 0 or 2
   vim.opt_global.showtabline = target
   vim.opt.showtabline = target
 end
@@ -715,9 +718,11 @@ _G.restore_picker_cursor = function()
 end
 
 _G.register_active_menu = function(close_fn, current_win)
-  if _G.active_menu_close_fn then
-    local prev = _G.active_menu_close_fn
-    _G.active_menu_close_fn = nil
+  local prev = _G.active_menu_close_fn
+  -- Set the incoming menu BEFORE closing the previous one so the old menu's
+  -- cleanup sees a replacement is active and won't reset cursor/mode.
+  _G.active_menu_close_fn = close_fn
+  if prev and prev ~= close_fn then
     pcall(prev)
   end
   for _, w in ipairs(vim.api.nvim_list_wins()) do
@@ -731,7 +736,12 @@ _G.register_active_menu = function(close_fn, current_win)
       end
     end
   end
+  -- Restore focus to the newly opened menu window in case prev() jumped back to ed
   _G.active_menu_close_fn = close_fn
+  if current_win and vim.api.nvim_win_is_valid(current_win) then
+    pcall(vim.api.nvim_set_current_win, current_win)
+    pcall(vim.cmd, "stopinsert")
+  end
   _G.set_picker_cursor()
   show_spotlight_dimmer(current_win)
 end
@@ -756,9 +766,9 @@ _G.apply_neovide_instant_settings = function()
   -- opaque floats show up as a solid slab over the blurred editor; making the
   -- float background fully transparent keeps only border + content visible.
   do
-    local wb = (_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6
+    local wb = (_G.minimal_float_winblend and _G.minimal_float_winblend()) or 14
     pcall(function() vim.o.winblend = wb end)
-    pcall(function() vim.o.pumblend = (wb >= 100) and 100 or 0 end)
+    pcall(function() vim.o.pumblend = wb end)
   end
   -- Split lag fix: cursor glide/trail animate on every key and mouse move.
   -- With 2+ editor panes that cost multiplies. Turn them off in splits,
@@ -795,12 +805,16 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_opacity = op
   end
   vim.g.neovide_window_blurred = (op < 0.999)
-  vim.g.neovide_floating_blur_amount_x = 0.0
-  vim.g.neovide_floating_blur_amount_y = 0.0
-  vim.g.neovide_floating_shadow = false
-  vim.g.neovide_floating_z_height = 10
+  -- Real GPU floating drop-shadow & frosted glass blur with sharp corners
+  -- on every borderless panel and menu (suggestions, Ctrl+., hover, palettes, settings).
+  vim.g.neovide_floating_shadow = true
+  vim.g.neovide_floating_z_height = 20
   vim.g.neovide_light_angle_degrees = 45
-  vim.g.neovide_light_radius = 5
+  vim.g.neovide_light_radius = 12
+  vim.g.neovide_floating_blur_amount_x = 6.0
+  vim.g.neovide_floating_blur_amount_y = 6.0
+  vim.g.neovide_floating_corner_radius = 0.0
+  pcall(function() vim.o.pumblend = 18 end)
 
   -- Reduced motion / instant mode: disable all cursor animation and VFX
   if p.reducedMotion == true or cursor_smooth == "instant" then
@@ -1067,7 +1081,7 @@ M.apply_minimal_prefs = function(opts)
   if _G.apply_terminal_ansi_colors then pcall(_G.apply_terminal_ansi_colors) end
   pcall(function() require("minimal_diagnostics").apply_config() end)
   pcall(function()
-    if vim.lsp and vim.lsp.inlay_hint and vim.lsp.inlay_hint.enable then
+    if package.loaded["vim.lsp"] and vim.lsp.inlay_hint and vim.lsp.inlay_hint.enable then
       local want_ih = (p.inlayHints == true)
       for _, b in ipairs(vim.api.nvim_list_bufs()) do
         if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
@@ -1098,9 +1112,9 @@ M.apply_minimal_prefs = function(opts)
   pcall(function() local _u = require("minimal_ui_state"); if _u and _u.apply_spell_windows then _u.apply_spell_windows() end end)
   pcall(function() local _pr = require("minimal_prefs"); if _pr and _pr.get_default_guicursor then vim.opt.guicursor = _pr.get_default_guicursor() end end)
   do
-    local wb = (_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6
+    local wb = (_G.minimal_float_winblend and _G.minimal_float_winblend()) or 14
     pcall(function() vim.o.winblend = wb end)
-    pcall(function() vim.o.pumblend = (wb >= 100) and 100 or 0 end)
+    pcall(function() vim.o.pumblend = wb end)
   end
   pcall(vim.cmd, "redrawstatus")
   pcall(vim.cmd, "redrawtabline")
@@ -1114,7 +1128,7 @@ local function bootstrap_after_paint()
   pcall(function() require("minimal_diagnostics").apply_config() end)
   pcall(function()
     local prefs_now = require("minimal_prefs").prefs or {}
-    if vim.lsp and vim.lsp.inlay_hint and vim.lsp.inlay_hint.enable then
+    if package.loaded["vim.lsp"] and vim.lsp.inlay_hint and vim.lsp.inlay_hint.enable then
       local want_ih = (prefs_now.inlayHints == true)
       for _, b in ipairs(vim.api.nvim_list_bufs()) do
         if vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
@@ -1688,7 +1702,7 @@ lazy_global("minimal_markdown", "open_markdown_outline")
 -- matches the editor bg; in translucent Neovide the float bg must be see-through
 -- so it blends with the editor behind instead of showing as a solid container.
 _G.minimal_float_winblend = function()
-  return 6
+  return 18
 end
 _G.style_minimal_float_win = function(win, opts)
   if not win or not vim.api.nvim_win_is_valid(win) then return end
@@ -2403,7 +2417,9 @@ safe_autocmd({ "BufReadPre", "BufNewFile", "InsertEnter" }, { callback = functio
       if bt ~= "" or ft == "NvimTree" or ft == "minimal_home" or vim.b[b].is_picker then return end
     end
   end
-  if vim.v.vim_did_enter == 0 then
+  if ev.event == "BufReadPre" and vim.v.vim_did_enter ~= 0 and not vim.g._minimal_reload_restore then
+    _bootstrap_lsp_once()
+  elseif vim.v.vim_did_enter == 0 then
     vim.defer_fn(_bootstrap_lsp_once, 25)
   elseif ev.event == "InsertEnter" or _parity_is_win then
     vim.schedule(_bootstrap_lsp_once)
@@ -2419,6 +2435,19 @@ pcall(function()
   _G.dap = ch.dap
   _G.dapui = ch.dapui
 end)
+
+-- Dynamic Island / Unified Command Pill (Alt+Space / :Pill)
+safe_autocmd("VimEnter", {
+  once = true,
+  callback = function()
+    vim.schedule(function()
+      local ok_pill, pill = pcall(require, "minimal_pill")
+      if ok_pill and pill and pill.refresh then
+        pcall(pill.refresh)
+      end
+    end)
+  end,
+})
 
 -- Return the real module table: settings UI and the prefs hot-reload call
 -- require("minimal_core").apply_minimal_prefs (guarded), which was nil

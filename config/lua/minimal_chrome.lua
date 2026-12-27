@@ -2256,9 +2256,9 @@ M.ensure_ui_chrome = function()
         modified = { fg = mod_fg, bg = bar_bg },
         modified_visible = { fg = mod_fg, bg = bar_bg },
         modified_selected = { fg = mod_fg, bg = sel_bg },
-        duplicate = { fg = muted_fg, bg = bar_bg, italic = true },
-        duplicate_visible = { fg = muted_fg, bg = bar_bg, italic = true },
-        duplicate_selected = { fg = is_light and norm_fg or "#ffffff", bg = sel_bg, italic = true },
+        duplicate = { fg = muted_fg, bg = bar_bg, italic = false },
+        duplicate_visible = { fg = muted_fg, bg = bar_bg, italic = false },
+        duplicate_selected = { fg = is_light and norm_fg or "#ffffff", bg = sel_bg, italic = false },
         tab = { fg = muted_fg, bg = bar_bg },
         tab_selected = { fg = tab_fg, bg = sel_bg, bold = true },
         separator = { fg = bar_bg, bg = bar_bg },
@@ -2397,8 +2397,7 @@ M.ensure_ui_chrome = function()
             M.close_buffer(bufnr)
           end,
           indicator = {
-            icon = "▎",
-            style = "icon",
+            style = "none",
           },
           buffer_close_icon = "󰅖",
           modified_icon = "●",
@@ -2443,7 +2442,7 @@ M.ensure_ui_chrome = function()
             return icon, hl or "DevIconDefault"
           end,
           show_buffer_icons = ((minimal_prefs.prefs or {}).showFileIcons ~= false),
-          show_buffer_close_icons = true,
+          show_buffer_close_icons = false,
           show_close_icon = false,
           show_tab_indicators = true,
           persist_buffer_sort = true,
@@ -4032,12 +4031,12 @@ M.update_sidebar_focus_visuals = function(focused, force)
     end
   end
   if focused and accent_fg then
-    pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", { fg = accent_fg, bg = "NONE", bold = true })
-    pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = accent_fg, bold = true })
+    pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", { fg = sep_fg or accent_fg, bg = "NONE", bold = false })
+    pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = accent_fg, bold = false })
   elseif sep_fg then
     pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", { fg = sep_fg, bg = "NONE", bold = false })
     if hdr_fg then
-      pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = hdr_fg, bold = true })
+      pcall(vim.api.nvim_set_hl, 0, "sidebar_header", { fg = hdr_fg, bold = false })
     end
   end
   pcall(vim.cmd, "redrawtabline")

@@ -5527,10 +5527,10 @@ M.open_keybindings_editor = function()
     if ok_u and ui_m and ui_m.apply_float_gradient_hls then
       ui_m.apply_float_gradient_hls()
     end
-    local search_line = sb and sb.get_display_line(" ❯ ", "Filter keybindings...") or " ❯ ▏"
+    local search_line = sb and sb.get_display_line("  / ", "Filter keybindings...") or "  / ▏"
     table.insert(lines, search_line)
     table.insert(lines, "")
-    table.insert(hl_ops, { group = "FolderPickerSearch", line = 0, s = 0, e = 5 })
+    table.insert(hl_ops, { group = "FolderPickerSearch", line = 0, s = 0, e = 4 })
 
     local matches = {}
     for _, it in ipairs(all_items) do
@@ -5571,7 +5571,7 @@ M.open_keybindings_editor = function()
         if #desc_str > desc_max then
           desc_str = desc_str:sub(1, desc_max - 2) .. ".."
         end
-        local prefix = (it == active_entry) and "▎ " or "  "
+        local prefix = "  "
         local left = prefix .. key_str .. string.rep(" ", math.max(1, key_col_w - #key_str)) .. desc_str
         local r_gap = math.max(1, width - 4 - #left - #cat_str)
         local row_line = left .. string.rep(" ", r_gap) .. cat_str

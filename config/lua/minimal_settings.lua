@@ -105,6 +105,9 @@ local CATEGORIES = {
 
 local function restore_editor_focus(ed)
   vim.schedule(function()
+    if _G.active_menu_close_fn ~= nil then
+      return
+    end
     if ed and vim.api.nvim_win_is_valid(ed) then
       local b = vim.api.nvim_win_get_buf(ed)
       local ft = vim.bo[b].filetype
@@ -1515,14 +1518,13 @@ function M.open(initial_cat)
   vim.bo[buf].undolevels = -1
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
-  local width = math.min(140, math.max(108, math.floor(ui.width * 0.85)))
-  if width > ui.width - 4 then width = math.max(60, ui.width - 4) end
-  local height = math.min(34, math.max(22, math.floor(ui.height * 0.82)))
-  if height > ui.height - 4 then height = math.max(16, ui.height - 4) end
+  local width = math.min(88, math.max(68, math.floor(ui.width * 0.74)))
+  if width > ui.width - 4 then width = math.max(54, ui.width - 4) end
+  local height = math.min(22, math.max(16, math.floor(ui.height * 0.68)))
+  if height > ui.height - 4 then height = math.max(14, ui.height - 4) end
   local row = math.max(1, math.floor((ui.height - height) / 3))
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
-  local g_title = " Settings "
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     row = row,
@@ -1530,9 +1532,7 @@ function M.open(initial_cat)
     width = width,
     height = height,
     style = "minimal",
-    border = "rounded",
-    title = g_title,
-    title_pos = "center",
+    border = "none",
     zindex = 55,
   })
   vim.cmd("stopinsert")
@@ -1544,7 +1544,7 @@ function M.open(initial_cat)
   vim.wo[win].wrap = false
   vim.wo[win].list = false
   vim.wo[win].spell = false
-  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  vim.wo[win].winhighlight = "Normal:MinimalFloatSurface,NormalFloat:MinimalFloatSurface"
   if _G.style_minimal_float_win then _G.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local closed = false
@@ -1589,10 +1589,12 @@ function M.open(initial_cat)
   local tab_bounds = {}
   local row_item_map = {}
 
-  local header_rows = 4
-  local footer_rows = 2
-  local list_rows = math.max(6, height - header_rows - footer_rows)
+  local header_rows = 3
+  local footer_rows = 3
+  local rail_w = 19
+  local list_rows = math.max(10, height - header_rows - footer_rows)
   local visible_slots = list_rows
+  local cat_row_map = {}
 
   local function refilter()
     local q = sb and sb.text:lower() or ""
@@ -1662,9 +1664,10 @@ function M.open(initial_cat)
   local function render()
     if closed or not vim.api.nvim_buf_is_valid(buf) then return end
 
-    local pad_side = 3
+    local pad_side = 2
     local margin = string.rep(" ", pad_side)
-    local inner_w = math.max(36, width - (pad_side * 2))
+    local inner_w = math.max(40, width - (pad_side * 2))
+    local right_w = math.max(26, inner_w - rail_w - 1) -- 1 col for vertical │ divider
 
     if #filtered > 0 then
       selected = math.max(1, math.min(#filtered, selected))
@@ -1676,38 +1679,35 @@ function M.open(initial_cat)
     local sel_item = filtered[selected]
     local footer_lines = {}
     local footer_spans = {}
-    local f_div = margin .. string.rep("─", math.max(10, inner_w - 2))
-    table.insert(footer_lines, f_div)
-    table.insert(footer_spans, { #footer_lines, pad_side, #f_div, "Comment" })
+    local bot_rule = margin .. string.rep(" ", inner_w)
+    table.insert(footer_lines, bot_rule)
 
     if sel_item then
-      local desc_wrapped = wrap_text(sel_item.desc or "", inner_w)
-      for _, wline in ipairs(desc_wrapped) do
-        local fl = margin .. wline
-        table.insert(footer_lines, fl)
-        table.insert(footer_spans, { #footer_lines, pad_side, #fl, "Comment" })
-      end
-
       local val_label, opt_effect = describe_current_option(sel_item)
-      local prefix = string.format("Current (%s): ", val_label)
-      local eff_wrapped = wrap_text(prefix .. opt_effect, inner_w)
-      local prefix_hl = "DiagnosticInfo"
-      if sel_item.kind == "bool" then
-        prefix_hl = (sel_item.get() == true) and "DiagnosticOk" or "Comment"
-      end
-      for idx_e, eline in ipairs(eff_wrapped) do
-        local fl = margin .. eline
-        table.insert(footer_lines, fl)
-        if idx_e == 1 then
-          table.insert(footer_spans, { #footer_lines, pad_side, pad_side + #prefix, prefix_hl })
-          table.insert(footer_spans, { #footer_lines, pad_side + #prefix, #fl, "Normal" })
+      local info_line = (sel_item.label or "") .. "  ·  " .. (opt_effect or sel_item.desc or "")
+      local wrapped = wrap_text(info_line, inner_w - 2)
+      local max_desc = 2
+      for wi = 1, math.min(max_desc, #wrapped) do
+        local wl = margin .. "  " .. wrapped[wi]
+        table.insert(footer_lines, wl)
+        if wi == 1 then
+          local sep_pos = wl:find("  ·  ", 1, true)
+          if sep_pos then
+            table.insert(footer_spans, { #footer_lines, pad_side + 2, sep_pos - 1, "MinimalMenuSection" })
+            table.insert(footer_spans, { #footer_lines, sep_pos - 1, #wl, "Comment" })
+          else
+            table.insert(footer_spans, { #footer_lines, pad_side + 2, #wl, "Comment" })
+          end
         else
-          table.insert(footer_spans, { #footer_lines, pad_side, #fl, "Normal" })
+          table.insert(footer_spans, { #footer_lines, pad_side + 2, #wl, "Comment" })
         end
+      end
+      if val_label and #wrapped == 0 then
+        table.insert(footer_lines, margin .. "  " .. val_label)
       end
     end
 
-    list_rows = math.max(5, height - header_rows - #footer_lines)
+    list_rows = math.max(#CATEGORIES, height - header_rows - #footer_lines)
     visible_slots = list_rows
     clamp_scroll()
     if filtered[selected] ~= sel_item then
@@ -1718,14 +1718,16 @@ function M.open(initial_cat)
     local spans = {}
     tab_bounds = {}
     row_item_map = {}
+    cat_row_map = {}
 
-    local search_prompt = "❯ "
-    local count_right = string.format("%d/%d", selected, #filtered)
-    if #filtered == 0 then count_right = "0" end
-    local search_text = sb and sb.get_display_line(search_prompt, "Filter...") or (search_prompt .. "▏")
-    local max_s_w = math.max(20, inner_w - vim.fn.strdisplaywidth(count_right) - 2)
+    -- Top search bar
+    table.insert(lines, "")
+    local search_prompt = "/ "
+    local count_right = (#filtered > 0) and string.format("%d / %d", selected, #filtered) or "0"
+    local search_text = sb and sb.get_display_line(search_prompt, "Filter settings...") or (search_prompt .. "▏")
+    local max_s_w = math.max(16, inner_w - vim.fn.strdisplaywidth(count_right) - 2)
     if vim.fn.strdisplaywidth(search_text) > max_s_w then
-      search_text = vim.fn.strcharpart(search_text, 0, max_s_w - 2) .. ".."
+      search_text = vim.fn.strcharpart(search_text, 0, max_s_w - 2) .. "…"
     end
     local h_gap = math.max(2, inner_w - vim.fn.strdisplaywidth(search_text) - vim.fn.strdisplaywidth(count_right))
     local h_line = margin .. search_text .. string.rep(" ", h_gap) .. count_right
@@ -1736,96 +1738,125 @@ function M.open(initial_cat)
     end
     table.insert(spans, { #lines, #h_line - #count_right, #h_line, "Comment" })
 
-    table.insert(lines, "")
+    -- Single quiet top hairline beneath the search line; pure whitespace separates columns
+    local top_rule = margin .. string.rep("─", inner_w)
+    table.insert(lines, top_rule)
+    table.insert(spans, { #lines, pad_side, #top_rule, "MinimalMenuRule" })
 
     local is_searching = (sb and sb.text ~= "")
-    if is_searching then
-      local s_banner = margin .. string.format("Matching %d of %d", #filtered, #schema)
-      table.insert(lines, s_banner)
-      table.insert(spans, { #lines, pad_side, #s_banner, "Comment" })
-    else
-      local tab_line = margin
-      local tab_hls = {}
-      for idx_c, cat in ipairs(CATEGORIES) do
-        local is_cur = (idx_c == cat_idx)
-        local s_col = #tab_line
-        tab_line = tab_line .. cat
-        local e_col = #tab_line
-        table.insert(tab_bounds, { idx = idx_c, s_col = s_col, e_col = e_col })
-        table.insert(tab_hls, { s_col, e_col, is_cur and "FolderPickerSearch" or "Comment" })
-        if idx_c < #CATEGORIES then
-          tab_line = tab_line .. "   "
-        end
-      end
-      table.insert(lines, tab_line)
-      for _, th in ipairs(tab_hls) do
-        table.insert(spans, { #lines, th[1], th[2], th[3] })
+    local last_i = math.min(#filtered, scroll_top + visible_slots - 1)
+    local body_start_lnum = #lines + 1
+
+    local cat_counts = { All = #schema }
+    for _, sc_it in ipairs(schema) do
+      if sc_it.category then
+        cat_counts[sc_it.category] = (cat_counts[sc_it.category] or 0) + 1
       end
     end
 
-    local div = margin .. string.rep("─", math.max(10, inner_w - 2))
-    table.insert(lines, div)
-    table.insert(spans, { #lines, pad_side, #div, "Comment" })
+    for r = 1, list_rows do
+      local lnum = body_start_lnum + r - 1
 
-    if #filtered == 0 then
-      local empty_msg = margin .. "No matching settings"
-      table.insert(lines, empty_msg)
-      table.insert(spans, { #lines, pad_side, #empty_msg, "Comment" })
-    else
-      local last_i = math.min(#filtered, scroll_top + visible_slots - 1)
-      for idx_i = scroll_top, last_i do
-        local it = filtered[idx_i]
-        local is_sel = (idx_i == selected)
+      -- Left category rail cell with muted right-aligned count (fixed rail_w display cols)
+      local cat = CATEGORIES[r]
+      local left_txt
+      local left_spans = {}
+      if cat then
+        local is_cur_cat = (not is_searching) and (r == cat_idx)
+        local c_ptr = "  "
+        local cnt_s = tostring(cat_counts[cat] or 0)
+        local max_c = rail_w - 4 - #cnt_s - 1
+        local c_label = cat
+        if vim.fn.strdisplaywidth(c_label) > max_c then
+          c_label = vim.fn.strcharpart(c_label, 0, math.max(3, max_c - 1)) .. "…"
+        end
+        local c_gap = math.max(1, rail_w - 1 - vim.fn.strdisplaywidth(c_ptr .. c_label) - #cnt_s)
+        left_txt = c_ptr .. c_label .. string.rep(" ", c_gap) .. cnt_s .. " "
+        local b_cnt = #c_ptr + #c_label + c_gap
+        cat_row_map[lnum] = r
+        if is_cur_cat then
+          table.insert(left_spans, { 0, #left_txt - 1, "MinimalMenuSelBg" })
+          table.insert(left_spans, { 0, #c_ptr, "MinimalMenuSelBar" })
+          table.insert(left_spans, { #c_ptr, #c_ptr + #c_label, "MinimalMenuSelLabel" })
+          table.insert(left_spans, { b_cnt, b_cnt + #cnt_s, "MinimalMenuSelVal" })
+        else
+          table.insert(left_spans, { #c_ptr, #c_ptr + #c_label, "Comment" })
+          table.insert(left_spans, { b_cnt, b_cnt + #cnt_s, "MinimalMenuSection" })
+        end
+      else
+        left_txt = string.rep(" ", rail_w)
+      end
+
+      -- Right setting row cell (fixed right_w display cols)
+      local item_idx = scroll_top + r - 1
+      local it = (#filtered > 0 and item_idx <= last_i) and filtered[item_idx] or nil
+      local right_txt
+      local right_spans = {}
+      if #filtered == 0 and r == 2 then
+        local empty = "  No matching settings"
+        right_txt = empty .. string.rep(" ", math.max(0, right_w - vim.fn.strdisplaywidth(empty)))
+        table.insert(right_spans, { 2, #empty, "Comment" })
+      elseif it then
+        local is_sel = (item_idx == selected)
         local is_mod = it.is_modified and it.is_modified()
-
         local val_str = format_value(it)
         local val_pill
-        if it.kind == "bool" then
-          val_pill = (it.get() == true) and "On" or "Off"
+        local is_bool = (it.kind == "bool")
+        local bool_on = is_bool and (it.get() == true)
+        if is_bool then
+          val_pill = bool_on and "● On" or "○ Off"
         elseif it.kind == "font" or it.kind == "theme" then
           val_pill = val_str .. " ›"
         else
           val_pill = val_str
         end
         if is_mod then
-          val_pill = "● " .. val_pill
+          val_pill = "· " .. val_pill
         end
 
-        local sel_marker = is_sel and " ▎ " or "   "
-        local right_pad = 3
-        local max_title_w = math.max(16, inner_w - vim.fn.strdisplaywidth(val_pill) - 3)
+        local sel_marker = "   "
+        local inner_right_pad = 1
+        local max_title_w = math.max(12, right_w - 4 - vim.fn.strdisplaywidth(val_pill) - 2)
         local title_txt = it.label
         if vim.fn.strdisplaywidth(title_txt) > max_title_w then
-          title_txt = vim.fn.strcharpart(title_txt, 0, max_title_w - 2) .. ".."
+          title_txt = vim.fn.strcharpart(title_txt, 0, max_title_w - 1) .. "…"
         end
-        local pad_mid = math.max(2, width - right_pad - #sel_marker - vim.fn.strdisplaywidth(title_txt) - vim.fn.strdisplaywidth(val_pill))
-        local main_line = sel_marker .. title_txt .. string.rep(" ", pad_mid) .. val_pill .. string.rep(" ", right_pad)
+        local pad_mid = math.max(2, right_w - inner_right_pad - 3 - vim.fn.strdisplaywidth(title_txt) - vim.fn.strdisplaywidth(val_pill))
+        right_txt = sel_marker .. title_txt .. string.rep(" ", pad_mid) .. val_pill .. string.rep(" ", inner_right_pad)
 
-        table.insert(lines, main_line)
-        local main_lnum = #lines
-        local val_col_start = #sel_marker + #title_txt + pad_mid
-        row_item_map[main_lnum] = { idx = idx_i, val_col = val_col_start }
+        local val_start = #sel_marker + #title_txt + pad_mid
+        local val_end = #right_txt - inner_right_pad
+        row_item_map[lnum] = { idx = item_idx, val_col = pad_side + rail_w + 1 + val_start }
 
         if is_sel then
-          table.insert(spans, { main_lnum, 1, #main_line, "FolderPickerSelected" })
+          table.insert(right_spans, { 1, #right_txt, "MinimalMenuSelBg" })
+          table.insert(right_spans, { 1, #sel_marker, "MinimalMenuSelBar" })
+          table.insert(right_spans, { #sel_marker, #sel_marker + #title_txt, "MinimalMenuSelLabel" })
+          table.insert(right_spans, { val_start, val_end, "MinimalMenuSelVal" })
         else
-          table.insert(spans, { main_lnum, #sel_marker, #sel_marker + #title_txt, "Normal" })
+          table.insert(right_spans, { #sel_marker, #sel_marker + #title_txt, "Normal" })
           local val_hl = "Special"
-          if it.kind == "bool" then
-            val_hl = (it.get() == true) and "DiagnosticOk" or "Comment"
+          if is_bool then
+            val_hl = bool_on and "DiagnosticOk" or "Comment"
           end
-          if is_mod then
-            table.insert(spans, { main_lnum, val_col_start, val_col_start + 3, "DiagnosticWarn" })
-            table.insert(spans, { main_lnum, val_col_start + 3, #main_line, val_hl })
-          else
-            table.insert(spans, { main_lnum, val_col_start, #main_line, val_hl })
-          end
+          table.insert(right_spans, { val_start, val_end, val_hl })
         end
+      else
+        right_txt = string.rep(" ", right_w)
       end
-    end
 
-    while #lines < header_rows + list_rows do
-      table.insert(lines, "")
+      local div_ch = " "
+      local full_line = margin .. left_txt .. div_ch .. right_txt
+      table.insert(lines, full_line)
+      local base_l = pad_side
+      for _, ls in ipairs(left_spans) do
+        table.insert(spans, { lnum, base_l + ls[1], base_l + ls[2], ls[3] })
+      end
+      local div_b0 = base_l + #left_txt
+      local base_r = div_b0 + #div_ch
+      for _, rs in ipairs(right_spans) do
+        table.insert(spans, { lnum, base_r + rs[1], base_r + rs[2], rs[3] })
+      end
     end
 
     local base_line = #lines
@@ -1947,15 +1978,15 @@ function M.open(initial_cat)
       return
     end
     local col0 = math.max(0, (mp.column or 1) - 1)
-    if mp.line == 3 and not (sb and sb.text ~= "") then
-      for _, tb in ipairs(tab_bounds) do
-        if col0 >= tb.s_col and col0 < tb.e_col then
-          cat_idx = tb.idx
-          refilter()
-          render()
-          return
-        end
+    local clicked_cat = cat_row_map[mp.line]
+    if clicked_cat and col0 < (2 + rail_w) then
+      if sb and sb.text ~= "" then
+        sb.text = ""
+        sb.pos = 1
       end
+      cat_idx = clicked_cat
+      refilter()
+      render()
       return
     end
     local info = row_item_map[mp.line]

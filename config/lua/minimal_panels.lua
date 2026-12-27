@@ -137,7 +137,7 @@ function M.open_problems(opts)
   local filtered = {}
   local selected = 1
   local scroll_top = 1
-  local list_slots = math.max(3, f.height - 4)
+  local list_slots = math.max(3, f.height - 6)
   local row_map = {}
 
   local sev_labels = {
@@ -221,23 +221,26 @@ function M.open_problems(opts)
     end
 
     local sev_txt = (sev_filter == 1) and "Errors" or ((sev_filter == 2) and "Warn+Err" or "All")
-    local scope_txt = scope_current and "File" or "Workspace"
+    local scope_txt = scope_current and "File" or "Project"
     local right_meta = string.format("%s · %s · %d", scope_txt, sev_txt, #filtered)
-    local s_line = sb and sb.get_display_line(" ❯ ", "Filter problems...") or " ❯ ▏"
-    local max_s = math.max(16, f.width - vim.fn.strdisplaywidth(right_meta) - 4)
+    local prompt = "  / "
+    local s_line = sb and sb.get_display_line(prompt, "Filter problems...") or (prompt .. "▏")
+    local max_s = math.max(16, f.width - vim.fn.strdisplaywidth(right_meta) - 6)
     if vim.fn.strdisplaywidth(s_line) > max_s then
-      s_line = vim.fn.strcharpart(s_line, 0, max_s - 2) .. ".."
+      s_line = vim.fn.strcharpart(s_line, 0, max_s - 1) .. "…"
     end
-    local gap = math.max(2, f.width - vim.fn.strdisplaywidth(s_line) - vim.fn.strdisplaywidth(right_meta) - 2)
-    local l1 = s_line .. string.rep(" ", gap) .. right_meta
+    local gap = math.max(2, f.width - 2 - vim.fn.strdisplaywidth(s_line) - vim.fn.strdisplaywidth(right_meta))
+    local l1 = s_line .. string.rep(" ", gap) .. right_meta .. "  "
+    local rule = "  " .. string.rep("─", math.max(10, f.width - 4))
 
-    local lines = { l1, "" }
+    local lines = { "", l1, rule, "" }
     local spans = {
-      { 1, 0, 5, "FolderPickerSearch" },
-      { 1, #s_line + gap, #l1, "Comment" },
+      { 2, 0, #prompt, "FolderPickerSearch" },
+      { 2, #l1 - #right_meta - 2, #l1, "MinimalMenuSection" },
+      { 3, 0, #rule, "MinimalMenuRule" },
     }
     if sb and sb.text == "" then
-      table.insert(spans, { 1, 5, #s_line, "Comment" })
+      table.insert(spans, { 2, #prompt, #s_line, "Comment" })
     end
 
     row_map = {}
@@ -297,7 +300,7 @@ function M.open_problems(opts)
         local it = filtered[i]
         local is_sel = (i == selected)
         local sm = sev_labels[it.sev] or sev_labels[vim.diagnostic.severity.INFO]
-        local pfx = is_sel and " ▎ " or "   "
+        local pfx = "   "
         local loc = string.format("%s:%d", it.rel, it.lnum)
         local head = string.format("%s%s %s  ", pfx, sm.tag, loc)
         local wrapped = wrap_problem(head, it.msg)
@@ -330,7 +333,12 @@ function M.open_problems(opts)
           row_map[#lines] = i
           used_rows = used_rows + 1
           if is_sel then
-            table.insert(spans, { #lines, 1, #wline, "FolderPickerSelected" })
+            local pad_r = math.max(0, f.width - 2 - vim.fn.strdisplaywidth(wline))
+            lines[#lines] = wline .. string.rep(" ", pad_r)
+            table.insert(spans, { #lines, 2, #lines[#lines], "MinimalMenuSelBg" })
+            if wi == 1 then
+              table.insert(spans, { #lines, #pfx, math.min(#lines[#lines], #pfx + #sm.tag), sm.hl })
+            end
           elseif wi == 1 then
             table.insert(spans, { #lines, #pfx, #pfx + #sm.tag, sm.hl })
             table.insert(spans, { #lines, #pfx + #sm.tag + 1, #pfx + #sm.tag + 1 + #loc, "Comment" })
@@ -346,7 +354,10 @@ function M.open_problems(opts)
     end
 
     table.insert(lines, "")
-    local hint = " Enter jump  Ctrl+Shift+Enter split  Tab scope  Alt+S filter  [[ ]] row  Alt+R refresh  Esc close"
+    local hint = "  Enter jump  ·  Tab scope  ·  Alt+S filter  ·  Esc close"
+    if vim.fn.strdisplaywidth(hint) > f.width - 2 then
+      hint = "  Enter jump  ·  Tab scope  ·  Esc close"
+    end
     table.insert(lines, hint)
     table.insert(spans, { #lines, 0, #hint, "Comment" })
 
@@ -1009,7 +1020,7 @@ function M.open_git_panel()
       for i = scroll_top, last_i do
         local it = items[i]
         local is_sel = (i == selected)
-        local pfx = is_sel and " ▎ " or "   "
+        local pfx = "   "
         local st_hl = it.commit_sha and "DiagnosticInfo"
           or (it.untracked and "DiagnosticInfo" or (it.staged and "DiagnosticOk" or "DiagnosticWarn"))
         local prefix_str = string.format("%s%s ", pfx, it.xy)
@@ -1378,10 +1389,11 @@ function M.open_project_search(initial_query)
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
   local total_w = math.min(120, math.max(80, math.floor(ui.width * 0.82)))
   local total_h = math.min(18, math.max(10, math.floor(ui.height * 0.56)))
-  local list_w = math.max(30, math.floor(total_w * 0.48))
-  local prev_w = total_w - list_w - 3
+  local list_w = math.max(46, math.min(64, math.floor(total_w * 0.48)))
+  local prev_w = math.max(30, total_w - list_w - 2)
   local start_row = math.max(1, math.floor((ui.height - total_h) / 2.5))
-  local start_col = math.max(1, math.floor((ui.width - total_w) / 2))
+  local start_col = math.max(1, math.floor((ui.width - (list_w + 2 + prev_w)) / 2))
+  local center_col = math.max(1, math.floor((ui.width - list_w) / 2))
 
   local active_proc = nil
   local search_timer = nil
@@ -1389,40 +1401,59 @@ function M.open_project_search(initial_query)
   local pbuf = vim.api.nvim_create_buf(false, true)
   vim.b[pbuf].is_picker = true
   vim.bo[pbuf].buftype = "nofile"
-  vim.bo[pbuf].bufhidden = "wipe"
+  vim.bo[pbuf].bufhidden = "hide"
 
-  local pwin = vim.api.nvim_open_win(pbuf, false, {
-    relative = "editor",
-    row = start_row,
-    col = start_col + list_w + 2,
-    width = prev_w,
-    height = total_h,
-    style = "minimal",
-    border = "rounded",
-    title = " Preview ",
-    title_pos = "center",
-    focusable = false,
-    zindex = 54,
-  })
-  vim.wo[pwin].number = true
-  vim.wo[pwin].relativenumber = false
-  vim.wo[pwin].signcolumn = "no"
-  vim.wo[pwin].wrap = false
-  vim.wo[pwin].cursorline = false
-  vim.wo[pwin].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  if get_chrome().style_minimal_float_win then
-    get_chrome().style_minimal_float_win(pwin, { animate = false })
-  else
-    pcall(function()
-      vim.wo[pwin].winblend = 6
-    end)
+  local pwin = nil
+  local function close_preview_win()
+    if pwin and vim.api.nvim_win_is_valid(pwin) then
+      pcall(vim.api.nvim_win_close, pwin, true)
+    end
+    pwin = nil
+  end
+  local function ensure_preview_win()
+    if pwin and vim.api.nvim_win_is_valid(pwin) then
+      return pwin
+    end
+    if not vim.api.nvim_buf_is_valid(pbuf) then
+      return nil
+    end
+    local ok_p, nw = pcall(vim.api.nvim_open_win, pbuf, false, {
+      relative = "editor",
+      row = start_row,
+      col = start_col + list_w + 2,
+      width = prev_w,
+      height = total_h,
+      style = "minimal",
+      border = "none",
+      focusable = false,
+      zindex = 54,
+      _no_open_anim = true,
+    })
+    if not ok_p or not nw or not vim.api.nvim_win_is_valid(nw) then
+      return nil
+    end
+    pwin = nw
+    vim.wo[pwin].number = true
+    vim.wo[pwin].relativenumber = false
+    vim.wo[pwin].signcolumn = "no"
+    vim.wo[pwin].wrap = false
+    vim.wo[pwin].cursorline = false
+    vim.wo[pwin].winhighlight = "Normal:MinimalFloatSurface,NormalFloat:MinimalFloatSurface"
+    if get_chrome().style_minimal_float_win then
+      get_chrome().style_minimal_float_win(pwin, { animate = false })
+    else
+      pcall(function()
+        vim.wo[pwin].winblend = 18
+      end)
+    end
+    return pwin
   end
 
   local f = ui_mod.open_float({
     width = list_w,
     height = total_h,
     row = start_row,
-    col = start_col,
+    col = center_col,
     title = " Search ",
     zindex = 55,
     on_close = function()
@@ -1441,17 +1472,40 @@ function M.open_project_search(initial_query)
         end)
         active_proc = nil
       end
-      if pwin and vim.api.nvim_win_is_valid(pwin) then
-        pcall(vim.api.nvim_win_close, pwin, true)
+      close_preview_win()
+      if pbuf and vim.api.nvim_buf_is_valid(pbuf) then
+        pcall(vim.api.nvim_buf_delete, pbuf, { force = true })
       end
     end,
   })
+
+  local last_layout_split = false
+  local function sync_layout(has_results)
+    if has_results == last_layout_split then
+      return
+    end
+    last_layout_split = has_results
+    if f.win and vim.api.nvim_win_is_valid(f.win) then
+      pcall(vim.api.nvim_win_set_config, f.win, {
+        relative = "editor",
+        row = start_row,
+        col = has_results and start_col or center_col,
+        width = list_w,
+        height = total_h,
+      })
+    end
+    if has_results then
+      ensure_preview_win()
+    else
+      close_preview_win()
+    end
+  end
 
   local sb = nil
   local results = {}
   local selected = 1
   local scroll_top = 1
-  local list_slots = math.max(3, total_h - 4)
+  local list_slots = math.max(3, total_h - 6)
   local is_searching = false
   local seq = 0
   local row_map = {}
@@ -1464,11 +1518,10 @@ function M.open_project_search(initial_query)
     local it = results[selected]
     local ns = vim.api.nvim_create_namespace("MinimalSearchPreview")
     if not it or not (vim.uv or vim.loop).fs_stat(it.path) then
-      vim.bo[pbuf].filetype = ""
-      vim.bo[pbuf].modifiable = true
-      set_buf_lines_diff(pbuf, { "", "  Select a match to preview." })
-      vim.bo[pbuf].modifiable = false
-      vim.api.nvim_buf_clear_namespace(pbuf, ns, 0, -1)
+      close_preview_win()
+      return
+    end
+    if not ensure_preview_win() then
       return
     end
     local _st = (vim.uv or vim.loop).fs_stat(it.path)
@@ -1521,26 +1574,32 @@ function M.open_project_search(initial_query)
       end
     end
 
+    local has_results = (#results > 0)
+    sync_layout(has_results)
+
     local status_tag = is_searching and "..." or tostring(#results)
-    local s_line = sb and sb.get_display_line(" ❯ ", "Search workspace...") or " ❯ ▏"
+    local prompt = "  / "
+    local s_line = sb and sb.get_display_line(prompt, "Search project...") or (prompt .. "▏")
     local max_s = math.max(14, list_w - #status_tag - 4)
     if vim.fn.strdisplaywidth(s_line) > max_s then
-      s_line = vim.fn.strcharpart(s_line, 0, max_s - 2) .. ".."
+      s_line = vim.fn.strcharpart(s_line, 0, max_s - 1) .. "…"
     end
-    local gap = math.max(2, list_w - vim.fn.strdisplaywidth(s_line) - #status_tag - 2)
-    local l1 = s_line .. string.rep(" ", gap) .. status_tag
-    local lines = { l1, "" }
+    local gap = math.max(2, list_w - 2 - vim.fn.strdisplaywidth(s_line) - #status_tag)
+    local l1 = s_line .. string.rep(" ", gap) .. status_tag .. "  "
+    local rule = "  " .. string.rep("─", math.max(10, list_w - 4))
+    local lines = { "", l1, rule, "" }
     local spans = {
-      { 1, 0, 5, "FolderPickerSearch" },
-      { 1, #s_line + gap, #l1, "Comment" },
+      { 2, 0, #prompt, "FolderPickerSearch" },
+      { 2, #l1 - #status_tag - 2, #l1, "MinimalMenuSection" },
+      { 3, 0, #rule, "MinimalMenuRule" },
     }
     if sb and sb.text == "" then
-      table.insert(spans, { 1, 5, #s_line, "Comment" })
+      table.insert(spans, { 2, #prompt, #s_line, "Comment" })
     end
 
     row_map = {}
     if #results == 0 then
-      local msg = (sb and #sb.text >= 2 and not is_searching) and "   No matches" or "   Type 2+ chars..."
+      local msg = (sb and #sb.text >= 2 and not is_searching) and "    No matches" or "    Type 2+ chars..."
       table.insert(lines, msg)
       table.insert(spans, { #lines, 0, #msg, "Comment" })
     else
@@ -1548,16 +1607,19 @@ function M.open_project_search(initial_query)
       for i = scroll_top, last_i do
         local it = results[i]
         local is_sel = (i == selected)
-        local pfx = is_sel and " ▎ " or "   "
+        local pfx = "    "
         local loc = string.format("%s:%d", it.rel, it.lnum)
         local row_txt = string.format("%s%s  %s", pfx, loc, it.text)
-        if vim.fn.strdisplaywidth(row_txt) > list_w - 2 then
-          row_txt = vim.fn.strcharpart(row_txt, 0, list_w - 5) .. "..."
+        if vim.fn.strdisplaywidth(row_txt) > list_w - 4 then
+          row_txt = vim.fn.strcharpart(row_txt, 0, math.max(8, list_w - 6)) .. "…"
         end
-        table.insert(lines, row_txt)
+        local pad_r = math.max(0, list_w - 2 - vim.fn.strdisplaywidth(row_txt))
+        local full_row = row_txt .. string.rep(" ", pad_r)
+        table.insert(lines, full_row)
         row_map[#lines] = i
         if is_sel then
-          table.insert(spans, { #lines, 1, #row_txt, "FolderPickerSelected" })
+          table.insert(spans, { #lines, 2, #full_row, "MinimalMenuSelBg" })
+          table.insert(spans, { #lines, #pfx, math.min(#full_row, #pfx + #loc), "MinimalMenuSelLabel" })
         else
           table.insert(spans, { #lines, #pfx, #pfx + #loc, "FolderPickerSearch" })
         end
@@ -1565,7 +1627,10 @@ function M.open_project_search(initial_query)
     end
 
     table.insert(lines, "")
-    local hint = " Enter open  Ctrl+Shift+Enter split  Alt+E multi-edit  Ctrl+R replace all  Alt+R replace one  Esc close"
+    local hint = "  Enter open  ·  Alt+E edit  ·  Ctrl+R replace  ·  Esc close"
+    if vim.fn.strdisplaywidth(hint) > list_w - 2 then
+      hint = "  Enter open  ·  Alt+E edit  ·  Esc close"
+    end
     table.insert(lines, hint)
     table.insert(spans, { #lines, 0, #hint, "Comment" })
 
@@ -1947,6 +2012,11 @@ function M.open_font_family_picker()
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
   local buf = vim.api.nvim_create_buf(false, true)
+  if _G.active_menu_close_fn then
+    local prev_fn = _G.active_menu_close_fn
+    _G.active_menu_close_fn = nil
+    pcall(prev_fn)
+  end
   vim.b[buf].is_picker = true
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "wipe"
@@ -1960,7 +2030,7 @@ function M.open_font_family_picker()
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " Select Font Family ",
+    title = " Font Family ",
     title_pos = "center",
     zindex = 56,
   })
@@ -2016,7 +2086,6 @@ function M.open_font_family_picker()
       pcall(minimal_themes.FontEngine.save_config, prev_font)
       pcall(minimal_themes.FontEngine.apply_config, prev_font)
     end
-    _G.active_menu_close_fn = nil
     if _G.clear_active_menu then
       _G.clear_active_menu(close_fn)
     elseif minimal_ui_state.clear_active_menu then
@@ -2092,7 +2161,7 @@ function M.open_font_family_picker()
     local spans = {}
 
     -- Search line
-    local search_prompt = " ❯ "
+    local search_prompt = "/ "
     local count_right = string.format("%d/%d", selected, #filtered)
     if #filtered == 0 then
       count_right = "0"
@@ -2125,7 +2194,7 @@ function M.open_font_family_picker()
       for i = scroll_top, last_i do
         local fam = filtered[i]
         local is_sel = (i == selected)
-        local pfx = is_sel and " ▎ " or "   "
+        local pfx = "   "
         local cur_mark = (fam == cur_fam) and "  ●" or ""
         local row_txt = string.format("%s%s%s", pfx, fam, cur_mark)
         local max_row_w = inner_w - vim.fn.strdisplaywidth(cur_mark) - 2
@@ -2347,6 +2416,11 @@ M.open_todo_panel = function()
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
   local buf = vim.api.nvim_create_buf(false, true)
+  if _G.active_menu_close_fn then
+    local prev_fn = _G.active_menu_close_fn
+    _G.active_menu_close_fn = nil
+    pcall(prev_fn)
+  end
   vim.b[buf].is_picker = true
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].bufhidden = "wipe"
@@ -2360,7 +2434,7 @@ M.open_todo_panel = function()
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " TODO / FIXME / HACK ",
+    title = " TODO ",
     title_pos = "center",
     zindex = 56,
   })
@@ -2508,7 +2582,7 @@ M.open_todo_panel = function()
       for i = scroll_top, last_i do
         local it = items[i]
         local is_sel = (i == selected)
-        local pfx = is_sel and " ▎ " or "   "
+        local pfx = "   "
         local short = vim.fn.fnamemodify(it.path, ":t")
         local loc = string.format("%s:%d", short, it.lnum)
         local row_txt = string.format("%s[%s] %s  %s", pfx, it.tag, loc, it.text)
@@ -2819,7 +2893,7 @@ function M.open_ship_check()
       local mark_hl = it.ok and "DiagnosticOk"
         or (it.neutral and "Comment" or (it.warn and "DiagnosticWarn" or "DiagnosticError"))
       local is_sel = (i == selected)
-      local pfx = is_sel and " ▎ " or "   "
+      local pfx = "   "
       local line = string.format("%s%s %s: %s", pfx, mark, it.name, it.text)
       table.insert(lines, line)
       row_map[#lines] = i

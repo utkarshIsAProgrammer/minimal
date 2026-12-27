@@ -22,11 +22,9 @@ for _, _f in ipairs(_G._prose_spell_fts or core_utils._prose_spell_fts or { "mar
 -- Lazy require to avoid circular dependency (chrome -> lsp -> chrome)
 local function get_chrome() return require("minimal_chrome") end
 
--- 4. Syntax Highlighting & Full Dev Stack Language Support (syntax deferred after first paint)
+-- 4. Syntax Highlighting & Full Dev Stack Language Support (immediate so files never flash uncolored)
 vim.cmd("filetype plugin indent on")
-vim.defer_fn(function()
-  pcall(vim.cmd, "syntax enable")
-end, 1)
+pcall(vim.cmd, "syntax enable")
 
 vim.filetype.add({
   extension = {
@@ -164,6 +162,50 @@ local function ensure_treesitter_configured()
   return true
 end
 
+local ts_parser_cache = {}
+local function has_ts_parser(ft)
+  local lang = vim.treesitter.language.get_lang(ft) or ft
+  local cached = ts_parser_cache[lang]
+  if cached ~= nil then return cached end
+  local ext = (vim.fn.has("win32") == 1) and "dll" or "so"
+  cached = #vim.api.nvim_get_runtime_file("parser/" .. lang .. "." .. ext, false) > 0
+  ts_parser_cache[lang] = cached
+  return cached
+end
+
+-- nvim-treesitter is pre-configured during boot; start highlighting immediately
+local function start_treesitter_sync(b)
+  if vim.g.minimal_no_ts then return false end
+  if not b or not vim.api.nvim_buf_is_valid(b) or not vim.api.nvim_buf_is_loaded(b) then
+    return false
+  end
+  local ft = vim.bo[b].filetype
+  if ft == "" or ft == "NvimTree" or ft == "minimal_home" or vim.bo[b].buftype ~= "" then
+    return false
+  end
+  if vim.b[b].minimal_large_file then return false end
+  local name = vim.api.nvim_buf_get_name(b)
+  if name ~= "" then
+    local st = (vim.uv or vim.loop).fs_stat(name)
+    if st and st.size > 0 then
+      local mb = math.max(0.25, tonumber((prefs.prefs and prefs.prefs.largeFileLimitMB) or 1.5) or 1.5)
+      local limit_bytes = math.floor(mb * 1024 * 1024)
+      if st.size > limit_bytes then
+        vim.b[b].minimal_large_file = true
+        return false
+      end
+    end
+  end
+  if has_ts_parser(ft) then
+    local started = pcall(vim.treesitter.start, b)
+    if started then
+      if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
+      return true
+    end
+  end
+  return false
+end
+
 local function has_c_toolchain()
   for _, cc in ipairs({ "zig", "gcc", "clang", "cc", "cl" }) do
     if vim.fn.executable(cc) == 1 then return true end
@@ -228,35 +270,56 @@ local function maybe_install_treesitter_parser(ft)
   end
 end
 
+local function start_treesitter_sync(b)
+  if vim.g.minimal_no_ts then return false end
+  if not b or not vim.api.nvim_buf_is_valid(b) or not vim.api.nvim_buf_is_loaded(b) then
+    return false
+  end
+  local ft = vim.bo[b].filetype
+  if ft == "" or ft == "NvimTree" or ft == "minimal_home" or vim.bo[b].buftype ~= "" then
+    return false
+  end
+  if vim.b[b].minimal_large_file then return false end
+  local name = vim.api.nvim_buf_get_name(b)
+  if name ~= "" then
+    local st = (vim.uv or vim.loop).fs_stat(name)
+    if st and st.size > 0 then
+      local mb = math.max(0.25, tonumber((prefs.prefs and prefs.prefs.largeFileLimitMB) or 1.5) or 1.5)
+      local limit_bytes = math.floor(mb * 1024 * 1024)
+      if st.size > limit_bytes then
+        vim.b[b].minimal_large_file = true
+        return false
+      end
+    end
+  end
+  if ts_defer_enabled() and not ts_hook_ready then
+    pending_ts[#pending_ts + 1] = { buf = b, ft = ft }
+    vim.schedule(flush_pending_ts)
+    return false
+  end
+  if ensure_treesitter_configured() then
+    local started = pcall(vim.treesitter.start, b)
+    if started then
+      if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
+      return true
+    end
+  end
+  return false
+end
+
 safe_autocmd("FileType", {
   pattern = "*",
   callback = function(args)
-    if vim.v.vim_did_enter == 0 then return end
     local b = args.buf
     local ft = vim.bo[b].filetype
     if ft == "NvimTree" or ft == "minimal_home" or vim.bo[b].buftype ~= "" then return end
     if vim.b[b].minimal_large_file then return end
-    local name = vim.api.nvim_buf_get_name(b)
-    if name ~= "" then
-      local st = vim.uv.fs_stat(name)
-      if st and st.size > 0 then
-        local mb = math.max(0.25, tonumber((prefs.prefs and prefs.prefs.largeFileLimitMB) or 1.5) or 1.5)
-        local limit_bytes = math.floor(mb * 1024 * 1024)
-        if st.size > limit_bytes then
-          vim.b[b].minimal_large_file = true
-          return
-        end
-      end
-    end
+    -- Start Tree-sitter synchronously so the very first painted frame uses the full theme palette
+    local started = start_treesitter_sync(b)
     vim.schedule(function()
       if not vim.api.nvim_buf_is_valid(b) then return end
-      if ensure_treesitter_configured() then
-        local started = pcall(vim.treesitter.start, b)
-        if started then
-          if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
-        else
-          maybe_install_treesitter_parser(ft)
-        end
+      if not started and vim.v.vim_did_enter ~= 0 then
+        maybe_install_treesitter_parser(ft)
       end
       ensure_code_spell(b, vim.fn.bufwinid(b))
     end)
@@ -2701,10 +2764,21 @@ M.setup_lsp = setup_lsp
 M.organize_lsp_imports = organize_lsp_imports
 
 function M.ensure()
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    start_treesitter_sync(b)
+  end
   vim.defer_fn(function()
-    pcall(ensure_treesitter_configured)
     pcall(setup_lsp)
   end, 40)
+end
+
+-- Pre-configure nvim-treesitter during boot so highlighting starts immediately
+-- when the first buffer opens, instead of waiting for a deferred configure step.
+pcall(ensure_treesitter_configured)
+-- Start highlighting for buffers already open when this module loads
+-- (e.g. first file from sidebar, opened before UIEnter triggered this load).
+for _, b in ipairs(vim.api.nvim_list_bufs()) do
+  pcall(start_treesitter_sync, b)
 end
 
 return M

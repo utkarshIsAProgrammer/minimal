@@ -257,7 +257,7 @@ M.relative_jump = function(direction)
   local total_rows = vim.api.nvim_buf_line_count(0)
 
   local is_up = (direction == "up")
-  local title = is_up and " Jump Up (Relative Lines) " or " Jump Down (Relative Lines) "
+  local title = is_up and " Jump Up " or " Jump Down "
 
   local buf = vim.api.nvim_create_buf(false, true)
   vim.b[buf].is_picker = true
@@ -378,7 +378,7 @@ M.goto_line = function()
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " Go to Line (number, +down, -up) ",
+    title = " Go to Line ",
     title_pos = "center",
   })
 
@@ -974,8 +974,9 @@ M.open_keybindings_panel = function()
   vim.bo[buf].undolevels = -1
 
   local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 40 }
-  local width = math.min(120, math.max(90, ui.width - 6))
-  local height = math.min(24, math.max(10, ui.height - 6))
+  local width = math.min(92, math.max(68, math.floor(ui.width * 0.78)))
+  if width > ui.width - 4 then width = math.max(54, ui.width - 4) end
+  local height = math.min(24, math.max(14, ui.height - 6))
   local row = math.max(1, math.floor((ui.height - height) / 3))
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
@@ -986,9 +987,7 @@ M.open_keybindings_panel = function()
     width = width,
     height = height,
     style = "minimal",
-    border = "rounded",
-    title = " Shortcuts ",
-    title_pos = "center",
+    border = "none",
     zindex = 55,
   })
 
@@ -996,7 +995,7 @@ M.open_keybindings_panel = function()
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
   vim.o.mouse = "a"  -- mouse is a global option; assigning via vim.wo errors E5108 and aborts the panel
-  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  vim.wo[win].winhighlight = "Normal:MinimalFloatSurface,NormalFloat:MinimalFloatSurface"
   if get_chrome().style_minimal_float_win then get_chrome().style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_panel()
@@ -1014,52 +1013,147 @@ M.open_keybindings_panel = function()
 
   ui_state.register_active_menu(close_panel, win)
 
+  -- Collect clean Title Case categories with counts
+  local cats = { "All" }
+  local cat_seen = { All = true }
+  local cat_counts = { All = #all_items }
+  for _, it in ipairs(all_items) do
+    local c = (it.cat or "General"):gsub("%s*%(.*%)", "")
+    c = vim.trim(c)
+    if c == "" then c = "General" end
+    c = c:sub(1, 1):upper() .. c:sub(2):lower()
+    if not cat_seen[c] then
+      cat_seen[c] = true
+      table.insert(cats, c)
+    end
+    cat_counts[c] = (cat_counts[c] or 0) + 1
+  end
+  local cat_idx = 1
+  local scroll_top = 1
+  local cat_row_map = {}
+  local rail_w = 18
+
   local sb
   local function render()
     if not vim.api.nvim_buf_is_valid(buf) then return end
     local query = sb and sb.get_text() or ""
     local ql = query:lower()
-    local lines = {}
-    local hl_ops = {}
-
-    local ok_u, ui_m = pcall(require, "minimal_ui")
-    if ok_u and ui_m and ui_m.apply_float_gradient_hls then ui_m.apply_float_gradient_hls() end
-    local search_line = sb and sb.get_display_line(" ❯ ", "Filter shortcuts...") or " ❯ ▏"
-    table.insert(lines, search_line)
-    table.insert(lines, "")
-    table.insert(hl_ops, { group = "FolderPickerSearch", line = 0, s = 0, e = 5 })
+    local is_searching = (ql ~= "")
+    local cur_cat = is_searching and "All" or cats[cat_idx]
 
     local matches = {}
     for _, it in ipairs(all_items) do
-      if ql == "" or it.key:lower():find(ql, 1, true) or it.desc:lower():find(ql, 1, true) or (it.cat and it.cat:lower():find(ql, 1, true)) then
+      local c = vim.trim((it.cat or "General"):gsub("%s*%(.*%)", ""))
+      if c == "" then c = "General" end
+      c = c:sub(1, 1):upper() .. c:sub(2):lower()
+      local cat_ok = (cur_cat == "All") or (c == cur_cat)
+      if cat_ok and (ql == "" or it.key:lower():find(ql, 1, true) or it.desc:lower():find(ql, 1, true) or c:lower():find(ql, 1, true)) then
         table.insert(matches, it)
       end
     end
 
-    if #matches == 0 then
-      table.insert(lines, "   No matching shortcuts")
-      table.insert(hl_ops, { group = "KeybindDesc", line = 2, s = 0, e = -1 })
-    else
-      local inner_w = width - 6
-      for idx_m, it in ipairs(matches) do
-        local key_str = it.key
-        local key_col_w = 24
-        if #key_str > key_col_w - 1 then key_str = key_str:sub(1, key_col_w - 1) end
-        local cat_str = (it.cat or ""):gsub("%s*%(.*%)", "")
-        if #cat_str > 12 then cat_str = cat_str:sub(1, 12) end
-        local desc_max = math.max(12, inner_w - key_col_w - #cat_str - 2)
-        local desc_str = it.desc
-        if #desc_str > desc_max then desc_str = desc_str:sub(1, desc_max - 2) .. ".." end
-        local left = "  " .. key_str .. string.rep(" ", math.max(1, key_col_w - #key_str)) .. desc_str
-        local r_gap = math.max(1, width - 4 - #left - #cat_str)
-        local row_line = left .. string.rep(" ", r_gap) .. cat_str
-        table.insert(lines, row_line)
-        local l_idx = #lines - 1
-        table.insert(hl_ops, { group = "KeybindKey", line = l_idx, s = 2, e = 2 + #key_str })
-        table.insert(hl_ops, { group = "KeybindDesc", line = l_idx, s = 2 + key_col_w, e = #left })
-        table.insert(hl_ops, { group = "Comment", line = l_idx, s = #left + r_gap, e = #row_line })
+    local pad_side = 2
+    local margin = string.rep(" ", pad_side)
+    local inner_w = math.max(40, width - pad_side * 2)
+    local right_w = math.max(26, inner_w - rail_w - 1)
+    local list_rows = math.max(#cats, height - 5)
+    local max_top = math.max(1, #matches - list_rows + 1)
+    scroll_top = math.max(1, math.min(max_top, scroll_top))
+
+    local lines = { "" }
+    local hl_ops = {}
+    cat_row_map = {}
+
+    local ok_u, ui_m = pcall(require, "minimal_ui")
+    if ok_u and ui_m and ui_m.apply_float_gradient_hls then ui_m.apply_float_gradient_hls() end
+
+    local count_s = tostring(#matches)
+    local search_prompt = "/ "
+    local search_txt = sb and sb.get_display_line(search_prompt, "Filter shortcuts...") or (search_prompt .. "▏")
+    local h_gap = math.max(2, inner_w - vim.fn.strdisplaywidth(search_txt) - #count_s)
+    local h_line = margin .. search_txt .. string.rep(" ", h_gap) .. count_s
+    table.insert(lines, h_line)
+    table.insert(hl_ops, { group = "FolderPickerSearch", line = 1, s = pad_side, e = pad_side + #search_prompt })
+    if not is_searching then
+      table.insert(hl_ops, { group = "Comment", line = 1, s = pad_side + #search_prompt, e = pad_side + #search_txt })
+    end
+    table.insert(hl_ops, { group = "MinimalMenuSection", line = 1, s = #h_line - #count_s, e = #h_line })
+
+    local top_rule = margin .. string.rep("─", inner_w)
+    table.insert(lines, top_rule)
+    table.insert(hl_ops, { group = "MinimalMenuRule", line = #lines - 1, s = pad_side, e = #top_rule })
+
+    for r = 1, list_rows do
+      local lnum = #lines + 1
+      local cat = cats[r]
+      local left_txt
+      local left_spans = {}
+      if cat then
+        local is_cur_cat = (not is_searching) and (r == cat_idx)
+        local c_ptr = "  "
+        local cnt_s = tostring(cat_counts[cat] or 0)
+        local max_c = rail_w - 4 - #cnt_s - 1
+        local c_lbl = cat
+        if vim.fn.strdisplaywidth(c_lbl) > max_c then
+          c_lbl = vim.fn.strcharpart(c_lbl, 0, math.max(3, max_c - 1)) .. "…"
+        end
+        local c_gap = math.max(1, rail_w - 1 - vim.fn.strdisplaywidth(c_ptr .. c_lbl) - #cnt_s)
+        left_txt = c_ptr .. c_lbl .. string.rep(" ", c_gap) .. cnt_s .. " "
+        local b_cnt = #c_ptr + #c_lbl + c_gap
+        cat_row_map[lnum] = r
+        if is_cur_cat then
+          table.insert(left_spans, { 0, #left_txt - 1, "MinimalMenuSelBg" })
+          table.insert(left_spans, { 0, #c_ptr, "MinimalMenuSelBar" })
+          table.insert(left_spans, { #c_ptr, #c_ptr + #c_lbl, "MinimalMenuSelLabel" })
+          table.insert(left_spans, { b_cnt, b_cnt + #cnt_s, "MinimalMenuSelVal" })
+        else
+          table.insert(left_spans, { #c_ptr, #c_ptr + #c_lbl, "Comment" })
+          table.insert(left_spans, { b_cnt, b_cnt + #cnt_s, "MinimalMenuSection" })
+        end
+      else
+        left_txt = string.rep(" ", rail_w)
+      end
+
+      local it = matches[scroll_top + r - 1]
+      local right_txt
+      local right_spans = {}
+      if #matches == 0 and r == 2 then
+        local empty = "  No matching shortcuts"
+        right_txt = empty .. string.rep(" ", math.max(0, right_w - vim.fn.strdisplaywidth(empty)))
+        table.insert(right_spans, { 2, #empty, "Comment" })
+      elseif it then
+        local key_col_w = 22
+        local key_str = it.key or ""
+        if vim.fn.strdisplaywidth(key_str) > key_col_w - 1 then
+          key_str = vim.fn.strcharpart(key_str, 0, key_col_w - 2) .. "…"
+        end
+        local desc_max = math.max(10, right_w - key_col_w - 4)
+        local desc_str = it.desc or ""
+        if vim.fn.strdisplaywidth(desc_str) > desc_max then
+          desc_str = vim.fn.strcharpart(desc_str, 0, desc_max - 1) .. "…"
+        end
+        local k_gap = math.max(1, key_col_w - vim.fn.strdisplaywidth(key_str))
+        right_txt = "  " .. key_str .. string.rep(" ", k_gap) .. desc_str .. string.rep(" ", math.max(1, right_w - 2 - vim.fn.strdisplaywidth(key_str) - k_gap - vim.fn.strdisplaywidth(desc_str)))
+        table.insert(right_spans, { 2, 2 + #key_str, "KeybindKey" })
+        table.insert(right_spans, { 2 + #key_str + k_gap, 2 + #key_str + k_gap + #desc_str, "KeybindDesc" })
+      else
+        right_txt = string.rep(" ", right_w)
+      end
+
+      local div_ch = " "
+      table.insert(lines, margin .. left_txt .. div_ch .. right_txt)
+      local l_idx = #lines - 1
+      for _, ls in ipairs(left_spans) do
+        table.insert(hl_ops, { group = ls[3], line = l_idx, s = pad_side + ls[1], e = pad_side + ls[2] })
+      end
+      local div_b0 = pad_side + #left_txt
+      local base_r = div_b0 + #div_ch
+      for _, rs in ipairs(right_spans) do
+        table.insert(hl_ops, { group = rs[3], line = l_idx, s = base_r + rs[1], e = base_r + rs[2] })
       end
     end
+
+    table.insert(lines, "")
 
     vim.bo[buf].modifiable = true
     set_buf_lines_diff(buf, lines)
@@ -1073,6 +1167,7 @@ M.open_keybindings_panel = function()
   end
 
   sb = make_searchbar("", function()
+    scroll_top = 1
     render()
   end)
 
@@ -1081,18 +1176,23 @@ M.open_keybindings_panel = function()
   render()
 
   local function move_up()
-    if not vim.api.nvim_win_is_valid(win) then return end
-    local cur = vim.api.nvim_win_get_cursor(win)
-    local target = math.max(1, cur[1] - 1)
-    vim.api.nvim_win_set_cursor(win, { target, 1 })
+    scroll_top = math.max(1, scroll_top - 1)
+    render()
   end
 
   local function move_down()
-    if not vim.api.nvim_win_is_valid(win) then return end
-    local cur = vim.api.nvim_win_get_cursor(win)
-    local total = vim.api.nvim_buf_line_count(buf)
-    local target = math.min(total, cur[1] + 1)
-    vim.api.nvim_win_set_cursor(win, { target, 1 })
+    scroll_top = scroll_top + 1
+    render()
+  end
+
+  local function switch_cat(delta)
+    if sb and sb.text ~= "" then
+      sb.text = ""
+      sb.pos = 1
+    end
+    cat_idx = ((cat_idx - 1 + delta) % #cats) + 1
+    scroll_top = 1
+    render()
   end
 
   safe_autocmd("WinLeave", {
@@ -1104,13 +1204,28 @@ M.open_keybindings_panel = function()
   vim.keymap.set({ "n", "i", "s", "v" }, "<Esc>", close_panel, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-c>", close_panel, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<CR>", close_panel, { buffer = buf, nowait = true })
-
+  vim.keymap.set({ "n", "i", "s", "v" }, "<Tab>", function() switch_cat(1) end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<S-Tab>", function() switch_cat(-1) end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Up>", move_up, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-p>", move_up, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<Down>", move_down, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<C-n>", move_down, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelUp>", move_up, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "<ScrollWheelDown>", move_down, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "<LeftMouse>", function()
+    local ok_m, mp = pcall(vim.fn.getmousepos)
+    if ok_m and mp and mp.winid == win then
+      local c = cat_row_map[mp.line]
+      if c and (mp.column or 1) - 1 < (2 + rail_w) then
+        if sb and sb.text ~= "" then sb.text = ""; sb.pos = 1 end
+        cat_idx = c
+        scroll_top = 1
+        render()
+      end
+    else
+      close_panel()
+    end
+  end, { buffer = buf, nowait = true })
 end
 
 
@@ -1488,9 +1603,9 @@ end
 
     local search_line
     if search_active and sb then
-      search_line = sb.get_display_line(" ❯ ", "Filter folders...")
+      search_line = sb.get_display_line("  / ", "Filter folders...")
     else
-      search_line = " ❯ / to filter"
+      search_line = "  / Press / to filter"
     end
     local lines = {
       search_line,
@@ -1548,9 +1663,9 @@ end
     vim.bo[buf].modifiable = false
 
     vim.api.nvim_buf_clear_namespace(buf, ns_id, 0, -1)
-    pcall(vim.api.nvim_buf_add_highlight, buf, ns_id, "FolderPickerSearch", 0, 0, 5)
+    pcall(vim.api.nvim_buf_add_highlight, buf, ns_id, "FolderPickerSearch", 0, 0, 4)
     if not search_active then
-      pcall(vim.api.nvim_buf_add_highlight, buf, ns_id, "FolderPickerMuted", 0, 5, -1)
+      pcall(vim.api.nvim_buf_add_highlight, buf, ns_id, "FolderPickerMuted", 0, 4, -1)
     end
 
     if #items > 0 then

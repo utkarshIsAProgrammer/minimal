@@ -41,6 +41,12 @@ bind '"\e\x7f": backward-kill-word' 2>/dev/null || true
 bind '"\eb": backward-word' 2>/dev/null || true
 bind '"\ef": forward-word' 2>/dev/null || true
 bind '"\ed": kill-word' 2>/dev/null || true
+# Bind common CSI~ sequences so Bash never echoes raw '~' characters into the terminal
+bind '"\e[3~": delete-char' 2>/dev/null || true
+bind '"\e[2~": ""' 2>/dev/null || true
+bind '"\e[5~": ""' 2>/dev/null || true
+bind '"\e[6~": ""' 2>/dev/null || true
+bind 'set enable-bracketed-paste on' 2>/dev/null || true
 
 # Auto-sync editor buffers and sidebar tree whenever terminal command completes
 _minimal_nvim_bin() {

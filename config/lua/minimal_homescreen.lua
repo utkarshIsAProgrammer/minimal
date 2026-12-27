@@ -9,10 +9,18 @@ _G._minimal_homescreen_loaded = true
 _G._minimal_homescreen_module = M
 
 local core_utils = require("minimal_core_utils")
-local minimal_terminal = require("minimal_terminal")
+local minimal_terminal = setmetatable({}, {
+  __index = function(_, k)
+    return require("minimal_terminal")[k]
+  end,
+})
 local ui_state = require("minimal_ui_state")
 local minimal_themes = require("minimal_themes")
-local minimal_panels = require("minimal_panels")
+local minimal_panels = setmetatable({}, {
+  __index = function(_, k)
+    return require("minimal_panels")[k]
+  end,
+})
 local minimal_prefs = require("minimal_prefs")
 
 local find_editor_win = core_utils.find_editor_win
@@ -89,20 +97,20 @@ local function get_home_git_summary(cwd)
   return hit
 end
 
+-- Rounded hairline line-art lowercase "minimal" logo (solid theme color, uniform 2-space kerning)
 local banner_lines = {
-  "███╗   ███╗██╗███╗   ██╗██╗███╗   ███╗ █████╗ ██╗     ",
-  "████╗ ████║██║████╗  ██║██║████╗ ████║██╔══██╗██║     ",
-  "██╔████╔██║██║██╔██╗ ██║██║██╔████╔██║███████║██║     ",
-  "██║╚██╔╝██║██║██║╚██╗██║██║██║╚██╔╝██║██╔══██║██║     ",
-  "██║ ╚═╝ ██║██║██║ ╚████║██║██║ ╚═╝ ██║██║  ██║███████╗",
-  "╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚══════╝",
+  "         ╷         ╷                  ╷",
+  "                                      │",
+  "╭──┬──╮  ╷  ╭───╮  ╷  ╭──┬──╮  ╭───╮  │",
+  "│  │  │  │  │   │  │  │  │  │  ╭───┤  │",
+  "╵  ╵  ╵  ╵  ╵   ╵  ╵  ╵  ╵  ╵  ╰───╯  ╵",
 }
 
 local home_actions = {
   {
     key = "n",
     label = "New File",
-    hint = "Ctrl+N",
+    tone = "new",
     action = function()
       M.homescreen_new_file()
     end,
@@ -110,7 +118,7 @@ local home_actions = {
   {
     key = "F",
     label = "Fast Open",
-    hint = "Ctrl+Shift+N",
+    tone = "fast",
     action = function()
       local ok, f = pcall(require, "minimal_features")
       if ok and f and f.open_fast_open then
@@ -119,33 +127,25 @@ local home_actions = {
     end,
   },
   {
-    key = "r",
-    label = "Recent",
-    hint = "files & projects",
-    action = function()
-      M.open_recent_menu()
-    end,
-  },
-  {
     key = "o",
     label = "Open Folder",
-    hint = "Ctrl+K Ctrl+O",
+    tone = "open",
     action = function()
       get_pickers().open_folder_picker()
     end,
   },
   {
     key = "s",
-    label = "Search Project",
-    hint = "Ctrl+Shift+F",
+    label = "Search",
+    tone = "search",
     action = function()
       minimal_panels.open_project_search()
     end,
   },
   {
     key = "t",
-    label = "Themes & Display",
-    hint = "Ctrl+K Ctrl+T",
+    label = "Themes",
+    tone = "themes",
     action = function()
       minimal_themes.open_theme_picker()
     end,
@@ -153,15 +153,15 @@ local home_actions = {
   {
     key = ",",
     label = "Settings",
-    hint = "Ctrl+,",
+    tone = "settings",
     action = function()
       require("minimal_settings").open()
     end,
   },
   {
     key = "q",
-    label = "Quit Editor",
-    hint = "Ctrl+Q",
+    label = "Quit",
+    tone = "quit",
     action = function()
       get_keys().quit_minimal()
     end,
@@ -392,7 +392,7 @@ end
 M.open_recent_menu = function()
   local ok_sess, sess = pcall(require, "minimal_session")
   local recent = Homescreen.get_recent_files and Homescreen.get_recent_files() or {}
-  local projects = (ok_sess and sess and sess.get_recent_projects) and sess.get_recent_projects(8) or {}
+  local projects = (ok_sess and type(sess) == "table" and sess.get_recent_projects) and sess.get_recent_projects(8) or {}
 
   local choices = {}
   for _, f in ipairs(recent) do
@@ -500,43 +500,73 @@ local function ensure_home_extra_hls()
   local ok_fg = str_hl.fg or pal[5] or accent1
   local muted_fg = comm_hl.fg or (is_light and 0x7c8494 or 0x565f89)
 
-  -- Multi-stop gradient from the current active theme's real palette across the 6 banner rows
-  for i = 1, 6 do
-    local t = (i - 1) / 5
-    local col = (t <= 0.5) and blend_rgb(accent1, accent2, t * 2) or blend_rgb(accent2, accent3, (t - 0.5) * 2)
-    pcall(vim.api.nvim_set_hl, 0, "MinimalHomeBanner" .. i, { fg = col, bold = true })
+  -- Solid single theme color across the shadowless MINIMAL ASCII banner
+  local rule_fg = blend_rgb(norm_bg, muted_fg, is_light and 0.28 or 0.34)
+  for i = 1, 7 do
+    pcall(vim.api.nvim_set_hl, 0, "MinimalHomeBanner" .. i, { fg = accent1, bold = true })
   end
 
-  -- 6 live theme palette swatch colors (slots 3..8 of the active theme palette, with blended fallback)
-  local sw_fallbacks = {
-    accent1,
-    accent2,
-    accent3,
-    (type_hl.fg or blend_rgb(accent2, accent3, 0.5)),
-    blend_rgb(accent1, accent3, 0.5),
-    norm_fg,
-  }
-  for i = 1, 6 do
-    local sw_col = pal[i + 2] or sw_fallbacks[i]
-    pcall(vim.api.nvim_set_hl, 0, "MinimalHomeSwatch" .. i, { fg = sw_col, bold = true })
-  end
-
-  local hover_bg = vis_hl.bg or blend_rgb(norm_bg, accent1, is_light and 0.12 or 0.18)
-  local sel_bg = blend_rgb(norm_bg, accent1, is_light and 0.08 or 0.10)
+  local hover_bg = vis_hl.bg or blend_rgb(norm_bg, accent1, is_light and 0.11 or 0.16)
+  local sel_bg = blend_rgb(norm_bg, accent1, is_light and 0.07 or 0.09)
   local border_fg = blend_rgb(norm_bg, muted_fg, is_light and 0.48 or 0.58)
   local track_fg = blend_rgb(norm_bg, muted_fg, is_light and 0.38 or 0.45)
+  local label_fg = blend_rgb(norm_bg, norm_fg, is_light and 0.82 or 0.88)
+  local label_active_fg = blend_rgb(norm_fg, is_light and 0x000000 or 0xffffff, is_light and 0.28 or 0.42)
+  local key_muted_fg = blend_rgb(norm_bg, muted_fg, is_light and 0.72 or 0.78)
+  local footer_fg = blend_rgb(norm_bg, muted_fg, is_light and 0.76 or 0.82)
+  local boot_fg = blend_rgb(norm_bg, muted_fg, is_light and 0.52 or 0.56)
+
+  -- Single unified theme color for all quick actions (matches the solid logo color)
+  local act_lbl_idle = blend_rgb(norm_fg, accent1, is_light and 0.30 or 0.35)
+  local act_lbl_active = blend_rgb(accent1, is_light and 0x000000 or 0xffffff, is_light and 0.12 or 0.24)
+  for _, tone in ipairs({ "continue", "new", "fast", "recent", "open", "search", "themes", "settings", "quit" }) do
+    local cap = tone:sub(1, 1):upper() .. tone:sub(2)
+    pcall(vim.api.nvim_set_hl, 0, "MinimalHomeActLabel" .. cap, { fg = act_lbl_idle })
+    pcall(vim.api.nvim_set_hl, 0, "MinimalHomeActLabelActive" .. cap, { fg = act_lbl_active, bg = sel_bg, bold = true })
+    pcall(vim.api.nvim_set_hl, 0, "MinimalHomeActKey" .. cap, { fg = accent1 })
+    pcall(vim.api.nvim_set_hl, 0, "MinimalHomeActKeyActive" .. cap, { fg = accent1, bg = sel_bg, bold = true })
+    pcall(vim.api.nvim_set_hl, 0, "MinimalHomeActBar" .. cap, { fg = accent1, bg = sel_bg, bold = true })
+  end
+
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeTitle", { fg = accent1, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeRule", { fg = rule_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeSection", { fg = blend_rgb(norm_bg, muted_fg, is_light and 0.68 or 0.72) })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeGreeting", { fg = blend_rgb(norm_bg, muted_fg, is_light and 0.72 or 0.76) })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeSpark", { fg = blend_rgb(norm_bg, accent1, is_light and 0.68 or 0.72) })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeWarn", { fg = (vim.api.nvim_get_hl(0, { name = "DiagnosticWarn", link = false }) or {}).fg or (is_light and 0xb57614 or 0xd09214) })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeItem", { fg = label_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeItemActive", { fg = label_active_fg, bg = sel_bg, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeItemKey", { fg = key_muted_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeItemKeyActive", { fg = accent1, bg = sel_bg, bold = true })
 
   pcall(vim.api.nvim_set_hl, 0, "MinimalHomeCardBorder", { fg = border_fg })
   pcall(vim.api.nvim_set_hl, 0, "MinimalHomeCardSep", { fg = border_fg })
-  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeSelBar", { fg = accent1, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeSelBar", { fg = accent1, bg = sel_bg, bold = true })
   pcall(vim.api.nvim_set_hl, 0, "MinimalHomeSelBg", { bg = sel_bg })
+  pcall(vim.api.nvim_set_hl, 0, "HomescreenCursorHidden", { blend = 100, nocombine = true, fg = sel_bg, bg = sel_bg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeLabel", { fg = label_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeLabelActive", { fg = label_active_fg, bg = sel_bg, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeKeyMuted", { fg = key_muted_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeKeyActive", { fg = accent1, bg = sel_bg, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeCount", { fg = key_muted_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeCountActive", { fg = key_muted_fg, bg = sel_bg })
   pcall(vim.api.nvim_set_hl, 0, "MinimalHomeGoalFill", { fg = ok_fg, bold = true })
   pcall(vim.api.nvim_set_hl, 0, "MinimalHomeGoalMid", { fg = blend_rgb(ok_fg, accent1, 0.55), bold = true })
   pcall(vim.api.nvim_set_hl, 0, "MinimalHomeGoalEmpty", { fg = track_fg })
-  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeGit", { fg = accent1, bold = true })
-  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeHover", { bg = hover_bg, bold = true })
-  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeContinue", { fg = ok_fg, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeGit", { fg = accent1 })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeFooter", { fg = footer_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeBoot", { fg = boot_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeHover", { bg = hover_bg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeContinue", { fg = ok_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeContinueActive", { fg = ok_fg, bg = sel_bg, bold = true })
   pcall(vim.api.nvim_set_hl, 0, "MinimalHomeToday", { fg = norm_fg, bold = true })
+  -- Ensure legacy groups remain well-defined even on themes that omit them (e.g. cosmos)
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeKey", { fg = accent1 })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeDesc", { fg = label_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeHint", { fg = footer_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeHeader", { fg = accent1, bold = true })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeRecent", { fg = label_fg })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalHomeTagline", { fg = footer_fg })
 end
 
 function Homescreen.render()
@@ -562,11 +592,12 @@ function Homescreen.render()
   local win_w = vim.api.nvim_win_get_width(ed)
   local win_h = vim.api.nvim_win_get_height(ed)
   local cwd = (core_utils.safe_getcwd and core_utils.safe_getcwd()) or vim.fn.getcwd()
-  local two_col = (win_w >= 80)
+  local spacious = (win_h >= 26)
 
-  -- Gather data for actions, Continue Session, Recent Projects, Recent Files, Git & Work Today
+  -- Gather session & recent data (keeps hotkeys 1-3, 4-6, c, r working)
   local ok_sess, sess = pcall(require, "minimal_session")
-  local sess_info = (ok_sess and sess and sess.has_restorable_session) and sess.has_restorable_session(cwd)
+  local sess_ok = (ok_sess and type(sess) == "table")
+  local sess_info = (sess_ok and sess.has_restorable_session) and sess.has_restorable_session(cwd)
     or { ok = false, count = 0 }
   Homescreen.session_info = sess_info
 
@@ -575,10 +606,11 @@ function Homescreen.render()
     table.insert(actions, {
       key = "c",
       label = "Continue Session",
-      hint = sess_info.count .. (sess_info.count == 1 and " file" or " files"),
+      meta = (sess_info.count and sess_info.count > 0) and (" · " .. tostring(sess_info.count)) or "",
+      tone = "continue",
       is_continue = true,
       action = function()
-        if ok_sess and sess and sess.continue_last_session then
+        if sess_ok and sess.continue_last_session then
           sess.continue_last_session(cwd)
         end
       end,
@@ -588,7 +620,7 @@ function Homescreen.render()
     table.insert(actions, a)
   end
 
-  local projects = (ok_sess and sess and sess.get_recent_projects) and sess.get_recent_projects(3) or {}
+  local projects = (sess_ok and sess.get_recent_projects) and sess.get_recent_projects(3) or {}
   local all_recent = Homescreen.get_recent_files()
   Homescreen.recent_projects = projects
   Homescreen.recent_files = {}
@@ -604,251 +636,80 @@ function Homescreen.render()
   local selectable_items = {}
   local line_hover_spans = {}
 
-  local function add_hitbox(l_idx, id, s_vcol, e_vcol, s_byte, e_byte, run)
+  local function add_hitbox(l_idx, id, s_vcol, e_vcol, s_byte, e_byte, run, cursor_col)
     raw_hitboxes[l_idx] = raw_hitboxes[l_idx] or {}
-    table.insert(raw_hitboxes[l_idx], { s_col = s_vcol, e_col = e_vcol, id = id, run = run })
+    table.insert(raw_hitboxes[l_idx], {
+      s_col = s_vcol,
+      e_col = e_vcol,
+      id = id,
+      run = run,
+      cursor_col = cursor_col,
+    })
     if id and Homescreen.hover_id == id then
       table.insert(line_hover_spans, { l_idx, s_byte, e_byte, "MinimalHomeHover" })
     end
   end
 
-  -- 1. Gradient Header (lowercase spaced word)
-  do
-    local banner_width = vim.fn.strdisplaywidth(banner_lines[1])
-    local banner_pad = math.max(0, math.floor((win_w - banner_width) / 2))
-    local b_pad_str = string.rep(" ", banner_pad)
-    for row_i, bl in ipairs(banner_lines) do
-      table.insert(content_lines, b_pad_str .. bl)
-      table.insert(hl_spans, { #content_lines, banner_pad, -1, "MinimalHomeBanner" .. row_i })
-    end
-         local tagline = ""
-    local tagline_pad = math.max(0, banner_pad + banner_width - #tagline)
-    local tagline_str = string.rep(" ", tagline_pad) .. tagline
-    table.insert(content_lines, tagline_str)
-    table.insert(hl_spans, { #content_lines, tagline_pad, -1, "MinimalHomeTagline" })
+  -- Calm time-of-day greeting helper
+  local function get_greeting_line()
+    local t = os.date("*t")
+    local h = t and t.hour or 12
+    local greet = (h >= 5 and h < 12) and "Good Morning"
+      or ((h >= 12 and h < 17) and "Good Afternoon" or ((h >= 17 and h < 22) and "Good Evening" or "Late Night"))
+    local date_s = os.date("%a, %d %b")
+    return greet .. "  ·  " .. date_s
   end
 
-  -- 1b. Pure-aesthetic Live Theme Palette Swatch Ribbon (updates dynamically with active theme)
-  do
-    local rule_w = (win_w >= 64) and 10 or 5
-    local left_rule = string.rep("─", rule_w) .. "   "
-    local right_rule = "   " .. string.rep("─", rule_w)
-    local dots_part = "●  ●  ●  ●  ●  ●"
-    local strip = left_rule .. dots_part .. right_rule
-    local strip_w = vim.fn.strdisplaywidth(strip)
-    local spad = math.max(0, math.floor((win_w - strip_w) / 2))
-    table.insert(content_lines, "")
-    table.insert(content_lines, string.rep(" ", spad) .. strip)
-    local l_idx = #content_lines
-    local b0 = spad
-    local d_byte0 = b0 + #left_rule
-    table.insert(hl_spans, { l_idx, b0, d_byte0, "MinimalHomeCardBorder" })
-    for di = 1, 6 do
-      local off = (di - 1) * 5 -- "●" (3 bytes) + "  " (2 bytes) = 5 bytes
-      table.insert(hl_spans, { l_idx, d_byte0 + off, d_byte0 + off + 3, "MinimalHomeSwatch" .. di })
+  -- Delicate 7-day activity sparkline (only shown when there is recorded activity)
+  local function build_sparkline(hist)
+    if type(hist) ~= "table" or #hist == 0 then
+      return ""
     end
-    table.insert(hl_spans, { l_idx, d_byte0 + #dots_part, -1, "MinimalHomeCardBorder" })
-    local d_vc0 = spad + vim.fn.strdisplaywidth(left_rule)
-    local d_w = vim.fn.strdisplaywidth(dots_part)
-    add_hitbox(l_idx, "palette_swatch", d_vc0 + 1, d_vc0 + d_w, d_byte0, d_byte0 + #dots_part, function()
-      minimal_themes.open_theme_picker()
-    end)
+    local max_v = 0
+    for i = 1, #hist do
+      local v = tonumber(hist[i]) or 0
+      if v > max_v then max_v = v end
+    end
+    if max_v <= 0 then
+      return ""
+    end
+    local blocks = { "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█" }
+    local out = {}
+    for i = 1, #hist do
+      local v = math.max(0, tonumber(hist[i]) or 0)
+      local idx = (v <= 0) and 1 or math.min(8, math.max(2, math.floor((v / max_v) * 7 + 1.5)))
+      out[i] = blocks[idx]
+    end
+    return table.concat(out)
   end
 
-  -- 2. Sleek Segmented 24-hour "Today" progress bar + continuous Best focus streak + optional Focus indicator
-  do
-    local ok_wf, feat = pcall(require, "minimal_features")
-    local st = (ok_wf and feat and feat.daily_stats) and select(2, pcall(feat.daily_stats)) or nil
-    local work_sec = math.max(0, (type(st) == "table" and tonumber(st.work_sec)) or 0)
-    local work_str = (work_sec > 0 and type(st) == "table" and st.work) and (st.work .. " / 24h") or "Ready (24h)"
-    local best_sec = (type(st) == "table" and tonumber(st.longest_focus_sec)) or 0
-    local peak_str = (best_sec >= 60 and type(st) == "table" and st.longest_focus)
-        and ("  ·  Best " .. st.longest_focus)
-      or ""
-    local bar_w = (win_w >= 78) and 24 or 12
-    local goal_sec = 24 * 3600
-    local ratio = math.min(1, work_sec / goal_sec)
-    local filled = (work_sec > 0) and math.min(bar_w, math.max(1, math.floor(ratio * bar_w + 0.5))) or 0
-    local fill_s = ""
-    if filled > 0 then
-      fill_s = (filled < bar_w) and (string.rep("━", filled - 1) .. "╸") or string.rep("━", filled)
-    end
-    local empty_s = string.rep("─", bar_w - filled)
-
-    local focus_seg = ""
-    local ok_ch, ch = pcall(require, "minimal_chrome")
-    local fs = (ok_ch and ch and ch._focus_state) or nil
-    if fs and fs.active then
-      local pomo = fs.pomo or {}
-      local task = (fs.task and vim.trim(fs.task) ~= "") and vim.trim(fs.task) or nil
-      if pomo.running and pomo.phase == "work" then
-        local rem = (pomo.ends_at and pomo.ends_at > 0) and math.max(0, pomo.ends_at - os.time())
-          or (pomo.remaining or 0)
-        focus_seg = string.format("  ·  ● %s (%d:%02d)", task or "Focus", math.floor(rem / 60), rem % 60)
-      elseif task then
-        focus_seg = "  ·  ● " .. task
-      else
-        focus_seg = "  ·  ● Focus"
-      end
-    end
-
-    local pre_s = "⚡ Today  "
-    local mid_s = "  " .. work_str .. peak_str .. focus_seg
-    local full_txt = pre_s .. fill_s .. empty_s .. mid_s
-    if win_w > 12 and vim.fn.strdisplaywidth(full_txt) > win_w - 2 and work_sec > 0 then
-      work_str = (type(st) == "table" and st.work) or "0m"
-      mid_s = "  " .. work_str .. peak_str .. focus_seg
-      full_txt = pre_s .. fill_s .. empty_s .. mid_s
-    end
-    local tpad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(full_txt)) / 2))
-    table.insert(content_lines, "")
-    table.insert(content_lines, string.rep(" ", tpad) .. full_txt)
-    local l_idx = #content_lines
-    local b_pre = tpad
-    local b_fill = b_pre + #pre_s
-    local b_emp = b_fill + #fill_s
-    local b_mid = b_emp + #empty_s
-    table.insert(hl_spans, { l_idx, b_pre, b_fill, "MinimalHomeToday" })
-    if filled > 0 then
-      local half_chars = math.floor(filled / 2)
-      local b_grad = b_fill + (half_chars * 3)
-      if b_grad > b_fill then
-        table.insert(hl_spans, { l_idx, b_fill, b_grad, "MinimalHomeGoalFill" })
-      end
-      if b_emp > b_grad then
-        table.insert(hl_spans, { l_idx, b_grad, b_emp, "MinimalHomeGoalMid" })
-      end
-    end
-    table.insert(hl_spans, { l_idx, b_emp, b_mid, "MinimalHomeGoalEmpty" })
-    table.insert(hl_spans, { l_idx, b_mid, -1, "MinimalHomeHint" })
-  end
-
-  local dev_ok, dev = pcall(require, "nvim-web-devicons")
-
-  local function format_action_entry(a, item_idx, _pad_left, max_w)
-    local is_sel = (Homescreen.active_idx == item_idx)
-    local pointer = is_sel and " ▎ " or "   "
-    local key_part = "[" .. a.key .. "] "
-    local label_part = a.label
-    local hint_part = (a.hint and a.hint ~= "") and (" (" .. a.hint .. ")") or ""
-    local body = pointer .. key_part .. label_part .. hint_part
-    if max_w and vim.fn.strdisplaywidth(body) > max_w then
-      body = vim.fn.strcharpart(body, 0, max_w - 2) .. ".."
-    end
-    local disp_w = vim.fn.strdisplaywidth(body)
-    local b_len = #body
-    local b_ptr = math.min(b_len, #pointer)
-    local b_key = math.min(b_len, b_ptr + #key_part)
-    local b_lbl = math.min(b_len, b_key + #label_part)
-    local hls = {
-      { 0, b_ptr, is_sel and "MinimalHomeSelBar" or "Comment" },
-      { b_ptr, b_key, a.is_continue and "MinimalHomeContinue" or "MinimalHomeKey" },
-      { b_key, b_lbl, a.is_continue and "MinimalHomeContinue" or "MinimalHomeDesc" },
-      { b_lbl, b_len, "MinimalHomeHint" },
-    }
-    if is_sel and b_len > 1 then
-      table.insert(hls, { 1, b_len, "MinimalHomeSelBg" })
-    end
-    return {
-      text = body,
-      disp_w = disp_w,
-      s_rel_vcol = is_sel and 2 or 4,
-      highlights = hls,
-      run = a.action,
-      legacy_action = a,
-      id = "act_" .. a.key,
-    }
-  end
-
-  local function format_project_entry(proj, num_idx, item_idx, max_w)
-    local is_sel = (Homescreen.active_idx == item_idx)
-    local pointer = is_sel and " ▎ " or "   "
-    local key_part = "[" .. (3 + num_idx) .. "] "
-    local icon = "󰉋  "
-    local g_info = get_home_git_summary(proj.path)
-    local health_dot = (g_info and g_info.is_git) and " ●" or ""
-    local health_hl = (g_info and g_info.is_git)
-        and ((g_info.changed > 0) and "DiagnosticWarn" or "MinimalHomeContinue")
-      or "Comment"
-    local badge = (proj.file_count and proj.file_count > 0) and ("  " .. proj.file_count .. "f") or ""
-    local name_part = proj.name
-    local avail =
-      math.max(10, (max_w or 38) - vim.fn.strdisplaywidth(pointer .. key_part .. icon .. badge .. health_dot))
-    if vim.fn.strdisplaywidth(name_part) > avail then
-      name_part = vim.fn.strcharpart(name_part, 0, avail - 2) .. ".."
-    end
-    local body = pointer .. key_part .. icon .. name_part .. badge .. health_dot
-    local disp_w = vim.fn.strdisplaywidth(body)
-    local b_dot0 = #pointer + #key_part + #icon + #name_part + #badge
-    local hls = {
-      { 0, #pointer, is_sel and "MinimalHomeSelBar" or "Comment" },
-      { #pointer, #pointer + #key_part, "MinimalHomeKey" },
-      { #pointer + #key_part, #pointer + #key_part + #icon + #name_part, "MinimalHomeRecent" },
-      { #pointer + #key_part + #icon + #name_part, b_dot0, "MinimalHomeHint" },
-    }
-    if health_dot ~= "" then
-      table.insert(hls, { b_dot0, #body, health_hl })
-    end
-    if is_sel then
-      table.insert(hls, { 1, #body, "MinimalHomeSelBg" })
-    end
-    return {
-      text = body,
-      disp_w = disp_w,
-      s_rel_vcol = is_sel and 2 or 4,
-      highlights = hls,
-      run = function()
-        get_pickers().open_workspace_folder(proj.path)
-      end,
-      id = "proj_" .. num_idx,
-    }
-  end
-
-  local function format_file_entry(fpath, num_idx, item_idx, max_w)
-    local is_sel = (Homescreen.active_idx == item_idx)
-    local pointer = is_sel and " ▎ " or "   "
-    local key_part = "[" .. num_idx .. "] "
-    local fname = vim.fn.fnamemodify(fpath, ":t")
-    local fdir = vim.fn.fnamemodify(fpath, ":~:.:h")
-    if fdir == "." then
-      fdir = ""
-    else
-      fdir = " (" .. fdir .. ")"
-    end
-    local ext = vim.fn.fnamemodify(fname, ":e")
-    local icon = (dev_ok and dev.get_icon(fname, ext, { default = true })) or ""
-    local name_str = icon .. "  " .. fname .. fdir
-    local avail = math.max(10, (max_w or 38) - vim.fn.strdisplaywidth(pointer .. key_part))
-    if vim.fn.strdisplaywidth(name_str) > avail then
-      name_str = vim.fn.strcharpart(name_str, 0, avail - 2) .. ".."
-    end
-    local body = pointer .. key_part .. name_str
-    local disp_w = vim.fn.strdisplaywidth(body)
-    local hls = {
-      { 0, #pointer, is_sel and "MinimalHomeSelBar" or "Comment" },
-      { #pointer, #pointer + #key_part, "MinimalHomeKey" },
-      { #pointer + #key_part, #body, "MinimalHomeRecent" },
-    }
-    if is_sel then
-      table.insert(hls, { 1, #body, "MinimalHomeSelBg" })
-    end
-    return {
-      text = body,
-      disp_w = disp_w,
-      s_rel_vcol = is_sel and 2 or 4,
-      highlights = hls,
-      run = function()
-        open_recent_file_path(fpath)
-      end,
-      legacy_file = fpath,
-      id = "file_" .. num_idx,
-    }
-  end
-
-  -- Register ordered selectable items for arrow/Tab/Enter navigation
+  -- Register ordered selectable items: actions (col 1), recent files (col 2), projects (col 2)
   for row_i, a in ipairs(actions) do
     table.insert(selectable_items, { col = 1, section = "act", row_in_col = row_i, id = "act_" .. a.key, run = a.action })
   end
+  for i, rf in ipairs(Homescreen.recent_files) do
+    table.insert(selectable_items, {
+      col = 2,
+      section = "file",
+      row_in_col = i,
+      id = "file_" .. i,
+      run = function()
+        open_recent_file_path(rf)
+      end,
+    })
+  end
+  for i, p in ipairs(projects) do
+    table.insert(selectable_items, {
+      col = 2,
+      section = "proj",
+      row_in_col = #Homescreen.recent_files + i,
+      id = "proj_" .. i,
+      run = function()
+        get_pickers().open_workspace_folder(p.path)
+      end,
+    })
+  end
+
   Homescreen.selectable_items = selectable_items
   if Homescreen.active_idx > #selectable_items then
     Homescreen.active_idx = math.max(1, #selectable_items)
@@ -857,68 +718,393 @@ function Homescreen.render()
     Homescreen.active_idx = 1
   end
 
-  -- 3. Single-column Quick Actions (no box)
-  local box_w = math.min(48, math.max(30, win_w - 4))
-  local box_pad = math.max(1, math.floor((win_w - box_w) / 2))
-  local pad_s = string.rep(" ", box_pad)
-
-  table.insert(content_lines, "")
-  local h_act = "   󰌌  QUICK ACTIONS"
-  table.insert(content_lines, pad_s .. h_act)
-  table.insert(hl_spans, { #content_lines, box_pad + 3, -1, "MinimalHomeHeader" })
-  for idx, a in ipairs(actions) do
-    local L = format_action_entry(a, idx, box_pad, box_w)
-    table.insert(content_lines, pad_s .. L.text)
-    local l_idx = #content_lines
-    for _, h in ipairs(L.highlights) do
-      table.insert(hl_spans, { l_idx, box_pad + h[1], box_pad + h[2], h[3] })
-    end
-    local s_vc = box_pad + L.s_rel_vcol
-    local e_vc = box_pad + L.disp_w
-    add_hitbox(l_idx, L.id, s_vc, e_vc, box_pad + (L.s_rel_vcol - 1), box_pad + #L.text, L.run)
-    raw_action_map[l_idx] = { action = a, s_col = s_vc, e_col = e_vc }
+  -- Quick lookup from item id -> global selectable index
+  local item_idx_by_id = {}
+  for idx, it in ipairs(selectable_items) do
+    item_idx_by_id[it.id] = idx
   end
 
-  -- 4. Single-Line Interactive Footer (📁 cwd · ⎇ branch · N changed) + Calm Craft Quote
+  local has_right = (#Homescreen.recent_files > 0 or #projects > 0)
+  local two_col = has_right and (win_w >= 72)
+  local total_w = two_col and math.min(66, win_w - 6) or math.min(38, math.max(24, win_w - 6))
+  local outer_pad = math.max(0, math.floor((win_w - total_w) / 2))
+  local outer_s = string.rep(" ", outer_pad)
+  local divider_s = "  │  "
+  local divider_w = vim.fn.strdisplaywidth(divider_s)
+  local col_l_w = two_col and 28 or total_w
+  local col_r_w = two_col and (total_w - col_l_w - divider_w) or total_w
+  local inner_w = math.max(18, col_l_w - 4)
+  local inner_pad = outer_pad + 3
+  local inner_s = string.rep(" ", inner_pad)
+
+  -- Active focus / daily stats metadata (quiet, real, only shown when meaningful)
+  local focus_txt = ""
   do
-    local cwd_short = vim.fn.fnamemodify(cwd, ":~")
-    if vim.fn.strdisplaywidth(cwd_short) > 36 then
-      cwd_short = "…" .. vim.fn.strcharpart(cwd_short, math.max(0, vim.fn.strchars(cwd_short) - 34))
+    local ok_ch, ch = pcall(require, "minimal_chrome")
+    local fs = (ok_ch and ch and ch._focus_state) or nil
+    if fs and fs.active then
+      local pomo = fs.pomo or {}
+      local task = (fs.task and vim.trim(fs.task) ~= "") and vim.trim(fs.task) or "Focus"
+      if pomo.running and pomo.phase == "work" then
+        local rem = (pomo.ends_at and pomo.ends_at > 0) and math.max(0, pomo.ends_at - os.time())
+          or (pomo.remaining or 0)
+        focus_txt = string.format("● %s · %d:%02d", task, math.floor(rem / 60), rem % 60)
+      else
+        focus_txt = "● " .. task
+      end
     end
-    local folder_badge = "󰉋 " .. cwd_short
-    local git_info = get_home_git_summary(cwd)
-    local git_badge = ""
-    local sep_s = ""
-    if git_info and git_info.is_git then
-      local ch_str = (git_info.changed > 0) and (" · " .. git_info.changed .. " changed") or " · clean"
-      git_badge = "⎇ " .. git_info.branch .. ch_str
-      sep_s = "   ·   "
+  end
+  local ok_wf, feat = pcall(require, "minimal_features")
+  local st = (ok_wf and feat and feat.daily_stats) and select(2, pcall(feat.daily_stats)) or nil
+  local work_sec = math.max(0, (type(st) == "table" and tonumber(st.work_sec)) or 0)
+  local work_str = (work_sec > 0 and type(st) == "table" and st.work) or ""
+  local spark_str = (type(st) == "table") and build_sparkline(st.history_7d) or ""
+
+  -- 1. Rounded hairline line-art "minimal" logo + warm greeting
+  do
+    local bw = vim.fn.strdisplaywidth(banner_lines[1])
+    if win_w >= bw + 2 then
+      local b_pad = math.max(0, math.floor((win_w - bw) / 2))
+      local b_pad_s = string.rep(" ", b_pad)
+      for row_i, bl in ipairs(banner_lines) do
+        table.insert(content_lines, b_pad_s .. bl)
+        table.insert(hl_spans, { #content_lines, b_pad, -1, "MinimalHomeBanner" .. row_i })
+      end
+    else
+      local title = "minimal"
+      local t_pad = math.max(0, math.floor((win_w - #title) / 2))
+      table.insert(content_lines, string.rep(" ", t_pad) .. title)
+      table.insert(hl_spans, { #content_lines, t_pad, t_pad + #title, "MinimalHomeTitle" })
     end
-    local footer = folder_badge .. sep_s .. git_badge
-    local f_pad = math.max(1, math.floor((win_w - vim.fn.strdisplaywidth(footer)) / 2))
-    table.insert(content_lines, string.rep(" ", f_pad) .. footer)
-    local l_idx = #content_lines
-    local fb_w = vim.fn.strdisplaywidth(folder_badge)
-    table.insert(hl_spans, { l_idx, f_pad, f_pad + #folder_badge, "MinimalHomeHint" })
-    add_hitbox(l_idx, "footer_folder", f_pad + 1, f_pad + fb_w, f_pad, f_pad + #folder_badge, function()
-      get_pickers().open_folder_picker()
-    end)
-    if git_badge ~= "" then
-      local gb_byte0 = f_pad + #folder_badge + #sep_s
-      local gb_vc0 = f_pad + fb_w + vim.fn.strdisplaywidth(sep_s)
-      table.insert(hl_spans, { l_idx, f_pad + #folder_badge, gb_byte0, "Comment" })
-      table.insert(hl_spans, { l_idx, gb_byte0, gb_byte0 + #git_badge, "MinimalHomeGit" })
+
+    local greet = get_greeting_line()
+    local g_pad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(greet)) / 2))
+    table.insert(content_lines, "")
+    table.insert(content_lines, string.rep(" ", g_pad) .. greet)
+    table.insert(hl_spans, { #content_lines, g_pad, g_pad + #greet, "MinimalHomeGreeting" })
+  end
+
+  -- Helper: build a single formatted column cell with exact byte spans & hitbox info
+  local function build_action_cell(a, w)
+    local id = "act_" .. a.key
+    local is_sel = (Homescreen.active_idx == item_idx_by_id[id])
+    local tone = a.tone or (a.is_continue and "continue" or "new")
+    local cap = tone:sub(1, 1):upper() .. tone:sub(2)
+    local ptr = "   "
+    local lbl = a.label
+    local meta = a.meta or ""
+    local key_s = a.key
+    local tail = " "
+    local inner = math.max(6, w - 4)
+    local kw = vim.fn.strdisplaywidth(key_s)
+    local lw = vim.fn.strdisplaywidth(lbl) + vim.fn.strdisplaywidth(meta)
+    local max_lw = math.max(4, inner - kw - 2)
+    if lw > max_lw then
+      meta = ""
+      if vim.fn.strdisplaywidth(lbl) > max_lw then
+        lbl = vim.fn.strcharpart(lbl, 0, math.max(3, max_lw - 1)) .. "…"
+      end
+      lw = vim.fn.strdisplaywidth(lbl)
+    end
+    local gap = string.rep(" ", math.max(2, inner - lw - kw))
+    local text = ptr .. lbl .. meta .. gap .. key_s .. tail
+    local b_ptr = #ptr
+    local b_lbl = b_ptr + #lbl
+    local b_meta = b_lbl + #meta
+    local b_key0 = b_meta + #gap
+    local b_key1 = b_key0 + #key_s
+    local b_end = #text
+    local spans = {}
+    if is_sel then
+      table.insert(spans, { 1, b_end, "MinimalHomeSelBg" })
+      table.insert(spans, { 1, b_ptr, "MinimalHomeActBar" .. cap })
+    end
+    table.insert(spans, { b_ptr, b_lbl, is_sel and ("MinimalHomeActLabelActive" .. cap) or ("MinimalHomeActLabel" .. cap) })
+    if #meta > 0 then
+      table.insert(spans, { b_lbl, b_meta, is_sel and "MinimalHomeCountActive" or "MinimalHomeCount" })
+    end
+    table.insert(spans, { b_key0, b_key1, is_sel and ("MinimalHomeActKeyActive" .. cap) or ("MinimalHomeActKey" .. cap) })
+    return {
+      text = text,
+      disp_w = vim.fn.strdisplaywidth(text),
+      spans = spans,
+      id = id,
+      run = a.action,
+      cursor_off = b_ptr,
+      legacy_action = a,
+      hv_s = 1,
+      hv_e = b_end,
+    }
+  end
+
+  local function build_section_cell(title, w)
+    local pad_l = "   "
+    local avail = math.max(1, w - 3)
+    local txt = title
+    local tw = vim.fn.strdisplaywidth(txt)
+    if tw > avail then
+      txt = vim.fn.strcharpart(txt, 0, avail)
+      tw = vim.fn.strdisplaywidth(txt)
+    end
+    local text = pad_l .. txt .. string.rep(" ", math.max(0, w - 3 - tw))
+    return {
+      text = text,
+      disp_w = vim.fn.strdisplaywidth(text),
+      spans = { { 3, 3 + #txt, "MinimalHomeSection" } },
+    }
+  end
+
+  local function build_blank_cell(w)
+    return { text = string.rep(" ", w), disp_w = w, spans = {} }
+  end
+
+  local function build_file_cell(rf, num_i, w)
+    local id = "file_" .. num_i
+    local is_sel = (Homescreen.active_idx == item_idx_by_id[id])
+    local ptr = "   "
+    local key_s = tostring(num_i)
+    local tail = " "
+    local inner = math.max(6, w - 4)
+    local fname = vim.fn.fnamemodify(rf, ":t")
+    local max_lw = math.max(4, inner - 1 - 2)
+    if vim.fn.strdisplaywidth(fname) > max_lw then
+      fname = vim.fn.strcharpart(fname, 0, math.max(3, max_lw - 1)) .. "…"
+    end
+    local lw = vim.fn.strdisplaywidth(fname)
+    local gap = string.rep(" ", math.max(2, inner - lw - 1))
+    local text = ptr .. fname .. gap .. key_s .. tail
+    local b_ptr = #ptr
+    local b_lbl = b_ptr + #fname
+    local b_key0 = b_lbl + #gap
+    local b_key1 = b_key0 + #key_s
+    local b_end = #text
+    local spans = {}
+    if is_sel then
+      table.insert(spans, { 1, b_end, "MinimalHomeSelBg" })
+      table.insert(spans, { 1, b_ptr, "MinimalHomeSelBar" })
+    end
+    table.insert(spans, { b_ptr, b_lbl, is_sel and "MinimalHomeItemActive" or "MinimalHomeItem" })
+    table.insert(spans, { b_key0, b_key1, is_sel and "MinimalHomeItemKeyActive" or "MinimalHomeItemKey" })
+    return {
+      text = text,
+      disp_w = vim.fn.strdisplaywidth(text),
+      spans = spans,
+      id = id,
+      run = function() open_recent_file_path(rf) end,
+      cursor_off = b_ptr,
+      legacy_file = rf,
+      hv_s = 1,
+      hv_e = b_end,
+    }
+  end
+
+  local function build_project_cell(proj, num_i, w)
+    local id = "proj_" .. num_i
+    local is_sel = (Homescreen.active_idx == item_idx_by_id[id])
+    local ptr = "   "
+    local key_s = tostring(3 + num_i)
+    local tail = " "
+    local inner = math.max(6, w - 4)
+    local g_info = get_home_git_summary(proj.path)
+    local dot_s = (g_info and g_info.is_git) and "  ●" or ""
+    local dot_hl = (g_info and g_info.is_git)
+        and ((g_info.changed > 0) and "MinimalHomeWarn" or "MinimalHomeContinue")
+      or "MinimalHomeItemKey"
+    if is_sel and dot_s ~= "" then
+      dot_hl = (g_info.changed > 0) and "MinimalHomeWarn" or "MinimalHomeContinueActive"
+    end
+    local dot_w = vim.fn.strdisplaywidth(dot_s)
+    local pname = proj.name
+    local max_lw = math.max(4, inner - 1 - 2 - dot_w)
+    if vim.fn.strdisplaywidth(pname) > max_lw then
+      pname = vim.fn.strcharpart(pname, 0, math.max(3, max_lw - 1)) .. "…"
+    end
+    local lw = vim.fn.strdisplaywidth(pname) + dot_w
+    local gap = string.rep(" ", math.max(2, inner - lw - 1))
+    local text = ptr .. pname .. dot_s .. gap .. key_s .. tail
+    local b_ptr = #ptr
+    local b_lbl = b_ptr + #pname
+    local b_dot = b_lbl + #dot_s
+    local b_key0 = b_dot + #gap
+    local b_key1 = b_key0 + #key_s
+    local b_end = #text
+    local spans = {}
+    if is_sel then
+      table.insert(spans, { 1, b_end, "MinimalHomeSelBg" })
+      table.insert(spans, { 1, b_ptr, "MinimalHomeSelBar" })
+    end
+    table.insert(spans, { b_ptr, b_lbl, is_sel and "MinimalHomeItemActive" or "MinimalHomeItem" })
+    if dot_s ~= "" then
+      table.insert(spans, { b_lbl, b_dot, dot_hl })
+    end
+    table.insert(spans, { b_key0, b_key1, is_sel and "MinimalHomeItemKeyActive" or "MinimalHomeItemKey" })
+    return {
+      text = text,
+      disp_w = vim.fn.strdisplaywidth(text),
+      spans = spans,
+      id = id,
+      run = function() get_pickers().open_workspace_folder(proj.path) end,
+      cursor_off = b_ptr,
+      hv_s = 1,
+      hv_e = b_end,
+    }
+  end
+
+  -- Build left & right column cell stacks
+  local left_cells = { build_section_cell("Actions", col_l_w), build_blank_cell(col_l_w) }
+  for _, a in ipairs(actions) do
+    table.insert(left_cells, build_action_cell(a, col_l_w))
+  end
+
+  local right_cells = {}
+  if two_col then
+    if #Homescreen.recent_files > 0 then
+      table.insert(right_cells, build_section_cell("Recent Files", col_r_w))
+      table.insert(right_cells, build_blank_cell(col_r_w))
+      for i, rf in ipairs(Homescreen.recent_files) do
+        table.insert(right_cells, build_file_cell(rf, i, col_r_w))
+      end
+    end
+    if #projects > 0 then
+      if #right_cells > 0 then
+        table.insert(right_cells, build_blank_cell(col_r_w))
+      end
+      table.insert(right_cells, build_section_cell("Projects", col_r_w))
+      if #Homescreen.recent_files == 0 then
+        table.insert(right_cells, build_blank_cell(col_r_w))
+      end
+      for i, p in ipairs(projects) do
+        table.insert(right_cells, build_project_cell(p, i, col_r_w))
+      end
+    end
+  end
+
+  local function emit_cell_meta(l_idx, byte_off, vcol_off, cell)
+    for _, sp in ipairs(cell.spans or {}) do
+      table.insert(hl_spans, { l_idx, byte_off + sp[1], byte_off + sp[2], sp[3] })
+    end
+    if cell.id and cell.run then
       add_hitbox(
         l_idx,
-        "footer_git",
-        gb_vc0 + 1,
-        gb_vc0 + vim.fn.strdisplaywidth(git_badge),
-        gb_byte0,
-        gb_byte0 + #git_badge,
-        function()
-          minimal_panels.open_git_panel()
-        end
+        cell.id,
+        vcol_off + 2,
+        vcol_off + cell.disp_w,
+        byte_off + (cell.hv_s or 1),
+        byte_off + (cell.hv_e or #cell.text),
+        cell.run,
+        byte_off + (cell.cursor_off or 3)
       )
+      if cell.legacy_action then
+        raw_action_map[l_idx] = { action = cell.legacy_action, s_col = vcol_off + 2, e_col = vcol_off + cell.disp_w }
+      end
+      if cell.legacy_file then
+        raw_recent_map[l_idx] = { path = cell.legacy_file, s_col = vcol_off + 2, e_col = vcol_off + cell.disp_w }
+      end
+    end
+  end
+
+  -- 2. Open-air whitespace separation (zero cage lines, pure alignment)
+  table.insert(content_lines, "")
+  if spacious then
+    table.insert(content_lines, "")
+  end
+
+  local pure_div = string.rep(" ", divider_w)
+  if two_col then
+    local n_rows = math.max(#left_cells, #right_cells)
+    for ri = 1, n_rows do
+      local lc = left_cells[ri] or build_blank_cell(col_l_w)
+      local rc = right_cells[ri] or build_blank_cell(col_r_w)
+      local line = outer_s .. lc.text .. pure_div .. rc.text
+      table.insert(content_lines, line)
+      local l_idx = #content_lines
+      emit_cell_meta(l_idx, outer_pad, outer_pad, lc)
+      emit_cell_meta(l_idx, outer_pad + #lc.text + #pure_div, outer_pad + lc.disp_w + divider_w, rc)
+    end
+  else
+    for _, lc in ipairs(left_cells) do
+      table.insert(content_lines, outer_s .. lc.text)
+      emit_cell_meta(#content_lines, outer_pad, outer_pad, lc)
+    end
+    if #Homescreen.recent_files > 0 then
+      table.insert(content_lines, "")
+      local hdr = build_section_cell("Recent Files", total_w)
+      table.insert(content_lines, outer_s .. hdr.text)
+      emit_cell_meta(#content_lines, outer_pad, outer_pad, hdr)
+      for i, rf in ipairs(Homescreen.recent_files) do
+        local c = build_file_cell(rf, i, total_w)
+        table.insert(content_lines, outer_s .. c.text)
+        emit_cell_meta(#content_lines, outer_pad, outer_pad, c)
+      end
+    end
+  end
+
+  table.insert(content_lines, "")
+  if spacious then
+    table.insert(content_lines, "")
+  end
+
+  -- 3. Quiet productive status strip (cwd · branch · optional focus/activity) + centered boot time
+  do
+    local cwd_short = vim.fn.fnamemodify(cwd, ":~")
+    if vim.fn.strdisplaywidth(cwd_short) > 28 then
+      cwd_short = "…" .. vim.fn.strcharpart(cwd_short, math.max(0, vim.fn.strchars(cwd_short) - 26))
+    end
+    local git_info = get_home_git_summary(cwd)
+    local segs = { { txt = cwd_short, hl = "MinimalHomeFooter", id = "footer_folder", run = function() get_pickers().open_folder_picker() end } }
+    if git_info and git_info.is_git then
+      local ch_str = (git_info.changed > 0) and (" · " .. git_info.changed .. " changed") or " · clean"
+      table.insert(segs, { txt = git_info.branch .. ch_str, hl = "MinimalHomeGit", id = "footer_git", run = function() minimal_panels.open_git_panel() end })
+    end
+    if focus_txt ~= "" then
+      table.insert(segs, { txt = focus_txt, hl = "MinimalHomeContinue" })
+    elseif work_str ~= "" then
+      table.insert(segs, { txt = work_str .. " today", hl = "MinimalHomeFooter" })
+      if spark_str ~= "" then
+        table.insert(segs, { txt = spark_str, hl = "MinimalHomeSpark", no_sep = true })
+      end
+    end
+
+    local sep = "   ·   "
+    local full_parts = {}
+    for i, sg in ipairs(segs) do
+      if i > 1 then
+        table.insert(full_parts, sg.no_sep and "  " or sep)
+      end
+      table.insert(full_parts, sg.txt)
+    end
+    local footer_txt = table.concat(full_parts)
+    if vim.fn.strdisplaywidth(footer_txt) > win_w - 2 then
+      sep = "  ·  "
+      full_parts = {}
+      for i, sg in ipairs(segs) do
+        if i > 1 then
+          table.insert(full_parts, sg.no_sep and " " or sep)
+        end
+        table.insert(full_parts, sg.txt)
+      end
+      footer_txt = table.concat(full_parts)
+    end
+    local f_pad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(footer_txt)) / 2))
+    table.insert(content_lines, string.rep(" ", f_pad) .. footer_txt)
+    local l_idx = #content_lines
+    local cur_b = f_pad
+    local cur_vc = f_pad
+    for i, sg in ipairs(segs) do
+      if i > 1 then
+        local sp_s = sg.no_sep and (vim.fn.strdisplaywidth(footer_txt) <= win_w - 2 and "  " or " ") or sep
+        local sp_w = vim.fn.strdisplaywidth(sp_s)
+        table.insert(hl_spans, { l_idx, cur_b, cur_b + #sp_s, "MinimalHomeBoot" })
+        cur_b = cur_b + #sp_s
+        cur_vc = cur_vc + sp_w
+      end
+      local sg_w = vim.fn.strdisplaywidth(sg.txt)
+      table.insert(hl_spans, { l_idx, cur_b, cur_b + #sg.txt, sg.hl })
+      if sg.id and sg.run then
+        add_hitbox(l_idx, sg.id, cur_vc + 1, cur_vc + sg_w, cur_b, cur_b + #sg.txt, sg.run)
+      end
+      cur_b = cur_b + #sg.txt
+      cur_vc = cur_vc + sg_w
     end
 
     local boot_ms = vim.g._minimal_boot_ms
@@ -931,10 +1117,14 @@ function Homescreen.render()
       end
     end
     if boot_ms then
-      local boot_line = "Boot " .. tostring(boot_ms) .. " ms"
-      local b_pad = math.max(1, math.floor((win_w - vim.fn.strdisplaywidth(boot_line)) / 2))
+      table.insert(content_lines, "")
+      if spacious then
+        table.insert(content_lines, "")
+      end
+      local boot_line = tostring(boot_ms) .. " ms"
+      local b_pad = math.max(0, math.floor((win_w - vim.fn.strdisplaywidth(boot_line)) / 2))
       table.insert(content_lines, string.rep(" ", b_pad) .. boot_line)
-      table.insert(hl_spans, { #content_lines, b_pad, b_pad + #boot_line, "Comment" })
+      table.insert(hl_spans, { #content_lines, b_pad, b_pad + #boot_line, "MinimalHomeBoot" })
     end
   end
 
@@ -980,8 +1170,7 @@ function Homescreen.render()
 
   lock_homescreen_view(ed)
 
-  -- Show the real cursor on the active selectable item, so the homescreen
-  -- never looks cursorless (it was previously hidden entirely).
+  -- Place cursor cleanly on the active item's label start
   do
     local item = selectable_items[Homescreen.active_idx]
     local want_id = item and item.id
@@ -991,9 +1180,7 @@ function Homescreen.render()
         for _, b in ipairs(boxes) do
           if b.id == want_id then
             target_line = lnum
-            local txt = final_lines[lnum] or ""
-            local s = txt:find("[", 1, true)
-            target_col = s and (s - 1) or 0
+            target_col = b.cursor_col or math.max(0, (b.s_col or 1) - 1)
             break
           end
         end
@@ -1046,9 +1233,9 @@ function Homescreen.setup_keymaps(buf)
     -- On narrow layout or if jumping section, switch between col 1 (actions) <-> col 2 (projects/files)
     if cur_col == target_col then
       -- Inside same group/side, cycle between sections: actions -> projects -> files -> actions
-      local sec_order = { "act", "proj", "file" }
+      local sec_order = { "act", "file", "proj" }
       local cur_sec = cur and cur.section or "act"
-      local start_s = (cur_sec == "act") and 2 or ((cur_sec == "proj") and 3 or 1)
+      local start_s = (cur_sec == "act") and 2 or ((cur_sec == "file") and 3 or 1)
       for step = 0, 2 do
         local want = sec_order[((start_s + step - 1) % 3) + 1]
         for idx, it in ipairs(items) do
@@ -1083,7 +1270,7 @@ function Homescreen.setup_keymaps(buf)
     if #items == 0 then
       return
     end
-    local sec_order = { "act", "proj", "file" }
+    local sec_order = { "act", "file", "proj" }
     local available = {}
     for _, sec in ipairs(sec_order) do
       for idx, it in ipairs(items) do
@@ -1147,6 +1334,11 @@ function Homescreen.setup_keymaps(buf)
     "<End>",
   }
   for _, k in ipairs(no_scroll_keys) do
+    vim.keymap.set({ "n", "i", "s", "v", "x" }, k, "<nop>", { buffer = buf, nowait = true, silent = true })
+  end
+  -- Block unmapped Alt+letter combos so terminal/GUI <Esc><key> or <M-key>
+  -- never falls through into single-letter Homescreen shortcuts (e.g. Alt+S -> s).
+  for _, k in ipairs({ "<M-s>", "<M-S>", "<M-q>", "<M-Q>", "<M-r>", "<M-R>", "<M-f>" }) do
     vim.keymap.set({ "n", "i", "s", "v", "x" }, k, "<nop>", { buffer = buf, nowait = true, silent = true })
   end
 
@@ -1254,7 +1446,7 @@ function Homescreen.setup_keymaps(buf)
   -- Action hotkeys (only the actions shown on screen)
   vim.keymap.set({ "n", "i", "s", "v" }, "c", function()
     local ok_s, sess = pcall(require, "minimal_session")
-    if ok_s and sess and sess.continue_last_session then
+    if ok_s and type(sess) == "table" and sess.continue_last_session then
       sess.continue_last_session()
     end
   end, { buffer = buf, nowait = true })
@@ -1277,6 +1469,12 @@ function Homescreen.setup_keymaps(buf)
     get_keys().quit_minimal()
   end, { buffer = buf, nowait = true })
   vim.keymap.set({ "n", "i", "s", "v" }, "F", function()
+    local ok, feat = pcall(require, "minimal_features")
+    if ok and feat and feat.open_fast_open then
+      feat.open_fast_open()
+    end
+  end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "/", function()
     local ok, feat = pcall(require, "minimal_features")
     if ok and feat and feat.open_fast_open then
       feat.open_fast_open()
@@ -1305,56 +1503,16 @@ function Homescreen.setup_keymaps(buf)
   -- Any other printable key does nothing on the home screen.
   -- Only the action keys above, arrows, and mouse clicks act.
   -- A new file opens only with `n`, Ctrl+W, or Enter on "New File".
+  local nop_opts = { noremap = true, nowait = true, silent = true }
+  local nop_modes = { "n", "i", "s", "v" }
+  local set_bkm = vim.api.nvim_buf_set_keymap
   for c = 32, 126 do
     local ch = string.char(c)
-    if not ch:match("[cnostqFrhjkl,123456]") then
-      vim.keymap.set({ "n", "i", "s", "v" }, ch, "<nop>", { buffer = buf, nowait = true, silent = true })
+    if not ch:match("[cnostqFrhjkl,123456/]") then
+      for mi = 1, 4 do
+        set_bkm(buf, nop_modes[mi], ch, "<nop>", nop_opts)
+      end
     end
-  end
-  -- Letters with no action also do nothing.
-  for _, ch in ipairs({
-    "a",
-    "b",
-    "d",
-    "e",
-    "f",
-    "g",
-    "i",
-    "m",
-    "p",
-    "u",
-    "v",
-    "w",
-    "x",
-    "y",
-    "z",
-    "A",
-    "B",
-    "C",
-    "D",
-    "E",
-    "G",
-    "H",
-    "I",
-    "J",
-    "K",
-    "L",
-    "M",
-    "N",
-    "O",
-    "P",
-    "Q",
-    "R",
-    "S",
-    "T",
-    "U",
-    "V",
-    "W",
-    "X",
-    "Y",
-    "Z",
-  }) do
-    vim.keymap.set({ "n", "i", "s", "v" }, ch, "<nop>", { buffer = buf, nowait = true, silent = true })
   end
 end
 

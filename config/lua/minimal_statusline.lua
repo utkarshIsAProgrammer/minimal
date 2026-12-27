@@ -8,7 +8,7 @@
 -- =============================================================================
 local M = {}
 
-local _sl_mode_map = { n = "NORMAL", i = "INSERT", v = "VISUAL", V = "V-LINE", ["\22"] = "V-BLOCK", c = "COMMAND", t = "TERMINAL", R = "REPLACE", s = "SELECT" }
+local _sl_mode_map = { n = "Normal", i = "Insert", v = "Visual", V = "V-Line", ["\22"] = "V-Block", c = "Command", t = "Terminal", R = "Replace", s = "Select" }
 local _ui_state_cache = nil
 local function _ui_state()
   if _ui_state_cache ~= nil then return _ui_state_cache end
@@ -111,7 +111,7 @@ _G.get_minimal_statusline = function()
   local active_dot = (multi_win and is_active_win) and ("%#StatusLineAccent# " .. "\u{25CF}" .. " ") or ""
   local fname_hl = (multi_win and not is_active_win) and "StatusLineNC" or "StatusLine"
 
-  local sep = " %#StatusLineSep#│%#StatusLine# "
+  local sep = " %#StatusLineSep#·%#StatusLine# "
   -- Mode word follows the Modal Vim Mode setting, not the raw editor
   -- mode: modeless use always reads Insert Mode; Vim mode reads
   -- Normal Mode while active (and follows the editor in visual etc.).
@@ -129,14 +129,14 @@ _G.get_minimal_statusline = function()
     vim_now = vim_now or _G.vim_mode_active == true
   end
   if p.modalVimMode ~= true then
-    mode_str = "INSERT"
+    mode_str = "Insert"
   elseif vim_now then
-    mode_str = _sl_mode_map[mode] or mode:upper()
-    if mode_str == "INSERT" or mode_str == "TERMINAL" then mode_str = "NORMAL" end
+    mode_str = _sl_mode_map[mode] or mode:gsub("^%l", string.upper)
+    if mode_str == "Insert" or mode_str == "Terminal" then mode_str = "Normal" end
   else
-    mode_str = "INSERT"
+    mode_str = "Insert"
   end
-  if mode_str == "TERMINAL" then mode_str = "" end
+  if mode_str == "Terminal" then mode_str = "" end
 
   -- File name only.
   local fname = vim.api.nvim_buf_get_name(buf)
@@ -145,10 +145,9 @@ _G.get_minimal_statusline = function()
   local modified = bo.modified and "%#StatusLineModified# ●" or ""
 
   local sw_seg = ""
-  -- Stopwatch: current editor window only. With laststatus=2 every
-  -- window draws a bar, so showing it everywhere duplicates it.
+  -- Stopwatch: current editor window only, and only when actually running or elapsed > 0 (zero idle clutter)
   local sw_should_show = (win == vim.api.nvim_get_current_win())
-    and (not minimal_items or sw_running or sw_elapsed > 0)
+    and (sw_running or sw_elapsed > 0)
   if sw_should_show and _G.minimal_stopwatch_status_segment then
     local ok_sw, s2 = pcall(_G.minimal_stopwatch_status_segment)
     if ok_sw and type(s2) == "string" and s2 ~= "" then sw_seg = s2 end
@@ -159,7 +158,7 @@ _G.get_minimal_statusline = function()
   --   minimal: file name only; stopwatch when running
   --   full:   mode + file name + file type + problems + stopwatch + line/col
   if not focus_on and _sb_style == "dev" then
-    local mode_hl = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
+    local mode_hl = (mode_str == "Insert") and "StatusLineModeInsert" or "StatusLineModeNormal"
     local out = active_dot .. "%#" .. mode_hl .. "# " .. mode_str .. " " .. sep .. "%#StatusLineFileName# " .. fname .. "%#StatusLine#" .. modified
     if sw_seg ~= "" then out = out .. sep .. "%#StatusLine# " .. sw_seg end
     return out .. " "
@@ -183,7 +182,7 @@ _G.get_minimal_statusline = function()
     if _sb_style == "minimal" then
       out = "%#StatusLineFocus# " .. focus_seg
     else
-      local mode_hl = (mode_str == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
+      local mode_hl = (mode_str == "Insert") and "StatusLineModeInsert" or "StatusLineModeNormal"
       out = "%#" .. mode_hl .. "# " .. mode_str .. " " .. sep .. "%#StatusLineFocus#" .. focus_seg
     end
     if sw_seg ~= "" then out = out .. sep .. "%#StatusLine# " .. sw_seg end
@@ -193,20 +192,20 @@ _G.get_minimal_statusline = function()
   -- Mode badge formatted as a compact 3-stop theme-gradient capsule (stops 1..3 for Normal, 4..6 for Insert).
   local function format_mode_capsule(mstr)
     if not _grad_hl_available() then
-      local fallback_hl = (mstr == "INSERT") and "StatusLineModeInsert" or "StatusLineModeNormal"
+      local fallback_hl = (mstr == "Insert") and "StatusLineModeInsert" or "StatusLineModeNormal"
       return "%#" .. fallback_hl .. "# " .. mstr .. " "
     end
     local n = #mstr
     local mid = math.max(1, math.floor(n / 2))
-    local base = (mstr == "INSERT") and 4 or 1
+    local base = (mstr == "Insert") and 4 or 1
     local p1 = mstr:sub(1, mid)
     local p2 = mstr:sub(mid + 1)
     return "%#StatusLineGrad" .. base .. "# " .. p1 .. "%#StatusLineGrad" .. math.min(6, base + 1) .. "#" .. p2 .. "%#StatusLineGrad" .. math.min(6, base + 2) .. "# "
   end
 
-  -- full: mode | file name | file type | problems | stopwatch | line/col
+  -- full: Mode · File name · File type · Problems · Stopwatch · ln:col
   local rec_reg = vim.fn.reg_recording()
-  local rec_seg = (rec_reg ~= "") and (sep .. "%#StatusLineRec#● REC @" .. rec_reg) or ""
+  local rec_seg = (rec_reg ~= "") and (sep .. "%#StatusLineRec#● Rec @" .. rec_reg) or ""
 
   local left
   if multi_win and not is_active_win then
@@ -222,12 +221,12 @@ _G.get_minimal_statusline = function()
   local diag_seg = ""
   local total = _diag_total(buf)
   if total > 0 then
-    diag_seg = sep .. "%#StatusLineMuted# \u{26a0} " .. total
+    diag_seg = sep .. "%#StatusLineMuted# ● " .. total
   end
   local pos_seg = ""
   local cur = vim.api.nvim_win_get_cursor(win)
   if cur and cur[1] then
-    pos_seg = "%#StatusLineMuted# Ln " .. cur[1] .. ", Col " .. (cur[2] + 1) .. " "
+    pos_seg = "%#StatusLineMuted# " .. cur[1] .. ":" .. (cur[2] + 1) .. "  "
   end
   local out = left .. ft_label .. diag_seg .. rec_seg
   if sw_seg ~= "" then out = out .. sep .. "%#StatusLine# " .. sw_seg end

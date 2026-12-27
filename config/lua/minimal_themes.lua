@@ -341,8 +341,8 @@ local function apply_theme_picker_highlights()
     vim.api.nvim_set_hl(0, "Normal", { fg = norm_fg, bg = norm_bg })
     vim.api.nvim_set_hl(0, "NormalNC", { fg = norm_fg, bg = norm_bg })
     vim.api.nvim_set_hl(0, "NormalFloat", { fg = norm_fg, bg = norm_bg })
-    vim.api.nvim_set_hl(0, "FloatBorder", { fg = accent, bg = norm_bg, bold = true })
-    vim.api.nvim_set_hl(0, "FloatTitle", { fg = accent, bg = norm_bg, bold = true })
+    vim.api.nvim_set_hl(0, "FloatBorder", { fg = dim, bg = norm_bg })
+    vim.api.nvim_set_hl(0, "FloatTitle", { fg = muted, bg = norm_bg })
     vim.api.nvim_set_hl(0, "FloatFooter", { fg = muted, bg = norm_bg })
     vim.api.nvim_set_hl(0, "MsgArea", { fg = norm_fg })
     vim.api.nvim_set_hl(0, "ModeMsg", { fg = norm_fg, bold = true })
@@ -350,7 +350,7 @@ local function apply_theme_picker_highlights()
     vim.api.nvim_set_hl(0, "Question", { fg = green, bold = true })
     vim.api.nvim_set_hl(0, "Title", { fg = accent, bold = true })
     -- Secondary / UI chrome text
-    vim.api.nvim_set_hl(0, "Comment", { fg = muted, italic = true })
+    vim.api.nvim_set_hl(0, "Comment", { fg = muted, italic = false })
     vim.api.nvim_set_hl(0, "LineNr", { fg = dim, bg = norm_bg })
     vim.api.nvim_set_hl(0, "CursorLineNr", { fg = accent, bg = norm_bg, bold = true })
     vim.api.nvim_set_hl(0, "NonText", { fg = dim })
@@ -450,7 +450,7 @@ local function apply_theme_picker_highlights()
   vim.api.nvim_set_hl(0, "ThemeItemArrow", { fg = arrow_fg, bold = true })
   vim.api.nvim_set_hl(0, "ThemeItemActive", { fg = "#ffffff", bold = true })
   vim.api.nvim_set_hl(0, "ThemeItemName", { fg = norm_fg })
-  vim.api.nvim_set_hl(0, "ThemeItemDesc", { fg = desc_fg, italic = true })
+  vim.api.nvim_set_hl(0, "ThemeItemDesc", { fg = desc_fg, italic = false })
   local vis_hl = vim.api.nvim_get_hl(0, { name = "Visual", link = false })
   local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg) or (is_light and "#c8d4e4" or "#3e4451")
   local sel_bg = is_light and "#7aaee8" or "#3e4451"
@@ -566,8 +566,8 @@ function ThemeEngine.apply_theme(theme_id, opts)
   local vis_bg = (vis_hl and vis_hl.bg) and string.format("#%06x", vis_hl.bg) or (is_light and "#c8d4e4" or "#3e4451")
 
   vim.api.nvim_set_hl(0, "MinimalHomeBanner", { fg = fn_fg, bold = true })
-  vim.api.nvim_set_hl(0, "MinimalHomeTagline", { fg = comm_fg, italic = true })
-  vim.api.nvim_set_hl(0, "MinimalHomeSubtitle", { fg = comm_fg, italic = true })
+  vim.api.nvim_set_hl(0, "MinimalHomeTagline", { fg = comm_fg, italic = false })
+  vim.api.nvim_set_hl(0, "MinimalHomeSubtitle", { fg = comm_fg, italic = false })
   vim.api.nvim_set_hl(0, "MinimalHomeKey", { fg = kw_fg, bold = true })
   vim.api.nvim_set_hl(0, "MinimalHomeDesc", { fg = norm_fg })
   vim.api.nvim_set_hl(0, "MinimalHomeHint", { fg = comm_fg })
@@ -580,12 +580,101 @@ function ThemeEngine.apply_theme(theme_id, opts)
   vim.api.nvim_set_hl(0, "MultipleCursorsLockedCursor", { bg = kw_fg, fg = norm_bg, bold = true })
   vim.api.nvim_set_hl(0, "MultipleCursorsVisual", { bg = vis_bg })
   vim.api.nvim_set_hl(0, "MenuCursorHidden", { blend = 100, nocombine = true, fg = float_bg, bg = float_bg })
-  -- Softer, lower-contrast UI surfaces
-  local subtle_sep = is_light and "#e6e9f0" or "#23262e"
-  vim.api.nvim_set_hl(0, "WinSeparator", { fg = subtle_sep, bg = "NONE" })
+
+  -- Apply theme-picker highlights first so the Unified Minimal UI Foundation pass below stays authoritative
+  apply_theme_picker_highlights()
+
+  -- Unified Minimal UI Foundation: derive every color strictly from the active theme's own palette.
+  -- Never stamp a hardcoded fallback bg onto FloatBorder/FloatTitle/CursorLine so transparent themes stay transparent.
+  local function _hex_to_int(s)
+    local h = type(s) == "string" and s:match("^#?(%x%x%x%x%x%x)$")
+    return h and tonumber(h, 16) or nil
+  end
+  local function _blend_hex(c1, c2, t)
+    local a, b = _hex_to_int(c1), _hex_to_int(c2)
+    if not a or not b then return nil end
+    local r1, g1, b1 = math.floor(a / 65536) % 256, math.floor(a / 256) % 256, a % 256
+    local r2, g2, b2 = math.floor(b / 65536) % 256, math.floor(b / 256) % 256, b % 256
+    local r = math.floor(r1 + (r2 - r1) * t + 0.5)
+    local g = math.floor(g1 + (g2 - g1) * t + 0.5)
+    local bl = math.floor(b1 + (b2 - b1) * t + 0.5)
+    return string.format("#%02x%02x%02x", r, g, bl)
+  end
+
+  local pal1 = (type(gpal) == "table" and type(gpal[1]) == "string" and gpal[1]:match("^#%x%x%x%x%x%x$")) and gpal[1] or nil
+  local theme_norm_bg = (norm_hl and norm_hl.bg) and string.format("#%06x", norm_hl.bg) or pal1
+  local theme_float_bg = (float_hl and float_hl.bg) and string.format("#%06x", float_hl.bg) or "NONE"
+  local blend_base_float = (float_hl and float_hl.bg) and string.format("#%06x", float_hl.bg) or theme_norm_bg
+
+  if theme_norm_bg then
+    local hairline = _blend_hex(theme_norm_bg, comm_fg, is_light and 0.28 or 0.34)
+    local float_border = _blend_hex(blend_base_float, comm_fg, is_light and 0.30 or 0.36)
+    local line_nr_fg = _blend_hex(theme_norm_bg, comm_fg, is_light and 0.44 or 0.50)
+    local indent_fg = _blend_hex(theme_norm_bg, comm_fg, is_light and 0.16 or 0.20)
+    local scope_fg = _blend_hex(theme_norm_bg, fn_fg, is_light and 0.26 or 0.32)
+
+    if hairline then
+      vim.api.nvim_set_hl(0, "WinSeparator", { fg = hairline, bg = "NONE", bold = false })
+      vim.api.nvim_set_hl(0, "VertSplit", { fg = hairline, bg = "NONE", bold = false })
+      vim.api.nvim_set_hl(0, "NvimTreeWinSeparator", { fg = hairline, bg = "NONE", bold = false })
+      vim.api.nvim_set_hl(0, "MinimalMenuRule", { fg = hairline, bg = theme_float_bg })
+    end
+    -- Match the active theme's Normal / NormalFloat background verbatim (NONE when transparent,
+    -- exact theme bg when opaque) — never override Pmenu or PmenuSel.
+    vim.api.nvim_set_hl(0, "MinimalFloatSurface", { link = "NormalFloat" })
+    local f_rule = _blend_hex(blend_base_float, comm_fg, is_light and 0.28 or 0.34)
+    if f_rule then
+      vim.api.nvim_set_hl(0, "MinimalMenuRule", { fg = f_rule, bg = theme_float_bg })
+    end
+    vim.api.nvim_set_hl(0, "MinimalMenuSection", { fg = comm_fg, bg = theme_float_bg })
+    local menu_sel_bg = _blend_hex(blend_base_float, fn_fg, is_light and 0.11 or 0.16)
+    if menu_sel_bg then
+      vim.api.nvim_set_hl(0, "MinimalMenuSelBg", { bg = menu_sel_bg })
+      vim.api.nvim_set_hl(0, "MinimalMenuSelBar", { fg = fn_fg, bg = menu_sel_bg, bold = true })
+      vim.api.nvim_set_hl(0, "MinimalMenuSelLabel", { fg = is_light and norm_fg or "#ffffff", bg = menu_sel_bg, bold = true })
+      vim.api.nvim_set_hl(0, "MinimalMenuSelVal", { fg = fn_fg, bg = menu_sel_bg, bold = true })
+    end
+    if float_border then
+      vim.api.nvim_set_hl(0, "FloatBorder", { fg = float_border, bg = theme_float_bg })
+    end
+    vim.api.nvim_set_hl(0, "FloatTitle", { fg = comm_fg, bg = theme_float_bg })
+    if line_nr_fg then
+      vim.api.nvim_set_hl(0, "LineNr", { fg = line_nr_fg, bg = "NONE" })
+    end
+    vim.api.nvim_set_hl(0, "CursorLineNr", { fg = fn_fg, bg = "NONE", bold = false })
+    if indent_fg then
+      vim.api.nvim_set_hl(0, "IblIndent", { fg = indent_fg, nocombine = true })
+      vim.api.nvim_set_hl(0, "IndentBlanklineChar", { fg = indent_fg, nocombine = true })
+    end
+    if scope_fg then
+      vim.api.nvim_set_hl(0, "IblScope", { fg = scope_fg, nocombine = true })
+    end
+    -- Gently mute inactive splits so focus snaps naturally to the active editor window
+    local nc_fg = _blend_hex(theme_norm_bg, norm_fg, is_light and 0.62 or 0.68)
+    if nc_fg then
+      vim.api.nvim_set_hl(0, "NormalNC", { fg = nc_fg, bg = (norm_hl and norm_hl.bg) and string.format("#%06x", norm_hl.bg) or "NONE" })
+    end
+  end
+
+  -- Populate persistent ThemeLiveAccent_* groups so vim.cmd("hi clear") inside previews never wipes the picker ribbon
+  for k, th in ipairs(ThemeEngine.themes) do
+    local raw_cols = ThemeEngine.get_live_palette(th)
+    local accent_cols = {}
+    local start_slot = (#raw_cols >= 7) and 3 or 1
+    for s = start_slot, math.min(#raw_cols, start_slot + 4) do
+      table.insert(accent_cols, raw_cols[s])
+    end
+    if #accent_cols == 0 then
+      accent_cols = { th.accent or fn_fg }
+    end
+    for j = 1, 5 do
+      local col = accent_cols[j] or accent_cols[((j - 1) % #accent_cols) + 1]
+      pcall(vim.api.nvim_set_hl, 0, "ThemeLiveAccent_" .. k .. "_" .. j, { fg = col, bg = "NONE" })
+    end
+  end
+
   vim.api.nvim_set_hl(0, "FolderCursorHidden", { blend = 100, fg = vis_bg, bg = vis_bg })
   vim.api.nvim_set_hl(0, "FolderPickerSelected", { fg = is_light and norm_fg or "#ffffff", bg = vis_bg, bold = true, blend = 0 })
-  apply_theme_picker_highlights()
   if _G.apply_statusline_capsule_highlights then
     pcall(_G.apply_statusline_capsule_highlights)
   end
@@ -651,6 +740,27 @@ function ThemeEngine.apply_theme(theme_id, opts)
     end
   end
 
+  -- Disable slanted/italic typography across all highlight groups from every theme & plugin.
+  -- On boot (skip_redraw), defer the full highlight-table scan by 1 tick to speed up first paint.
+  local function _strip_all_italics()
+    local all_hls = vim.api.nvim_get_hl(0, {})
+    for hl_name, hl_def in pairs(all_hls) do
+      if type(hl_def) == "table" and not hl_def.link and (hl_def.italic == true or (type(hl_def.cterm) == "table" and hl_def.cterm.italic == true)) then
+        hl_def.italic = false
+        hl_def.default = nil
+        if type(hl_def.cterm) == "table" then
+          hl_def.cterm.italic = false
+        end
+        pcall(vim.api.nvim_set_hl, 0, hl_name, hl_def)
+      end
+    end
+  end
+  if opts and opts.skip_redraw then
+    vim.schedule(_strip_all_italics)
+  else
+    _strip_all_italics()
+  end
+
   ThemeEngine._last_applied = theme_id
   ThemeEngine._last_applied_bg = vim.o.background
   _minimal_theme_applied_at = (vim.uv or vim.loop).now()
@@ -658,6 +768,11 @@ function ThemeEngine.apply_theme(theme_id, opts)
 end
 
 M.open_theme_picker = function()
+  if _G.active_menu_close_fn then
+    local prev_fn = _G.active_menu_close_fn
+    _G.active_menu_close_fn = nil
+    pcall(prev_fn)
+  end
   local prev_theme = vim.g.colors_name or ThemeEngine.get_active_theme()
   local active_id = prev_theme
   local active_sel = 1
@@ -669,7 +784,14 @@ M.open_theme_picker = function()
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].undolevels = -1
 
-  for i, t in ipairs(ThemeEngine.themes) do
+  -- Build dark-only list for the picker (light theme files stay intact on disk)
+  local visible_themes = {}
+  for _, t in ipairs(ThemeEngine.themes) do
+    if not t.is_light then
+      table.insert(visible_themes, t)
+    end
+  end
+  for i, t in ipairs(visible_themes) do
     if t.id == active_id then
       active_sel = i
       break
@@ -677,8 +799,8 @@ M.open_theme_picker = function()
   end
 
   local ui = vim.api.nvim_list_uis()[1] or { width = 120, height = 40 }
-  local width = math.min(56, ui.width - 6)
-  local height = math.min(ui.height - 6, #ThemeEngine.themes + 2)
+  local width = math.min(54, ui.width - 8)
+  local height = math.min(ui.height - 6, #visible_themes + 5)
   local row = math.max(1, math.floor((ui.height - height) / 3))
   local col = math.max(1, math.floor((ui.width - width) / 2))
 
@@ -689,15 +811,13 @@ M.open_theme_picker = function()
     width = width,
     height = height,
     style = "minimal",
-    border = "rounded",
-    title = " Themes ",
-    title_pos = "center",
+    border = "none",
   })
   pcall(vim.api.nvim_set_current_win, win)
   vim.cmd("stopinsert")
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
-  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  vim.wo[win].winhighlight = "Normal:MinimalFloatSurface,NormalFloat:MinimalFloatSurface"
   local chrome = get_chrome()
   local style_fn = chrome.style_minimal_float_win or _G.style_minimal_float_win
   if style_fn then
@@ -756,7 +876,7 @@ M.open_theme_picker = function()
     end
     local query = sb and sb.get_text() or ""
     filtered = {}
-    for _, t in ipairs(ThemeEngine.themes) do
+    for _, t in ipairs(visible_themes) do
       if query == "" or t.name:lower():find(query:lower(), 1, true) or t.id:lower():find(query:lower(), 1, true) then
         table.insert(filtered, t)
       end
@@ -780,99 +900,106 @@ M.open_theme_picker = function()
         _theme_preview_timer = vim.fn.timer_start(120, function()
           vim.schedule(function()
             ThemeEngine.apply_theme(sid)
+            if not _picker_closed and vim.api.nvim_buf_is_valid(buf) then
+              render(false)
+            end
           end)
         end)
       end
     end
 
-    local search_line = sb and sb.get_display_line(" ❯ ", "Filter themes...") or " ❯ ▏"
+    -- Rebuild floating card surface cleanly when switching themes inside picker
+    local search_line = sb and sb.get_display_line("  / ", "Filter themes...") or "  / ▏"
+    local count_s = string.format("%d", #filtered)
+    local h_gap = math.max(2, width - 2 - vim.fn.strdisplaywidth(search_line) - #count_s)
+    local header_line = search_line .. string.rep(" ", h_gap) .. count_s .. "  "
+    local rule_line = "  " .. string.rep("─", math.max(10, width - 4))
     local lines = {
-      search_line,
+      "",
+      header_line,
+      rule_line,
       "",
     }
 
     local hl_ops = {
-      { group = "FolderPickerSearch", line = 0, s = 0, e = 5 },
+      { group = "FolderPickerSearch", line = 1, s = 0, e = 4 },
+      { group = "MinimalMenuSection", line = 1, s = #header_line - #count_s - 2, e = #header_line },
+      { group = "MinimalMenuRule", line = 2, s = 0, e = #rule_line },
     }
     if #filtered == 0 then
-      table.insert(lines, "   No matching themes")
+      table.insert(lines, "    No matching themes")
     else
       local theme_idx = {}
       for k, th in ipairs(ThemeEngine.themes) do
         theme_idx[th.id] = k
       end
 
-      local block_w = 4
-      local block_gap = 1
-      local palette_w = 5 * block_w + (5 - 1) * block_gap + 2
-      local left_width = width - palette_w - 2
+      -- Seamless continuous 5-color accent strip (2 cols each, zero gaps, skips bg & grey fg!)
+      local swatch_w = 2
+      local palette_w = 5 * swatch_w
+      local right_pad = 2
+      local left_width = width - palette_w - right_pad - 2
       if left_width < 18 then
         left_width = 18
       end
+      local ns_pal = vim.api.nvim_create_namespace("theme_picker_hl")
       for i, t in ipairs(filtered) do
-        local prefix = (i == active_sel) and " ▎ " or "   "
+        local is_sel = (i == active_sel)
+        local is_saved = (t.id == prev_theme)
+        local prefix = "    "
         local name = t.name
-        local max_name = left_width - #prefix - 1
+        local saved_dot = is_saved and " •" or ""
+        local max_name = left_width - vim.fn.strdisplaywidth(prefix) - vim.fn.strdisplaywidth(saved_dot) - 1
         if vim.fn.strdisplaywidth(name) > max_name then
-          name = vim.fn.strcharpart(name, 0, max_name - 4) .. "..."
+          name = vim.fn.strcharpart(name, 0, math.max(4, max_name - 1)) .. "…"
         end
-        local left = prefix .. name
-        local pad = left_width - vim.fn.strdisplaywidth(left)
-        if pad < 1 then
-          pad = 1
-        end
+        local left = prefix .. name .. saved_dot
+        local pad = math.max(1, left_width - vim.fn.strdisplaywidth(left))
         left = left .. string.rep(" ", pad)
         local left_end = #left
 
-        -- Color palette swatches (colored blocks) for the SELECTED theme only.
-        if i == active_sel then
-          local palette_cols = ThemeEngine.get_live_palette(t)
-          if #palette_cols == 0 then
-            palette_cols = { t.accent or "#abb2bf" }
+        if is_sel then
+          local raw_cols = ThemeEngine.get_live_palette(t)
+          -- Prefer vibrant accent slots 3..7 (skip background [1] and dull foreground [2])
+          local accent_cols = {}
+          local start_slot = (#raw_cols >= 7) and 3 or 1
+          for s = start_slot, math.min(#raw_cols, start_slot + 4) do
+            table.insert(accent_cols, raw_cols[s])
+          end
+          if #accent_cols == 0 then
+            accent_cols = { t.accent or "#61afef" }
           end
           local right = ""
           local right_start = #left
           local cx = 0
           local swatch_ops = {}
           for j = 1, 5 do
-            local col = palette_cols[j]
-            local block = string.rep("■", block_w)
-            if col then
-              table.insert(
-                swatch_ops,
-                {
-                  group = "ThemePalSwatch" .. theme_idx[t.id] .. "_" .. j,
-                  s = right_start + cx,
-                  e = right_start + cx + #block,
-                }
-              )
-            end
+            local col = accent_cols[j] or accent_cols[((j - 1) % #accent_cols) + 1]
+            local block = string.rep("█", swatch_w)
+            local sg = "ThemeLiveAccent_" .. theme_idx[t.id] .. "_" .. j
+            pcall(vim.api.nvim_set_hl, 0, sg, { fg = col, bg = "NONE" })
+            table.insert(swatch_ops, { group = sg, s = right_start + cx, e = right_start + cx + #block })
             right = right .. block
             cx = cx + #block
-            if j < 5 then
-              right = right .. string.rep(" ", block_gap)
-              cx = cx + block_gap
-            end
           end
-          local row_str = left .. right
-          if vim.fn.strdisplaywidth(row_str) > width - 2 then
-            row_str = vim.fn.strcharpart(row_str, 0, width - 5) .. "..."
-          end
+          local row_str = left .. right .. string.rep(" ", right_pad)
           table.insert(lines, row_str)
           local l_idx = #lines - 1
-          table.insert(hl_ops, { group = "ThemeItemSel", line = l_idx, s = 0, e = #row_str })
-          table.insert(hl_ops, { group = "ThemeItemArrow", line = l_idx, s = 0, e = #prefix })
-          table.insert(hl_ops, { group = "ThemeItemActive", line = l_idx, s = #prefix, e = left_end })
+          table.insert(hl_ops, { group = "MinimalMenuSelBg", line = l_idx, s = 1, e = #row_str - 1 })
+          table.insert(hl_ops, { group = "MinimalMenuSelBar", line = l_idx, s = 1, e = #prefix })
+          table.insert(hl_ops, { group = "MinimalMenuSelLabel", line = l_idx, s = #prefix, e = left_end })
           for _, so in ipairs(swatch_ops) do
             table.insert(hl_ops, { group = so.group, line = l_idx, s = so.s, e = so.e })
           end
         else
-          local row_str = left
+          local row_str = left .. string.rep(" ", palette_w + right_pad)
           table.insert(lines, row_str)
           local l_idx = #lines - 1
           table.insert(hl_ops, { group = "ThemeItemName", line = l_idx, s = #prefix, e = left_end })
         end
       end
+      table.insert(lines, "")
+      local _ = ns_pal
     end
     vim.bo[buf].modifiable = true
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
@@ -885,7 +1012,7 @@ M.open_theme_picker = function()
     end
 
     if #filtered > 0 and vim.api.nvim_win_is_valid(win) then
-      pcall(vim.api.nvim_win_set_cursor, win, { 2 + active_sel, 1 })
+      pcall(vim.api.nvim_win_set_cursor, win, { 4 + active_sel, 1 })
     end
   end
 
@@ -988,7 +1115,7 @@ M.open_theme_picker = function()
   vim.keymap.set({ "n", "i", "s", "v" }, "<LeftMouse>", function()
     local ok_m, mp = pcall(vim.fn.getmousepos)
     if ok_m and mp and mp.winid == win then
-      local idx = (mp.line or 0) - 2
+      local idx = (mp.line or 0) - 4
       if idx >= 1 and idx <= #filtered then
         active_sel = idx
         confirm_selection()

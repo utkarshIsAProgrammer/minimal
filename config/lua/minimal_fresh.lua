@@ -54,6 +54,9 @@ local function is_editable_buf(buf)
 end
 
 local function restore_editor_focus(ed)
+  if _G.active_menu_close_fn ~= nil then
+    return
+  end
   local win = (ed and vim.api.nvim_win_is_valid(ed)) and ed or (find_editor_win and find_editor_win())
   if win and vim.api.nvim_win_is_valid(win) then
     pcall(vim.api.nvim_set_current_win, win)
@@ -403,15 +406,13 @@ function M.show_location_picker(title, items)
     width = width,
     height = height,
     style = "minimal",
-    border = "rounded",
-    title = g_title,
-    title_pos = "center",
+    border = "none",
     zindex = 55,
   })
   vim.cmd("stopinsert")
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
-  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  vim.wo[win].winhighlight = "Normal:MinimalFloatSurface,NormalFloat:MinimalFloatSurface"
   if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_fn()
@@ -969,7 +970,7 @@ function M.open_find_replace(show_replace)
     if use_regex then table.insert(mode_tags, ".*") end
     if count_str ~= "" then table.insert(mode_tags, count_str) end
     local right_meta = (#mode_tags > 0) and (" " .. table.concat(mode_tags, " ")) or ""
-    local find_prompt = (active_field == "find") and " ❯ " or "   "
+    local find_prompt = (active_field == "find") and " / " or "   "
     local find_line = sb_find.get_display_line(find_prompt, "Find...")
     local max_left = math.max(12, width - vim.fn.strdisplaywidth(right_meta) - 2)
     if vim.fn.strdisplaywidth(find_line) > max_left then
@@ -979,7 +980,7 @@ function M.open_find_replace(show_replace)
     local top_row = find_line .. string.rep(" ", f_gap) .. right_meta
     local lines = { top_row }
     if replace_visible then
-      local repl_prompt = (active_field == "replace") and " ❯ " or "   "
+      local repl_prompt = (active_field == "replace") and " / " or "   "
       table.insert(lines, sb_repl.get_display_line(repl_prompt, "Replace..."))
     end
 
@@ -1001,7 +1002,7 @@ function M.open_find_replace(show_replace)
       pcall(vim.api.nvim_buf_add_highlight, fbuf, ns, "Comment", 0, #top_row - #right_meta, #top_row)
     end
     if replace_visible then
-      pcall(vim.api.nvim_buf_add_highlight, fbuf, ns, "FolderPickerSearch", 1, 0, 5)
+      pcall(vim.api.nvim_buf_add_highlight, fbuf, ns, "FolderPickerSearch", 1, 0, 3)
     end
   end
 
@@ -1471,15 +1472,13 @@ function M.open_palette(initial_text, opts)
     width = width,
     height = height,
     style = "minimal",
-    border = "rounded",
-    title = g_title,
-    title_pos = "center",
+    border = "none",
     zindex = 55,
   })
   vim.cmd("stopinsert")
   vim.wo[win].cursorline = false
   vim.wo[win].wrap = false
-  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  vim.wo[win].winhighlight = "Normal:MinimalFloatSurface,NormalFloat:MinimalFloatSurface"
   if minimal_chrome.style_minimal_float_win then minimal_chrome.style_minimal_float_win(win) else pcall(function() vim.wo[win].winblend = 6 end) end
 
   local function close_palette()
@@ -1493,7 +1492,7 @@ function M.open_palette(initial_text, opts)
 
   local items = {}
   local selected_idx = 1
-  local max_list_h = math.max(1, height - 2)
+  local max_list_h = math.max(1, height - 4)
   local ok_icons, devicons = pcall(require, "nvim-web-devicons")
   local sb
   local render -- forward-declared: filter_items' async callbacks call render()
@@ -1699,22 +1698,38 @@ function M.open_palette(initial_text, opts)
   local row_map = {}
   function render()
     if not vim.api.nvim_buf_is_valid(buf) then return end
-    local search_line = sb.get_display_line(" ❯ ", "Exact path (/..., D:\\..., ~/...), Files, >Cmd, @Sym, :Line, ~Browse")
-    local lines = { search_line, "" }
+    local count_s = tostring(#items)
+    local search_prompt = "  / "
+    local search_line = sb.get_display_line(search_prompt, "Files, >Commands, @Symbols, :Line")
+    local max_s = math.max(16, width - 4 - #count_s)
+    if vim.fn.strdisplaywidth(search_line) > max_s then
+      search_line = vim.fn.strcharpart(search_line, 0, max_s - 1) .. "…"
+    end
+    local h_gap = math.max(2, width - 2 - vim.fn.strdisplaywidth(search_line) - #count_s)
+    local header_line = search_line .. string.rep(" ", h_gap) .. count_s .. "  "
+    local rule_line = "  " .. string.rep("─", math.max(10, width - 4))
+    local lines = { "", header_line, rule_line }
     row_map = {}
     if #items == 0 then
-      table.insert(lines, "   No matches")
+      table.insert(lines, "    No matches")
     else
       local start_i = math.max(1, selected_idx - max_list_h + 1)
       local end_i = math.min(#items, start_i + max_list_h - 1)
       for i = start_i, end_i do
-        local pfx = (i == selected_idx) and " ▎" or "  "
-        local text = pfx .. items[i].display
-        if #text > width - 2 then text = text:sub(1, width - 5) .. "..." end
-        table.insert(lines, text)
+        local pfx = "    "
+        local raw_d = vim.trim(items[i].display or "")
+        -- Strip redundant leading icon glyphs so every row aligns on one clean vertical edge
+        raw_d = raw_d:gsub("^❯%s+", ""):gsub("^󰍉%s+", ""):gsub("^[^%w~%./\\%[]+%s+", "")
+        local text = pfx .. raw_d
+        if vim.fn.strdisplaywidth(text) > width - 3 then
+          text = vim.fn.strcharpart(text, 0, width - 4) .. "…"
+        end
+        local pad_r = math.max(0, width - 1 - vim.fn.strdisplaywidth(text))
+        table.insert(lines, text .. string.rep(" ", pad_r))
         row_map[#lines] = i
       end
     end
+    table.insert(lines, "")
 
     vim.bo[buf].modifiable = true
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
@@ -1722,15 +1737,18 @@ function M.open_palette(initial_text, opts)
 
     local ns = vim.api.nvim_create_namespace("MinimalPalette")
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-    pcall(vim.api.nvim_buf_add_highlight, buf, ns, "FolderPickerSearch", 0, 0, 5)
+    pcall(vim.api.nvim_buf_add_highlight, buf, ns, "FolderPickerSearch", 1, 0, #search_prompt)
     if sb.text == "" then
-      pcall(vim.api.nvim_buf_add_highlight, buf, ns, "Comment", 0, 5, #search_line)
+      pcall(vim.api.nvim_buf_add_highlight, buf, ns, "Comment", 1, #search_prompt, #search_line)
     end
+    pcall(vim.api.nvim_buf_add_highlight, buf, ns, "MinimalMenuSection", 1, #header_line - #count_s - 2, #header_line)
+    pcall(vim.api.nvim_buf_add_highlight, buf, ns, "MinimalMenuRule", 2, 0, #rule_line)
     if #items > 0 then
       local start_i = math.max(1, selected_idx - max_list_h + 1)
-      local active_row = selected_idx - start_i + 2
+      local active_row = selected_idx - start_i + 3
       if active_row < #lines then
-        pcall(vim.api.nvim_buf_add_highlight, buf, ns, "FolderPickerSelected", active_row, 0, -1)
+        pcall(vim.api.nvim_buf_add_highlight, buf, ns, "MinimalMenuSelBg", active_row, 1, -1)
+        pcall(vim.api.nvim_buf_add_highlight, buf, ns, "MinimalMenuSelLabel", active_row, 4, -1)
       end
     end
   end

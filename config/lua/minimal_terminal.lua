@@ -689,7 +689,7 @@ M.terminal_winbar = function()
       table.insert(
         parts,
         string.format(
-          "%%#MinimalTermAccentActive#▎%%%d@v:lua._G.click_select_terminal@%%#MinimalTermIconActive#  %%#MinimalTermTabActive#%s %%X%%#MinimalTermCloseActive#%%%d@v:lua._G.click_close_terminal@󰅖 %%X",
+          "%%%d@v:lua._G.click_select_terminal@%%#MinimalTermTabActive#  %s %%X%%#MinimalTermCloseActive#%%%d@v:lua._G.click_close_terminal@× %%X",
           i,
           safe_name,
           i
@@ -697,15 +697,14 @@ M.terminal_winbar = function()
       )
     else
       if i > 1 and (i - 1) ~= M.active_term_idx then
-        table.insert(parts, "%#MinimalTermSep#│")
+        table.insert(parts, "%#MinimalTermSep# · ")
       end
       table.insert(
         parts,
         string.format(
-          "%%%d@v:lua._G.click_select_terminal@%%#MinimalTermIconInactive#   %%#MinimalTermTabInactive#%s %%X%%#MinimalTermCloseInactive#%%%d@v:lua._G.click_close_terminal@󰅖 %%X",
+          "%%%d@v:lua._G.click_select_terminal@%%#MinimalTermTabInactive#  %s  %%X",
           i,
-          safe_name,
-          i
+          safe_name
         )
       )
     end
@@ -796,7 +795,7 @@ M.rename_terminal_tab = function()
     local t = M.term_instances[i]
     local nm = (t and t.name) or "Terminal"
     local sep = (i > 1 and (i - 1) ~= M.active_term_idx) and 1 or 0
-    local tab_text = ((i == M.active_term_idx) and "▎  " or "   ") .. nm .. " 󰅖 "
+    local tab_text = "  " .. nm .. " × "
     prefix_width = prefix_width + sep + vim.fn.strdisplaywidth(tab_text)
   end
 
@@ -1169,7 +1168,16 @@ M.new_terminal = function()
   vim.wo[term_win].number = false
   vim.wo[term_win].relativenumber = false
   vim.wo[term_win].signcolumn = "no"
+  vim.wo[term_win].statuscolumn = ""
   vim.wo[term_win].spell = false
+  vim.wo[term_win].wrap = false
+  vim.wo[term_win].linebreak = false
+  vim.wo[term_win].showbreak = ""
+  vim.wo[term_win].list = false
+  vim.wo[term_win].foldenable = false
+  vim.wo[term_win].fillchars = "eob: ,stl: ,stlnc: "
+  pcall(function() vim.bo[new_buf].syntax = "" end)
+  pcall(vim.treesitter.stop, new_buf)
   update_terminal_title()
   sync_statusline_with_terminal()
 
@@ -1386,7 +1394,7 @@ M.new_terminal = function()
   pcall(vim.cmd, "startinsert")
 end
 
--- Strictly disable spell checking in all terminal windows and instances, and ensure terminal mode
+-- Strictly disable spell/syntax/eob tildes in all terminal windows and instances, and ensure terminal mode
 safe_autocmd({ "TermOpen", "TermEnter", "BufEnter" }, {
   callback = function(args)
     if args.buf and vim.api.nvim_buf_is_valid(args.buf) and vim.bo[args.buf].buftype == "terminal" then
@@ -1396,9 +1404,25 @@ safe_autocmd({ "TermOpen", "TermEnter", "BufEnter" }, {
       if ui_state.restore_sidebar_cursor then
         ui_state.restore_sidebar_cursor()
       end
-      pcall(function()
-        vim.wo.spell = false
-      end)
+      pcall(function() vim.bo[args.buf].syntax = "" end)
+      pcall(vim.treesitter.stop, args.buf)
+      for _, w in ipairs(vim.fn.win_findbuf(args.buf)) do
+        if vim.api.nvim_win_is_valid(w) then
+          pcall(function()
+            vim.wo[w].spell = false
+            vim.wo[w].list = false
+            vim.wo[w].wrap = false
+            vim.wo[w].linebreak = false
+            vim.wo[w].showbreak = ""
+            vim.wo[w].number = false
+            vim.wo[w].relativenumber = false
+            vim.wo[w].signcolumn = "no"
+            vim.wo[w].statuscolumn = ""
+            vim.wo[w].foldenable = false
+            vim.wo[w].fillchars = "eob: ,stl: ,stlnc: "
+          end)
+        end
+      end
       if vim.fn.mode() == "n" and not M._minimal_term_selecting then
         vim.schedule(function()
           local cur_win = vim.api.nvim_get_current_win()
@@ -1623,7 +1647,14 @@ M.toggle_terminal = function()
     vim.wo[term_win].number = false
     vim.wo[term_win].relativenumber = false
     vim.wo[term_win].signcolumn = "no"
+    vim.wo[term_win].statuscolumn = ""
     vim.wo[term_win].spell = false
+    vim.wo[term_win].wrap = false
+    vim.wo[term_win].linebreak = false
+    vim.wo[term_win].showbreak = ""
+    vim.wo[term_win].list = false
+    vim.wo[term_win].foldenable = false
+    vim.wo[term_win].fillchars = "eob: ,stl: ,stlnc: "
     update_terminal_title()
     sync_statusline_with_terminal()
     pcall(vim.cmd, "startinsert")

@@ -86,6 +86,9 @@ end
 
 function M.restore_editor_focus(ed)
   vim.schedule(function()
+    if _G.active_menu_close_fn ~= nil then
+      return
+    end
     if ed and vim.api.nvim_win_is_valid(ed) then
       local b = vim.api.nvim_win_get_buf(ed)
       local ft = vim.bo[b].filetype
@@ -128,7 +131,6 @@ end
 local _open_anim_state = {}
 local _close_anim_state = {}
 local _border_glow = { orig = nil, owner_win = nil }
-local _sidebar_anim = { timer = nil, win = nil, token = 0, orig_sep = nil }
 local _orig_nvim_open_win = vim.api.nvim_open_win
 local _orig_nvim_win_set_cfg = vim.api.nvim_win_set_config
 
@@ -312,13 +314,13 @@ function M.animate_open_window(win, cfg, target_blend)
   }
   _open_anim_state[win] = st
 
-  if use_glow and tg and tg.stops then
+  if use_glow and false then
     if not _border_glow.orig then
       _border_glow.orig = vim.api.nvim_get_hl(0, { name = "FloatBorder", link = false }) or {}
     end
     _border_glow.owner_win = win
     local orig_fg = _border_glow.orig.fg or (tg.is_light and 0x9a948a or 0x3e4451)
-    local start_fg = cu.blend_rgb(tg.stops[1], orig_fg, 0.25)
+    local start_fg = cu.blend_rgb(tg.stops[1], orig_fg, 0.72)
     pcall(vim.api.nvim_set_hl, 0, "FloatBorder", { fg = start_fg, bg = _border_glow.orig.bg or "NONE" })
   end
 
@@ -382,7 +384,7 @@ function M.animate_open_window(win, cfg, target_blend)
 
       if _border_glow.owner_win == win and _border_glow.orig and tg and tg.stops then
         local orig_fg = _border_glow.orig.fg or (tg.is_light and 0x9a948a or 0x3e4451)
-        local glow_fg = cu.blend_rgb(tg.stops[1], orig_fg, 0.25 + 0.75 * ease)
+        local glow_fg = cu.blend_rgb(tg.stops[1], orig_fg, 0.72 + 0.28 * ease)
         pcall(vim.api.nvim_set_hl, 0, "FloatBorder", { fg = glow_fg, bg = _border_glow.orig.bg or "NONE" })
       end
 
@@ -496,101 +498,9 @@ function M.animate_close_window(win, on_done)
   )
 end
 
---- Subtle theme-accent separator edge gleam when Sidebar opens (no editor-shaking width reflow).
-function M.pulse_sidebar_edge(win)
-  _sidebar_anim.token = _sidebar_anim.token + 1
-  local tok = _sidebar_anim.token
-  if _sidebar_anim.timer then
-    pcall(_sidebar_anim.timer.stop, _sidebar_anim.timer)
-    pcall(_sidebar_anim.timer.close, _sidebar_anim.timer)
-    _sidebar_anim.timer = nil
-  end
-  if _sidebar_anim.orig_sep then
-    pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", _sidebar_anim.orig_sep)
-    _sidebar_anim.orig_sep = nil
-  end
-
-  local uis = vim.api.nvim_list_uis()
-  local p = _get_prefs_tbl()
-  local mode = p.panelAnimations or "flowing"
-  if
-    not uis
-    or #uis == 0
-    or vim.g._minimal_reload_restore
-    or vim.g._minimal_reloading
-    or not _animations_on()
-    or mode == "off"
-    or p.panelTrailVfx == false
-    or p.cursorSmoothness == "instant"
-  then
-    return
-  end
-  local uv = vim.uv or vim.loop
-  if not uv or not uv.new_timer then
-    return
-  end
-
-  local cu = require("minimal_core_utils")
-  local tg = cu.get_theme_gradient(6)
-  if not tg or not tg.stops then
-    return
-  end
-  local orig_sep = vim.api.nvim_get_hl(0, { name = "NvimTreeWinSeparator", link = false }) or { fg = 0x2c313c }
-  _sidebar_anim.orig_sep = orig_sep
-  _sidebar_anim.win = win
-
-  local orig_fg = orig_sep.fg or (tg.is_light and 0xb8b1a2 or 0x2c313c)
-  pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", { fg = tg.stops[1], bg = orig_sep.bg or "NONE", bold = true })
-
-  local timer = uv.new_timer()
-  if not timer then
-    return
-  end
-  _sidebar_anim.timer = timer
-
-  local steps = (mode == "subtle" or p.cursorSmoothness == "subtle") and 7 or 11
-  local step = 0
-  timer:start(
-    14,
-    14,
-    vim.schedule_wrap(function()
-      if _sidebar_anim.token ~= tok or (win and not vim.api.nvim_win_is_valid(win)) then
-        pcall(timer.stop, timer)
-        pcall(timer.close, timer)
-        if _sidebar_anim.token == tok then
-          _sidebar_anim.timer = nil
-          if _sidebar_anim.orig_sep then
-            pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", _sidebar_anim.orig_sep)
-            _sidebar_anim.orig_sep = nil
-          end
-        end
-        return
-      end
-      step = step + 1
-      local t = math.min(1, step / steps)
-      local ease = t * t
-      local glow_fg = cu.blend_rgb(tg.stops[1], orig_fg, ease)
-      pcall(
-        vim.api.nvim_set_hl,
-        0,
-        "NvimTreeWinSeparator",
-        { fg = glow_fg, bg = orig_sep.bg or "NONE", bold = (t < 0.65) }
-      )
-      if step >= steps then
-        pcall(timer.stop, timer)
-        pcall(timer.close, timer)
-        _sidebar_anim.timer = nil
-        if _sidebar_anim.orig_sep then
-          pcall(vim.api.nvim_set_hl, 0, "NvimTreeWinSeparator", _sidebar_anim.orig_sep)
-          _sidebar_anim.orig_sep = nil
-        end
-        if _G.update_sidebar_focus_visuals then
-          local cb = vim.api.nvim_get_current_buf()
-          pcall(_G.update_sidebar_focus_visuals, cb and vim.api.nvim_buf_is_valid(cb) and vim.bo[cb].filetype == "NvimTree", true)
-        end
-      end
-    end)
-  )
+--- Subtle theme-accent separator edge gleam when Sidebar opens (no-op in borderless minimal mode).
+function M.pulse_sidebar_edge(_win)
+  return
 end
 
 function M.animate_sidebar_drawer(win, _from_w, to_w, on_done)
@@ -692,8 +602,21 @@ local function install_panel_open_anim_hook()
   vim.g._minimal_panel_anim_hook = true
 
   vim.api.nvim_open_win = function(buf, enter, cfg)
-    local win = _orig_nvim_open_win(buf, enter, cfg)
-    if win and vim.api.nvim_win_is_valid(win) and type(cfg) == "table" and cfg.relative == "editor" then
+    local is_float = (type(cfg) == "table" and cfg.relative ~= nil and cfg.relative ~= "")
+    local no_open_anim = (type(cfg) == "table" and cfg._no_open_anim == true)
+    local c = cfg
+    if is_float then
+      c = vim.tbl_extend("force", {}, cfg)
+      -- Borderless application: remove borders/titles from every floating window & panel uniformly.
+      c.border = "none"
+      c.title = nil
+      c.title_pos = nil
+      c.footer = nil
+      c.footer_pos = nil
+      c._no_open_anim = nil
+    end
+    local win = _orig_nvim_open_win(buf, enter, c)
+    if win and vim.api.nvim_win_is_valid(win) and is_float then
       local skip = false
       local is_toast = false
       if buf and vim.api.nvim_buf_is_valid(buf) then
@@ -704,34 +627,55 @@ local function install_panel_open_anim_hook()
           is_toast = (vim.b[buf].is_toast == true)
         end)
       end
-      if not skip and (cfg.focusable ~= false or is_toast) and (cfg.width or 0) >= 12 and (cfg.height or 0) >= 1 and cfg._no_open_anim ~= true then
-        local target_wb = (cfg.winblend ~= nil) and cfg.winblend or ((_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6)
-        M.animate_open_window(win, cfg, target_wb)
+      if not skip and not is_toast then
+        -- Apply unified theme-exact panel surface bg (NEVER overrides explicit custom winhighlights like dimmers/toasts)
+        pcall(function()
+          local cur_wh = vim.wo[win].winhighlight
+          if cur_wh == "" or cur_wh:find("Normal:NormalFloat", 1, true) then
+            vim.wo[win].winhighlight = "Normal:MinimalFloatSurface,NormalFloat:MinimalFloatSurface"
+          end
+        end)
+      end
+      if c.relative == "editor" and not skip and (c.focusable ~= false or is_toast) and (c.width or 0) >= 12 and (c.height or 0) >= 1 and not no_open_anim then
+        local target_wb = (c.winblend ~= nil) and c.winblend or ((_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6)
+        M.animate_open_window(win, c, target_wb)
       end
     end
     return win
   end
 
   vim.api.nvim_win_set_config = function(win, cfg)
+    local c = cfg
+    if type(cfg) == "table" and (cfg.border ~= nil or cfg.title ~= nil or cfg.title_pos ~= nil or cfg.footer ~= nil or cfg.footer_pos ~= nil or cfg._no_open_anim ~= nil) then
+      c = vim.tbl_extend("force", {}, cfg)
+      if c.border ~= nil then
+        c.border = "none"
+      end
+      c.title = nil
+      c.title_pos = nil
+      c.footer = nil
+      c.footer_pos = nil
+      c._no_open_anim = nil
+    end
     local st = win and _open_anim_state[win] or nil
-    if st and not st.stepping and type(cfg) == "table" then
-      if cfg.row ~= nil or cfg.col ~= nil or cfg.width ~= nil or cfg.height ~= nil then
+    if st and not st.stepping and type(c) == "table" then
+      if c.row ~= nil or c.col ~= nil or c.width ~= nil or c.height ~= nil then
         st.geo_locked = true
-        if cfg.row ~= nil then
-          st.target_row = cfg.row
+        if c.row ~= nil then
+          st.target_row = c.row
         end
-        if cfg.col ~= nil then
-          st.target_col = cfg.col
+        if c.col ~= nil then
+          st.target_col = c.col
         end
-        if cfg.width ~= nil then
-          st.target_w = cfg.width
+        if c.width ~= nil then
+          st.target_w = c.width
         end
-        if cfg.height ~= nil then
-          st.target_h = cfg.height
+        if c.height ~= nil then
+          st.target_h = c.height
         end
       end
     end
-    return _orig_nvim_win_set_cfg(win, cfg)
+    return _orig_nvim_win_set_cfg(win, c)
   end
 
   local grp = vim.api.nvim_create_augroup("MinimalPanelAnimCleanup", { clear = true })
@@ -749,7 +693,6 @@ local function install_panel_open_anim_hook()
     callback = function()
       _border_glow.orig = nil
       _border_glow.owner_win = nil
-      _sidebar_anim.orig_sep = nil
     end,
   })
 end
@@ -759,82 +702,9 @@ install_panel_open_anim_hook()
 --- Smooth zero-text fade-out before :restart using exact theme Normal bg (zero layout shift).
 --- Keeps the veil covering the window while finish_restart tears down splits/sidebars into :restart.
 function M.animate_reload_out(on_done)
-  local uis = vim.api.nvim_list_uis()
-  local p = _get_prefs_tbl()
-  if not uis or #uis == 0 or not _animations_on() or p.reloadAnimation == false then
-    if type(on_done) == "function" then
-      on_done()
-    end
-    return
+  if type(on_done) == "function" then
+    on_done()
   end
-
-  local w = math.max(20, vim.o.columns or 120)
-  local h = math.max(6, vim.o.lines or 40)
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.b[buf].is_reload_curtain = true
-  vim.bo[buf].buftype = "nofile"
-  vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].modifiable = false
-
-  local ok_w, cwin = pcall(_orig_nvim_open_win, buf, false, {
-    relative = "editor",
-    row = 0,
-    col = 0,
-    width = w,
-    height = h,
-    style = "minimal",
-    border = "none",
-    focusable = false,
-    zindex = 220,
-  })
-  if not ok_w or not cwin or not vim.api.nvim_win_is_valid(cwin) then
-    if type(on_done) == "function" then
-      on_done()
-    end
-    return
-  end
-  pcall(function()
-    vim.wo[cwin].winhighlight = "Normal:Normal"
-    vim.wo[cwin].winblend = 94
-  end)
-
-  local uv = vim.uv or vim.loop
-  local timer = uv and uv.new_timer and uv.new_timer()
-  if not timer then
-    pcall(vim.api.nvim_win_close, cwin, true)
-    if type(on_done) == "function" then
-      on_done()
-    end
-    return
-  end
-
-  local steps = 2
-  local step = 0
-  timer:start(
-    8,
-    8,
-    vim.schedule_wrap(function()
-      step = step + 1
-      local t = math.min(1, step / steps)
-      local ease = t * t * (3 - 2 * t)
-      if vim.api.nvim_win_is_valid(cwin) then
-        pcall(function()
-          vim.wo[cwin].winblend = math.floor(94 * (1 - ease) + 0.5)
-        end)
-      end
-      if step >= steps then
-        pcall(timer.stop, timer)
-        pcall(timer.close, timer)
-        -- Keep cwin opaque while on_done() closes sidebar/terminal and calls :restart
-        if type(on_done) == "function" then
-          on_done()
-        end
-        if vim.api.nvim_win_is_valid(cwin) then
-          pcall(vim.api.nvim_win_close, cwin, true)
-        end
-      end
-    end)
-  )
 end
 
 local _reload_veil_win = nil
@@ -913,11 +783,11 @@ function M.end_reload_veil()
     return
   end
 
-  local steps = 3
+  local steps = 2
   local step = 0
   timer:start(
-    10,
-    10,
+    6,
+    6,
     vim.schedule_wrap(function()
       step = step + 1
       local t = math.min(1, step / steps)
@@ -1014,9 +884,7 @@ function M.open_float(opts)
     width = width,
     height = height,
     style = "minimal",
-    border = opts.border or "rounded",
-    title = win_title,
-    title_pos = has_title and (opts.title_pos or "center") or nil,
+    border = "none",
     zindex = opts.zindex or 55,
   })
 
@@ -1029,7 +897,7 @@ function M.open_float(opts)
   vim.wo[win].wrap = false
   vim.wo[win].list = false
   vim.wo[win].spell = false
-  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
+  vim.wo[win].winhighlight = "Normal:MinimalFloatSurface,NormalFloat:MinimalFloatSurface"
   local style_fn = chrome.style_minimal_float_win or _G.style_minimal_float_win
   local default_wb = (_G.minimal_float_winblend and _G.minimal_float_winblend()) or 6
   local target_wb = opts.winblend ~= nil and opts.winblend or default_wb
@@ -1314,13 +1182,13 @@ function M.ui_input(opts, on_confirm)
     if f.is_closed() or not vim.api.nvim_buf_is_valid(f.buf) then
       return
     end
-    local disp = sb.get_display_line(" ❯ ", "")
+    local disp = sb.get_display_line("  / ", "")
     vim.bo[f.buf].modifiable = true
     vim.api.nvim_buf_set_lines(f.buf, 0, -1, false, { disp })
     vim.bo[f.buf].modifiable = false
     local ns = vim.api.nvim_create_namespace("MinimalUIInput")
     vim.api.nvim_buf_clear_namespace(f.buf, ns, 0, -1)
-    pcall(vim.api.nvim_buf_add_highlight, f.buf, ns, "FolderPickerSearch", 0, 0, 5)
+    pcall(vim.api.nvim_buf_add_highlight, f.buf, ns, "FolderPickerSearch", 0, 0, 4)
   end
 
   sb = get_pickers().make_searchbar(tostring(opts.default or ""), render)
@@ -1441,13 +1309,13 @@ function M.ui_select(items, opts, on_choice)
       end
     end
 
-    local sline = sb.get_display_line(" ❯ ", "Filter...")
+    local sline = sb.get_display_line("  / ", "Filter...")
     local lines = { sline, "" }
     local spans = {
-      { 1, 0, 5, "FolderPickerSearch" },
+      { 1, 0, 4, "FolderPickerSearch" },
     }
     if sb.text == "" then
-      table.insert(spans, { 1, 5, #sline, "Comment" })
+      table.insert(spans, { 1, 4, #sline, "Comment" })
     end
     row_map = {}
 
@@ -1458,7 +1326,7 @@ function M.ui_select(items, opts, on_choice)
       local last_i = math.min(#filtered, scroll_top + list_slots - 1)
       for i = scroll_top, last_i do
         local is_sel = (i == sel)
-        local pfx = is_sel and " ▎ " or "   "
+        local pfx = "   "
         local line = pfx .. filtered[i].label
         if vim.fn.strdisplaywidth(line) > width - 2 then
           line = vim.fn.strcharpart(line, 0, width - 5) .. "..."

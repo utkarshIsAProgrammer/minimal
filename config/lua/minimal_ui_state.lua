@@ -3,6 +3,8 @@
 -- =============================================================================
 local M = {}
 
+local ts_lang_cache = {}
+
 local minimal_prefs = require("minimal_prefs")
 
 -- Lazy require to avoid circular dependency (keys -> lsp -> ui_state -> keys)
@@ -193,16 +195,19 @@ M.register_active_menu = function(close_fn, win)
   if win then
     M.active_menu_win = win
   end
-  -- Hide the real cursor while any picker/menu is open. The search bar
-  -- draws a fake ▏ glyph in the text; without this the real block cursor
-  -- sits next to it and reads as two cursors (command palette, shortcuts
-  -- panel). Core's _G.register_active_menu already did this; the
-  -- ui_state copy used by fresh/pickers did not.
-  if M.set_picker_cursor then
-    pcall(M.set_picker_cursor, "MenuCursorHidden")
+  if _G.register_active_menu and _G.register_active_menu ~= M.register_active_menu then
+    pcall(_G.register_active_menu, close_fn, win)
+    return
   end
   if prev and prev ~= close_fn then
-    -- A previous menu was replaced without clear; its hl is already thin.
+    pcall(prev)
+  end
+  if win and vim.api.nvim_win_is_valid(win) then
+    pcall(vim.api.nvim_set_current_win, win)
+    pcall(vim.cmd, "stopinsert")
+  end
+  if M.set_picker_cursor then
+    pcall(M.set_picker_cursor, "MenuCursorHidden")
   end
 end
 
@@ -211,6 +216,9 @@ M.clear_active_menu = function(close_fn)
     M.active_menu_close_fn = nil
     M.active_menu_win = nil
     M.restore_picker_cursor()
+  end
+  if _G.clear_active_menu and _G.clear_active_menu ~= M.clear_active_menu then
+    pcall(_G.clear_active_menu, close_fn)
   end
 end
 
@@ -274,13 +282,15 @@ M.ensure_code_spell = function(buf, win)
   local is_prose = prose[ft] == true
   local has_ts = false
   if not is_prose and ft ~= "" then
-    if vim.b[buf].minimal_spell_checked then
-      has_ts = vim.b[buf].minimal_spell_checked == "ts"
-    else
-      local ok_p = pcall(vim.treesitter.get_parser, buf)
-      has_ts = ok_p
-      vim.b[buf].minimal_spell_checked = ok_p and "ts" or ""
+    local lang = vim.treesitter.language.get_lang(ft) or ft
+    local cached = ts_lang_cache[lang]
+    if cached == nil then
+      local ext = (vim.fn.has("win32") == 1) and "dll" or "so"
+      cached = #vim.api.nvim_get_runtime_file("parser/" .. lang .. "." .. ext, false) > 0
+      ts_lang_cache[lang] = cached
     end
+    has_ts = cached
+    vim.b[buf].minimal_spell_checked = cached and "ts" or ""
   end
   local cur_spo = vim.bo[buf].spelloptions or ""
   local parts, has_camel, has_noplain = {}, false, false

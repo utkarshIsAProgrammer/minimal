@@ -464,7 +464,7 @@ M.reapply_after_session_load = function()
     end
     local ok_u, ui_m = pcall(require, "minimal_ui")
     if ok_u and ui_m and ui_m.end_reload_veil then
-      vim.defer_fn(function() pcall(ui_m.end_reload_veil) end, 40)
+      vim.schedule(function() pcall(ui_m.end_reload_veil) end)
     end
   end)
 end
@@ -502,11 +502,12 @@ local function restore_session()
       vim.defer_fn(function()
         local ok_u, ui_m = pcall(require, "minimal_ui")
         if ok_u and ui_m and ui_m.end_reload_veil then pcall(ui_m.end_reload_veil) end
-      end, 90)
+      end, 20)
     end
     return
   end
-  if crash_flag_exists() and not was_reload then
+  local prev_crashed = crash_flag_exists()
+  if prev_crashed and not was_reload then
     vim.notify("Crash recovery: restoring previous session", vim.log.levels.INFO)
   end
   -- Read saved width before chrome/tree setup so first open uses it.
@@ -548,7 +549,7 @@ local function restore_session()
     if homescreen.open_homescreen then homescreen.open_homescreen() end
   end
 
-  local crashed = crash_flag_exists() or was_reload
+  local crashed = prev_crashed or was_reload
   pcall(os.remove, reload_marker_file)
   -- Reload should feel calm: skip fade and extra repaint work.
   vim.g._minimal_reload_restore = was_reload and true or false
@@ -934,19 +935,37 @@ safe_autocmd("VimEnter", {
   nested = true,
   callback = function()
     vim.g.startup_done = true
-    if #vim.api.nvim_list_uis() > 0 then
-      set_crash_flag()
+    local function mark_session_active()
+      if #vim.api.nvim_list_uis() > 0 then
+        set_crash_flag()
+      end
     end
     local _argc2 = 0
     for _, a in ipairs(vim.fn.argv()) do if a ~= "-p" then _argc2 = _argc2 + 1 end end
     if _argc2 == 0 or reload_marker_exists() then
-      pcall(function() require("minimal_chrome").ensure_ui_chrome() end)
-      -- Show homescreen immediately to avoid a flash of an empty untitled buffer.
+      -- Show homescreen immediately (before heavy UI chrome loads) so the
+      -- first painted frame appears fast and never flashes an empty buffer.
       pcall(function()
         local ok_h, hs = pcall(require, "minimal_homescreen")
         if ok_h and hs and hs.open_homescreen then hs.open_homescreen() end
       end)
-      restore_session()
+      -- Let Neovide flush the Homescreen frame before initializing sidebar/session.
+      -- Write the crash flag only AFTER restore_session() checks the previous run's flag.
+      if reload_marker_exists() then
+        pcall(function() require("minimal_chrome").ensure_ui_chrome() end)
+        restore_session()
+        mark_session_active()
+      else
+        vim.schedule(function()
+          pcall(function() require("minimal_chrome").ensure_ui_chrome() end)
+          restore_session()
+          mark_session_active()
+        end)
+      end
+    else
+      mark_session_active()
+    end
+    if _argc2 == 0 or reload_marker_exists() then
       -- First-run onboarding: show tooling detection if no prior session
       if _argc2 == 0 then
         vim.schedule(function()
