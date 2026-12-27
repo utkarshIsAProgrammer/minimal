@@ -91,7 +91,7 @@ if "%DIFF_MODE%"=="1" (
 exit /b 0
 
 :show_version
-echo Minimal Code Editor (Windows) - crafted by indiedev
+echo Minimal Code Editor (Windows)
 where nvim >nul 2>nul
 if %ERRORLEVEL% EQU 0 (
   for /f "delims=" %%V in ('nvim --version ^| findstr /b /c:"NVIM "') do echo %%V

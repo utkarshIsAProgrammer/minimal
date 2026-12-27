@@ -928,19 +928,25 @@ function M.open_git_panel()
       if w > max_cell_w then max_cell_w = w end
       table.insert(formatted, { k = k_s, v = v_s, w = w })
     end
-    local ncols = (list_w >= (max_cell_w * 3 + 6)) and 3 or 2
+    local ncols = 2
+    if list_w >= (max_cell_w * 3 + 8) then
+      ncols = 3
+    end
     local col_gap = 2
-    local col_w = math.min(max_cell_w, math.max(8, math.floor((list_w - 2 - (ncols - 1) * col_gap) / ncols)))
+    local col_w = max_cell_w
 
-    local sep_w = math.max(12, math.min(list_w - 2, ncols * col_w + (ncols - 1) * col_gap))
+    local grid_w = ncols * col_w + (ncols - 1) * col_gap
+    local lpad = math.max(1, math.floor((list_w - grid_w) / 2))
+    local sep_w = math.max(8, math.min(list_w - 2, grid_w))
     local sep_pad = math.max(1, math.floor((list_w - sep_w) / 2))
     local rows = {
-      { text = string.rep(" ", sep_pad) .. string.rep("─", sep_w), spans = { { sep_pad, sep_pad + sep_w * 3, "FloatBorder" } } },
+      { text = string.rep(" ", sep_pad) .. string.rep("─", sep_w), spans = { { sep_pad, sep_pad + #string.rep("─", sep_w), "FloatBorder" } } },
     }
 
     for r0 = 1, #formatted, ncols do
-      local row_cells = {}
-      local row_w = 0
+      local line = string.rep(" ", lpad)
+      local lsp = {}
+      local col_x = lpad
       for ci = 0, ncols - 1 do
         local cell = formatted[r0 + ci]
         if cell then
@@ -948,23 +954,16 @@ function M.open_git_panel()
           if vim.fn.strdisplaywidth(txt) > col_w then
             txt = vim.fn.strcharpart(txt, 0, col_w)
           end
-          local is_last = (ci == ncols - 1) or (formatted[r0 + ci + 1] == nil)
-          local pad_r = is_last and 0 or (math.max(0, col_w - vim.fn.strdisplaywidth(txt)) + col_gap)
-          table.insert(row_cells, { k = cell.k, full = txt, pad = string.rep(" ", pad_r) })
-          row_w = row_w + vim.fn.strdisplaywidth(txt) + pad_r
+          local b0 = #line
+          local k_len = math.min(#cell.k, #txt)
+          table.insert(lsp, { b0, b0 + k_len, "Function" })
+          if #txt > k_len then
+            table.insert(lsp, { b0 + k_len, b0 + #txt, "Comment" })
+          end
+          local pad_r = (ci < ncols - 1 and formatted[r0 + ci + 1] ~= nil) and (col_w - vim.fn.strdisplaywidth(txt) + col_gap) or 0
+          line = line .. txt .. string.rep(" ", math.max(0, pad_r))
+          col_x = col_x + vim.fn.strdisplaywidth(txt) + math.max(0, pad_r)
         end
-      end
-      local lpad = math.max(1, math.floor((list_w - row_w) / 2))
-      local line = string.rep(" ", lpad)
-      local lsp = {}
-      for _, rc in ipairs(row_cells) do
-        local b0 = #line
-        local k_len = math.min(#rc.k, #rc.full)
-        table.insert(lsp, { b0, b0 + k_len, "Function" })
-        if #rc.full > k_len then
-          table.insert(lsp, { b0 + k_len, b0 + #rc.full, "Comment" })
-        end
-        line = line .. rc.full .. rc.pad
       end
       table.insert(rows, { text = line, spans = lsp })
     end

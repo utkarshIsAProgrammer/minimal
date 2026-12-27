@@ -50,7 +50,7 @@ banner() {
 ASCII
   echo -e "${RESET}"
   echo -e "        ${DIM}The Fluent Code Editor — macOS GUI Bundle Installer${RESET}"
-  echo -e "                   ${DIM}crafted by indiedev${RESET}"
+
   echo ""
 }
 banner
@@ -238,7 +238,7 @@ done
 [ -z "$NVIM_BIN" ] && { echo "[Minimal] Neovim not found." >&2; exit 1; }
 
 if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-v" ]; then
-  echo "Minimal Code Editor (macOS GUI Bundle) - crafted by indiedev"
+  echo "Minimal Code Editor (macOS GUI Bundle)"
   "$NVIM_BIN" --version | head -n1
   exit 0
 fi

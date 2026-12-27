@@ -1,7 +1,6 @@
 -- ===================================================================
 -- Crimson Nocturne Theme for Minimal Code Editor
 -- Gothic Black Velvet, Mahogany Crypt, Dragon's Blood Ruby & Antique Silver
--- Handcrafted by indiedev
 -- ===================================================================
 
 local c = {

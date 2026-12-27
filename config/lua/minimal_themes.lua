@@ -104,6 +104,14 @@ ThemeEngine.themes = {
     accent = "#e8b64c",
     palette = { "#191008", "#eed9a8", "#e8b64c", "#e0703a", "#b5bd62", "#6aae9f", "#a67aa0", "#d98a7a" },
   },
+  {
+    id = "cosmos",
+    name = "Cosmos",
+    desc = "AstroNvim dark look, renamed (#1A1D23)",
+    is_light = false,
+    accent = "#50A4E9",
+    palette = { "#1A1D23", "#9B9FA9", "#5EB7FF", "#DD97F1", "#87C05F", "#DFAB25", "#F5983A", "#4AC2B8" },
+  },
 }
 
 function ThemeEngine.is_light_theme(theme_id)
@@ -333,7 +341,7 @@ local function apply_theme_picker_highlights()
     vim.api.nvim_set_hl(0, "Normal", { fg = norm_fg, bg = norm_bg })
     vim.api.nvim_set_hl(0, "NormalNC", { fg = norm_fg, bg = norm_bg })
     vim.api.nvim_set_hl(0, "NormalFloat", { fg = norm_fg, bg = norm_bg })
-    vim.api.nvim_set_hl(0, "FloatBorder", { fg = hx("FloatBorder", "fg", dim), bg = norm_bg })
+    vim.api.nvim_set_hl(0, "FloatBorder", { fg = accent, bg = norm_bg, bold = true })
     vim.api.nvim_set_hl(0, "FloatTitle", { fg = accent, bg = norm_bg, bold = true })
     vim.api.nvim_set_hl(0, "FloatFooter", { fg = muted, bg = norm_bg })
     vim.api.nvim_set_hl(0, "MsgArea", { fg = norm_fg })

@@ -76,7 +76,6 @@ banner() {
 ASCII
   echo -e "${RESET}"
   echo -e "        ${DIM}The Fluent Code Editor — GUI Bundle Installer${RESET}"
-  echo -e "                   ${DIM}crafted by indiedev${RESET}"
   echo ""
 }
 
@@ -343,7 +342,7 @@ done
 [ -z "$NVIM_BIN" ] && { echo "Error: Neovim binary not found." >&2; exit 1; }
 
 if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-v" ]; then
-  echo "Minimal Code Editor (GUI Bundle) - crafted by indiedev"
+  echo "Minimal Code Editor (GUI Bundle)"
   "$NVIM_BIN" --version | head -n1
   exit 0
 fi

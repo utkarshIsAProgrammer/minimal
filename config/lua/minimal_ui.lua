@@ -460,8 +460,8 @@ function M.animate_close_window(win, on_done)
   local steps = 5
   local step = 0
   timer:start(
-    12,
-    12,
+    16,
+    16,
     vim.schedule_wrap(function()
       if _close_anim_state[win] ~= cst then
         pcall(timer.stop, timer)
@@ -808,11 +808,11 @@ function M.animate_reload_out(on_done)
     return
   end
 
-  local steps = 5
+  local steps = 2
   local step = 0
   timer:start(
-    11,
-    11,
+    8,
+    8,
     vim.schedule_wrap(function()
       step = step + 1
       local t = math.min(1, step / steps)
@@ -884,7 +884,7 @@ function M.begin_reload_veil()
     if _reload_veil_win == cwin and not _reload_veil_fading then
       M.end_reload_veil()
     end
-  end, 450)
+  end, 250)
 end
 
 --- Smoothly dissolve the veil once Sidebar + Editor + Tabline + Terminal have finished settling.
@@ -913,11 +913,11 @@ function M.end_reload_veil()
     return
   end
 
-  local steps = 7
+  local steps = 3
   local step = 0
   timer:start(
-    12,
-    12,
+    10,
+    10,
     vim.schedule_wrap(function()
       step = step + 1
       local t = math.min(1, step / steps)

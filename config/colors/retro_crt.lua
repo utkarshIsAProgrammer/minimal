@@ -1,7 +1,6 @@
 -- ===================================================================
 -- Retro Amber Theme for Minimal Code Editor
 -- Colorful retro on dark brown
--- Handcrafted by indiedev
 -- ===================================================================
 
 local c = {

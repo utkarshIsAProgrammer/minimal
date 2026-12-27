@@ -1,5 +1,4 @@
 -- Cyber Aurora Theme for Neovim / LazyVim
--- Created for Indiedev: High-contrast electric aurora syntax on deep midnight background (#07070f)
 -- Retains exact background tones and transparent mode support
 
 local c = {

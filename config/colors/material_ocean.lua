@@ -1,7 +1,6 @@
 -- ===================================================================
 -- Material Ocean Theme for Minimal Code Editor
 -- Material Ocean - Deep ocean dark, VS Code port
--- Handcrafted by indiedev
 -- ===================================================================
 
 local c = {

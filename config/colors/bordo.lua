@@ -1,7 +1,6 @@
 -- ===================================================================
 -- Noctis Bordo Theme for Minimal Code Editor
 -- Noctis Bordo - VS Code port
--- Handcrafted by indiedev
 -- ===================================================================
 
 local c = {

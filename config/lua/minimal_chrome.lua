@@ -2937,11 +2937,16 @@ M.close_buffer = function(bufnr, opts)
 
   local bufs = get_listed_editor_bufs()
   if #bufs > 1 then
-    if bufnr == vim.api.nvim_get_current_buf() then
+    local cur = vim.api.nvim_get_current_buf()
+    if bufnr == cur then
       M.tab_prev()
     end
     vim.bo[bufnr].buflisted = false
-    pcall(vim.cmd, "silent! bdelete! " .. bufnr)
+    vim.schedule(function()
+      if vim.api.nvim_buf_is_valid(bufnr) then
+        pcall(vim.cmd, "silent! bdelete! " .. bufnr)
+      end
+    end)
     local _cb = vim.api.nvim_get_current_buf()
     if
       _cb

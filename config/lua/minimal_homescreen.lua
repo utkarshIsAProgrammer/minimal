@@ -119,6 +119,14 @@ local home_actions = {
     end,
   },
   {
+    key = "r",
+    label = "Recent",
+    hint = "files & projects",
+    action = function()
+      M.open_recent_menu()
+    end,
+  },
+  {
     key = "o",
     label = "Open Folder",
     hint = "Ctrl+K Ctrl+O",
@@ -166,8 +174,10 @@ M.homescreen_new_file = function(initial_char)
     vim.api.nvim_set_current_win(ed)
   end
   local old_hbuf = Homescreen.buf
+  local buf_before = vim.api.nvim_get_current_buf()
   vim.cmd("enew")
-  if old_hbuf and vim.api.nvim_buf_is_valid(old_hbuf) then
+  local buf_after = vim.api.nvim_get_current_buf()
+  if buf_before ~= buf_after and old_hbuf and vim.api.nvim_buf_is_valid(old_hbuf) then
     pcall(vim.api.nvim_buf_delete, old_hbuf, { force = true })
     Homescreen.buf = nil
   end
@@ -361,8 +371,13 @@ local function open_recent_file_path(rf)
     return
   end
   local old_hbuf = Homescreen.buf
+  local ed = find_editor_win()
+  if ed and vim.api.nvim_win_is_valid(ed) then
+    vim.api.nvim_set_current_win(ed)
+  end
   vim.cmd("silent! edit " .. vim.fn.fnameescape(rf))
-  if old_hbuf and vim.api.nvim_buf_is_valid(old_hbuf) then
+  local new_buf = vim.api.nvim_get_current_buf()
+  if old_hbuf and vim.api.nvim_buf_is_valid(old_hbuf) and new_buf ~= old_hbuf then
     pcall(vim.api.nvim_buf_delete, old_hbuf, { force = true })
     Homescreen.buf = nil
   end
@@ -372,6 +387,48 @@ local function open_recent_file_path(rf)
   if _G.sync_top_tabline then
     pcall(_G.sync_top_tabline)
   end
+end
+
+M.open_recent_menu = function()
+  local ok_sess, sess = pcall(require, "minimal_session")
+  local recent = Homescreen.get_recent_files and Homescreen.get_recent_files() or {}
+  local projects = (ok_sess and sess and sess.get_recent_projects) and sess.get_recent_projects(8) or {}
+
+  local choices = {}
+  for _, f in ipairs(recent) do
+    table.insert(choices, {
+      kind = "file",
+      path = f,
+      label = "File: " .. vim.fn.fnamemodify(f, ":t") .. "  (" .. vim.fn.fnamemodify(f, ":~:.:h") .. ")",
+    })
+  end
+  for _, p in ipairs(projects) do
+    local ppath = (type(p) == "table") and p.path or p
+    local pname = (type(p) == "table") and p.name or vim.fn.fnamemodify(ppath, ":t")
+    if pname == "" then pname = ppath end
+    table.insert(choices, {
+      kind = "project",
+      path = ppath,
+      label = "Project: " .. pname .. "  (" .. vim.fn.fnamemodify(ppath, ":~") .. ")",
+    })
+  end
+
+  if #choices == 0 then
+    vim.notify("No recent files or projects", vim.log.levels.INFO)
+    return
+  end
+
+  vim.ui.select(choices, {
+    prompt = "Recent files and projects",
+    format_item = function(item) return item.label end,
+  }, function(choice)
+    if not choice then return end
+    if choice.kind == "file" then
+      open_recent_file_path(choice.path)
+    elseif choice.kind == "project" then
+      get_pickers().open_workspace_folder(choice.path)
+    end
+  end)
 end
 
 local function hex_to_int(s)
@@ -555,16 +612,16 @@ function Homescreen.render()
     end
   end
 
-  -- 1. Gradient Header (always the full 6-row banner)
+  -- 1. Gradient Header (lowercase spaced word)
   do
-    local banner_width = 54
+    local banner_width = vim.fn.strdisplaywidth(banner_lines[1])
     local banner_pad = math.max(0, math.floor((win_w - banner_width) / 2))
     local b_pad_str = string.rep(" ", banner_pad)
     for row_i, bl in ipairs(banner_lines) do
       table.insert(content_lines, b_pad_str .. bl)
       table.insert(hl_spans, { #content_lines, banner_pad, -1, "MinimalHomeBanner" .. row_i })
     end
-    local tagline = "crafted by indiedev"
+         local tagline = ""
     local tagline_pad = math.max(0, banner_pad + banner_width - #tagline)
     local tagline_str = string.rep(" ", tagline_pad) .. tagline
     table.insert(content_lines, tagline_str)
@@ -792,28 +849,6 @@ function Homescreen.render()
   for row_i, a in ipairs(actions) do
     table.insert(selectable_items, { col = 1, section = "act", row_in_col = row_i, id = "act_" .. a.key, run = a.action })
   end
-  for i, p in ipairs(projects) do
-    table.insert(selectable_items, {
-      col = 2,
-      section = "proj",
-      row_in_col = i,
-      id = "proj_" .. i,
-      run = function()
-        get_pickers().open_workspace_folder(p.path)
-      end,
-    })
-  end
-  for i, rf in ipairs(Homescreen.recent_files) do
-    table.insert(selectable_items, {
-      col = 2,
-      section = "file",
-      row_in_col = #projects + i + 1,
-      id = "file_" .. i,
-      run = function()
-        open_recent_file_path(rf)
-      end,
-    })
-  end
   Homescreen.selectable_items = selectable_items
   if Homescreen.active_idx > #selectable_items then
     Homescreen.active_idx = math.max(1, #selectable_items)
@@ -822,188 +857,26 @@ function Homescreen.render()
     Homescreen.active_idx = 1
   end
 
-  -- 3. Rounded Split-Card Body (2-Column vs Compact Single Column)
+  -- 3. Single-column Quick Actions (no box)
+  local box_w = math.min(48, math.max(30, win_w - 4))
+  local box_pad = math.max(1, math.floor((win_w - box_w) / 2))
+  local pad_s = string.rep(" ", box_pad)
+
   table.insert(content_lines, "")
-  if two_col then
-    local col1_w = 34
-    local col2_w = 36
-    local card_w = col1_w + col2_w + 7 -- "│ " + col1 + " │ " + col2 + " │"
-    local card_pad = math.max(1, math.floor((win_w - card_w) / 2))
-    local pad_s = string.rep(" ", card_pad)
-
-    -- Rounded top frame: ╭───┬───╮
-    local top_border = pad_s
-      .. "╭"
-      .. string.rep("─", col1_w + 2)
-      .. "┬"
-      .. string.rep("─", col2_w + 2)
-      .. "╮"
-    table.insert(content_lines, top_border)
-    table.insert(hl_spans, { #content_lines, card_pad, -1, "MinimalHomeCardBorder" })
-
-    -- Build Left Rows (heading + actions)
-    local h_act = "   󰌌  QUICK ACTIONS"
-    local left_rows = {
-      { is_head = true, text = h_act, disp_w = vim.fn.strdisplaywidth(h_act) },
-    }
-    for idx, a in ipairs(actions) do
-      table.insert(left_rows, format_action_entry(a, idx, card_pad, col1_w))
+  local h_act = "   󰌌  QUICK ACTIONS"
+  table.insert(content_lines, pad_s .. h_act)
+  table.insert(hl_spans, { #content_lines, box_pad + 3, -1, "MinimalHomeHeader" })
+  for idx, a in ipairs(actions) do
+    local L = format_action_entry(a, idx, box_pad, box_w)
+    table.insert(content_lines, pad_s .. L.text)
+    local l_idx = #content_lines
+    for _, h in ipairs(L.highlights) do
+      table.insert(hl_spans, { l_idx, box_pad + h[1], box_pad + h[2], h[3] })
     end
-
-    -- Build Right Rows (Recent Projects + Recent Files)
-    local h_proj = "   󰉋  RECENT PROJECTS"
-    local right_rows = {
-      { is_head = true, text = h_proj, disp_w = vim.fn.strdisplaywidth(h_proj) },
-    }
-    local proj_base = #actions
-    if #projects == 0 then
-      local empty_p = "   No saved projects yet"
-      table.insert(right_rows, { is_muted = true, text = empty_p, disp_w = vim.fn.strdisplaywidth(empty_p) })
-    else
-      for i, p in ipairs(projects) do
-        table.insert(right_rows, format_project_entry(p, i, proj_base + i, col2_w))
-      end
-    end
-    table.insert(right_rows, { text = "", disp_w = 0 })
-    local h_files = "   󰈙  RECENT FILES"
-    table.insert(right_rows, { is_head = true, text = h_files, disp_w = vim.fn.strdisplaywidth(h_files) })
-    local file_base = proj_base + #projects
-    if #Homescreen.recent_files == 0 then
-      local empty_f = "   No recent files yet"
-      table.insert(right_rows, { is_muted = true, text = empty_f, disp_w = vim.fn.strdisplaywidth(empty_f) })
-    else
-      for i, rf in ipairs(Homescreen.recent_files) do
-        table.insert(right_rows, format_file_entry(rf, i, file_base + i, col2_w))
-      end
-    end
-
-    local l_border_str = "│ "
-    local m_border_str = " │ "
-    local r_border_str = " │"
-    local max_rows = math.max(#left_rows, #right_rows)
-    for r = 1, max_rows do
-      local L = left_rows[r] or { text = "", disp_w = 0 }
-      local R = right_rows[r] or { text = "", disp_w = 0 }
-      local pad_L = string.rep(" ", math.max(0, col1_w - L.disp_w))
-      local pad_R = string.rep(" ", math.max(0, col2_w - R.disp_w))
-      local line_str = pad_s .. l_border_str .. L.text .. pad_L .. m_border_str .. R.text .. pad_R .. r_border_str
-      table.insert(content_lines, line_str)
-      local l_idx = #content_lines
-
-      -- Highlight card vertical borders
-      table.insert(hl_spans, { l_idx, card_pad, card_pad + 3, "MinimalHomeCardBorder" })
-
-      local left_byte0 = card_pad + #l_border_str
-      local left_vcol0 = card_pad + 2
-      if L.is_head then
-        table.insert(hl_spans, { l_idx, left_byte0, left_byte0 + #L.text, "MinimalHomeHeader" })
-      elseif L.highlights then
-        for _, h in ipairs(L.highlights) do
-          table.insert(hl_spans, { l_idx, left_byte0 + h[1], left_byte0 + h[2], h[3] })
-        end
-        local s_vc = left_vcol0 + L.s_rel_vcol
-        local e_vc = left_vcol0 + L.disp_w
-        add_hitbox(l_idx, L.id, s_vc, e_vc, left_byte0 + (L.s_rel_vcol - 1), left_byte0 + #L.text, L.run)
-        if L.legacy_action then
-          raw_action_map[l_idx] = { action = L.legacy_action, s_col = s_vc, e_col = e_vc }
-        end
-      end
-
-      local mid_byte0 = left_byte0 + #L.text + #pad_L
-      table.insert(hl_spans, { l_idx, mid_byte0 + 1, mid_byte0 + 4, "MinimalHomeCardBorder" })
-
-      local right_byte0 = mid_byte0 + #m_border_str
-      local right_vcol0 = left_vcol0 + math.max(col1_w, L.disp_w) + 3
-      if R.is_head then
-        table.insert(hl_spans, { l_idx, right_byte0, right_byte0 + #R.text, "MinimalHomeHeader" })
-      elseif R.is_muted then
-        table.insert(hl_spans, { l_idx, right_byte0, right_byte0 + #R.text, "Comment" })
-      elseif R.highlights then
-        for _, h in ipairs(R.highlights) do
-          table.insert(hl_spans, { l_idx, right_byte0 + h[1], right_byte0 + h[2], h[3] })
-        end
-        local s_vc = right_vcol0 + R.s_rel_vcol
-        local e_vc = right_vcol0 + R.disp_w
-        add_hitbox(l_idx, R.id, s_vc, e_vc, right_byte0 + (R.s_rel_vcol - 1), right_byte0 + #R.text, R.run)
-        if R.legacy_file then
-          raw_recent_map[l_idx] = { path = R.legacy_file, s_col = s_vc, e_col = e_vc }
-        end
-      end
-
-      local right_border_byte0 = right_byte0 + #R.text + #pad_R + 1
-      table.insert(hl_spans, { l_idx, right_border_byte0, right_border_byte0 + 3, "MinimalHomeCardBorder" })
-    end
-
-    -- Rounded bottom frame: ╰───┴───╯
-    local bot_border = pad_s
-      .. "╰"
-      .. string.rep("─", col1_w + 2)
-      .. "┴"
-      .. string.rep("─", col2_w + 2)
-      .. "╯"
-    table.insert(content_lines, bot_border)
-    table.insert(hl_spans, { #content_lines, card_pad, -1, "MinimalHomeCardBorder" })
-  else
-    -- Compact single-column layout on narrow splits (< 80 cols)
-    local box_w = math.min(48, math.max(30, win_w - 4))
-    local box_pad = math.max(1, math.floor((win_w - box_w) / 2))
-    local pad_s = string.rep(" ", box_pad)
-
-    for idx, a in ipairs(actions) do
-      local L = format_action_entry(a, idx, box_pad, box_w)
-      table.insert(content_lines, pad_s .. L.text)
-      local l_idx = #content_lines
-      for _, h in ipairs(L.highlights) do
-        table.insert(hl_spans, { l_idx, box_pad + h[1], box_pad + h[2], h[3] })
-      end
-      local s_vc = box_pad + L.s_rel_vcol
-      local e_vc = box_pad + L.disp_w
-      add_hitbox(l_idx, L.id, s_vc, e_vc, box_pad + (L.s_rel_vcol - 1), box_pad + #L.text, L.run)
-      raw_action_map[l_idx] = { action = a, s_col = s_vc, e_col = e_vc }
-    end
-
-    local proj_base = #actions
-    if #projects > 0 and #content_lines + 4 < win_h - 3 then
-      table.insert(content_lines, "")
-      table.insert(content_lines, pad_s .. "   󰉋  RECENT PROJECTS")
-      table.insert(hl_spans, { #content_lines, box_pad + 3, -1, "MinimalHomeHeader" })
-      for i, p in ipairs(projects) do
-        local R = format_project_entry(p, i, proj_base + i, box_w)
-        table.insert(content_lines, pad_s .. R.text)
-        local l_idx = #content_lines
-        for _, h in ipairs(R.highlights) do
-          table.insert(hl_spans, { l_idx, box_pad + h[1], box_pad + h[2], h[3] })
-        end
-        add_hitbox(
-          l_idx,
-          R.id,
-          box_pad + R.s_rel_vcol,
-          box_pad + R.disp_w,
-          box_pad + (R.s_rel_vcol - 1),
-          box_pad + #R.text,
-          R.run
-        )
-      end
-    end
-
-    local file_base = proj_base + #projects
-    if #Homescreen.recent_files > 0 and #content_lines + 4 < win_h - 3 then
-      table.insert(content_lines, "")
-      table.insert(content_lines, pad_s .. "   󰈙  RECENT FILES")
-      table.insert(hl_spans, { #content_lines, box_pad + 3, -1, "MinimalHomeHeader" })
-      for i, rf in ipairs(Homescreen.recent_files) do
-        local R = format_file_entry(rf, i, file_base + i, box_w)
-        table.insert(content_lines, pad_s .. R.text)
-        local l_idx = #content_lines
-        for _, h in ipairs(R.highlights) do
-          table.insert(hl_spans, { l_idx, box_pad + h[1], box_pad + h[2], h[3] })
-        end
-        local s_vc = box_pad + R.s_rel_vcol
-        local e_vc = box_pad + R.disp_w
-        add_hitbox(l_idx, R.id, s_vc, e_vc, box_pad + (R.s_rel_vcol - 1), box_pad + #R.text, R.run)
-        raw_recent_map[l_idx] = { path = rf, s_col = s_vc, e_col = e_vc }
-      end
-    end
+    local s_vc = box_pad + L.s_rel_vcol
+    local e_vc = box_pad + L.disp_w
+    add_hitbox(l_idx, L.id, s_vc, e_vc, box_pad + (L.s_rel_vcol - 1), box_pad + #L.text, L.run)
+    raw_action_map[l_idx] = { action = a, s_col = s_vc, e_col = e_vc }
   end
 
   -- 4. Single-Line Interactive Footer (📁 cwd · ⎇ branch · N changed) + Calm Craft Quote
@@ -1046,6 +919,22 @@ function Homescreen.render()
           minimal_panels.open_git_panel()
         end
       )
+    end
+
+    local boot_ms = vim.g._minimal_boot_ms
+    if not boot_ms then
+      local start = vim.g._minimal_boot_start_hr
+      local uv = vim.uv or vim.loop
+      if start and uv and uv.hrtime then
+        boot_ms = math.floor(((uv.hrtime() - start) / 1000000) + 0.5)
+        vim.g._minimal_boot_ms = boot_ms
+      end
+    end
+    if boot_ms then
+      local boot_line = "Boot " .. tostring(boot_ms) .. " ms"
+      local b_pad = math.max(1, math.floor((win_w - vim.fn.strdisplaywidth(boot_line)) / 2))
+      table.insert(content_lines, string.rep(" ", b_pad) .. boot_line)
+      table.insert(hl_spans, { #content_lines, b_pad, b_pad + #boot_line, "Comment" })
     end
   end
 
@@ -1393,6 +1282,9 @@ function Homescreen.setup_keymaps(buf)
       feat.open_fast_open()
     end
   end, { buffer = buf, nowait = true })
+  vim.keymap.set({ "n", "i", "s", "v" }, "r", function()
+    M.open_recent_menu()
+  end, { buffer = buf, nowait = true })
 
   for i = 1, 3 do
     vim.keymap.set({ "n", "i", "s", "v" }, tostring(i), function()
@@ -1415,7 +1307,7 @@ function Homescreen.setup_keymaps(buf)
   -- A new file opens only with `n`, Ctrl+W, or Enter on "New File".
   for c = 32, 126 do
     local ch = string.char(c)
-    if not ch:match("[cnostqFhjkl,123456]") then
+    if not ch:match("[cnostqFrhjkl,123456]") then
       vim.keymap.set({ "n", "i", "s", "v" }, ch, "<nop>", { buffer = buf, nowait = true, silent = true })
     end
   end
@@ -1430,7 +1322,6 @@ function Homescreen.setup_keymaps(buf)
     "i",
     "m",
     "p",
-    "r",
     "u",
     "v",
     "w",

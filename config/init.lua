@@ -1,7 +1,13 @@
 -- =============================================================================
 -- Minimal Code Editor - Fast Bytecode-Cached Entrypoint (Linux)
--- Crafted by indiedev
 -- =============================================================================
+
+do
+  local uv = vim.uv or vim.loop
+  if uv and uv.hrtime then
+    vim.g._minimal_boot_start_hr = uv.hrtime()
+  end
+end
 
 if vim.loader then
   vim.loader.enable()

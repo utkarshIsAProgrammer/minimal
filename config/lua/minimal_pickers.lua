@@ -922,6 +922,7 @@ M.open_keybindings_panel = function()
     { cat = "REMOTE", key = ":SshHosts", desc = "Pick from saved SSH hosts" },
     { cat = "REMOTE", key = ":SshMount <host:path> <dir>", desc = "Mount remote folder via SSHFS" },
     { cat = "REMOTE", key = ":SshUnmount <dir>", desc = "Unmount an SSHFS folder" },
+    { cat = "REMOTE", key = "minimal --tui over SSH", desc = "Run full editor on remote server" },
     { type = "head", text = "FOCUS MODE" },
     { cat = "FOCUS", key = ":FocusMode / Settings", desc = "Turn Focus Mode on or off" },
     { cat = "FOCUS", key = "Alt + T", desc = "Set focus task (type your task)" },

@@ -248,15 +248,18 @@ safe_autocmd("FileType", {
         end
       end
     end
-    if ensure_treesitter_configured() then
-      local started = pcall(vim.treesitter.start, b)
-      if started then
-        if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
-      else
-        maybe_install_treesitter_parser(ft)
+    vim.schedule(function()
+      if not vim.api.nvim_buf_is_valid(b) then return end
+      if ensure_treesitter_configured() then
+        local started = pcall(vim.treesitter.start, b)
+        if started then
+          if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
+        else
+          maybe_install_treesitter_parser(ft)
+        end
       end
-    end
-    ensure_code_spell(b, vim.fn.bufwinid(b))
+      ensure_code_spell(b, vim.fn.bufwinid(b))
+    end)
   end,
 })
 
@@ -1001,7 +1004,7 @@ local function setup_lsp()
 end
 
 -- Lazy LSP discovery: probe/enable servers only once a real file is open,
--- instead of on every startup.
+-- instead of on every startup. Defer so the first file paints before LSP work.
 safe_autocmd({ "FileType", "BufEnter" }, {
   callback = function(ev)
     if lsp_setup_done then return end
@@ -1009,7 +1012,7 @@ safe_autocmd({ "FileType", "BufEnter" }, {
     if not b or not vim.api.nvim_buf_is_valid(b) then return end
     if vim.bo[b].buftype ~= "" or vim.bo[b].filetype == "" then return end
     if vim.v.vim_did_enter == 0 then return end
-    vim.schedule(setup_lsp)
+    vim.defer_fn(setup_lsp, 40)
   end,
 })
 
@@ -2698,8 +2701,10 @@ M.setup_lsp = setup_lsp
 M.organize_lsp_imports = organize_lsp_imports
 
 function M.ensure()
-  pcall(ensure_treesitter_configured)
-  pcall(setup_lsp)
+  vim.defer_fn(function()
+    pcall(ensure_treesitter_configured)
+    pcall(setup_lsp)
+  end, 40)
 end
 
 return M

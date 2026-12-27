@@ -617,6 +617,10 @@ local function restore_session()
     end
   end
 
+  do
+    local _ed = find_editor_win()
+    if _ed and vim.api.nvim_win_is_valid(_ed) then vim.api.nvim_set_current_win(_ed) end
+  end
   if data.active_file and vim.fn.filereadable(data.active_file) == 1 then
     vim.cmd("silent! edit " .. vim.fn.fnameescape(data.active_file))
     last_active_file = data.active_file
@@ -902,6 +906,30 @@ safe_autocmd({ "TextChanged", "TextChangedI" }, {
   end,
 })
 
+-- Show homescreen as early as possible (UI attach) so the first painted frame
+-- is never an empty untitled buffer, even when the UI connects before VimEnter.
+safe_autocmd("UIEnter", {
+  once = true,
+  callback = function()
+    if reload_marker_exists() then
+      pcall(function() require("minimal_chrome").ensure_ui_chrome() end)
+      pcall(function()
+        local ok_u, ui_m = pcall(require, "minimal_ui")
+        if ok_u and ui_m and ui_m.begin_reload_veil then ui_m.begin_reload_veil() end
+      end)
+    end
+  end,
+})
+
+-- If the UI is already attached when this module loads, handle it now.
+if #vim.api.nvim_list_uis() > 0 and reload_marker_exists() then
+  pcall(function() require("minimal_chrome").ensure_ui_chrome() end)
+  pcall(function()
+    local ok_u, ui_m = pcall(require, "minimal_ui")
+    if ok_u and ui_m and ui_m.begin_reload_veil then ui_m.begin_reload_veil() end
+  end)
+end
+
 safe_autocmd("VimEnter", {
   nested = true,
   callback = function()
@@ -912,6 +940,12 @@ safe_autocmd("VimEnter", {
     local _argc2 = 0
     for _, a in ipairs(vim.fn.argv()) do if a ~= "-p" then _argc2 = _argc2 + 1 end end
     if _argc2 == 0 or reload_marker_exists() then
+      pcall(function() require("minimal_chrome").ensure_ui_chrome() end)
+      -- Show homescreen immediately to avoid a flash of an empty untitled buffer.
+      pcall(function()
+        local ok_h, hs = pcall(require, "minimal_homescreen")
+        if ok_h and hs and hs.open_homescreen then hs.open_homescreen() end
+      end)
       restore_session()
       -- First-run onboarding: show tooling detection if no prior session
       if _argc2 == 0 then
