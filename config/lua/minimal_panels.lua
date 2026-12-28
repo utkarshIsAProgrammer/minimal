@@ -2083,6 +2083,7 @@ function M.open_font_family_picker()
       _preview_timer = nil
     end
     if not confirmed and prev_font and minimal_themes.FontEngine then
+      minimal_themes.FontEngine._last_font_str = nil
       pcall(minimal_themes.FontEngine.save_config, prev_font)
       pcall(minimal_themes.FontEngine.apply_config, prev_font)
     end
