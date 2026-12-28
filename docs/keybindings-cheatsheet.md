@@ -90,6 +90,7 @@
 | Source control (Git) | `Ctrl+Shift+G` |
 | Debug panel | `Ctrl+Shift+D` |
 | Command palette | `Ctrl+Shift+P` |
+| Command Hub (Pill) | `Alt+Space` / `:Pill` |
 | Open folder / switch drives | `Ctrl+K Ctrl+O` |
 | Problems panel | `Ctrl+Shift+M` |
 | Cycle inline diagnostic style | `:CycleInlineDiagnosticStyle` |

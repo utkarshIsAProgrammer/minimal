@@ -833,6 +833,7 @@ M.open_keybindings_panel = function()
     { cat = "EDITING", key = "Alt + C", desc = "Open Color Picker" },
     { type = "head", text = "PALETTES & VIEW" },
     { cat = "PALETTES", key = "Ctrl + Shift + P", desc = "Command Palette (>Cmd @Sym :Ln)" },
+    { cat = "PALETTES", key = "Alt + Space / :Pill", desc = "Command Hub (unified command center)" },
     { cat = "PALETTES", key = "Ctrl+Shift+N / Space ff", desc = "Fast Open - type part of a name, open it" },
     { cat = "PALETTES", key = "Ctrl + P", desc = "Keyboard Shortcuts panel" },
     { cat = "PALETTES", key = "Ctrl + O / :OpenPath", desc = "Open file or exact path" },

@@ -142,6 +142,7 @@ The **leader key is backslash (`\\`)** — every shortcut in the docs and palett
 | Save & format | `Ctrl+S` | Saves current buffer, then runs formatter |
 | New / Close tab | `Ctrl+N` / `Ctrl+W` | Creates tab or closes file safely (`Space bd` in Normal) |
 | Command Palette | `Ctrl+Shift+P` | Prefix with `>`, `@`, `:`, or `~` |
+| Command Hub (Pill) | `Alt+Space` / `:Pill` | Unified command center |
 | Fast Open / Recent | `Ctrl+Shift+N` / `Ctrl+E` | Fuzzy MRU file switcher / Recent files |
 | Project Search | `Ctrl+Shift+F` | Live workspace search (`Alt+R` replace one, `Ctrl+R` all) |
 | Sidebar Toggle / Focus | `Ctrl+B` / `Ctrl+Shift+E` | Toggle explorer tree / swap focus |
@@ -160,7 +161,7 @@ The **leader key is backslash (`\\`)** — every shortcut in the docs and palett
 <details>
   <summary><strong>Full User Commands Reference (:Command)</strong></summary>
 
-- **App & Health:** `:Minimal` `:Home` `:MinimalReload` `:MinimalUpdate` `:MinimalCheck` `:MinimalDoctor` `:MinimalProfile` `:MinimalLogs` `:MinimalOnboard` / `:Onboard` `:MinimalLangStatus` `:MinimalDevStack`
+- **App & Health:** `:Minimal` `:Home` `:MinimalReload` `:MinimalUpdate` `:MinimalCheck` `:MinimalDoctor` `:MinimalProfile` `:MinimalLogs` `:MinimalOnboard` / `:Onboard` `:MinimalLangStatus` `:MinimalDevStack` `:Pill`
 - **Files & Workspace:** `:FastOpen` `:QuickOpen` `:OpenPath` `:RecentFiles` `:WorkspaceAdd` `:WorkspaceRemove` `:WorkspaceList` `:WorkspaceSwitch` `:Save` / `:SaveFile` `:SplitRight` `:SplitBelow` `:CloseSplit` `:WindowOnly` `:WindowEqualize` `:SidebarGrow` `:SidebarShrink` `:TabMoveLeft` `:TabMoveRight` `:TabMove` `:BufferMove`
 - **Search & Code:** `:ProjectSearch` / `:FindInFiles` `:Grep` `:FindReplace` `:DocumentSymbols` `:Outline` `:Format` / `:FormatDocument` `:DetectIndent` `:GoToDefinition` `:FindReferences` `:HoverDoc` `:CodeAction` `:Rename` `:TSInstallLang` `:NextProblem` `:PrevProblem` `:CycleInlineDiagnosticStyle` `:ToggleInlineDiagnostics` `:SpellToggle` `:ToggleWordWrap` `:ToggleRelativeNumbers` `:ToggleIndentGuides` `:ToggleBreadcrumbs`
 - **Git, Run & Debug:** `:GitPanel` `:GitStatus` `:Problems` `:ShipCheck` `:DiffFile` `:GitDiffOff` `:RunFile` `:RunTests` `:RunNearestTest` `:RunNearestTestInline` `:DapStatus`
