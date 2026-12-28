@@ -1759,6 +1759,11 @@ safe_autocmd("VimEnter", {
     -- Synchronous: chrome/session layout must settle before first paint,
     -- otherwise the sidebar appearing shifts the editor horizontally.
     pcall(function() require("minimal_runtime").boot_after_paint() end)
+    local uv = vim.uv or vim.loop
+    local start = vim.g._minimal_boot_start_hr
+    if uv and uv.hrtime and start then
+      vim.g._minimal_boot_ms = math.floor(((uv.hrtime() - start) / 1000000) + 0.5)
+    end
     vim.defer_fn(function()
       vim.g._minimal_boot_settled = true
       if _G.apply_neovide_instant_settings then
