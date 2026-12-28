@@ -1316,6 +1316,8 @@ function Homescreen.setup_keymaps(buf)
       vim.defer_fn(function() vim.o.cmdheight = 0 end, 50)
     end,
   })
+  -- Disable all scrolling & drag-scrolling on Homescreen
+  local no_scroll_keys = {
     "<ScrollWheelUp>",
     "<ScrollWheelDown>",
     "<ScrollWheelLeft>",
