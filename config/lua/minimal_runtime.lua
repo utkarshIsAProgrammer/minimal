@@ -107,11 +107,9 @@ function M.boot_after_paint()
   local chrome = require("minimal_chrome")
   pcall(chrome.init)
 
-  -- Install floating vim.ui.input / vim.ui.select overrides (deferred)
-  vim.schedule(function()
-    pcall(function()
-      require("minimal_ui").install_vim_ui()
-    end)
+  -- Install floating vim.ui.input / vim.ui.select / bottom-right toast overrides
+  pcall(function()
+    require("minimal_ui").install_vim_ui()
   end)
 
   -- Docs-parity layer: every :Command and keybinding printed in the docs must

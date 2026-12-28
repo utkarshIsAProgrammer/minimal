@@ -2542,9 +2542,27 @@ M.save_file = function(opts)
     pcall(vim.fn.mkdir, dir, "p")
   end
 
+  local was_on_disk = (vim.b[bufnr].was_on_disk == true)
+  local was_insert = (vim.api.nvim_get_mode().mode:sub(1, 1) == "i")
+  local is_modified = vim.bo[bufnr].modified
+
   -- Respect formatOnSave, autoImportsOnSave, and trimTrailingWhitespaceOnSave preferences
   local p = get_prefs().prefs or {}
-  if p.trimTrailingWhitespaceOnSave == true then
+  local function trim_trailing_if_needed()
+    if p.trimTrailingWhitespaceOnSave ~= true then return end
+    local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+    local has_tw = false
+    for i = 1, #lines do
+      local ln = lines[i]
+      if ln ~= "" then
+        local b = ln:byte(#ln)
+        if b == 32 or b == 9 then
+          has_tw = true
+          break
+        end
+      end
+    end
+    if not has_tw then return end
     pcall(vim.api.nvim_buf_call, bufnr, function()
       local view = vim.fn.winsaveview()
       vim.cmd([[silent! keeppatterns %s/\s\+$//e]])
@@ -2557,7 +2575,7 @@ M.save_file = function(opts)
     end
     local ok_write, err = pcall(function()
       vim.api.nvim_buf_call(bufnr, function()
-        vim.cmd("silent! write!")
+        vim.cmd("silent! update!")
       end)
     end)
     if ok_write then
@@ -2565,9 +2583,11 @@ M.save_file = function(opts)
         vim.bo[bufnr].modified = false
       end)
       local fname = vim.fn.fnamemodify(name, ":t")
-      vim.notify("Saved " .. fname, vim.log.levels.INFO)
-      -- Refresh nvim-tree off the save critical path (scheduled, only if visible)
-      if package.loaded["nvim-tree"] then
+      vim.schedule(function()
+        vim.notify("Saved " .. fname, vim.log.levels.INFO)
+      end)
+      -- Reload sidebar tree only when creating a new file (not on every save).
+      if not was_on_disk and package.loaded["nvim-tree"] then
         vim.schedule(function()
           local ok_t, t_api = pcall(require, "nvim-tree.api")
           if ok_t and t_api.tree and pcall(t_api.tree.is_visible) and t_api.tree.is_visible() then
@@ -2578,10 +2598,19 @@ M.save_file = function(opts)
     else
       vim.notify("Save failed: " .. tostring(err), vim.log.levels.ERROR)
     end
-    pcall(vim.cmd, "startinsert")
+    if was_insert then
+      pcall(vim.cmd, "startinsert")
+    end
   end
 
-  -- Async pipeline: organize imports + format run without blocking RPCs;
+  -- Fast path: pressing Ctrl+S on an already-clean file needs no formatting or rewrite.
+  if not is_modified and was_on_disk then
+    return
+  end
+
+  trim_trailing_if_needed()
+
+  -- Async pipeline: format (and opt-in auto-imports) without blocking RPCs;
   -- the actual write happens in on_done. just_formatted stops BufWritePre
   -- from re-running the same work during that write.
   if p.formatOnSave ~= false and get_lsp().format_buffer then
@@ -2590,9 +2619,9 @@ M.save_file = function(opts)
     local ok_fb = pcall(get_lsp().format_buffer, {
       bufnr = bufnr,
       silent = true,
-      timeout_ms = 1500,
+      timeout_ms = 600,
       async = true,
-      skip_auto_imports = (p.autoImportsOnSave == false),
+      skip_auto_imports = (p.autoImportsOnSave ~= true),
       on_done = function()
         if not called then
           called = true
@@ -2603,7 +2632,7 @@ M.save_file = function(opts)
     if not ok_fb then
       do_write()
     end
-  elseif p.autoImportsOnSave ~= false and get_lsp().organize_lsp_imports then
+  elseif p.autoImportsOnSave == true and get_lsp().organize_lsp_imports then
     vim.b[bufnr].just_formatted = true
     local called = false
     local ok_org = pcall(get_lsp().organize_lsp_imports, bufnr, {
@@ -2621,7 +2650,6 @@ M.save_file = function(opts)
   else
     do_write()
   end
-  pcall(vim.cmd, "startinsert")
 end
 
 -- Automatically create parent directories on save if they don't exist, and auto-format
@@ -2645,11 +2673,11 @@ safe_autocmd("BufWritePre", {
           pcall(get_lsp().format_buffer, {
             bufnr = args.buf,
             silent = true,
-            timeout_ms = 1500,
+            timeout_ms = 600,
             sync = true,
-            skip_auto_imports = (p.autoImportsOnSave == false),
+            skip_auto_imports = (p.autoImportsOnSave ~= true),
           })
-        elseif p.autoImportsOnSave ~= false and get_lsp().organize_lsp_imports then
+        elseif p.autoImportsOnSave == true and get_lsp().organize_lsp_imports then
           pcall(get_lsp().organize_lsp_imports, args.buf)
         end
         if p.trimTrailingWhitespaceOnSave == true then

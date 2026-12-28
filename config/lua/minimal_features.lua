@@ -1461,7 +1461,7 @@ M.setup = function()
   })
   vim.api.nvim_create_autocmd("BufWritePost", {
     callback = function()
-      calm_save()
+      vim.schedule(calm_save)
     end,
   })
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {

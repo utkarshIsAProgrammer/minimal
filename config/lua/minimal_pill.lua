@@ -10,56 +10,9 @@ _G._minimal_pill_loaded = true
 _G._minimal_pill_module = M
 
 local core_utils = require("minimal_core_utils")
-local safe_autocmd = core_utils.safe_autocmd
 
 local pill_win = nil
-local pill_buf = nil
-local flash_text = nil
-local flash_timer = nil
-local focus_tick_timer = nil
 local _hub_open = false
-
-local function get_theme_hl_name(name, fallback)
-  return (vim.fn.hlexists(name) ~= 0) and name or fallback
-end
-
-local function is_on_homescreen(buf)
-  if not buf or not vim.api.nvim_buf_is_valid(buf) then
-    return false
-  end
-  return vim.bo[buf].filetype == "minimal_home" or vim.b[buf].is_homescreen == true
-end
-
-local function get_diag_count(buf)
-  if not buf or not vim.api.nvim_buf_is_valid(buf) then
-    return 0
-  end
-  local ok, dc = pcall(vim.diagnostic.count, buf)
-  if not ok or type(dc) ~= "table" then
-    return 0
-  end
-  local total = 0
-  for _, n in pairs(dc) do
-    total = total + (tonumber(n) or 0)
-  end
-  return total
-end
-
-local function get_focus_segment()
-  local ok_ch, ch = pcall(require, "minimal_chrome")
-  local fs = (ok_ch and ch and ch._focus_state) or nil
-  if not (fs and fs.active) then
-    return nil
-  end
-  local pomo = fs.pomo or {}
-  local task = (fs.task and vim.trim(fs.task) ~= "") and vim.trim(fs.task) or "Focus"
-  if pomo.running and pomo.phase == "work" then
-    local rem = (pomo.ends_at and pomo.ends_at > 0) and math.max(0, pomo.ends_at - os.time())
-      or (pomo.remaining or 0)
-    return string.format("● %s  ·  %d:%02d", task, math.floor(rem / 60), rem % 60), true
-  end
-  return "● " .. task, false
-end
 
 local function close_resting_pill()
   if pill_win and vim.api.nvim_win_is_valid(pill_win) then
@@ -68,188 +21,14 @@ local function close_resting_pill()
   pill_win = nil
 end
 
-local function stop_focus_tick()
-  if focus_tick_timer then
-    pcall(focus_tick_timer.stop, focus_tick_timer)
-    pcall(focus_tick_timer.close, focus_tick_timer)
-    focus_tick_timer = nil
-  end
-end
-
-local function ensure_focus_tick()
-  if focus_tick_timer then
-    return
-  end
-  local uv = vim.uv or vim.loop
-  if not uv or not uv.new_timer then
-    return
-  end
-  focus_tick_timer = uv.new_timer()
-  focus_tick_timer:start(
-    1000,
-    1000,
-    vim.schedule_wrap(function()
-      local _, ticking = get_focus_segment()
-      if not ticking then
-        stop_focus_tick()
-      end
-      M.refresh()
-    end)
-  )
-end
-
-local function compute_pill_content()
-  if flash_text and flash_text ~= "" then
-    return "  " .. flash_text .. "  ", "flash"
-  end
-
-  local focus_seg, ticking = get_focus_segment()
-  if focus_seg then
-    if ticking then
-      ensure_focus_tick()
-    else
-      stop_focus_tick()
-    end
-    return "  " .. focus_seg .. "  ", "focus"
-  end
-  stop_focus_tick()
-
-  local ed = core_utils.find_editor_win and core_utils.find_editor_win() or vim.api.nvim_get_current_win()
-  local buf = (ed and vim.api.nvim_win_is_valid(ed)) and vim.api.nvim_win_get_buf(ed) or vim.api.nvim_get_current_buf()
-  if not buf or not vim.api.nvim_buf_is_valid(buf) or is_on_homescreen(buf) then
-    return nil, nil
-  end
-  if vim.bo[buf].buftype ~= "" then
-    return nil, nil
-  end
-  local name = vim.api.nvim_buf_get_name(buf)
-  local fname = (name ~= "" and vim.fn.fnamemodify(name, ":t")) or "Untitled"
-  local mod = vim.bo[buf].modified and "● " or ""
-  local diags = get_diag_count(buf)
-  local d_seg = (diags > 0) and ("  ·  " .. diags) or ""
-  return "  " .. mod .. fname .. d_seg .. "  ", "idle"
-end
-
 function M.refresh()
-  if _hub_open or _G.active_menu_close_fn ~= nil then
-    close_resting_pill()
-    return
-  end
-  local ui = vim.api.nvim_list_uis()[1]
-  local cols = (ui and ui.width) or vim.o.columns or 120
-  local rows = (ui and ui.height) or vim.o.lines or 36
-  if cols < 48 or rows < 12 then
-    close_resting_pill()
-    return
-  end
-
-  local cur_buf = vim.api.nvim_get_current_buf()
-  if is_on_homescreen(cur_buf) and not flash_text then
-    close_resting_pill()
-    return
-  end
-
-  local text, kind = compute_pill_content()
-  if not text or text == "" then
-    close_resting_pill()
-    return
-  end
-
-  local w = math.min(math.max(12, vim.fn.strdisplaywidth(text)), math.max(16, cols - 12))
-  if vim.fn.strdisplaywidth(text) > w then
-    text = vim.fn.strcharpart(text, 0, math.max(6, w - 3)) .. "…  "
-    w = vim.fn.strdisplaywidth(text)
-  end
-  local col = math.max(0, math.floor((cols - w) / 2))
-
-  if not pill_buf or not vim.api.nvim_buf_is_valid(pill_buf) then
-    pill_buf = vim.api.nvim_create_buf(false, true)
-    vim.b[pill_buf].is_pill = true
-    vim.bo[pill_buf].buftype = "nofile"
-    vim.bo[pill_buf].bufhidden = "hide"
-    vim.bo[pill_buf].swapfile = false
-    vim.bo[pill_buf].buflisted = false
-  end
-
-  vim.bo[pill_buf].modifiable = true
-  vim.api.nvim_buf_set_lines(pill_buf, 0, -1, false, { text })
-  vim.bo[pill_buf].modifiable = false
-
-  local ns = vim.api.nvim_create_namespace("MinimalPillHL")
-  vim.api.nvim_buf_clear_namespace(pill_buf, ns, 0, -1)
-  local hl_grp = (kind == "flash") and get_theme_hl_name("Function", "Normal")
-    or ((kind == "focus") and get_theme_hl_name("String", "Normal") or get_theme_hl_name("MinimalMenuSection", "Comment"))
-  pcall(vim.api.nvim_buf_add_highlight, pill_buf, ns, hl_grp, 0, 0, -1)
-
-  if not pill_win or not vim.api.nvim_win_is_valid(pill_win) then
-    local ok_w, nw = pcall(vim.api.nvim_open_win, pill_buf, false, {
-      relative = "editor",
-      row = 0,
-      col = col,
-      width = w,
-      height = 1,
-      style = "minimal",
-      border = "none",
-      focusable = false,
-      zindex = 40,
-      _no_open_anim = true,
-    })
-    if not ok_w or not nw or not vim.api.nvim_win_is_valid(nw) then
-      return
-    end
-    pill_win = nw
-    pcall(function()
-      vim.wo[pill_win].winhighlight = "Normal:MinimalFloatSurface,NormalFloat:MinimalFloatSurface"
-      vim.wo[pill_win].winblend = 18
-      vim.wo[pill_win].cursorline = false
-      vim.wo[pill_win].number = false
-      vim.wo[pill_win].relativenumber = false
-      vim.wo[pill_win].signcolumn = "no"
-      vim.wo[pill_win].wrap = false
-      vim.wo[pill_win].list = false
-      vim.wo[pill_win].spell = false
-    end)
-  else
-    pcall(vim.api.nvim_win_set_config, pill_win, {
-      relative = "editor",
-      row = 0,
-      col = col,
-      width = w,
-      height = 1,
-      border = "none",
-      _no_open_anim = true,
-    })
-  end
+  -- Resting top-center pill is disabled (nothing floats over the editor at rest).
+  close_resting_pill()
 end
 
-function M.flash(msg, ms)
-  if not msg or msg == "" then
-    return
-  end
-  flash_text = tostring(msg)
-  if flash_timer then
-    pcall(flash_timer.stop, flash_timer)
-    pcall(flash_timer.close, flash_timer)
-    flash_timer = nil
-  end
-  M.refresh()
-  local uv = vim.uv or vim.loop
-  if uv and uv.new_timer then
-    flash_timer = uv.new_timer()
-    flash_timer:start(
-      tonumber(ms) or 1500,
-      0,
-      vim.schedule_wrap(function()
-        flash_text = nil
-        if flash_timer then
-          pcall(flash_timer.stop, flash_timer)
-          pcall(flash_timer.close, flash_timer)
-          flash_timer = nil
-        end
-        M.refresh()
-      end)
-    )
-  end
+function M.flash(_msg, _ms)
+  -- No transient top-center flash overlay; tabs and statusbar reflect file state.
+  close_resting_pill()
 end
 
 -- =============================================================================
@@ -293,8 +72,7 @@ local function start_focus_minutes(mins)
       pcall(ch.save_focus_state)
     end
   end
-  ensure_focus_tick()
-  M.flash(string.format("Focus started · %dm", mins), 1800)
+  pcall(vim.cmd, "redrawstatus")
 end
 
 function M.open(initial_text)
@@ -686,26 +464,6 @@ end, { desc = "Open Minimal Pill Hub" })
 vim.api.nvim_create_user_command("Pill", function(opts)
   M.open(opts.args or "")
 end, { nargs = "?" })
-
--- Keep resting Pill silently in sync
-safe_autocmd({ "BufEnter", "BufWritePost", "TextChanged", "TextChangedI", "DiagnosticChanged", "VimResized", "ColorScheme" }, {
-  callback = function(ev)
-    if ev.event == "BufWritePost" then
-      local b = ev.buf
-      if b and vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" then
-        M.flash("Saved", 1300)
-        return
-      end
-    end
-    vim.schedule(M.refresh)
-  end,
-})
-safe_autocmd("OptionSet", {
-  pattern = "modified",
-  callback = function()
-    vim.schedule(M.refresh)
-  end,
-})
 
 _G.minimal_pill = M
 return M

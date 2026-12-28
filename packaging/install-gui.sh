@@ -364,6 +364,7 @@ DIFF_MODE=false
 ARGS=()
 for a in "$@"; do
   case "$a" in
+    --gui) ;;
     --diff|-d) DIFF_MODE=true ;;
     *) ARGS+=("$a") ;;
   esac

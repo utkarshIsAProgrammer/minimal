@@ -770,33 +770,7 @@ _G.apply_neovide_instant_settings = function()
     pcall(function() vim.o.winblend = wb end)
     pcall(function() vim.o.pumblend = wb end)
   end
-  -- Split lag fix: cursor glide/trail animate on every key and mouse move.
-  -- With 2+ editor panes that cost multiplies. Turn them off in splits,
-  -- restore the saved setting when back to one pane. Count only windows in
-  -- the CURRENT tab — windows in other tabs are not rendered and must not
-  -- silently disable animation on a single-pane view.
-  do
-    local nw = 0
-    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-      if vim.api.nvim_win_is_valid(w) then
-        local cfg = vim.api.nvim_win_get_config(w)
-        local b = vim.api.nvim_win_get_buf(w)
-        if cfg.relative == "" and b and vim.api.nvim_buf_is_valid(b) and vim.bo[b].buftype == "" and vim.bo[b].filetype ~= "NvimTree" and vim.bo[b].filetype ~= "minimal_home" then
-          nw = nw + 1
-        end
-      end
-    end
-    if nw > 1 then
-      vim.g.neovide_cursor_trail_size = 0
-      vim.g.neovide_cursor_animation_length = 0
-      vim.g.neovide_cursor_short_animation_length = 0
-      vim.g.neovide_cursor_animate_in_insert_mode = false
-      vim.g.neovide_cursor_animate_command_line = false
-      vim.g.neovide_position_animation_length = 0
-      return
-    end
-  end
-
+  -- Keep GPU cursor glide & trail enabled across all panes and splits.
   local op = 1.0
   if p and p.neovideOpacity then
     op = math.max(0.3, math.min(1.0, tonumber(p.neovideOpacity) or 1.0))
@@ -827,14 +801,12 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_position_animation_length = 0
     vim.g.neovide_hide_mouse_when_typing = false
   else
-    -- Snappy, low-latency GPU-interpolated cursor glide without rubber-band typing lag.
+    -- Smooth, visibly noticeable GPU cursor glide & flowing comet tail on all
+    -- cursor movements (normal, insert, arrows, jumps, command line, splits).
     local c_subtle = (cursor_smooth == "subtle")
-    vim.g.neovide_cursor_animation_length = c_subtle and 0.075 or 0.13
-    vim.g.neovide_cursor_short_animation_length = c_subtle and 0.02 or 0.04
-    -- Trail size stretches the cursor into a flowing tail on fast moves
-    -- (longer/faster move = longer tail). GPU-composited by Neovide;
-    -- no measurable CPU/input cost at these values.
-    vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.35 or 0.85)
+    vim.g.neovide_cursor_animation_length = c_subtle and 0.11 or 0.18
+    vim.g.neovide_cursor_short_animation_length = c_subtle and 0.05 or 0.09
+    vim.g.neovide_cursor_trail_size = (p.cursorTrail == false) and 0 or (c_subtle and 0.65 or 1.0)
     vim.g.neovide_cursor_animate_in_insert_mode = true
     vim.g.neovide_cursor_animate_command_line = true
     vim.g.neovide_cursor_vfx_mode = (p.cursorTrail == false) and "" or (p.cursorVfxMode or "")
@@ -2375,7 +2347,12 @@ pcall(function()
   _G.sync_window_editor_options = folding.sync_window_editor_options
 end)
 safe_autocmd("BufWinLeave", { pattern = "*", callback = function(args) if _G.save_fold_view then pcall(_G.save_fold_view, args.buf) end end })
-safe_autocmd("BufWritePost", { pattern = "*", callback = function(args) if _G.save_fold_view then pcall(_G.save_fold_view, args.buf) end end })
+safe_autocmd("BufWritePost", { pattern = "*", callback = function(args)
+  if _G.save_fold_view then
+    local b = args.buf
+    vim.schedule(function() pcall(_G.save_fold_view, b) end)
+  end
+end })
 safe_autocmd("VimLeavePre", { callback = function() for _, b in ipairs(vim.api.nvim_list_bufs()) do if _G.save_fold_view then pcall(_G.save_fold_view, b) end end end })
 -- Restore the host terminal's default background color on exit (TUI only).
 safe_autocmd("VimLeavePre", { callback = function() if vim.g.neovide ~= true then pcall(vim.api.nvim_chan_send, vim.v.stderr, "\027]111\007") end end })
