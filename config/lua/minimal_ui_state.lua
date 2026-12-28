@@ -129,7 +129,14 @@ M.set_vim_mode = function(active, opts)
   else
     vim.opt.selection = "exclusive"
     _block_ctrl_keys()
-    pcall(vim.keymap.set, "n", ":", "<cmd>startinsert<cr>", {})
+    pcall(vim.keymap.set, "n", ":", function()
+      if vim.b.is_homescreen then
+        vim.o.cmdheight = 1
+        vim.fn.feedkeys(":", "n")
+      else
+        vim.cmd("startinsert")
+      end
+    end, {})
     if changed then
       vim.notify("Insert Mode", vim.log.levels.INFO, { timeout = 1500 })
     end
