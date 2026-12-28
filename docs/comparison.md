@@ -7,9 +7,9 @@ Minimal's own strengths are listed first so the rest is read in context.
 ## What Minimal has that the others do not
 
 - **VS Code keys by default.** Insert-first mode. `Ctrl+S`, `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+B`, multi-cursor, block select. Vim mode is opt-in (`Alt+;`).
-- **A shipped GUI.** Neovide bundle included. Minimal is GUI-only — there is no terminal frontend.
+- **A shipped GUI.** Neovide bundle included. Minimal is GUI-only — there is no terminal frontend (this is a limitation).
 - **Isolated profile.** `NVIM_APPNAME=minimal`. `~/.config/nvim` is never read or changed.
-- **Settings UI + visual keybindings editor.** 94 options, no Lua needed.
+- **Settings UI + visual keybindings editor.** 67 options, no Lua needed.
 - **Home screen with a 24-hour Peak work bar** plus focus, Pomodoro, calm, stopwatch and quick notes.
 - **Ship Check.** One gate: errors + Git + format + tests.
 - **In-app updater.** `:MinimalUpdate` pulls config, refreshes plugins, clears bytecode cache.
@@ -23,8 +23,8 @@ Minimal's own strengths are listed first so the rest is read in context.
 - Deep documentation and tutorials.
 - An "extras" or language-pack system (LazyVim `:LazyExtras`, AstroCommunity packs).
 - AI assistant integration (Copilot, Codeium, Tabnine) — present in LunarVim and nvimdots.
-- A wide theme catalog (NvChad ships ~70-90 compiled themes; Minimal ships 10).
-- Faster startup in the best cases (NvChad targets 0.02-0.07s; Minimal is ~0.16s).
+- A wide theme catalog (NvChad ships ~70-90 compiled themes; Minimal ships 11).
+- Faster startup in the best cases (NvChad targets 0.02-0.07s; Minimal is ~22ms).
 - Mature, battle-tested LSP/DAP wiring and edge-case fixes.
 
 ---
@@ -81,7 +81,7 @@ Stars: ~14.5k. License: GPL-3.0. Minimum Neovim: 0.11+ (no nightly). Plugin mana
 Stars: ~28.5k. License: GPL-3.0. Minimum Neovim: 0.11. Plugin manager: lazy.nvim. Last tagged release: v2.5 (2024).
 
 **Better than Minimal**
-- Startup speed: targets 0.02-0.07s vs Minimal's ~0.16s.
+- Startup speed: targets 0.02-0.07s; Minimal is ~22ms.
 - Theme catalog: ~70-90 compiled themes via base46 vs Minimal's 10.
 - Theme engine performance: base46 compiles highlights to bytecode.
 - Visual identity and UI polish (statusline, tabufline, cheatsheets).
@@ -188,8 +188,8 @@ Stars: ~3.4k. License: BSD-3. Structured Lua config with a branch per Neovim ver
 ## Minimal's biggest gaps vs. the field
 
 1. **Community and docs.** 9 stars vs 14k-28k. Single maintainer.
-2. **Theme breadth.** 10 themes vs 60-90.
-3. **Startup speed.** ~0.16s vs 0.02-0.07s (NvChad).
+2. **Theme breadth.** 11 themes vs 60-90.
+3. **Startup speed.** ~22ms (competitive with NvChad's 0.02-0.07s).
 4. **AI integration.** None yet (Copilot/Codeium/Tabnine).
 5. **Extras/language-pack system.** No `:LazyExtras`-style toggles.
 6. **Extension marketplace.** No marketplace at all; Neovim plugins only.
