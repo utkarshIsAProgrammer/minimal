@@ -2669,11 +2669,24 @@ safe_autocmd("BufWritePre", {
     then
       local p = get_prefs().prefs or {}
       if not vim.b[args.buf].just_formatted then
-        if p.formatOnSave ~= false then
+        -- Only attempt synchronous formatting when a formatter is actually
+        -- available; otherwise skip to avoid blocking :w on a 600ms timeout.
+        local has_formatter = false
+        local ok_conf, conf = pcall(require, "conform")
+        if ok_conf and conf and conf.list_formatters_for_buffer then
+          local f_ok, fmts = pcall(conf.list_formatters_for_buffer, args.buf)
+          if f_ok and type(fmts) == "table" and #fmts > 0 then has_formatter = true end
+        end
+        if not has_formatter then
+          for _, c in ipairs(vim.lsp.get_clients({ bufnr = args.buf })) do
+            if c:supports_method("textDocument/formatting") then has_formatter = true break end
+          end
+        end
+        if p.formatOnSave ~= false and has_formatter then
           pcall(get_lsp().format_buffer, {
             bufnr = args.buf,
             silent = true,
-            timeout_ms = 600,
+            timeout_ms = 200,
             sync = true,
             skip_auto_imports = (p.autoImportsOnSave ~= true),
           })
