@@ -931,44 +931,45 @@ if #vim.api.nvim_list_uis() > 0 and reload_marker_exists() then
   end)
 end
 
-safe_autocmd("VimEnter", {
-  nested = true,
-  callback = function()
-    vim.g.startup_done = true
-    local function mark_session_active()
-      if #vim.api.nvim_list_uis() > 0 then
-        set_crash_flag()
-      end
+local _vim_enter_started = false
+local function on_vim_enter()
+  if _vim_enter_started then return end
+  _vim_enter_started = true
+  vim.g.startup_done = true
+  local function mark_session_active()
+    if #vim.api.nvim_list_uis() > 0 then
+      set_crash_flag()
     end
-    local _argc2 = 0
-    for _, a in ipairs(vim.fn.argv()) do if a ~= "-p" then _argc2 = _argc2 + 1 end end
-    if _argc2 == 0 or reload_marker_exists() then
-      -- Show homescreen immediately (before heavy UI chrome loads) so the
-      -- first painted frame appears fast and never flashes an empty buffer.
-      pcall(function()
-        local ok_h, hs = pcall(require, "minimal_homescreen")
-        if ok_h and hs and hs.open_homescreen then hs.open_homescreen() end
-      end)
-      -- Let Neovide flush the Homescreen frame before initializing sidebar/session.
-      -- Write the crash flag only AFTER restore_session() checks the previous run's flag.
-      if reload_marker_exists() then
+  end
+  local _argc2 = 0
+  for _, a in ipairs(vim.fn.argv()) do if a ~= "-p" then _argc2 = _argc2 + 1 end end
+  if _argc2 == 0 or reload_marker_exists() then
+    -- Show homescreen immediately (before heavy UI chrome loads) so the
+    -- first painted frame appears fast and never flashes an empty buffer.
+    pcall(function()
+      local ok_h, hs = pcall(require, "minimal_homescreen")
+      if ok_h and hs and hs.open_homescreen then hs.open_homescreen() end
+    end)
+    -- Let Neovide flush the Homescreen frame before initializing sidebar/session.
+    -- Write the crash flag only AFTER restore_session() checks the previous run's flag.
+    if reload_marker_exists() then
+      pcall(function() require("minimal_chrome").ensure_ui_chrome() end)
+      restore_session()
+      mark_session_active()
+    else
+      vim.schedule(function()
         pcall(function() require("minimal_chrome").ensure_ui_chrome() end)
         restore_session()
         mark_session_active()
-      else
-        vim.schedule(function()
-          pcall(function() require("minimal_chrome").ensure_ui_chrome() end)
-          restore_session()
-          mark_session_active()
-        end)
-      end
-    else
-      mark_session_active()
+      end)
     end
-    if _argc2 == 0 or reload_marker_exists() then
-      -- First-run onboarding: show tooling detection if no prior session
-      if _argc2 == 0 then
-        vim.schedule(function()
+  else
+    mark_session_active()
+  end
+  if _argc2 == 0 or reload_marker_exists() then
+    -- First-run onboarding: show tooling detection if no prior session
+    if _argc2 == 0 then
+      vim.schedule(function()
           local session_file = vim.fn.stdpath("state") .. "/last_session.json"
 local workspace_sessions_file = vim.fn.stdpath("state") .. "/workspace_sessions.json"
 local workspace_list_file = vim.fn.stdpath("state") .. "/minimal_workspaces.json"
@@ -1031,7 +1032,11 @@ end
     else
       mark_restored()
     end
-  end,
+end
+M.start_after_fast_boot = on_vim_enter
+safe_autocmd("VimEnter", {
+  nested = true,
+  callback = on_vim_enter,
 })
 
 

@@ -2723,9 +2723,20 @@ M.ensure_ui_chrome = function()
       end,
     })
   end
+  -- Clear italic defaults added by BufferLine during ensure_ui_chrome
+  pcall(function()
+    for hl_name, hl_def in pairs(vim.api.nvim_get_hl(0, {})) do
+      if hl_name:sub(1, 10) == "BufferLine" and type(hl_def) == "table" and not hl_def.link and (hl_def.italic == true or (type(hl_def.cterm) == "table" and hl_def.cterm.italic == true)) then
+        hl_def.italic = false
+        hl_def.default = nil
+        if type(hl_def.cterm) == "table" then hl_def.cterm.italic = false end
+        pcall(vim.api.nvim_set_hl, 0, hl_name, hl_def)
+      end
+    end
+  end)
 end -- end M.ensure_ui_chrome
 
--- ensure_ui_chrome is invoked synchronously at the end of this module
+-- ensure_ui_chrome is invoked lazily after UIEnter / first paint
 -- (see bottom): chrome must exist before first paint or the sidebar
 -- opening shifts the editor horizontally after the first frame.
 

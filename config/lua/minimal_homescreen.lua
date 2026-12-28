@@ -594,9 +594,9 @@ function Homescreen.render()
   local cwd = (core_utils.safe_getcwd and core_utils.safe_getcwd()) or vim.fn.getcwd()
   local spacious = (win_h >= 26)
 
-  -- Gather session & recent data (keeps hotkeys 1-3, 4-6, c, r working)
-  local ok_sess, sess = pcall(require, "minimal_session")
-  local sess_ok = (ok_sess and type(sess) == "table")
+  -- Gather session & recent data (avoid eagerly loading minimal_session during first paint)
+  local sess = package.loaded["minimal_session"]
+  local sess_ok = (type(sess) == "table")
   local sess_info = (sess_ok and sess.has_restorable_session) and sess.has_restorable_session(cwd)
     or { ok = false, count = 0 }
   Homescreen.session_info = sess_info
@@ -610,8 +610,9 @@ function Homescreen.render()
       tone = "continue",
       is_continue = true,
       action = function()
-        if sess_ok and sess.continue_last_session then
-          sess.continue_last_session(cwd)
+        local ok_s, s = pcall(require, "minimal_session")
+        if ok_s and type(s) == "table" and s.continue_last_session then
+          s.continue_last_session(cwd)
         end
       end,
     })
@@ -726,22 +727,23 @@ function Homescreen.render()
 
   local has_right = (#Homescreen.recent_files > 0 or #projects > 0)
   local two_col = has_right and (win_w >= 72)
-  local total_w = two_col and math.min(66, win_w - 6) or math.min(38, math.max(24, win_w - 6))
+  local total_w = two_col and math.min(67, win_w - 6) or math.min(38, math.max(24, win_w - 6))
   local outer_pad = math.max(0, math.floor((win_w - total_w) / 2))
   local outer_s = string.rep(" ", outer_pad)
-  local divider_s = "  │  "
+  -- Symmetric 4-space open-air column gap (pure whitespace, no divider mark)
+  local divider_s = "     "
   local divider_w = vim.fn.strdisplaywidth(divider_s)
-  local col_l_w = two_col and 28 or total_w
+  local col_l_w = two_col and math.floor((total_w - divider_w) / 2) or total_w
   local col_r_w = two_col and (total_w - col_l_w - divider_w) or total_w
   local inner_w = math.max(18, col_l_w - 4)
   local inner_pad = outer_pad + 3
   local inner_s = string.rep(" ", inner_pad)
 
-  -- Active focus / daily stats metadata (quiet, real, only shown when meaningful)
+  -- Active focus / daily stats metadata (never eagerly require heavy modules on frame 0)
   local focus_txt = ""
   do
-    local ok_ch, ch = pcall(require, "minimal_chrome")
-    local fs = (ok_ch and ch and ch._focus_state) or nil
+    local ch = package.loaded["minimal_chrome"]
+    local fs = (type(ch) == "table" and ch._focus_state) or nil
     if fs and fs.active then
       local pomo = fs.pomo or {}
       local task = (fs.task and vim.trim(fs.task) ~= "") and vim.trim(fs.task) or "Focus"
@@ -754,8 +756,16 @@ function Homescreen.render()
       end
     end
   end
-  local ok_wf, feat = pcall(require, "minimal_features")
-  local st = (ok_wf and feat and feat.daily_stats) and select(2, pcall(feat.daily_stats)) or nil
+  local feat = package.loaded["minimal_features"]
+  local st = (type(feat) == "table" and feat.daily_stats) and select(2, pcall(feat.daily_stats)) or nil
+  if not feat and not Homescreen._deferred_stats_scheduled then
+    Homescreen._deferred_stats_scheduled = true
+    vim.defer_fn(function()
+      if pcall(require, "minimal_features") then
+        pcall(Homescreen.render)
+      end
+    end, 80)
+  end
   local work_sec = math.max(0, (type(st) == "table" and tonumber(st.work_sec)) or 0)
   local work_str = (work_sec > 0 and type(st) == "table" and st.work) or ""
   local spark_str = (type(st) == "table") and build_sparkline(st.history_7d) or ""
@@ -1003,23 +1013,22 @@ function Homescreen.render()
     end
   end
 
-  -- 2. Open-air whitespace separation (zero cage lines, pure alignment)
+  -- 2. Open-air two-column layout (pure symmetric whitespace)
   table.insert(content_lines, "")
   if spacious then
     table.insert(content_lines, "")
   end
 
-  local pure_div = string.rep(" ", divider_w)
   if two_col then
     local n_rows = math.max(#left_cells, #right_cells)
     for ri = 1, n_rows do
       local lc = left_cells[ri] or build_blank_cell(col_l_w)
       local rc = right_cells[ri] or build_blank_cell(col_r_w)
-      local line = outer_s .. lc.text .. pure_div .. rc.text
+      local line = outer_s .. lc.text .. divider_s .. rc.text
       table.insert(content_lines, line)
       local l_idx = #content_lines
       emit_cell_meta(l_idx, outer_pad, outer_pad, lc)
-      emit_cell_meta(l_idx, outer_pad + #lc.text + #pure_div, outer_pad + lc.disp_w + divider_w, rc)
+      emit_cell_meta(l_idx, outer_pad + #lc.text + #divider_s, outer_pad + lc.disp_w + divider_w, rc)
     end
   else
     for _, lc in ipairs(left_cells) do

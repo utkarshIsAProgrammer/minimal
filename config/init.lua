@@ -220,6 +220,9 @@ vim.g.loaded_node_provider = 0
 vim.g.loaded_python3_provider = 0
 
 -- Disable unused slow built-in Vim runtime plugins
+-- Skip Neovim's built-in runtime/plugin/*.{vim,lua} & startup pack scan (~34ms saved);
+-- essential built-ins (autoread, editorconfig, matchparen) are loaded lazily after first paint.
+vim.go.loadplugins = false
 vim.g.loaded_netrw = 1
 vim.g.loaded_netrwPlugin = 1
 
@@ -383,27 +386,106 @@ if is_dir_fast(ts_queries_dir) and not opt_has_path(vim.o.runtimepath, ts_querie
   vim.opt.runtimepath:append(ts_queries_dir)
 end
 
--- Load the main config. If anything inside the core fails, log the real error
--- and still give the user a working editor instead of exiting with a red error
--- that flashes and disappears.
-local _ok_core, _err_core = pcall(require, "minimal_core")
-if not _ok_core then
-  local _state_dir = vim.fn.stdpath("state")
-  pcall(vim.fn.mkdir, _state_dir, "p")
-  local _log = io.open(_state_dir .. "/startup_error.log", "a")
-  if _log then
-    _log:write(os.date("%Y-%m-%d %H:%M:%S") .. " init.lua: " .. tostring(_err_core) .. "\n")
-    _log:close()
+-- Lazily load the few useful built-in Neovim runtime plugins after first paint
+vim.schedule(function()
+  vim.defer_fn(function()
+    local rt = vim.env.VIMRUNTIME
+    if not rt or rt == "" then return end
+    for _, rel in ipairs({
+      "plugin/autoread.lua",
+      "plugin/editorconfig.lua",
+      "plugin/matchparen.lua",
+      "plugin/shada.lua",
+    }) do
+      local fp = rt .. "/" .. rel
+      if (vim.uv or vim.loop).fs_stat(fp) then
+        pcall(vim.cmd.source, fp)
+      end
+    end
+  end, 30)
+end)
+
+-- Load the main config. On interactive clean launches with no file args
+-- (not reload / not crash recovery), render the themed Homescreen FIRST
+-- (~35-50ms) and load minimal_core/runtime/session on the very next tick.
+local _load_core_now = function()
+  local _ok_core, _err_core = pcall(require, "minimal_core")
+  if not _ok_core then
+    local _state_dir = vim.fn.stdpath("state")
+    pcall(vim.fn.mkdir, _state_dir, "p")
+    local _log = io.open(_state_dir .. "/startup_error.log", "a")
+    if _log then
+      _log:write(os.date("%Y-%m-%d %H:%M:%S") .. " init.lua: " .. tostring(_err_core) .. "\n")
+      _log:close()
+    end
+    pcall(function()
+      vim.o.number = true
+      vim.o.ruler = true
+      vim.o.showcmd = true
+      vim.o.termguicolors = true
+      vim.o.laststatus = 2
+      vim.o.mouse = "a"
+    end)
+    vim.schedule(function()
+      pcall(vim.notify, "Minimal failed to load its config (see :MinimalLogs and startup_error.log): " .. tostring(_err_core), vim.log.levels.ERROR)
+    end)
   end
-  pcall(function()
-    vim.o.number = true
-    vim.o.ruler = true
-    vim.o.showcmd = true
-    vim.o.termguicolors = true
-    vim.o.laststatus = 2
-    vim.o.mouse = "a"
-  end)
-  vim.schedule(function()
-    pcall(vim.notify, "Minimal failed to load its config (see :MinimalLogs and startup_error.log): " .. tostring(_err_core), vim.log.levels.ERROR)
-  end)
+  return _ok_core
+end
+
+local _fast_home_boot = false
+do
+  local is_interactive = (#vim.api.nvim_list_uis() > 0) or (vim.g._minimal_force_fast_boot == true)
+  local real_argc = 0
+  for _, a in ipairs(vim.fn.argv()) do
+    if a ~= "-p" then real_argc = real_argc + 1 end
+  end
+  local sd = vim.fn.stdpath("state")
+  local has_reload = (vim.fn.filereadable(sd .. "/minimal_reload_pending") == 1)
+  local has_crash = (vim.fn.filereadable(sd .. "/minimal_crash_flag") == 1)
+  if is_interactive and real_argc == 0 and not has_reload and not has_crash then
+    _fast_home_boot = true
+    pcall(function()
+      vim.o.termguicolors = true
+      vim.o.cmdheight = 0
+      vim.o.showmode = false
+      vim.o.ruler = false
+      vim.o.laststatus = 0
+      vim.o.showtabline = 0
+      vim.opt.fillchars = { eob = " ", stl = " ", stlnc = " ", vert = "│", horiz = "─" }
+      local active_id = "cosmos"
+      local tf = io.open(sd .. "/active_theme.txt", "r")
+      if tf then
+        local raw = tf:read("*l")
+        tf:close()
+        if raw and raw:match("%S") then active_id = vim.trim(raw) end
+      end
+      local light_themes = { daylight = true, mint_breeze = true, noctis_lux = true }
+      vim.o.background = light_themes[active_id] and "light" or "dark"
+      pcall(vim.cmd, "colorscheme " .. active_id)
+      local ok_hs, hs = pcall(require, "minimal_homescreen")
+      if ok_hs and hs and hs.open_homescreen then
+        hs.open_homescreen()
+      end
+    end)
+    vim.schedule(function()
+      if _load_core_now() then
+        pcall(function() require("minimal_runtime").boot_after_paint() end)
+        pcall(function()
+          local ok_s, sess = pcall(require, "minimal_session")
+          if ok_s and type(sess) == "table" and sess.start_after_fast_boot then
+            sess.start_after_fast_boot()
+          end
+        end)
+        pcall(function()
+          local ok_p, pill = pcall(require, "minimal_pill")
+          if ok_p and pill and pill.refresh then pill.refresh() end
+        end)
+      end
+    end)
+  end
+end
+
+if not _fast_home_boot then
+  _load_core_now()
 end
