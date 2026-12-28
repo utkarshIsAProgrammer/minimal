@@ -1305,8 +1305,17 @@ function Homescreen.setup_keymaps(buf)
     Homescreen.render()
   end
 
-  -- Disable all scrolling & drag-scrolling on Homescreen
-  local no_scroll_keys = {
+  -- Allow command-line access from the homescreen (cmdheight=0 hides the prompt).
+  pcall(vim.keymap.set, "n", ":", function()
+    vim.o.cmdheight = 1
+    vim.api.nvim_feedkeys(":", "n", false)
+  end, { buffer = buf, silent = true, desc = "Command line" })
+  pcall(vim.api.nvim_create_autocmd, "CmdlineLeave", {
+    buffer = buf,
+    callback = function()
+      vim.defer_fn(function() vim.o.cmdheight = 0 end, 50)
+    end,
+  })
     "<ScrollWheelUp>",
     "<ScrollWheelDown>",
     "<ScrollWheelLeft>",
