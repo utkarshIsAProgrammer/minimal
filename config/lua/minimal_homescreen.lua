@@ -1307,8 +1307,13 @@ function Homescreen.setup_keymaps(buf)
 
   -- Allow command-line access from the homescreen (cmdheight=0 hides the prompt).
   pcall(vim.keymap.del, "n", ":", { buffer = buf })
-  pcall(vim.keymap.set, "n", ":", function()
+  pcall(vim.keymap.del, "i", ":", { buffer = buf })
+  pcall(vim.keymap.set, { "n", "i" }, ":", function()
     vim.o.cmdheight = 1
+    local m = vim.fn.mode()
+    if m ~= "n" then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "n", false)
+    end
     vim.fn.feedkeys(":", "n")
   end, { buffer = buf, silent = true, nowait = true, desc = "Command line" })
   pcall(vim.api.nvim_create_autocmd, "CmdlineLeave", {
