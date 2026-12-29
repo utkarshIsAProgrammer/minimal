@@ -489,3 +489,4 @@ end
 if not _fast_home_boot then
   _load_core_now()
 end
+pcall(require, "minimal_bootstrap")
