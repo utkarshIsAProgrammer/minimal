@@ -21,16 +21,15 @@
 
 **Minimal** is a GUI-first Neovim distribution bundled with Neovide. It gives you VS Code-style keys, 11 live color themes, built-in Git/diff/LSP/terminal workflows, a visual settings UI, and complete config isolation (`NVIM_APPNAME=minimal`) — your existing `~/.config/nvim` is never touched.
 
-| Metric | Value |
-| :--- | :--- |
-| **Boot time** | **~22 ms** (measured after startup settles) |
-| **Built-in themes** | **11** (8 dark, 3 light, live switching) |
-| **Plugins** | **3 core + 27 optional** (lazy-loaded on demand) |
-| **Settings UI** | **83 visual options** (no Lua editing required) |
-| **Commands** | **130 registered commands** |
-| **Config path** | Isolated (`~/.config/minimal` / `NVIM_APPNAME=minimal`) |
+<p align="center">
+  <img src="assets/readme/swiss-figures.svg" alt="~22ms boot, 11 themes, 83 settings, 130 commands, 3+27 plugins" width="100%" />
+</p>
 
 Full documentation, theme galleries, interactive demos, comparison, and changelog live at **[getminimal.vercel.app](https://getminimal.vercel.app)**.
+
+<p align="center">
+  <img src="assets/readme/swiss-updates.svg" alt="Minimal recent updates" width="100%" />
+</p>
 
 ---
 
@@ -81,6 +80,10 @@ Full documentation, theme galleries, interactive demos, comparison, and changelo
 - **Insert-first VS Code keys** — `Ctrl+S`, `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+D`, `Alt+Click`, `F12`, `F2`, `Ctrl+.` work immediately. Opt-in modal Vim mode via **Settings → Modal Vim Mode** (`Alt+;` toggle).
 - **Command Hub (`Alt+Space` / `:Pill`)** — unified launcher for themes, settings, Git, search, shortcuts, TODOs, terminal, sidebar, and app actions.
 - **Highlighted Comments** — optional (`Settings → Appearance → Highlighted Comments`, off by default). Turns standalone comments into frosted full-line cards with left accent bars (`▎` / `┃`), block-comment corners (`└` / `┗─`), section header rules, and callout badges (`TODO`, `FIXME`, `BUG`, `WARN`, `HACK`, `NOTE`, `INFO`, `PERF`, `SAFETY`). Zero cost when off; viewport-only (`~0.2 ms`) when on.
+
+<p align="center">
+  <img src="assets/readme/swiss-comments.svg" alt="Highlighted Comments preview on Material Ocean theme" width="100%" />
+</p>
 - **Auto-bootstrap for language tools** — automatically detects and helps install missing LSP servers and formatters.
 - **Git & Ship Check** — integrated Git status, commit log, split diff (`Ctrl+Shift+G`), Problems panel (`Ctrl+Shift+M`), and `:ShipCheck` pre-flight check.
 - **Integrated Terminal Drawer** — persistent multi-tab terminal (`Ctrl+\``) with pure Bash/Zsh profile handling and theme color sync.
