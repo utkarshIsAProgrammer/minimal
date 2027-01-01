@@ -1846,9 +1846,18 @@ local function anchor_cursor(bufnr)
   end
   if not win or not vim.api.nvim_win_is_valid(win) then return nil end
   local cur = vim.api.nvim_win_get_cursor(win)
+  local line_text = vim.api.nvim_buf_get_lines(bufnr, cur[1] - 1, cur[1], false)[1] or ""
   local view = vim.api.nvim_win_call(win, function() return vim.fn.winsaveview() end)
   local id = vim.api.nvim_buf_set_extmark(bufnr, _cursor_anchor_ns, cur[1] - 1, cur[2], { right_gravity = false })
-  return { buf = bufnr, win = win, id = id, row = cur[1], col = cur[2], topline = view and view.topline or cur[1] }
+  return {
+    buf = bufnr,
+    win = win,
+    id = id,
+    row = cur[1],
+    col = cur[2],
+    line_text = line_text,
+    topline = view and view.topline or cur[1],
+  }
 end
 
 local function restore_cursor(anchor)
@@ -1867,8 +1876,19 @@ local function restore_cursor(anchor)
   if cur[1] ~= anchor.row or cur[2] ~= anchor.col then return end
   local line_count = vim.api.nvim_buf_line_count(bufnr)
   local new_row = math.max(1, math.min(pos[1] + 1, line_count))
+  local new_col = pos[2]
+  -- If a full-buffer replace (0..-1) collapsed the anchor extmark to (0,0) while
+  -- the cursor was elsewhere, preserve the saved row/col and viewport topline
+  -- instead of jumping to the top of the file.
+  if new_row == 1 and new_col == 0 and (anchor.row > 1 or anchor.col > 0) then
+    local first_line = vim.api.nvim_buf_get_lines(bufnr, 0, 1, false)[1] or ""
+    if anchor.line_text == "" or first_line ~= anchor.line_text then
+      new_row = math.max(1, math.min(anchor.row, line_count))
+      new_col = anchor.col
+    end
+  end
   local new_line = vim.api.nvim_buf_get_lines(bufnr, new_row - 1, new_row, false)[1] or ""
-  local new_col = math.min(pos[2], #new_line)
+  new_col = math.min(new_col, #new_line)
   vim.api.nvim_win_set_cursor(win, { new_row, new_col })
   local delta = new_row - anchor.row
   if delta ~= 0 and anchor.topline then
@@ -1883,42 +1903,54 @@ end
 -- Blank-line normalization applied after every format: collapse 2+ blank
 -- lines to one, drop blanks right after an opening-brace line or right
 -- before a closing-brace line, and trim leading/trailing blank lines.
--- (Several formatters/LSP fallbacks preserve a single stray blank around
--- blocks, which reads as extra space above/below the block.)
+-- Deletes only the changed lines in reverse order (never replaces 0..-1)
+-- so cursor anchors, marks, folds, and extmarks stay intact.
 local function normalize_blank_lines(bufnr)
   if not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].buftype ~= "" then return end
   local ft = vim.bo[bufnr].filetype
   if ft == "markdown" or ft == "text" then return end
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  local out = {}
-  local changed = false
+  local kept = {}
+  local drop_indices = {}
+  local blank_normalize_indices = {}
   local blank_run = 0
   for i, line in ipairs(lines) do
     if line:match("^%s*$") then
       blank_run = blank_run + 1
-      local prev = out[#out]
+      local prev = kept[#kept] and kept[#kept].text or nil
       local prev_brace = prev ~= nil and prev:match("%{%s*$") ~= nil
       local next_nonblank = nil
       for j = i + 1, #lines do
         if not lines[j]:match("^%s*$") then next_nonblank = lines[j] break end
       end
       local next_closes = next_nonblank ~= nil and next_nonblank:match("^%s*}") ~= nil
-      if #out == 0 or blank_run > 1 or prev_brace or next_closes then
-        changed = true
+      if #kept == 0 or blank_run > 1 or prev_brace or next_closes then
+        table.insert(drop_indices, i)
       else
-        table.insert(out, "")
+        if line ~= "" then
+          table.insert(blank_normalize_indices, i)
+        end
+        table.insert(kept, { idx = i, text = "" })
       end
     else
       blank_run = 0
-      table.insert(out, line)
+      table.insert(kept, { idx = i, text = line })
     end
   end
-  while #out > 0 and out[#out] == "" do
-    out[#out] = nil
-    changed = true
+  while #kept > 0 and kept[#kept].text == "" do
+    table.insert(drop_indices, kept[#kept].idx)
+    kept[#kept] = nil
   end
-  if changed and #out > 0 then
-    vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, out)
+  if #kept == 0 or (#drop_indices == 0 and #blank_normalize_indices == 0) then
+    return
+  end
+  for _, i in ipairs(blank_normalize_indices) do
+    vim.api.nvim_buf_set_lines(bufnr, i - 1, i, false, { "" })
+  end
+  table.sort(drop_indices)
+  for k = #drop_indices, 1, -1 do
+    local i = drop_indices[k]
+    vim.api.nvim_buf_set_lines(bufnr, i - 1, i, false, {})
   end
 end
 

@@ -620,6 +620,223 @@ local function hide_spotlight_dimmer()
   end
 end
 
+-- Royal cursor VFX: imperial gold tint + 5-point diamond aura (±2 horizontal
+-- wings + row-1/row+1 crown points) + swirling gold stardust VFX in Neovide.
+-- Works on both Line and Block cursor styles. Zero text shift, zero underline.
+local _royal_aura_ns = vim.api.nvim_create_namespace("MinimalCursorRoyalAura")
+local _royal_aura_buf = nil
+
+local function _is_royal_vfx(p)
+  p = p or _G.minimal_prefs
+  return p ~= nil
+    and p.cursorVfxMode == "royal"
+    and p.cursorTrail ~= false
+    and p.reducedMotion ~= true
+    and p.cursorSmoothness ~= "instant"
+end
+
+local function _blend_hex(bg_int, fg_int, alpha)
+  local br = math.floor(bg_int / 65536) % 256
+  local bg = math.floor(bg_int / 256) % 256
+  local bb = bg_int % 256
+  local fr = math.floor(fg_int / 65536) % 256
+  local fg = math.floor(fg_int / 256) % 256
+  local fb = fg_int % 256
+  local r = math.floor(br + (fr - br) * alpha + 0.5)
+  local g = math.floor(bg + (fg - bg) * alpha + 0.5)
+  local b = math.floor(bb + (fb - bb) * alpha + 0.5)
+  return string.format("#%02x%02x%02x", r, g, b)
+end
+
+local function _clear_royal_aura()
+  if _royal_aura_buf and vim.api.nvim_buf_is_valid(_royal_aura_buf) then
+    pcall(vim.api.nvim_buf_clear_namespace, _royal_aura_buf, _royal_aura_ns, 0, -1)
+  end
+  _royal_aura_buf = nil
+end
+
+local function _refresh_royal_cursor_hl()
+  local is_light = (vim.o.background == "light")
+  local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
+  local bg = norm.bg or (is_light and 0xf6f4ef or 0x16181d)
+  local accent = nil
+  for _, name in ipairs({ "Title", "MoreMsg", "Function", "Keyword", "Special", "Cursor" }) do
+    local h = vim.api.nvim_get_hl(0, { name = name, link = false })
+    if h and h.fg and h.fg ~= bg then
+      accent = h.fg
+      break
+    end
+  end
+  -- Burnished imperial gold harmonized lightly with the active theme's accent.
+  local base_gold = is_light and 0x9c6b12 or 0xe8c468
+  local gold_hex = accent and _blend_hex(base_gold, accent, 0.20) or string.format("#%06x", base_gold)
+  local gold_int = tonumber(gold_hex:sub(2), 16) or base_gold
+  -- Rich velvet halo rings blended into the exact theme Normal.bg.
+  local core_bg = _blend_hex(bg, gold_int, is_light and 0.26 or 0.30)
+  local inner_bg = _blend_hex(bg, gold_int, is_light and 0.16 or 0.20)
+  local outer_bg = _blend_hex(bg, gold_int, is_light and 0.08 or 0.10)
+  local crown_bg = _blend_hex(bg, gold_int, is_light and 0.10 or 0.13)
+  local crest_fg = is_light and "#fbf9f5" or string.format("#%06x", bg)
+  pcall(vim.api.nvim_set_hl, 0, "MinimalCursorRoyal", {
+    fg = crest_fg,
+    bg = gold_hex,
+    bold = true,
+    nocombine = true,
+  })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalCursorRoyalCore", { bg = core_bg, nocombine = false })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalCursorRoyalInner", { bg = inner_bg, nocombine = false })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalCursorRoyalOuter", { bg = outer_bg, nocombine = false })
+  pcall(vim.api.nvim_set_hl, 0, "MinimalCursorRoyalCrown", { bg = crown_bg, nocombine = false })
+end
+
+local function _apply_royal_vfx(p)
+  p = p or _G.minimal_prefs or {}
+  local smooth = p.cursorSmoothness or "flowing"
+  if p.reducedMotion == true or smooth == "instant" or p.cursorTrail == false then
+    return
+  end
+  if _is_royal_vfx(p) then
+    vim.g.neovide_cursor_vfx_mode = "pixiedust"
+    vim.g.neovide_cursor_vfx_opacity = 220.0
+    vim.g.neovide_cursor_vfx_particle_density = 14.0
+    vim.g.neovide_cursor_vfx_particle_lifetime = 0.9
+    vim.g.neovide_cursor_vfx_particle_speed = 9.0
+    vim.g.neovide_cursor_vfx_particle_curl = 1.6
+    vim.g.neovide_cursor_trail_size = 1.0
+    vim.g.neovide_cursor_animation_length = 0.18
+    vim.g.neovide_cursor_short_animation_length = 0.09
+  else
+    vim.g.neovide_cursor_vfx_mode = p.cursorVfxMode or ""
+    vim.g.neovide_cursor_vfx_opacity = 200.0
+    vim.g.neovide_cursor_vfx_particle_density = 7.0
+    vim.g.neovide_cursor_vfx_particle_lifetime = 0.6
+    vim.g.neovide_cursor_vfx_particle_speed = 10.0
+    vim.g.neovide_cursor_vfx_particle_curl = 1.0
+  end
+end
+
+local function _mark_utf8_cell(buf, row0, line, char_idx, hl)
+  if char_idx < 0 then return end
+  local ok_s, c_start = pcall(vim.str_byteindex, line, char_idx)
+  if not ok_s or not c_start or c_start >= #line then return end
+  local ok_e, c_end = pcall(vim.str_byteindex, line, char_idx + 1)
+  local ce = (ok_e and c_end and c_end > c_start) and c_end or (c_start + 1)
+  if ce > #line then ce = #line end
+  pcall(vim.api.nvim_buf_set_extmark, buf, _royal_aura_ns, row0, c_start, {
+    end_col = ce,
+    hl_group = hl,
+    priority = 95,
+  })
+end
+
+local function _update_royal_aura()
+  local p = _G.minimal_prefs
+  if not _is_royal_vfx(p) then
+    _clear_royal_aura()
+    return
+  end
+  if _G.active_menu_close_fn ~= nil then
+    _clear_royal_aura()
+    return
+  end
+  local win = vim.api.nvim_get_current_win()
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    _clear_royal_aura()
+    return
+  end
+  local cfg = vim.api.nvim_win_get_config(win)
+  if cfg and (cfg.relative or "") ~= "" then
+    _clear_royal_aura()
+    return
+  end
+  local buf = vim.api.nvim_win_get_buf(win)
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then
+    _clear_royal_aura()
+    return
+  end
+  local bt = vim.bo[buf].buftype
+  local ft = vim.bo[buf].filetype
+  if
+    bt ~= ""
+    or ft == "NvimTree"
+    or ft == "minimal_home"
+    or ft == "color-picker"
+    or vim.b[buf].is_homescreen
+    or vim.b[buf].is_picker
+    or vim.b[buf].is_renaming
+  then
+    _clear_royal_aura()
+    return
+  end
+  local m = vim.fn.mode()
+  if m:match("[vVsS\22\19]") then
+    _clear_royal_aura()
+    return
+  end
+  if _royal_aura_buf and _royal_aura_buf ~= buf and vim.api.nvim_buf_is_valid(_royal_aura_buf) then
+    pcall(vim.api.nvim_buf_clear_namespace, _royal_aura_buf, _royal_aura_ns, 0, -1)
+  end
+  pcall(vim.api.nvim_buf_clear_namespace, buf, _royal_aura_ns, 0, -1)
+  _royal_aura_buf = buf
+
+  local cur = vim.api.nvim_win_get_cursor(win)
+  local row0 = cur[1] - 1
+  local col = cur[2]
+  local total_lines = vim.api.nvim_buf_line_count(buf)
+  local line = vim.api.nvim_buf_get_lines(buf, row0, row0 + 1, false)[1] or ""
+  local virtcol = vim.fn.virtcol(".") - 1
+  if #line > 0 then
+    local core_byte = math.min(col, #line - 1)
+    local ok_idx, cidx = pcall(vim.str_utfindex, line, core_byte)
+    if ok_idx and cidx then
+      -- 5-point horizontal wings: center core + ±1 velvet + ±2 champagne shimmer
+      _mark_utf8_cell(buf, row0, line, cidx, "MinimalCursorRoyalCore")
+      _mark_utf8_cell(buf, row0, line, cidx - 1, "MinimalCursorRoyalInner")
+      _mark_utf8_cell(buf, row0, line, cidx + 1, "MinimalCursorRoyalInner")
+      _mark_utf8_cell(buf, row0, line, cidx - 2, "MinimalCursorRoyalOuter")
+      _mark_utf8_cell(buf, row0, line, cidx + 2, "MinimalCursorRoyalOuter")
+    end
+  end
+  -- Vertical diamond crown points (row - 1 and row + 1 aligned at cursor column)
+  for _, nr in ipairs({ row0 - 1, row0 + 1 }) do
+    if nr >= 0 and nr < total_lines then
+      local nline = vim.api.nvim_buf_get_lines(buf, nr, nr + 1, false)[1] or ""
+      if #nline > 0 then
+        local ok_i, nidx = pcall(vim.str_utfindex, nline, math.min(virtcol, #nline - 1))
+        if ok_i and nidx and virtcol < vim.fn.strdisplaywidth(nline) then
+          _mark_utf8_cell(buf, nr, nline, nidx, "MinimalCursorRoyalCrown")
+        end
+      end
+    end
+  end
+end
+
+_G.refresh_royal_cursor_hl = _refresh_royal_cursor_hl
+_G.update_royal_aura = _update_royal_aura
+_refresh_royal_cursor_hl()
+
+safe_autocmd({ "CursorMoved", "CursorMovedI", "ModeChanged", "BufEnter", "WinEnter", "InsertEnter", "InsertLeave" }, {
+  pattern = "*",
+  callback = function()
+    _update_royal_aura()
+  end,
+})
+safe_autocmd("WinLeave", {
+  pattern = "*",
+  callback = function()
+    _clear_royal_aura()
+  end,
+})
+safe_autocmd("ColorScheme", {
+  pattern = "*",
+  callback = function()
+    vim.schedule(function()
+      _refresh_royal_cursor_hl()
+      _update_royal_aura()
+    end)
+  end,
+})
+
 -- Terminal-mode part of guicursor taken from the user's default cursor so an
 -- invisible picker/homescreen cursor never hides the terminal cursor.
 local function _term_guicursor_entry()
@@ -812,6 +1029,7 @@ _G.apply_neovide_instant_settings = function()
     vim.g.neovide_cursor_vfx_mode = (p.cursorTrail == false) and "" or (p.cursorVfxMode or "")
     vim.g.neovide_cursor_antialiasing = true
     vim.g.neovide_cursor_smooth_blink = true
+    pcall(_apply_royal_vfx, p)
 
     -- Viewport position animation (scroll glide); keep 0 until boot/reload layout settles
     -- so NvimTree/tabline/terminal opening never slides the editor across the screen.
@@ -1086,7 +1304,10 @@ M.apply_minimal_prefs = function(opts)
   if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
   -- LIVE spell (spellCheck) + cursorStyle/terminal blink + statusline in place
   pcall(function() local _u = require("minimal_ui_state"); if _u and _u.apply_spell_windows then _u.apply_spell_windows() end end)
+  pcall(_refresh_royal_cursor_hl)
+  pcall(_apply_royal_vfx, p)
   pcall(function() local _pr = require("minimal_prefs"); if _pr and _pr.get_default_guicursor then vim.opt.guicursor = _pr.get_default_guicursor() end end)
+  pcall(_update_royal_aura)
   do
     local wb = (_G.minimal_float_winblend and _G.minimal_float_winblend()) or 14
     pcall(function() vim.o.winblend = wb end)

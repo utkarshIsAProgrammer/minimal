@@ -1309,6 +1309,7 @@ local function build_schema()
         { value = "wireframe", label = "Wireframe", desc = "Wireframe outline trail (Neovide)." },
         { value = "ripple", label = "Ripple", desc = "Soft ripple ring at cursor landing (Neovide)." },
         { value = "pixiedust", label = "Pixie Dust", desc = "Sparkling dust particles (Neovide)." },
+        { value = "royal", label = "Royal", desc = "Imperial gold cursor tint, 5-point diamond aura, and swirling stardust (Line & Block)." },
       },
       pref_key = "cursorVfxMode",
     }),

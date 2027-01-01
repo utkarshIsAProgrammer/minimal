@@ -5120,12 +5120,10 @@ end
 
 map({ "i", "s", "x", "n" }, "<Esc>", M.smart_escape, { desc = "Smart Escape (Dismiss Popups / Enter Normal Mode)" })
 
--- Plain <LeftMouse> press: keep native handling (cursor positioning and
--- the drag-select anchor) by returning the key expr-style, and defer the
--- multi-cursor collapse to a scheduled callback so it runs after the
--- native press. A consuming callback map (the old plugin custom map)
--- never starts a core drag anchor, so drag-select after Alt+Click/Ctrl+D
--- silently did nothing.
+-- Observe plain <LeftMouse> / <LeftDrag> passively via vim.on_key instead of
+-- expr-mapping them. Wrapping <LeftMouse>/<LeftDrag> in expr=true Lua maps
+-- intercepts every drag coordinate update and can break native drag-selection
+-- chains in Neovide/Insert mode.
 local function mc_collapse_on_click_schedule(target_buf)
   if not vim.g.minimal_mc_active then
     return
@@ -5140,46 +5138,52 @@ local function mc_collapse_on_click_schedule(target_buf)
   end)
 end
 
--- Track mouse drag globally so a click-and-drag selection is not cancelled
--- by the scheduled startinsert below.
 _G._minimal_drag_happened = false
-map({ "n", "i", "v", "x", "s" }, "<LeftDrag>", function()
-  _G._minimal_drag_happened = true
-  return "<LeftDrag>"
-end, { expr = true, replace_keycodes = true, silent = true, desc = "Mouse drag (native)" })
-
-
-map("n", "<LeftMouse>", function()
-  _G._minimal_drag_happened = false
-  local cur_bt = vim.bo.buftype
-  local mp = vim.fn.getmousepos()
-  local target_win = (mp and mp.winid and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid)) and mp.winid or nil
-  local target_buf = target_win and vim.api.nvim_win_get_buf(target_win) or nil
-  mc_collapse_on_click_schedule(target_buf)
-  if cur_bt == "terminal" or (target_buf and vim.bo[target_buf].buftype == "terminal") then
-    return "<LeftMouse>"
-  end
-  if target_buf and not get_ui_state().vim_mode_active then
-    local target_ft = vim.bo[target_buf].filetype
-    if
-      vim.bo[target_buf].buftype == ""
-      and target_ft ~= "NvimTree"
-      and target_ft ~= "minimal_home"
-      and not vim.b[target_buf].is_homescreen
-    then
-      vim.defer_fn(function()
-        if _G._minimal_drag_happened then
+do
+  local _left_mouse_key = vim.api.nvim_replace_termcodes("<LeftMouse>", true, false, true)
+  local _left_drag_key = vim.api.nvim_replace_termcodes("<LeftDrag>", true, false, true)
+  local _left_release_key = vim.api.nvim_replace_termcodes("<LeftRelease>", true, false, true)
+  local _mouse_down_in_n = false
+  local _mouse_ns = vim.api.nvim_create_namespace("MinimalMouseObserver")
+  vim.on_key(function(key, typed)
+    local k = (typed and typed ~= "") and typed or key
+    if k == _left_drag_key or key == _left_drag_key then
+      _G._minimal_drag_happened = true
+      return
+    end
+    if k == _left_mouse_key or key == _left_mouse_key then
+      _G._minimal_drag_happened = false
+      _mouse_down_in_n = (vim.fn.mode() == "n")
+      if vim.g.minimal_mc_active then
+        vim.schedule(function()
+          local ok_mp, mp = pcall(vim.fn.getmousepos)
+          local target_buf = (ok_mp and mp and mp.winid and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid))
+              and vim.api.nvim_win_get_buf(mp.winid)
+            or nil
+          mc_collapse_on_click_schedule(target_buf)
+        end)
+      end
+      return
+    end
+    if k ~= _left_release_key and key ~= _left_release_key then
+      return
+    end
+    local was_n_click = _mouse_down_in_n and not _G._minimal_drag_happened
+    _mouse_down_in_n = false
+    if was_n_click and not get_ui_state().vim_mode_active then
+      vim.schedule(function()
+        if _G._minimal_drag_happened or get_ui_state().vim_mode_active or vim.fn.mode() ~= "n" then
           return
         end
-        if get_ui_state().vim_mode_active then
+        local cw = vim.api.nvim_get_current_win()
+        if not vim.api.nvim_win_is_valid(cw) or (vim.api.nvim_win_get_config(cw).relative or "") ~= "" then
           return
         end
-        local m = vim.fn.mode()
-        if m:match("[vVsS\22\19]") then
+        local cb = vim.api.nvim_win_get_buf(cw)
+        if not cb or not vim.api.nvim_buf_is_valid(cb) then
           return
         end
-        local cb = vim.api.nvim_get_current_buf()
-        local cft = vim.api.nvim_buf_is_valid(cb) and vim.bo[cb].filetype or ""
+        local cft = vim.bo[cb].filetype
         if
           vim.bo[cb].buftype == ""
           and vim.bo[cb].modifiable
@@ -5187,32 +5191,15 @@ map("n", "<LeftMouse>", function()
           and cft ~= "NvimTree"
           and cft ~= "minimal_home"
           and not vim.b[cb].is_homescreen
+          and not vim.b[cb].is_picker
+          and not vim.b[cb].is_renaming
         then
           pcall(vim.cmd, "startinsert")
         end
-      end, 20)
+      end)
     end
-  end
-  return "<LeftMouse>"
-end, { expr = true, replace_keycodes = true, desc = "Click and Start Typing" })
-
-map("i", "<LeftMouse>", function()
-  local mp = vim.fn.getmousepos()
-  local target_buf = (mp and mp.winid and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid))
-      and vim.api.nvim_win_get_buf(mp.winid)
-    or nil
-  mc_collapse_on_click_schedule(target_buf)
-  return "<LeftMouse>"
-end, { expr = true, replace_keycodes = true, desc = "Click (native; collapses multi-cursor)" })
-
-map({ "x", "s" }, "<LeftMouse>", function()
-  local mp = vim.fn.getmousepos()
-  local target_buf = (mp and mp.winid and mp.winid > 0 and vim.api.nvim_win_is_valid(mp.winid))
-      and vim.api.nvim_win_get_buf(mp.winid)
-    or nil
-  mc_collapse_on_click_schedule(target_buf)
-  return "<LeftMouse>"
-end, { expr = true, replace_keycodes = true, desc = "Click (native; collapses multi-cursor)" })
+  end, _mouse_ns)
+end
 
 -- Disable colon command line access (unless Modal Vim Mode is enabled)
 if not (get_prefs().prefs and get_prefs().prefs.modalVimMode) then
