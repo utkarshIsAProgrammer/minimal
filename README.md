@@ -66,7 +66,15 @@ Full documentation, theme galleries, interactive demos, comparison, and changelo
   </tr>
 </table>
 
----
+<details>
+  <summary><strong>Editor &amp; Live Color Swatches Preview</strong></summary>
+  <br/>
+  <img src="assets/readme/shot-editor_dark.webp" alt="Minimal editor with live hex color swatches and indent guides" width="100%" />
+</details>
+
+<p align="center">
+  <img src="assets/readme/swiss-rule.svg" alt="" width="100%" />
+</p>
 
 ## Features
 
@@ -87,6 +95,10 @@ Full documentation, theme galleries, interactive demos, comparison, and changelo
 ## Themes
 
 Switch live with **`Ctrl+K Ctrl+T`** (`:Themes`). All 11 built-in palettes sync across editor, explorer, tabs, statusline, Homescreen, and terminal ANSI colors.
+
+<p align="center">
+  <img src="assets/readme/swiss-themes.svg" alt="All 11 built-in Minimal color palettes" width="100%" />
+</p>
 
 | Theme | ID | Mode |
 | :--- | :--- | :---: |
@@ -174,6 +186,10 @@ Leader key is `\` (Space is an alias in Normal mode). On the Homescreen, `:` ope
 ---
 
 ## Architecture
+
+<p align="center">
+  <img src="assets/readme/architecture-flow.svg" alt="Minimal lazy runtime architecture flow" width="100%" />
+</p>
 
 37 Lua modules in `config/lua/` (with **3 core + 27 optional** lazy-loaded plugins in `config/plugins.json`):
 
