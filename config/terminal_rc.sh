@@ -26,9 +26,9 @@ fi
 export SHELL=/bin/bash
 export HISTFILE="$HOME/.bash_history"
 shopt -s histappend 2>/dev/null || true
-history -c
+builtin history -c
 if [ -f "$HISTFILE" ]; then
-  history -r "$HISTFILE"
+  builtin history -r "$HISTFILE"
 fi
 
 # Ensure standard Backspace and Ctrl+Arrows / Ctrl+Backspace / Ctrl+Delete work reliably in Bash readline
