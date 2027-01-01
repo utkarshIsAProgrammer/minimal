@@ -7,7 +7,7 @@
   <rect x="28" y="18" width="16" height="16" fill="#e0432b"/>
   <text x="54" y="31" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="16" fill="#101010" letter-spacing="-0.3">Minimal</text>
   <line x1="170" y1="0" x2="170" y2="52" stroke="#cdcbc3" stroke-width="1"/>
-  <text x="194" y="30" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#4a4a46" letter-spacing="1.6">NEOVIM + NEOVIDE · ISOLATED CONFIG · MIT</text>
+  <text x="194" y="30" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#4a4a46" letter-spacing="1.6">NEOVIM + NEOVIDE · ZERO LUA SETUP · MIT</text>
   <line x1="1030" y1="0" x2="1030" y2="52" stroke="#cdcbc3" stroke-width="1"/>
   <rect x="1062" y="14" width="110" height="24" fill="#e0432b"/>
   <text x="1117" y="30" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11.5" fill="#f2f1ed" letter-spacing="1.4">v0.3.0</text>

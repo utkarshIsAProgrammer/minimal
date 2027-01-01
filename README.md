@@ -18,7 +18,7 @@
   <a href="#architecture">Architecture</a>
 </p>
 
-**Minimal** is a GUI-first Neovim distribution bundled with Neovide. It gives you VS Code-style keys, 11 live color themes, built-in Git/diff/LSP/terminal workflows, a visual settings UI, and complete config isolation (`NVIM_APPNAME=minimal`) — your existing `~/.config/nvim` is never touched.
+**Minimal** is a ~22 ms desktop code editor built on Neovim and Neovide — featuring VS Code-style keys, a unified Command Hub (`Alt+Space`), Highlighted Comments, live Git split diff, 11 themes, and 83 visual settings with zero Lua setup required.
 
 <p align="center">
   <img src="assets/readme/swiss-figures.svg" alt="~22ms boot, 11 themes, 83 settings, 130 commands, 3+27 plugins" width="100%" />
