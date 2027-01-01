@@ -18,7 +18,7 @@
   <a href="#architecture">Architecture</a>
 </p>
 
-**Minimal** is a fast Neovim distribution bundled with Neovide — featuring a unified Command Hub (`Alt+Space`), Highlighted Comments, live Git split diff, auto-bootstrapped LSP tooling, 11 live themes, and 83 visual settings in ~22 ms.
+**Minimal** is a fast Neovim distribution built for daily engineering — featuring an integrated multi-tab terminal, Git panel &amp; split diff, auto-bootstrapped LSP &amp; formatters, SSH/SSHFS remote editing, `:ShipCheck`, Command Hub (`Alt+Space`), and 83 visual settings in ~22 ms.
 
 <p align="center">
   <img src="assets/readme/swiss-figures.svg" alt="~22ms boot, 11 themes, 83 settings, 130 commands, 3+27 plugins" width="100%" />
