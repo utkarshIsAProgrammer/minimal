@@ -20,7 +20,7 @@
   <!-- Step 2 -->
   <text x="428" y="82" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#101010" letter-spacing="1.4">02 · CORE SHELL</text>
   <text x="428" y="110" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="20" fill="#101010">37 Lua Modules</text>
-  <text x="428" y="138" font-family="system-ui, -apple-system, sans-serif" font-size="13.5" fill="#4a4a46">VS Code keys, Homescreen, 11 themes,</text>
+  <text x="428" y="138" font-family="system-ui, -apple-system, sans-serif" font-size="13.5" fill="#4a4a46">Command Hub, Homescreen, 11 themes,</text>
   <text x="428" y="158" font-family="system-ui, -apple-system, sans-serif" font-size="13.5" fill="#4a4a46">83 settings UI, Command Hub.</text>
   <text x="428" y="190" font-family="ui-monospace, Menlo, monospace" font-weight="700" font-size="11" fill="#8b8a84">3 core plugins always loaded</text>
 

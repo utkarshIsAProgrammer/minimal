@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/swiss-hero.svg" alt="Minimal — A Neovim distribution with VS Code-style keys." width="100%" />
+  <img src="assets/readme/swiss-hero.svg" alt="Minimal — A fast Neovim distribution." width="100%" />
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
   <a href="#architecture">Architecture</a>
 </p>
 
-**Minimal** is a ~22 ms desktop code editor built on Neovim and Neovide — featuring VS Code-style keys, a unified Command Hub (`Alt+Space`), Highlighted Comments, live Git split diff, 11 themes, and 83 visual settings with zero Lua setup required.
+**Minimal** is a fast Neovim distribution bundled with Neovide — featuring a unified Command Hub (`Alt+Space`), Highlighted Comments, live Git split diff, auto-bootstrapped LSP tooling, 11 live themes, and 83 visual settings in ~22 ms.
 
 <p align="center">
   <img src="assets/readme/swiss-figures.svg" alt="~22ms boot, 11 themes, 83 settings, 130 commands, 3+27 plugins" width="100%" />
@@ -76,7 +76,7 @@ Full documentation, theme galleries, interactive demos, comparison, and changelo
 
 ## Features
 
-- **Insert-first VS Code keys** — `Ctrl+S`, `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+D`, `Alt+Click`, `F12`, `F2`, `Ctrl+.` work immediately. Opt-in modal Vim mode via **Settings → Modal Vim Mode** (`Alt+;` toggle).
+- **Keymaps & multi-cursor** — `Ctrl+S`, `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+D`, `Alt+Click`, `F12`, `F2`, `Ctrl+.` out of the box, with opt-in modal Vim mode via **Settings → Modal Vim Mode** (`Alt+;` toggle).
 - **Command Hub (`Alt+Space` / `:Pill`)** — unified launcher for themes, settings, Git, search, shortcuts, TODOs, terminal, sidebar, and app actions.
 - **Highlighted Comments** — optional (`Settings → Appearance → Highlighted Comments`, off by default). Turns standalone comments into frosted full-line cards with left accent bars (`▎` / `┃`), block-comment corners (`└` / `┗─`), section header rules, and callout badges (`TODO`, `FIXME`, `BUG`, `WARN`, `HACK`, `NOTE`, `INFO`, `PERF`, `SAFETY`). Zero cost when off; viewport-only (`~0.2 ms`) when on.
 

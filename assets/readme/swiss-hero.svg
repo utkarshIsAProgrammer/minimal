@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Minimal v0.3.0 — Neovim distribution with VS Code-style keys">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Minimal v0.3.0 — A fast Neovim distribution">
   <rect width="1200" height="320" fill="#f2f1ed"/>
   <rect x="0" y="0" width="1200" height="320" fill="none" stroke="#101010" stroke-width="2"/>
 
@@ -7,30 +7,30 @@
   <rect x="28" y="18" width="16" height="16" fill="#e0432b"/>
   <text x="54" y="31" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="16" fill="#101010" letter-spacing="-0.3">Minimal</text>
   <line x1="170" y1="0" x2="170" y2="52" stroke="#cdcbc3" stroke-width="1"/>
-  <text x="194" y="30" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#4a4a46" letter-spacing="1.6">NEOVIM + NEOVIDE · ZERO LUA SETUP · MIT</text>
+  <text x="194" y="30" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#4a4a46" letter-spacing="1.6">NEOVIM DISTRIBUTION · NEOVIDE · MIT</text>
   <line x1="1030" y1="0" x2="1030" y2="52" stroke="#cdcbc3" stroke-width="1"/>
   <rect x="1062" y="14" width="110" height="24" fill="#e0432b"/>
   <text x="1117" y="30" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11.5" fill="#f2f1ed" letter-spacing="1.4">v0.3.0</text>
 
   <!-- Main headline -->
   <text x="36" y="148" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="900" font-size="78" fill="#101010" letter-spacing="-2.5">Minimal</text>
-  <text x="36" y="200" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="28" fill="#4a4a46" letter-spacing="-0.4">Fast like Neovim. Familiar like VS Code.</text>
+  <text x="36" y="200" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="27" fill="#4a4a46" letter-spacing="-0.3">A fast Neovim distribution, ready on day one.</text>
 
   <!-- Right spec callout -->
   <line x1="870" y1="52" x2="870" y2="256" stroke="#cdcbc3" stroke-width="1"/>
   <text x="900" y="102" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#8b8a84" letter-spacing="1.6">RELEASE</text>
-  <text x="900" y="130" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="22" fill="#e0432b">v0.3.0 Stable</text>
+  <text x="900" y="130" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="22" fill="#e0432b">v0.3.0</text>
   <text x="900" y="168" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#8b8a84" letter-spacing="1.6">BOOT TIME</text>
   <text x="900" y="196" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="22" fill="#101010">~22 ms</text>
   <text x="900" y="226" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#4a4a46" letter-spacing="0.8">getminimal.vercel.app</text>
 
   <!-- Bottom feature strip -->
   <line x1="0" y1="256" x2="1200" y2="256" stroke="#101010" stroke-width="1"/>
-  <text x="28" y="293" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#101010" letter-spacing="1.1">01  VS CODE KEYS + ALT+; VIM</text>
+  <text x="28" y="293" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#101010" letter-spacing="1.0">01  COMMAND HUB + COMMENTS</text>
   <line x1="312" y1="256" x2="312" y2="320" stroke="#cdcbc3" stroke-width="1"/>
-  <text x="336" y="293" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#101010" letter-spacing="1.1">02  COMMAND HUB + COMMENTS</text>
+  <text x="336" y="293" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#101010" letter-spacing="1.0">02  11 THEMES + 83 SETTINGS</text>
   <line x1="628" y1="256" x2="628" y2="320" stroke="#cdcbc3" stroke-width="1"/>
-  <text x="652" y="293" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#101010" letter-spacing="1.1">03  LSP · GIT · SHIP CHECK</text>
+  <text x="652" y="293" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#101010" letter-spacing="1.0">03  LSP · GIT · SHIP CHECK</text>
   <line x1="936" y1="256" x2="936" y2="320" stroke="#cdcbc3" stroke-width="1"/>
-  <text x="960" y="293" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#e0432b" letter-spacing="1.1">LINUX · MACOS · WIN</text>
+  <text x="960" y="293" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#e0432b" letter-spacing="1.0">LINUX · MACOS · WIN</text>
 </svg>
