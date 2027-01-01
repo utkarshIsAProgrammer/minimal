@@ -2583,6 +2583,9 @@ M.save_file = function(opts)
         vim.bo[bufnr].modified = false
       end)
       local fname = vim.fn.fnamemodify(name, ":t")
+      if _G.minimal_trigger_save_pulse then
+        pcall(_G.minimal_trigger_save_pulse)
+      end
       vim.schedule(function()
         vim.notify("Saved " .. fname, vim.log.levels.INFO)
       end)

@@ -148,7 +148,11 @@ M.apply_config = function()
         severity = { min = sev },
         current_line = true,
         format = function(diag)
-          return table.concat(wrap_diagnostic_lines(diag), "\n")
+          local ls = wrap_diagnostic_lines(diag)
+          for i = 1, #ls do
+            ls[i] = "  │ " .. ls[i]
+          end
+          return table.concat(ls, "\n")
         end,
       }
     elseif style == "virtual_lines" then
@@ -156,7 +160,11 @@ M.apply_config = function()
         severity = { min = sev },
         current_line = nil,
         format = function(diag)
-          return table.concat(wrap_diagnostic_lines(diag), "\n")
+          local ls = wrap_diagnostic_lines(diag)
+          for i = 1, #ls do
+            ls[i] = "  │ " .. ls[i]
+          end
+          return table.concat(ls, "\n")
         end,
       }
     end

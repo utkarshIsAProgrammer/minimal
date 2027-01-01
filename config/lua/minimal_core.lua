@@ -103,7 +103,7 @@ end
 vim.opt.clipboard = "unnamedplus"
 vim.opt.numberwidth = 3
 vim.opt.breakindent = true
-vim.opt.linespace = 2
+vim.opt.linespace = 3
 vim.opt.signcolumn = "auto:1"
 vim.opt.breakindentopt = "shift:2,min:40"
 vim.opt.linebreak = true
@@ -620,19 +620,32 @@ local function hide_spotlight_dimmer()
   end
 end
 
--- Royal cursor VFX: imperial gold tint + 5-point diamond aura (±2 horizontal
--- wings + row-1/row+1 crown points) + swirling gold stardust VFX in Neovide.
--- Works on both Line and Block cursor styles. Zero text shift, zero underline.
+-- Royal cursor VFX preset: imperial gold tint + 5-point diamond aura
+-- (±2 horizontal wings + row-1/row+1 crown points) + swirling gold stardust
+-- VFX in Neovide. Works on both Line and Block cursor styles. Zero text shift.
 local _royal_aura_ns = vim.api.nvim_create_namespace("MinimalCursorRoyalAura")
 local _royal_aura_buf = nil
 
-local function _is_royal_vfx(p)
+local _sig_vfx_presets = {
+  royal = {
+    hl = "MinimalCursorRoyal",
+    base_dark = 0xe8c468,
+    base_light = 0x9c6b12,
+    vfx = "pixiedust",
+    opacity = 220.0,
+    density = 14.0,
+    lifetime = 0.9,
+    speed = 9.0,
+    curl = 1.6,
+  },
+}
+
+local function _active_sig_vfx(p)
   p = p or _G.minimal_prefs
-  return p ~= nil
-    and p.cursorVfxMode == "royal"
-    and p.cursorTrail ~= false
-    and p.reducedMotion ~= true
-    and p.cursorSmoothness ~= "instant"
+  if not p or p.cursorTrail == false or p.reducedMotion == true or p.cursorSmoothness == "instant" then
+    return nil
+  end
+  return _sig_vfx_presets[p.cursorVfxMode]
 end
 
 local function _blend_hex(bg_int, fg_int, alpha)
@@ -667,22 +680,27 @@ local function _refresh_royal_cursor_hl()
       break
     end
   end
-  -- Burnished imperial gold harmonized lightly with the active theme's accent.
-  local base_gold = is_light and 0x9c6b12 or 0xe8c468
+  local crest_fg = is_light and "#fbf9f5" or string.format("#%06x", bg)
+  -- Populate all 3 signature preset cursor highlights (royal/ember/frost).
+  for _, preset in pairs(_sig_vfx_presets) do
+    local base_c = is_light and preset.base_light or preset.base_dark
+    local c_hex = accent and _blend_hex(base_c, accent, 0.20) or string.format("#%06x", base_c)
+    pcall(vim.api.nvim_set_hl, 0, preset.hl, {
+      fg = crest_fg,
+      bg = c_hex,
+      bold = true,
+      nocombine = true,
+    })
+  end
+  -- Active aura rings follow the active signature preset (defaulting to royal).
+  local active = _active_sig_vfx() or _sig_vfx_presets.royal
+  local base_gold = is_light and active.base_light or active.base_dark
   local gold_hex = accent and _blend_hex(base_gold, accent, 0.20) or string.format("#%06x", base_gold)
   local gold_int = tonumber(gold_hex:sub(2), 16) or base_gold
-  -- Rich velvet halo rings blended into the exact theme Normal.bg.
   local core_bg = _blend_hex(bg, gold_int, is_light and 0.26 or 0.30)
   local inner_bg = _blend_hex(bg, gold_int, is_light and 0.16 or 0.20)
   local outer_bg = _blend_hex(bg, gold_int, is_light and 0.08 or 0.10)
   local crown_bg = _blend_hex(bg, gold_int, is_light and 0.10 or 0.13)
-  local crest_fg = is_light and "#fbf9f5" or string.format("#%06x", bg)
-  pcall(vim.api.nvim_set_hl, 0, "MinimalCursorRoyal", {
-    fg = crest_fg,
-    bg = gold_hex,
-    bold = true,
-    nocombine = true,
-  })
   pcall(vim.api.nvim_set_hl, 0, "MinimalCursorRoyalCore", { bg = core_bg, nocombine = false })
   pcall(vim.api.nvim_set_hl, 0, "MinimalCursorRoyalInner", { bg = inner_bg, nocombine = false })
   pcall(vim.api.nvim_set_hl, 0, "MinimalCursorRoyalOuter", { bg = outer_bg, nocombine = false })
@@ -695,13 +713,14 @@ local function _apply_royal_vfx(p)
   if p.reducedMotion == true or smooth == "instant" or p.cursorTrail == false then
     return
   end
-  if _is_royal_vfx(p) then
-    vim.g.neovide_cursor_vfx_mode = "pixiedust"
-    vim.g.neovide_cursor_vfx_opacity = 220.0
-    vim.g.neovide_cursor_vfx_particle_density = 14.0
-    vim.g.neovide_cursor_vfx_particle_lifetime = 0.9
-    vim.g.neovide_cursor_vfx_particle_speed = 9.0
-    vim.g.neovide_cursor_vfx_particle_curl = 1.6
+  local preset = _active_sig_vfx(p)
+  if preset then
+    vim.g.neovide_cursor_vfx_mode = preset.vfx
+    vim.g.neovide_cursor_vfx_opacity = preset.opacity
+    vim.g.neovide_cursor_vfx_particle_density = preset.density
+    vim.g.neovide_cursor_vfx_particle_lifetime = preset.lifetime
+    vim.g.neovide_cursor_vfx_particle_speed = preset.speed
+    vim.g.neovide_cursor_vfx_particle_curl = preset.curl
     vim.g.neovide_cursor_trail_size = 1.0
     vim.g.neovide_cursor_animation_length = 0.18
     vim.g.neovide_cursor_short_animation_length = 0.09
@@ -731,7 +750,7 @@ end
 
 local function _update_royal_aura()
   local p = _G.minimal_prefs
-  if not _is_royal_vfx(p) then
+  if not _active_sig_vfx(p) then
     _clear_royal_aura()
     return
   end
@@ -1308,6 +1327,12 @@ M.apply_minimal_prefs = function(opts)
   pcall(_apply_royal_vfx, p)
   pcall(function() local _pr = require("minimal_prefs"); if _pr and _pr.get_default_guicursor then vim.opt.guicursor = _pr.get_default_guicursor() end end)
   pcall(_update_royal_aura)
+  pcall(function()
+    if _G.minimal_polish then
+      if _G.minimal_polish.update_scope_glow then _G.minimal_polish.update_scope_glow() end
+      if _G.minimal_polish.update_scrollbar then _G.minimal_polish.update_scrollbar() end
+    end
+  end)
   do
     local wb = (_G.minimal_float_winblend and _G.minimal_float_winblend()) or 14
     pcall(function() vim.o.winblend = wb end)

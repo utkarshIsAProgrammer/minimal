@@ -157,15 +157,20 @@ _G.get_minimal_statusline = function()
   --   dev:    mode + file name + stopwatch (pomodoro)
   --   minimal: file name only; stopwatch when running
   --   full:   mode + file name + file type + problems + stopwatch + line/col
+  local pulse_on = (win == vim.api.nvim_get_current_win())
+    and _G.minimal_save_pulse_active
+    and _G.minimal_save_pulse_active()
+  local cur_fname_hl = pulse_on and "MinimalSavePulse" or "StatusLineFileName"
   if not focus_on and _sb_style == "dev" then
     local mode_hl = (mode_str == "Insert") and "StatusLineModeInsert" or "StatusLineModeNormal"
-    local out = active_dot .. "%#" .. mode_hl .. "# " .. mode_str .. " " .. sep .. "%#StatusLineFileName# " .. fname .. "%#StatusLine#" .. modified
+    local out = active_dot .. "%#" .. mode_hl .. "# " .. mode_str .. " " .. sep .. "%#" .. cur_fname_hl .. "# " .. fname .. "%#StatusLine#" .. modified
     if sw_seg ~= "" then out = out .. sep .. "%#StatusLine# " .. sw_seg end
     return out .. " "
   end
 
   if not focus_on and _sb_style == "minimal" then
-    local m_left = (active_dot ~= "" and active_dot or "") .. "%#" .. fname_hl .. "# " .. fname .. modified
+    local m_hl = pulse_on and "MinimalSavePulse" or fname_hl
+    local m_left = (active_dot ~= "" and active_dot or "") .. "%#" .. m_hl .. "# " .. fname .. modified
     if sw_seg ~= "" then
       return m_left .. sep .. "%#StatusLine# " .. sw_seg .. " "
     end
@@ -211,7 +216,7 @@ _G.get_minimal_statusline = function()
   if multi_win and not is_active_win then
     left = "%#" .. fname_hl .. "# " .. fname .. modified
   else
-    left = active_dot .. format_mode_capsule(mode_str) .. sep .. "%#StatusLineFileName# " .. fname .. "%#StatusLine#" .. modified
+    left = active_dot .. format_mode_capsule(mode_str) .. sep .. "%#" .. cur_fname_hl .. "# " .. fname .. "%#StatusLine#" .. modified
   end
   local ft_label = ""
   if ft ~= "" and ft ~= "NvimTree" then

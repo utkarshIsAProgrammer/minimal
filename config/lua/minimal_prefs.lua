@@ -86,6 +86,9 @@ M.defaults = {
   oledBlack = false,
   highContrast = false,
   highlightedComments = false,
+  activeScopeGlow = true,
+  edgeScrollbar = true,
+  savePulse = true,
   disableAltShortcuts = false,
   -- Productivity
   focusMode = false,

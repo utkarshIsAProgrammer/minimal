@@ -645,11 +645,13 @@ function ThemeEngine.apply_theme(theme_id, opts)
     end
     vim.api.nvim_set_hl(0, "CursorLineNr", { fg = fn_fg, bg = "NONE", bold = false })
     if indent_fg then
-      vim.api.nvim_set_hl(0, "IblIndent", { fg = indent_fg, nocombine = true })
-      vim.api.nvim_set_hl(0, "IndentBlanklineChar", { fg = indent_fg, nocombine = true })
+      local quiet_indent = _blend_hex(theme_norm_bg, norm_fg, is_light and 0.10 or 0.12) or indent_fg
+      vim.api.nvim_set_hl(0, "IblIndent", { fg = quiet_indent, nocombine = true })
+      vim.api.nvim_set_hl(0, "IndentBlanklineChar", { fg = quiet_indent, nocombine = true })
     end
     if scope_fg then
-      vim.api.nvim_set_hl(0, "IblScope", { fg = scope_fg, nocombine = true })
+      local glow_scope = _blend_hex(theme_norm_bg, fn_fg, is_light and 0.50 or 0.55) or scope_fg
+      vim.api.nvim_set_hl(0, "IblScope", { fg = glow_scope, nocombine = true })
     end
     -- Gently mute inactive splits so focus snaps naturally to the active editor window
     local nc_fg = _blend_hex(theme_norm_bg, norm_fg, is_light and 0.62 or 0.68)

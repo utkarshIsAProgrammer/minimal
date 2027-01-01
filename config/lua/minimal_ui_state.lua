@@ -19,19 +19,25 @@ M.apply_focus_mode = function(enabled)
   return require("minimal_chrome").apply_focus_mode(enabled)
 end
 
--- Zen Dim: dim inactive windows
--- NormalNC normally links to Normal (no change). Define a real dim color:
--- light themes get a grey tint, dark themes get a darker tint.
+-- Zen Dim: dim inactive windows using exact theme Normal.bg / Normal.fg blends
+-- (no hardcoded static dark/light hexes).
 M.set_zen_dim_hl = function()
   local is_light = (vim.o.background == "light")
-  local fg, bg
-  if is_light then
-    fg = "#8a919c"
-    bg = "#e3e6e2"
-  else
-    fg = "#5c6675"
-    bg = "#16181d"
+  local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
+  local base_bg = norm.bg or (is_light and 0xf6f4ef or 0x16181d)
+  local base_fg = norm.fg or (is_light and 0x24292e or 0xc8ccd4)
+  local function blend(a, b, t)
+    local ar, ag, ab = math.floor(a / 65536) % 256, math.floor(a / 256) % 256, a % 256
+    local br, bg, bb = math.floor(b / 65536) % 256, math.floor(b / 256) % 256, b % 256
+    return string.format(
+      "#%02x%02x%02x",
+      math.floor(ar + (br - ar) * t + 0.5),
+      math.floor(ag + (bg - ag) * t + 0.5),
+      math.floor(ab + (bb - ab) * t + 0.5)
+    )
   end
+  local fg = blend(base_bg, base_fg, is_light and 0.45 or 0.48)
+  local bg = blend(base_bg, is_light and 0x000000 or 0x000000, is_light and 0.04 or 0.14)
   pcall(vim.api.nvim_set_hl, 0, "MinimalZenDimNC", { fg = fg, bg = bg })
 end
 
