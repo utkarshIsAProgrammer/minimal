@@ -28,7 +28,7 @@
   <!-- Row 4 -->
   <text x="28" y="224" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="12" fill="#101010">04</text>
   <text x="68" y="224" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="15" fill="#101010">Cosmos &amp; Font Restore</text>
-  <text x="340" y="224" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#4a4a46">49 built-in themes (33 dark, 16 light) + clean restore when canceling the font picker.</text>
+  <text x="340" y="224" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#4a4a46">11th built-in theme (Cosmos) + clean restore when canceling the font picker.</text>
   <line x1="28" y1="240" x2="1172" y2="240" stroke="#cdcbc3" stroke-width="1"/>
 
   <!-- Row 5 -->

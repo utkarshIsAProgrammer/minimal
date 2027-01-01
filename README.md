@@ -19,10 +19,10 @@
   <a href="#architecture">Architecture</a>
 </p>
 
-**Minimal** is a GUI-first Neovim distribution bundled with Neovide. It gives you VS Code-style keys, 49 live color themes, built-in Git/diff/LSP/terminal workflows, a visual settings UI, and complete config isolation (`NVIM_APPNAME=minimal`) — your existing `~/.config/nvim` is never touched.
+**Minimal** is a GUI-first Neovim distribution bundled with Neovide. It gives you VS Code-style keys, 11 live color themes, built-in Git/diff/LSP/terminal workflows, a visual settings UI, and complete config isolation (`NVIM_APPNAME=minimal`) — your existing `~/.config/nvim` is never touched.
 
 <p align="center">
-  <img src="assets/readme/swiss-figures.svg" alt="~22ms boot, 49 themes, 83 settings, 130 commands, 3+27 plugins" width="100%" />
+  <img src="assets/readme/swiss-figures.svg" alt="~22ms boot, 11 themes, 83 settings, 130 commands, 3+27 plugins" width="100%" />
 </p>
 
 Full documentation, theme galleries, interactive demos, comparison, and changelog live at **[getminimal.vercel.app](https://getminimal.vercel.app)**.
@@ -97,13 +97,27 @@ Full documentation, theme galleries, interactive demos, comparison, and changelo
 
 ## Themes
 
-Switch live with **`Ctrl+K Ctrl+T`** (`:Themes`). All **49 built-in palettes** (33 dark, 16 light — every theme has a unique background and full syntax font palette) sync across editor, explorer, tabs, statusline, Homescreen, and terminal ANSI colors.
+Switch live with **`Ctrl+K Ctrl+T`** (`:Themes`). All 11 built-in palettes sync across editor, explorer, tabs, statusline, Homescreen, and terminal ANSI colors.
 
 <p align="center">
-  <img src="assets/readme/swiss-themes.svg" alt="All 49 built-in Minimal color palettes" width="100%" />
+  <img src="assets/readme/swiss-themes.svg" alt="All 11 built-in Minimal color palettes" width="100%" />
 </p>
 
-Browse all 49 full-size screenshots with search &amp; Dark/Light filters at **[getminimal.vercel.app/themes.html](https://getminimal.vercel.app/themes.html)**.
+| Theme | ID | Mode |
+| :--- | :--- | :---: |
+| Aurora *(Default)* | `cyberaurora` | Dark |
+| Cosmos | `cosmos` | Dark |
+| Material Ocean | `material_ocean` | Dark |
+| Nocturne | `nocturne` | Dark |
+| Sakura | `sakura` | Dark |
+| Synthwave | `synthwave` | Dark |
+| Noctis Bordo | `bordo` | Dark |
+| Retro Amber | `retro_crt` | Dark |
+| Daylight | `daylight` | Light |
+| Mint Breeze | `mint_breeze` | Light |
+| Noctis Lux | `noctis_lux` | Light |
+
+Live screenshots for all 11 themes: **[getminimal.vercel.app/themes.html](https://getminimal.vercel.app/themes.html)**
 
 ---
 
@@ -188,7 +202,7 @@ Leader key is `\` (Space is an alias in Normal mode). On the Homescreen, `:` ope
 - `minimal_keys.lua`, `minimal_fresh.lua`, `minimal_pickers.lua` — keymaps, multi-cursor, diff, palettes, keybindings editor
 - `minimal_panels.lua`, `minimal_features.lua`, `minimal_terminal.lua` — Git, Problems, Search, Ship Check, terminal drawer
 - `minimal_lsp.lua`, `minimal_diagnostics.lua`, `minimal_folding.lua`, `minimal_markdown.lua`, `minimal_comments.lua` — language tooling, diagnostics, folding, Markdown, optional Highlighted Comments engine
-- `minimal_prefs.lua`, `minimal_settings.lua`, `minimal_session.lua`, `minimal_themes.lua`, `minimal_icons*.lua` — 83 settings, session restore, 49 themes, icon packs
+- `minimal_prefs.lua`, `minimal_settings.lua`, `minimal_session.lua`, `minimal_themes.lua`, `minimal_icons*.lua` — 83 settings, session restore, 11 themes, icon packs
 
 ---
 
