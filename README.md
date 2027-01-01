@@ -4,8 +4,7 @@
 
 <p align="center">
   <a href="https://getminimal.vercel.app"><img src="https://img.shields.io/badge/Docs-getminimal.vercel.app-e0432b?style=flat-square&labelColor=101010" alt="Documentation Website" /></a>
-  <a href="https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.3.0-beta.1"><img src="https://img.shields.io/badge/Beta-v0.3.0--beta.1-e0432b?style=flat-square&labelColor=101010" alt="Beta v0.3.0-beta.1" /></a>
-  <a href="https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/Stable-v0.2.0-f2f1ed?style=flat-square&labelColor=101010" alt="Stable v0.2.0" /></a>
+  <a href="https://github.com/utkarshIsAProgrammer/minimal/releases/tag/v0.3.0"><img src="https://img.shields.io/badge/Release-v0.3.0-e0432b?style=flat-square&labelColor=101010" alt="Release v0.3.0" /></a>
   <a href="https://github.com/utkarshIsAProgrammer/minimal/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-f2f1ed?style=flat-square&labelColor=101010" alt="License MIT" /></a>
 </p>
 

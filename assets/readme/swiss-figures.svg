@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 108" width="1200" height="108" role="img" aria-label="Minimal metrics: ~22ms boot, 11 themes, 83 settings, 130 commands, 3+27 plugins">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 108" width="1200" height="108" role="img" aria-label="Minimal v0.3.0 metrics: ~22ms boot, 11 themes, 83 settings, 130 commands, 3+27 plugins">
   <rect width="1200" height="108" fill="#f2f1ed"/>
   <line x1="0" y1="1" x2="1200" y2="1" stroke="#101010" stroke-width="1.5"/>
   <line x1="0" y1="107" x2="1200" y2="107" stroke="#101010" stroke-width="1.5"/>

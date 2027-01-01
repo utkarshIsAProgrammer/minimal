@@ -1,37 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 286" width="1200" height="286" role="img" aria-label="Minimal recent updates">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 286" width="1200" height="286" role="img" aria-label="Minimal v0.3.0 release highlights">
   <rect width="1200" height="286" fill="#f2f1ed"/>
   <rect x="0" y="0" width="1200" height="286" fill="none" stroke="#101010" stroke-width="2"/>
 
   <line x1="0" y1="44" x2="1200" y2="44" stroke="#101010" stroke-width="1"/>
-  <rect x="24" y="16" width="10" height="10" fill="#e0432b"/>
-  <text x="44" y="26" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11.5" fill="#101010" letter-spacing="1.8">WHAT'S NEW · v0.3.0-BETA.1</text>
-  <text x="1176" y="26" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#8b8a84" letter-spacing="1.4">getminimal.vercel.app/docs/changelog</text>
+  <rect x="24" y="17" width="10" height="10" fill="#e0432b"/>
+  <text x="44" y="26" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11.5" fill="#101010" letter-spacing="1.8">WHAT'S NEW · v0.3.0 RELEASE</text>
+  <text x="1176" y="26" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="11" fill="#8b8a84" letter-spacing="1.2">getminimal.vercel.app/docs/changelog.html</text>
 
-  <!-- Row 1 -->
   <text x="28" y="80" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="12" fill="#e0432b">01</text>
   <text x="68" y="80" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="15" fill="#101010">Highlighted Comments</text>
   <text x="340" y="80" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#4a4a46">Frosted cards, accent bars, section rules &amp; callout badges. 0 ms off / ~0.2 ms on.</text>
   <line x1="28" y1="96" x2="1172" y2="96" stroke="#cdcbc3" stroke-width="1"/>
 
-  <!-- Row 2 -->
   <text x="28" y="128" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="12" fill="#101010">02</text>
   <text x="68" y="128" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="15" fill="#101010">Auto-Bootstrap Tooling</text>
   <text x="340" y="128" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#4a4a46">Detects and installs missing LSP servers and formatters automatically.</text>
   <line x1="28" y1="144" x2="1172" y2="144" stroke="#cdcbc3" stroke-width="1"/>
 
-  <!-- Row 3 -->
   <text x="28" y="176" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="12" fill="#101010">03</text>
   <text x="68" y="176" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="15" fill="#101010">Command Hub (Pill)</text>
   <text x="340" y="176" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#4a4a46">Alt+Space or :Pill opens one unified launcher for tasks, Git, themes &amp; settings.</text>
   <line x1="28" y1="192" x2="1172" y2="192" stroke="#cdcbc3" stroke-width="1"/>
 
-  <!-- Row 4 -->
   <text x="28" y="224" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="12" fill="#101010">04</text>
   <text x="68" y="224" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="15" fill="#101010">Cosmos &amp; Font Restore</text>
   <text x="340" y="224" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#4a4a46">11th built-in theme (Cosmos) + clean restore when canceling the font picker.</text>
   <line x1="28" y1="240" x2="1172" y2="240" stroke="#cdcbc3" stroke-width="1"/>
 
-  <!-- Row 5 -->
   <text x="28" y="270" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="12" fill="#101010">05</text>
   <text x="68" y="270" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="15" fill="#101010">Instant Saves &amp; Boot</text>
   <text x="340" y="270" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#4a4a46">Per-buffer formatter caching, Homescreen ':' access, ~22 ms settled startup.</text>
