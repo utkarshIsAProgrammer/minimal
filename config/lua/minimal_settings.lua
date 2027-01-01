@@ -1289,6 +1289,16 @@ local function build_schema()
       off_desc = "Uses the active Color Theme's native contrast.",
     }),
     pref_item({
+      id = "appearance.highlightedComments",
+      category = "Appearance",
+      label = "Highlighted Comments",
+      desc = "Render comments as frosted cards with left accent bars, rules & callout badges.",
+      kind = "bool",
+      pref_key = "highlightedComments",
+      on_desc = "Adds full-line frosted bands, left bars (▎/┃), block corners, section rules, and callout pills (TODO/FIX/NOTE/WARN/PERF). Zero cost when off; viewport-only when on.",
+      off_desc = "Uses the active Color Theme's native comment styling with zero extmarks.",
+    }),
+    pref_item({
       id = "workbench.cursorVfx",
       category = "Animations",
       label = "Cursor VFX",

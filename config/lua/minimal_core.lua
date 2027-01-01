@@ -1010,6 +1010,10 @@ M.apply_minimal_prefs = function(opts)
     pcall(vim.api.nvim_set_hl, 0, "SignColumn", { bg = hc_bg })
     pcall(vim.api.nvim_set_hl, 0, "EndOfBuffer", { bg = hc_bg })
   end
+  -- Highlighted comments: instant snapshot/restore + lazy viewport cards/bars/pills.
+  if _G.apply_highlighted_comments_highlights then
+    pcall(_G.apply_highlighted_comments_highlights)
+  end
   if _G.active_menu_close_fn == nil and _G.restore_picker_cursor then
     pcall(_G.restore_picker_cursor)
   end

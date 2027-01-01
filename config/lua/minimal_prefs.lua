@@ -85,6 +85,7 @@ M.defaults = {
   reloadAnimation = true,
   oledBlack = false,
   highContrast = false,
+  highlightedComments = false,
   disableAltShortcuts = false,
   -- Productivity
   focusMode = false,

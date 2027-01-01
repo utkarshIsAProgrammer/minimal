@@ -518,6 +518,8 @@ function ThemeEngine.apply_theme(theme_id, opts)
       local fallback = (want_bg == "light") and "morning" or "habamax"
       pcall(vim.cmd, "colorscheme " .. fallback)
     end
+    ThemeEngine._highlighted_comment_backup = nil
+    ThemeEngine._highlighted_comment_backup_key = nil
   end
 
   -- Capture real palette from the active colorscheme for the theme picker.
@@ -755,10 +757,16 @@ function ThemeEngine.apply_theme(theme_id, opts)
       end
     end
   end
-  if opts and opts.skip_redraw then
-    vim.schedule(_strip_all_italics)
-  else
+  local function _finalize_theme_typography()
     _strip_all_italics()
+    if ThemeEngine.apply_highlighted_comments_highlights then
+      pcall(ThemeEngine.apply_highlighted_comments_highlights)
+    end
+  end
+  if opts and opts.skip_redraw then
+    vim.schedule(_finalize_theme_typography)
+  else
+    _finalize_theme_typography()
   end
 
   ThemeEngine._last_applied = theme_id
@@ -766,6 +774,195 @@ function ThemeEngine.apply_theme(theme_id, opts)
   _minimal_theme_applied_at = (vim.uv or vim.loop).now()
   _minimal_theme_applying = false
 end
+
+-- Highlighted Comments: zero-cost when off; frosted cards, bars, rules & pills when on.
+local _highlighted_comment_groups = {
+  "Comment",
+  "@comment",
+  "@lsp.type.comment",
+  "SpecialComment",
+  "@comment.documentation",
+  "@lsp.typemod.comment.documentation",
+  "Todo",
+  "@comment.todo",
+  "@comment.note",
+  "@comment.warning",
+  "@comment.error",
+  "MinimalCommentBand",
+  "MinimalCommentBar",
+  "MinimalCommentDocBand",
+  "MinimalCommentDocBar",
+  "MinimalCommentHeaderBand",
+  "MinimalCommentHeaderBar",
+  "MinimalCommentHeaderRule",
+  "MinimalCommentTodoBand",
+  "MinimalCommentTodoBar",
+  "MinimalCommentTodoPill",
+  "MinimalCommentFixBand",
+  "MinimalCommentFixBar",
+  "MinimalCommentFixPill",
+  "MinimalCommentWarnBand",
+  "MinimalCommentWarnBar",
+  "MinimalCommentWarnPill",
+  "MinimalCommentNoteBand",
+  "MinimalCommentNoteBar",
+  "MinimalCommentNotePill",
+  "MinimalCommentPerfBand",
+  "MinimalCommentPerfBar",
+  "MinimalCommentPerfPill",
+}
+
+function ThemeEngine.restore_highlighted_comments_highlights()
+  local backup = ThemeEngine._highlighted_comment_backup
+  local cur_key = (vim.g.colors_name or "") .. ":" .. vim.o.background
+  if backup and ThemeEngine._highlighted_comment_backup_key == cur_key then
+    for _, name in ipairs(_highlighted_comment_groups) do
+      local def = backup[name]
+      if type(def) == "table" and next(def) ~= nil then
+        pcall(vim.api.nvim_set_hl, 0, name, def)
+      else
+        pcall(vim.api.nvim_set_hl, 0, name, {})
+      end
+    end
+  end
+  ThemeEngine._highlighted_comment_backup = nil
+  ThemeEngine._highlighted_comment_backup_key = nil
+  local mc = package.loaded["minimal_comments"]
+  if mc and mc.disable then
+    pcall(mc.disable)
+  end
+end
+
+function ThemeEngine.apply_highlighted_comments_highlights()
+  local p = _G.minimal_prefs or {}
+  if p.highlightedComments ~= true then
+    ThemeEngine.restore_highlighted_comments_highlights()
+    return
+  end
+
+  local cur_key = (vim.g.colors_name or "") .. ":" .. vim.o.background
+  if ThemeEngine._highlighted_comment_backup_key ~= cur_key then
+    local snap = {}
+    for _, name in ipairs(_highlighted_comment_groups) do
+      local ok, def = pcall(vim.api.nvim_get_hl, 0, { name = name, link = true })
+      snap[name] = (ok and type(def) == "table") and def or {}
+    end
+    ThemeEngine._highlighted_comment_backup = snap
+    ThemeEngine._highlighted_comment_backup_key = cur_key
+  end
+
+  local is_light = (vim.o.background == "light")
+  local norm = vim.api.nvim_get_hl(0, { name = "Normal", link = false }) or {}
+  local fn_hl = vim.api.nvim_get_hl(0, { name = "Function", link = false }) or {}
+  local kw_hl = vim.api.nvim_get_hl(0, { name = "Keyword", link = false }) or {}
+  local type_hl = vim.api.nvim_get_hl(0, { name = "Type", link = false }) or {}
+  local str_hl = vim.api.nvim_get_hl(0, { name = "String", link = false }) or {}
+  local hint_hl = vim.api.nvim_get_hl(0, { name = "DiagnosticHint", link = false }) or {}
+  local info_hl = vim.api.nvim_get_hl(0, { name = "DiagnosticInfo", link = false }) or {}
+  local warn_hl = vim.api.nvim_get_hl(0, { name = "DiagnosticWarn", link = false }) or {}
+  local err_hl = vim.api.nvim_get_hl(0, { name = "DiagnosticError", link = false }) or {}
+  local const_hl = vim.api.nvim_get_hl(0, { name = "Constant", link = false }) or {}
+
+  local function rgb(hl, fallback_hex)
+    if hl and type(hl.fg) == "number" then
+      return hl.fg
+    end
+    return core_utils.hex_to_int(fallback_hex)
+  end
+
+  local function to_hex(c)
+    return string.format("#%06x", c)
+  end
+
+  local function mix_hex(c1, c2, t)
+    return to_hex(core_utils.blend_rgb(c1, c2, t))
+  end
+
+  local base_bg_int = nil
+  if p.oledBlack == true then
+    base_bg_int = 0x000000
+  elseif p.highContrast == true then
+    base_bg_int = is_light and 0xffffff or 0x000000
+  elseif norm and type(norm.bg) == "number" then
+    base_bg_int = norm.bg
+  end
+  local tint_base = base_bg_int or (is_light and 0xf4f6fa or 0x10131d)
+  local pill_ink = is_light and "#ffffff" or to_hex(core_utils.blend_rgb(tint_base, 0x000000, 0.35))
+
+  local norm_fg_int = rgb(norm, is_light and "#1e2430" or "#d8dee9")
+  local accent_main = rgb(hint_hl, is_light and "#0f766e" or "#5eead4")
+  local accent_doc = rgb(info_hl, (fn_hl and fn_hl.fg) and to_hex(fn_hl.fg) or (is_light and "#1d4ed8" or "#82aaff"))
+  local accent_todo = rgb(warn_hl, (type_hl and type_hl.fg) and to_hex(type_hl.fg) or (is_light and "#b45309" or "#ffcb6b"))
+  local accent_warn = rgb(const_hl, is_light and "#c2410c" or "#f78c6c")
+  local accent_err = rgb(err_hl, is_light and "#be123c" or "#f07178")
+  local accent_note = rgb(kw_hl, is_light and "#6d28d9" or "#c792ea")
+  local accent_perf = rgb(str_hl, is_light and "#15803d" or "#c3e88d")
+
+  local contrast_anchor = is_light and 0x0f172a or norm_fg_int
+  local comm_fg = mix_hex(accent_main, contrast_anchor, is_light and 0.16 or 0.12)
+  local doc_fg = mix_hex(accent_doc, is_light and 0x0f172a or 0xffffff, is_light and 0.10 or 0.18)
+  local todo_fg = to_hex(accent_todo)
+  local note_fg = mix_hex(accent_note, is_light and 0x0f172a or 0xffffff, is_light and 0.10 or 0.14)
+  local warn_fg = to_hex(accent_warn)
+  local err_fg = to_hex(accent_err)
+  local perf_fg = mix_hex(accent_perf, is_light and 0x0f172a or 0xffffff, is_light and 0.10 or 0.10)
+
+  local comm_band = base_bg_int and mix_hex(base_bg_int, accent_main, is_light and 0.08 or 0.09) or "NONE"
+  local doc_band = base_bg_int and mix_hex(base_bg_int, accent_doc, is_light and 0.10 or 0.12) or "NONE"
+  local hdr_band = base_bg_int and mix_hex(base_bg_int, accent_note, is_light and 0.11 or 0.14) or "NONE"
+  local todo_band = base_bg_int and mix_hex(base_bg_int, accent_todo, is_light and 0.11 or 0.12) or "NONE"
+  local fix_band = base_bg_int and mix_hex(base_bg_int, accent_err, is_light and 0.11 or 0.13) or "NONE"
+  local warn_band = base_bg_int and mix_hex(base_bg_int, accent_warn, is_light and 0.11 or 0.13) or "NONE"
+  local note_band = base_bg_int and mix_hex(base_bg_int, accent_note, is_light and 0.10 or 0.12) or "NONE"
+  local perf_band = base_bg_int and mix_hex(base_bg_int, accent_perf, is_light and 0.10 or 0.11) or "NONE"
+
+  local hl = vim.api.nvim_set_hl
+  hl(0, "Comment", { fg = comm_fg, bg = comm_band, italic = true, cterm = { italic = true } })
+  hl(0, "@comment", { fg = comm_fg, bg = comm_band, italic = true, cterm = { italic = true } })
+  hl(0, "@lsp.type.comment", { link = "@comment" })
+  hl(0, "SpecialComment", { fg = doc_fg, bg = doc_band, italic = true, bold = true, cterm = { italic = true, bold = true } })
+  hl(0, "@comment.documentation", { fg = doc_fg, bg = doc_band, italic = true, bold = true, cterm = { italic = true, bold = true } })
+  hl(0, "@lsp.typemod.comment.documentation", { link = "@comment.documentation" })
+  hl(0, "Todo", { fg = pill_ink, bg = todo_fg, italic = true, bold = true, cterm = { italic = true, bold = true } })
+  hl(0, "@comment.todo", { fg = pill_ink, bg = todo_fg, italic = true, bold = true, cterm = { italic = true, bold = true } })
+  hl(0, "@comment.note", { fg = pill_ink, bg = note_fg, italic = true, bold = true, cterm = { italic = true, bold = true } })
+  hl(0, "@comment.warning", { fg = pill_ink, bg = warn_fg, italic = true, bold = true, cterm = { italic = true, bold = true } })
+  hl(0, "@comment.error", { fg = pill_ink, bg = err_fg, italic = true, bold = true, cterm = { italic = true, bold = true } })
+
+  hl(0, "MinimalCommentBand", { bg = comm_band })
+  hl(0, "MinimalCommentBar", { fg = mix_hex(accent_main, is_light and 0x0f172a or 0xffffff, 0.12), bg = comm_band, bold = true })
+  hl(0, "MinimalCommentDocBand", { bg = doc_band })
+  hl(0, "MinimalCommentDocBar", { fg = doc_fg, bg = doc_band, bold = true })
+  hl(0, "MinimalCommentHeaderBand", { bg = hdr_band, bold = true })
+  hl(0, "MinimalCommentHeaderBar", { fg = note_fg, bg = hdr_band, bold = true })
+  hl(0, "MinimalCommentHeaderRule", { fg = mix_hex(tint_base, accent_note, is_light and 0.42 or 0.48), bg = hdr_band })
+
+  hl(0, "MinimalCommentTodoBand", { bg = todo_band })
+  hl(0, "MinimalCommentTodoBar", { fg = todo_fg, bg = todo_band, bold = true })
+  hl(0, "MinimalCommentTodoPill", { fg = pill_ink, bg = todo_fg, bold = true, cterm = { bold = true } })
+
+  hl(0, "MinimalCommentFixBand", { bg = fix_band })
+  hl(0, "MinimalCommentFixBar", { fg = err_fg, bg = fix_band, bold = true })
+  hl(0, "MinimalCommentFixPill", { fg = pill_ink, bg = err_fg, bold = true, cterm = { bold = true } })
+
+  hl(0, "MinimalCommentWarnBand", { bg = warn_band })
+  hl(0, "MinimalCommentWarnBar", { fg = warn_fg, bg = warn_band, bold = true })
+  hl(0, "MinimalCommentWarnPill", { fg = pill_ink, bg = warn_fg, bold = true, cterm = { bold = true } })
+
+  hl(0, "MinimalCommentNoteBand", { bg = note_band })
+  hl(0, "MinimalCommentNoteBar", { fg = note_fg, bg = note_band, bold = true })
+  hl(0, "MinimalCommentNotePill", { fg = pill_ink, bg = note_fg, bold = true, cterm = { bold = true } })
+
+  hl(0, "MinimalCommentPerfBand", { bg = perf_band })
+  hl(0, "MinimalCommentPerfBar", { fg = perf_fg, bg = perf_band, bold = true })
+  hl(0, "MinimalCommentPerfPill", { fg = pill_ink, bg = perf_fg, bold = true, cterm = { bold = true } })
+
+  local ok_mc, mc = pcall(require, "minimal_comments")
+  if ok_mc and mc and mc.enable then
+    pcall(mc.enable)
+  end
+end
+_G.apply_highlighted_comments_highlights = ThemeEngine.apply_highlighted_comments_highlights
 
 M.open_theme_picker = function()
   if _G.active_menu_close_fn then
