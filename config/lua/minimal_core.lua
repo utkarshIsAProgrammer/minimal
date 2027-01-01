@@ -2144,8 +2144,35 @@ local function is_typeahead_or_snippet_busy()
   return false
 end
 
-local function enforce_buffer_mode()
+local function count_editor_splits()
+  local count = 0
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(w) then
+      local cfg = vim.api.nvim_win_get_config(w)
+      if not cfg or (cfg.relative or "") == "" then
+        local b = vim.api.nvim_win_get_buf(w)
+        if b and vim.api.nvim_buf_is_valid(b) then
+          local bt = vim.bo[b].buftype
+          local ft = vim.bo[b].filetype
+          if
+            bt == ""
+            and ft ~= "NvimTree"
+            and ft ~= "minimal_home"
+            and not vim.b[b].is_homescreen
+            and not vim.b[b].is_picker
+          then
+            count = count + 1
+          end
+        end
+      end
+    end
+  end
+  return count
+end
+
+local function enforce_buffer_mode(opts)
   if _G.vim_mode_active then return end
+  local force_insert = (type(opts) == "table" and opts.force_insert == true)
   if vim.g.minimal_is_quitting or _G.active_menu_close_fn ~= nil then return end
   if vim.fn.getcmdwintype() ~= "" then return end
   local cur_mode = vim.fn.mode()
@@ -2212,9 +2239,10 @@ local function enforce_buffer_mode()
     if is_typeahead_or_snippet_busy() then
       return
     end
-    -- In split windows (more than one window), do not force insert mode so
-    -- normal-mode keybinds (backslash split chords) remain usable.
-    if vim.fn.winnr("$") > 1 then
+    -- In split windows (more than one editor split), do not auto-force insert
+    -- mode on passive focus/mode events so normal-mode split chords stay usable.
+    -- Explicit Insert-mode toggles (force_insert = true) always enter Insert.
+    if not force_insert and count_editor_splits() > 1 then
       return
     end
     if vim.fn.mode() ~= "i" and vim.fn.mode() ~= "s" then

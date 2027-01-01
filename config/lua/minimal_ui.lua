@@ -1670,6 +1670,134 @@ function M.install_vim_ui()
   vim.notify = function(msg, level, opts)
     return M.notify(msg, level, opts)
   end
+
+  -- Replace built-in PopUp.Inspect (which flashes colored output into cmdheight=0
+  -- and immediately disappears) with a clean borderless floating inspector card.
+  pcall(function()
+    M.show_inspect_float = function()
+      local buf = vim.api.nvim_get_current_buf()
+      local pos = vim.api.nvim_win_get_cursor(0)
+      local row0, col0 = pos[1] - 1, pos[2]
+      local ok, info = pcall(vim.inspect_pos, buf, row0, col0)
+      if not ok or type(info) ~= "table" then
+        M.notify("Nothing to inspect here", vim.log.levels.INFO)
+        return
+      end
+
+      local lines = { "" }
+      local spans = {}
+      local function add_section(title, items)
+        if not items or #items == 0 then return end
+        lines[#lines + 1] = "  " .. title
+        spans[#spans + 1] = { #lines - 1, 2, 2 + #title, "MinimalMenuSection" }
+        for _, txt in ipairs(items) do
+          lines[#lines + 1] = "    " .. txt
+          spans[#spans + 1] = { #lines - 1, 4, 4 + #txt, "Normal" }
+        end
+        lines[#lines + 1] = ""
+      end
+
+      local ts_items = {}
+      for _, it in ipairs(info.treesitter or {}) do
+        local grp = it.hl_group or ""
+        local lnk = (it.hl_group_link and it.hl_group_link ~= grp) and ("  →  " .. it.hl_group_link) or ""
+        local lang = it.lang and ("  (" .. it.lang .. ")") or ""
+        ts_items[#ts_items + 1] = grp .. lnk .. lang
+      end
+      add_section("Treesitter", ts_items)
+
+      local syn_items = {}
+      for _, it in ipairs(info.syntax or {}) do
+        local grp = it.hl_group or ""
+        local lnk = (it.hl_group_link and it.hl_group_link ~= grp) and ("  →  " .. it.hl_group_link) or ""
+        syn_items[#syn_items + 1] = grp .. lnk
+      end
+      add_section("Syntax", syn_items)
+
+      local sem_items = {}
+      for _, it in ipairs(info.semantic_tokens or {}) do
+        local grp = (it.opts and it.opts.hl_group) or ""
+        if grp ~= "" then
+          sem_items[#sem_items + 1] = grp
+        end
+      end
+      add_section("Semantic Tokens", sem_items)
+
+      local ext_items = {}
+      for _, it in ipairs(info.extmarks or {}) do
+        local grp = (it.opts and it.opts.hl_group) or ""
+        if grp ~= "" then
+          ext_items[#ext_items + 1] = grp
+        end
+      end
+      add_section("Extmarks", ext_items)
+
+      if #lines <= 1 then
+        lines[#lines + 1] = "  No highlight or token under cursor"
+        spans[#spans + 1] = { #lines - 1, 2, #lines[#lines], "Comment" }
+        lines[#lines + 1] = ""
+      end
+
+      local max_w = 28
+      for _, l in ipairs(lines) do
+        max_w = math.max(max_w, vim.fn.strdisplaywidth(l) + 2)
+      end
+      local ui = vim.api.nvim_list_uis()[1] or { width = vim.o.columns or 120, height = vim.o.lines or 36 }
+      local w = math.min(max_w, math.max(28, (ui.width or 120) - 8))
+      local h = math.min(#lines, math.max(3, (ui.height or 36) - 6))
+
+      local fbuf = vim.api.nvim_create_buf(false, true)
+      vim.b[fbuf].is_picker = true
+      vim.bo[fbuf].buftype = "nofile"
+      vim.bo[fbuf].bufhidden = "wipe"
+      vim.bo[fbuf].swapfile = false
+      vim.api.nvim_buf_set_lines(fbuf, 0, -1, false, lines)
+      vim.bo[fbuf].modifiable = false
+
+      local fwin = vim.api.nvim_open_win(fbuf, true, {
+        relative = "cursor",
+        row = 1,
+        col = 0,
+        width = w,
+        height = h,
+        style = "minimal",
+        border = "none",
+        zindex = 70,
+      })
+      vim.wo[fwin].wrap = false
+      vim.wo[fwin].cursorline = false
+      vim.wo[fwin].winhighlight = "Normal:MinimalFloatSurface,NormalFloat:MinimalFloatSurface"
+      local ns = vim.api.nvim_create_namespace("MinimalInspectFloat")
+      for _, sp in ipairs(spans) do
+        pcall(vim.api.nvim_buf_add_highlight, fbuf, ns, sp[4], sp[1], sp[2], sp[3])
+      end
+
+      local closed = false
+      local ui_state = get_ui_state()
+      local function close_fn()
+        if closed then return end
+        closed = true
+        if ui_state.clear_active_menu then ui_state.clear_active_menu(close_fn) end
+        if fwin and vim.api.nvim_win_is_valid(fwin) then
+          pcall(vim.api.nvim_win_close, fwin, true)
+        end
+      end
+      if ui_state.register_active_menu then
+        ui_state.register_active_menu(close_fn, fwin)
+      end
+      for _, k in ipairs({ "<Esc>", "q", "<CR>", "<C-c>" }) do
+        vim.keymap.set({ "n", "i", "v", "s" }, k, close_fn, { buffer = fbuf, nowait = true, silent = true })
+      end
+      vim.api.nvim_create_autocmd({ "BufLeave", "WinLeave" }, {
+        buffer = fbuf,
+        once = true,
+        callback = close_fn,
+      })
+    end
+
+    pcall(vim.cmd, "silent! aunmenu PopUp.Inspect")
+    pcall(vim.cmd, "anoremenu 500.20 PopUp.Inspect <Cmd>lua require('minimal_ui').show_inspect_float()<CR>")
+  end)
 end
 
 return M

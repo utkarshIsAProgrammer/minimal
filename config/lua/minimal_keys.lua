@@ -4845,6 +4845,30 @@ M.window_only = function()
   win_cmd("only")
 end
 M.window_equalize = function()
+  -- Release stale winfixwidth/winfixheight on normal editor splits so wincmd =
+  -- actually equalizes them, while keeping sidebar/terminal dimensions pinned.
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_is_valid(w) then
+      local cfg = vim.api.nvim_win_get_config(w)
+      if cfg.relative == "" then
+        local b = vim.api.nvim_win_get_buf(w)
+        if b and vim.api.nvim_buf_is_valid(b) then
+          local ft = vim.bo[b].filetype
+          local bt = vim.bo[b].buftype
+          if ft == "NvimTree" then
+            pcall(function() vim.wo[w].winfixwidth = true end)
+          elseif bt == "terminal" then
+            pcall(function() vim.wo[w].winfixheight = true end)
+          elseif bt == "" then
+            pcall(function()
+              vim.wo[w].winfixwidth = false
+              vim.wo[w].winfixheight = false
+            end)
+          end
+        end
+      end
+    end
+  end
   pcall(vim.cmd, "silent! wincmd =")
 end
 M.next_diagnostic = function()

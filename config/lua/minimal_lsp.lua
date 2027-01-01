@@ -270,43 +270,6 @@ local function maybe_install_treesitter_parser(ft)
   end
 end
 
-local function start_treesitter_sync(b)
-  if vim.g.minimal_no_ts then return false end
-  if not b or not vim.api.nvim_buf_is_valid(b) or not vim.api.nvim_buf_is_loaded(b) then
-    return false
-  end
-  local ft = vim.bo[b].filetype
-  if ft == "" or ft == "NvimTree" or ft == "minimal_home" or vim.bo[b].buftype ~= "" then
-    return false
-  end
-  if vim.b[b].minimal_large_file then return false end
-  local name = vim.api.nvim_buf_get_name(b)
-  if name ~= "" then
-    local st = (vim.uv or vim.loop).fs_stat(name)
-    if st and st.size > 0 then
-      local mb = math.max(0.25, tonumber((prefs.prefs and prefs.prefs.largeFileLimitMB) or 1.5) or 1.5)
-      local limit_bytes = math.floor(mb * 1024 * 1024)
-      if st.size > limit_bytes then
-        vim.b[b].minimal_large_file = true
-        return false
-      end
-    end
-  end
-  if ts_defer_enabled() and not ts_hook_ready then
-    pending_ts[#pending_ts + 1] = { buf = b, ft = ft }
-    vim.schedule(flush_pending_ts)
-    return false
-  end
-  if ensure_treesitter_configured() then
-    local started = pcall(vim.treesitter.start, b)
-    if started then
-      if _G.apply_spell_highlights then pcall(_G.apply_spell_highlights) end
-      return true
-    end
-  end
-  return false
-end
-
 safe_autocmd("FileType", {
   pattern = "*",
   callback = function(args)
@@ -595,6 +558,59 @@ local function setup_lsp()
       end
       if orig_exec_cmd then
         return orig_exec_cmd(err, result, ctx, config)
+      end
+    end
+  end
+
+  -- Suppress benign cancelled-request LSP errors (e.g. gopls returning
+  -- "context canceled" for stale textDocument/inlayHint requests during typing
+  -- or initial workspace load; Neovim's default handler only ignores ContentModified).
+  if not vim.g._minimal_lsp_cancel_wrapped then
+    vim.g._minimal_lsp_cancel_wrapped = true
+    local codes = vim.lsp.protocol.ErrorCodes or {}
+    local cancel_codes = {
+      [codes.RequestCancelled or -32800] = true,
+      [codes.ContentModified or -32801] = true,
+      [codes.ServerCancelled or -32802] = true,
+    }
+    local function is_cancelled_lsp_err(err)
+      if not err then return false end
+      if type(err) == "table" and err.code and cancel_codes[err.code] then
+        return true
+      end
+      local msg = (type(err) == "table" and (err.message or err.data or "")) or tostring(err)
+      if type(msg) == "string" then
+        local lower = msg:lower()
+        if
+          lower:find("context canceled", 1, true)
+          or lower:find("request canceled", 1, true)
+          or lower:find("request cancelled", 1, true)
+        then
+          return true
+        end
+      end
+      return false
+    end
+    for _, method in ipairs({
+      "textDocument/inlayHint",
+      "workspace/inlayHint/refresh",
+      "textDocument/documentHighlight",
+      "textDocument/diagnostic",
+      "textDocument/completion",
+      "textDocument/hover",
+      "textDocument/signatureHelp",
+    }) do
+      local orig_h = vim.lsp.handlers[method]
+      if orig_h then
+        vim.lsp.handlers[method] = function(err, result, ctx, config)
+          if is_cancelled_lsp_err(err) then
+            if method == "workspace/inlayHint/refresh" then
+              return vim.NIL
+            end
+            return
+          end
+          return orig_h(err, result, ctx, config)
+        end
       end
     end
   end

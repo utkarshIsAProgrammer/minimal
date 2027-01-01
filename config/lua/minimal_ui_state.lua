@@ -114,8 +114,10 @@ M.set_vim_mode = function(active, opts)
     vim.notify("Turn on Modal Vim Mode in Settings", vim.log.levels.INFO)
     return
   end
+  local cur_mode = vim.fn.mode()
   local target = (active == true)
   local changed = (M._vim_mode_was_active ~= target)
+  local mode_changed = (target and cur_mode:match("^i") ~= nil) or (not target and cur_mode == "n")
   M._vim_mode_was_active = target
   _G.vim_mode_active = target
   if target then
@@ -123,7 +125,7 @@ M.set_vim_mode = function(active, opts)
     pcall(vim.keymap.del, "n", ":")
     _unblock_ctrl_keys()
     pcall(vim.cmd, "stopinsert")
-    if changed then
+    if changed or (mode_changed and not opts.skip_enforce and not opts.silent) then
       vim.notify("Normal Mode", vim.log.levels.INFO, { timeout = 1500 })
     end
   else
@@ -137,11 +139,11 @@ M.set_vim_mode = function(active, opts)
         vim.cmd("startinsert")
       end
     end, {})
-    if changed then
-      vim.notify("Insert Mode", vim.log.levels.INFO, { timeout = 1500 })
-    end
     if not opts.skip_enforce and _G.enforce_buffer_mode then
-      pcall(_G.enforce_buffer_mode)
+      pcall(_G.enforce_buffer_mode, { force_insert = true })
+    end
+    if changed or (mode_changed and not opts.skip_enforce and not opts.silent) then
+      vim.notify("Insert Mode", vim.log.levels.INFO, { timeout = 1500 })
     end
   end
 end
@@ -151,6 +153,30 @@ M.vim_mode_activeNow = function()
 end
 
 M.toggle_vim_mode = function()
+  local buf = vim.api.nvim_get_current_buf()
+  local win = vim.api.nvim_get_current_win()
+  local in_editor = buf
+    and vim.api.nvim_buf_is_valid(buf)
+    and win
+    and vim.api.nvim_win_is_valid(win)
+    and vim.api.nvim_win_get_config(win).relative == ""
+    and vim.bo[buf].buftype == ""
+    and vim.bo[buf].filetype ~= "NvimTree"
+    and vim.bo[buf].filetype ~= "minimal_home"
+    and vim.bo[buf].filetype ~= "color-picker"
+    and not vim.b[buf].is_picker
+    and not vim.b[buf].is_homescreen
+    and not vim.b[buf].is_renaming
+  if in_editor then
+    local m = vim.fn.mode()
+    if m:match("^i") then
+      M.set_vim_mode(true)
+      return
+    elseif m == "n" then
+      M.set_vim_mode(false)
+      return
+    end
+  end
   M.set_vim_mode(not M._vim_mode_was_active)
 end
 
