@@ -1357,16 +1357,6 @@ local function build_schema()
       off_desc = "Disables the statusline save pulse indicator.",
     }),
     pref_item({
-      id = "appearance.edgeScrollbar",
-      category = "Appearance",
-      label = "Edge Scrollbar",
-      desc = "Borderless 1-column viewport indicator with diagnostic and search ticks.",
-      kind = "bool",
-      pref_key = "edgeScrollbar",
-      on_desc = "Shows a subtle right-edge thumb plus error, warning, and search hit ticks.",
-      off_desc = "Hides the right-edge scrollbar and tick strip.",
-    }),
-    pref_item({
       id = "appearance.fontLigatures",
       category = "Appearance",
       label = "Font Ligatures",

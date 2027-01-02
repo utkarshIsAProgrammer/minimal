@@ -621,7 +621,7 @@ local function install_panel_open_anim_hook()
       local is_toast = false
       if buf and vim.api.nvim_buf_is_valid(buf) then
         pcall(function()
-          if vim.b[buf].is_spotlight_dimmer or vim.b[buf].is_reload_curtain or vim.b[buf].is_minimal_scrollbar then
+          if vim.b[buf].is_spotlight_dimmer or vim.b[buf].is_reload_curtain then
             skip = true
           end
           is_toast = (vim.b[buf].is_toast == true)

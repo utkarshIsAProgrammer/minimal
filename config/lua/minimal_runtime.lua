@@ -112,7 +112,7 @@ function M.boot_after_paint()
     require("minimal_ui").install_vim_ui()
   end)
 
-  -- Ambient visual polish (jump shimmer, scope glow, edge scrollbar ticks, save pulse)
+  -- Ambient visual polish (active scope glow, save pulse)
   pcall(function()
     require("minimal_polish").init()
   end)

@@ -87,7 +87,6 @@ M.defaults = {
   highContrast = false,
   highlightedComments = false,
   activeScopeGlow = true,
-  edgeScrollbar = true,
   savePulse = true,
   disableAltShortcuts = false,
   -- Productivity

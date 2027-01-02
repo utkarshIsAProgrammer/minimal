@@ -1328,9 +1328,8 @@ M.apply_minimal_prefs = function(opts)
   pcall(function() local _pr = require("minimal_prefs"); if _pr and _pr.get_default_guicursor then vim.opt.guicursor = _pr.get_default_guicursor() end end)
   pcall(_update_royal_aura)
   pcall(function()
-    if _G.minimal_polish then
-      if _G.minimal_polish.update_scope_glow then _G.minimal_polish.update_scope_glow() end
-      if _G.minimal_polish.update_scrollbar then _G.minimal_polish.update_scrollbar() end
+    if _G.minimal_polish and _G.minimal_polish.update_scope_glow then
+      _G.minimal_polish.update_scope_glow()
     end
   end)
   do
